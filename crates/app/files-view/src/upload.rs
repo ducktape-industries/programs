@@ -2,7 +2,7 @@
 //! `chunk` blobs the host reads from it (`op.put`), then one commit into the
 //! folder by their names. One no path takes is left out, its row says why.
 use files_contract::{Change, Content, EntryRow, NodeRow};
-use view::methods::{BlobBody, FilePick, FileRelease, NewBlob, Pick, Picked};
+use view::methods::{FilePick, FileRelease, NewBlob, Pick, Picked};
 use view::prelude::*;
 
 use crate::state::Note;
@@ -27,19 +27,7 @@ impl Upload {
     }
 
     pub(crate) fn blobs(&self) -> Vec<NewBlob> {
-        (0..self.size.div_ceil(files_contract::CHUNK_SIZE))
-            .map(|index| {
-                let offset = index * files_contract::CHUNK_SIZE;
-                NewBlob {
-                    kind: files_contract::CHUNK.into(),
-                    body: BlobBody::Picked {
-                        file: self.file,
-                        offset,
-                        len: files_contract::CHUNK_SIZE.min(self.size - offset),
-                    },
-                }
-            })
-            .collect()
+        file_reads::picked::chunks(self.file, self.size)
     }
 }
 

@@ -106,7 +106,7 @@ pub(crate) const SUB_PAGE: &str = "Sub-page";
 pub(crate) const EMBED: &str = "Embed";
 pub(crate) const COPY_MARKDOWN: &str = "Copy as markdown";
 pub(crate) const COPIED: &str = "Copied";
-pub(crate) const NO_TEXT_TO_PASTE: &str = "The clipboard gave no text to paste";
+pub(crate) const NOTHING_TO_PASTE: &str = "The clipboard gave no text or picture to paste";
 pub(crate) const COPY_CODE: &str = "Copy code";
 pub(crate) const MORE_ACTIONS: &str = "More actions";
 pub(crate) const PAGE_ACTIONS: &str = "Page actions";
@@ -144,6 +144,40 @@ pub(crate) fn kind(kind: &Kind) -> String {
 const TABLE: &str = "Table";
 pub(crate) const IMAGE: &str = "Image";
 pub(crate) const NOT_SHOWN: &str = "This picture can't be shown here";
+pub(crate) const NO_PICTURE_YET: &str = "No picture here yet";
+pub(crate) const CHOOSE_PICTURE: &str = "Choose a picture";
+pub(crate) const PUT_CLOSED: &str = "The upload stopped before the network held the picture";
+pub(crate) const NO_PICTURE_HERE: &str = "Pictures can't go in this page yet. Only you can open it, but everyone on the network could open the picture.";
+pub(crate) const NOT_YOUR_PAGE: &str =
+    "Only the person whose page this is can put a picture in it.";
+
+pub(crate) fn going_up(name: &str) -> String {
+    format!("{name} is going up")
+}
+
+pub(crate) fn did_not_go_up(name: &str, why: &str) -> String {
+    format!("{name} did not go up: {}.", design::clause(why))
+}
+
+pub(crate) fn left_before(names: &[String]) -> String {
+    format!("The page was left before {} could go in.", names.join(", "))
+}
+
+pub(crate) fn not_pictures(names: &[String]) -> String {
+    let are_none = match names {
+        [name] => format!("{name} is not a picture a page shows"),
+        names => format!("{} are not pictures a page shows", names.join(", ")),
+    };
+    format!("{are_none}. A page shows PNG, JPEG, GIF, WebP and BMP.")
+}
+
+pub(crate) fn put_in_a_page(name: &str) -> String {
+    format!("Put {name} in a page")
+}
+
+pub(crate) fn out_of_a_page(name: &str) -> String {
+    format!("Take out {name}, whose place in its page is gone")
+}
 
 pub(crate) fn block(kind: &str, text: &str) -> String {
     match text.trim() {

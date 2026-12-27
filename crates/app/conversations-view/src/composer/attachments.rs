@@ -6,17 +6,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use conversations_contract::message::Attachment;
+use file_reads::picked::{framed, named};
 use serde::{Deserialize, Serialize};
-use unicode_normalization::UnicodeNormalization;
 use view::Image;
 use view::design::{Moves, Sent};
-use view::methods::{BlobBody, NewBlob, Picked};
+use view::methods::Picked;
 
 use super::{Draft, Send, Target};
 use crate::voice::Voice;
-
-// what a name files takes no segment from becomes
-const FALLBACK: &str = "file";
 
 const ON_ITS_WAY: &str = "on-its-way/";
 
@@ -283,32 +280,6 @@ impl Draft {
     }
 }
 
-// The device's name as files spells a path's segment (NFC), or the
-// fallback where it makes none; a name `taken` already gets a number.
-pub fn named(original: &str, taken: &[&str]) -> String {
-    let name: String = original.nfc().collect();
-    let one_segment = !name.is_empty() && !name.contains('/');
-    let name = match one_segment && files_contract::paths::change_path(&format!("/{name}")).is_ok()
-    {
-        true => name,
-        false => FALLBACK.to_owned(),
-    };
-    if !taken.contains(&name.as_str()) {
-        return name;
-    }
-    let (stem, extension) = match name.rsplit_once('.') {
-        Some((stem, extension)) if !stem.is_empty() => (stem, Some(extension)),
-        _ => (name.as_str(), None),
-    };
-    (2..)
-        .map(|number| match extension {
-            Some(extension) => format!("{stem} ({number}).{extension}"),
-            None => format!("{stem} ({number})"),
-        })
-        .find(|candidate| !taken.contains(&candidate.as_str()))
-        .unwrap_or(name)
-}
-
 pub fn folder(channel: &str) -> String {
     let at = crate::place::address(channel);
     if let Some(room) = chat_contract::room_of(&at.root_key()) {
@@ -367,35 +338,6 @@ pub(crate) fn is_on_its_way(file: &Attachment) -> bool {
     file.path.starts_with(ON_ITS_WAY)
 }
 
-// A chunk blob per `files_contract::CHUNK_SIZE` of the held file, in order, each
-// read by the host from the file, never through the view.
-pub fn blobs(file: u64, size: u64) -> Vec<NewBlob> {
-    (0..size.div_ceil(files_contract::CHUNK_SIZE))
-        .map(|index| {
-            let offset = index * files_contract::CHUNK_SIZE;
-            NewBlob {
-                kind: files_contract::CHUNK.into(),
-                body: BlobBody::Picked {
-                    file,
-                    offset,
-                    len: files_contract::CHUNK_SIZE.min(size - offset),
-                },
-            }
-        })
-        .collect()
-}
-
-// What the host sends for a file of `size` bytes: each chunk framed with
-// its kind (`<kind> <len>\0<body>`), as its progress counts them.
-pub fn framed(size: u64) -> u64 {
-    (0..size.div_ceil(files_contract::CHUNK_SIZE))
-        .map(|index| {
-            let len = files_contract::CHUNK_SIZE.min(size - index * files_contract::CHUNK_SIZE);
-            format!("{} {len}\0", files_contract::CHUNK).len() as u64 + len
-        })
-        .sum()
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::draft::host;
@@ -434,19 +376,6 @@ mod tests {
     }
 
     #[test]
-    fn a_name_is_its_nfc_and_a_second_of_one_name_is_numbered() {
-        assert_eq!(named("e\u{301}te\u{301}.png", &[]), "\u{e9}t\u{e9}.png");
-        assert_eq!(named("image.png", &["image.png"]), "image (2).png");
-        let taken = ["image.png", "image (2).png"];
-        assert_eq!(named("image.png", &taken), "image (3).png");
-        assert_eq!(named("README", &["README"]), "README (2)");
-        assert_eq!(named(".profile", &[".profile"]), ".profile (2)");
-        for unnamed in ["", "a/b", ".", ".."] {
-            assert_eq!(named(unnamed, &[]), "file", "{unnamed:?}");
-        }
-    }
-
-    #[test]
     fn a_put_names_its_message_and_the_program_that_takes_it_out_with_it() {
         let mut draft = Draft::default();
         draft.attach(picked("plan.txt", 1), None);
@@ -457,24 +386,6 @@ mod tests {
             of(files_contract::TAKEN_OUT_BY),
             Some(conversations::PROGRAM)
         );
-    }
-
-    #[test]
-    fn progress_is_of_the_framed_bytes_the_host_counts() {
-        assert_eq!(framed(0), 0);
-        assert_eq!(framed(3), "chunk 3\0".len() as u64 + 3);
-        let whole = files::CHUNK_SIZE;
-        let first = format!("chunk {whole}\0").len() as u64 + whole;
-        assert_eq!(framed(whole + 1), first + "chunk 1\0".len() as u64 + 1);
-        let blobs = blobs(4, whole + 1);
-        let lens: Vec<u64> = blobs
-            .iter()
-            .map(|blob| match blob.body {
-                BlobBody::Picked { file: 4, len, .. } => len,
-                ref other => panic!("a slice of the held file: {other:?}"),
-            })
-            .collect();
-        assert_eq!(lens, [whole, 1]);
     }
 
     #[test]

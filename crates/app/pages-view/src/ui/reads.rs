@@ -8,7 +8,7 @@ use conversations_contract::view::Stored;
 use pages_contract::{BlockId, TITLE};
 use view::RowsMoved;
 use view::accounts::Principal;
-use view::design::Ladder;
+use view::design::{Ladder, Sent};
 use view::faces::Faces;
 use view::find::Found;
 use working_view::Shown;
@@ -122,6 +122,7 @@ pub(super) struct Reads {
     stored: Option<Rc<Stored>>,
     labels: u64,
     pictures: BTreeMap<String, (bool, Option<Picture>)>,
+    uploads: BTreeMap<BlockId, (Option<Sent>, Option<String>)>,
     side_w: Option<f32>,
     placed: BTreeMap<Line, Placing>,
     slides_within: Option<Line>,
@@ -186,6 +187,12 @@ impl Reads {
             labels: view.labels.moved(),
             pictures: pictures
                 .map(|(path, picture)| (path.clone(), (picture.is_read, picture.shown.clone())))
+                .collect(),
+            uploads: (view.uploads.of(doc.key()))
+                .map(|(block, upload)| {
+                    let stopped = upload.stopped().map(str::to_owned);
+                    (block, (upload.went(), stopped))
+                })
                 .collect(),
             side_w: super::side_w(view),
             placed: open.listed.placed(),
@@ -312,6 +319,7 @@ impl Reads {
 
     fn names_pictures(&self, was: &Reads, doc: &Doc, lines: &mut Lines) {
         lines.at(apart(&was.embeds, &self.embeds));
+        lines.at(apart(&was.uploads, &self.uploads));
         let is_same_rename = match (&was.stored, &self.stored) {
             (Some(was), Some(now)) => Rc::ptr_eq(was, now),
             (was, now) => was.is_none() & now.is_none(),

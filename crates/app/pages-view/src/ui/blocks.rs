@@ -3,6 +3,7 @@
 //! commented on or works for it, who is on it now (`here.rs`), its section's editors, marks and menus.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use fence_view::{Fence, Key, Source, Stance};
 use view::design::{self, placeholder, space};
@@ -24,6 +25,7 @@ use crate::edit::Choice;
 use crate::find::Place;
 use crate::hand::field_id;
 use crate::page_lines::{Drawn, Laid, Line};
+use crate::pictures::{To, Upload};
 use crate::sight::{Owed, Sight};
 use crate::slides::{self, Leaving, Spot};
 use crate::ui::light::reads_over;
@@ -128,6 +130,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     });
     let pressed = cx.listener(|view: &mut Pages, _: &MouseDownEvent, _, _| view.page_pressed());
     let released = cx.listener(|view: &mut Pages, _: &MouseUpEvent, _, cx| view.page_released(cx));
+    let dropped = takes_files(Line::End, cx);
     let leaving = view.open_page.listed.leaving();
     let leaving = (leaving.iter()).filter_map(|left| leaves(view, left, &marks, cx, k));
     let leaving: Vec<AnyElement> = leaving.collect();
@@ -148,6 +151,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .consumes_keys(crate::undo::keys())
         .capture_any_mouse_down(pressed)
         .capture_any_mouse_up(released)
+        .on_file_drop(dropped)
         .child(rows)
         .child(follows::read_line("pages-read", ROWS, k.theme.primary))
         .when(!leaving.is_empty(), |paper| {
@@ -311,8 +315,34 @@ fn placed(
         .when(!first & !joined, |column| column.pt(space::XS))
         .when(line == Line::End, |column| column.pb(space::XL))
         .child(place)
-        .children(asked);
-    in_the_column(line, column, k).into_any_element()
+        .children(asked)
+        .children(drop_line(view, line, k));
+    in_the_column(line, column, k)
+        .on_file_drop(takes_files(line, cx))
+        .into_any_element()
+}
+
+fn takes_files(
+    over: Line,
+    cx: Cx,
+) -> impl Fn(&Vec<Picked>, &mut Window, &mut App) + 'static + use<> {
+    cx.listener(move |view: &mut Pages, files: &Vec<Picked>, _, cx| {
+        view.takes_dropped(over, files, cx)
+    })
+}
+
+/// Shows where files dragged over a line would be put, under all of what the line is of. It is the
+/// last thing the line holds, over the rest and nothing to the pointer.
+fn drop_line(view: &Pages, line: Line, k: &Kit) -> Option<Div> {
+    let doc = view.doc.as_ref()?;
+    let edge = k.theme.primary;
+    let over = div().absolute().inset_0().border_color(edge.opacity(0.));
+    let over = match line {
+        Line::Table(table, line) if doc.row(table)?.foot() != line => return None,
+        Line::Table(..) | Line::Block(_) => over.border_b_2(),
+        Line::End => over.border_t_2(),
+    };
+    Some(over.file_drag_over(move |style| style.border_color(edge)))
 }
 
 fn column(view: &Pages, k: &Kit) -> Stateful<Div> {
@@ -1779,6 +1809,112 @@ fn is_being_read(view: &Pages, url: &str) -> bool {
 }
 
 fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
+    let upload = view.upload_to(row.id);
+    let going = upload.and_then(|upload| Some((upload, upload.went()?)));
+    let Some((upload, went)) = going else {
+        let stopped = upload.and_then(Upload::stopped);
+        return match url.is_empty() {
+            true => picture_place(row.id, stopped, cx, k),
+            false => picture_in_files(view, row, url, None, cx, k),
+        };
+    };
+    let is_in_files = loaded(view, url).is_some();
+    let shown = match is_in_files {
+        true => picture_in_files(view, row, url, upload.shown.clone(), cx, k),
+        false => stands_in(upload.shown.clone(), &k.theme),
+    };
+    let was = view.uploads.before(row.id, went, cx);
+    in_its_shape(div(), view, upload.size)
+        .id(ElementId::Name(
+            format!("pages-image-{}-upload", row.id).into(),
+        ))
+        .when(!is_in_files, |picture| {
+            picture
+                .role(Role::Image)
+                .aria_label(words::going_up(&upload.name))
+        })
+        .relative()
+        .child(shown)
+        .children(design::covered(went, was, &k.theme))
+        .into_any_element()
+}
+
+/// The place of a picture that has none: what became of it, and a way to choose one.
+fn picture_place(block: u64, stopped: Option<&str>, cx: Cx, k: &Kit) -> AnyElement {
+    let theme = &k.theme;
+    let (said, ink) = match stopped {
+        Some(why) => (why, theme.danger),
+        None => (words::NO_PICTURE_YET, theme.muted),
+    };
+    let part = |part: &str| ElementId::Name(format!("pages-image-{block}-{part}").into());
+    let chooses = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.picks_pictures(To::Place(block), cx)
+    });
+    let chooses = design::button(
+        part("choose"),
+        words::CHOOSE_PICTURE,
+        &k.ladder,
+        theme,
+        chooses,
+    );
+    let words = div()
+        .id(part("words"))
+        .min_w_0()
+        .text_color(ink)
+        .child(said.to_owned());
+    let beside = div().flex_1().min_w_0().flex();
+    let beside = match k.ladder.touch {
+        true => beside.flex_col().items_start().gap(space::MD).child(words),
+        false => beside.items_center().gap(space::MD).child(words.flex_1()),
+    };
+    div()
+        .id(part("place"))
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .gap(space::SM)
+        .p(space::MD)
+        .bg(theme.surface)
+        .map(|place| match k.ladder.touch {
+            true => place.items_start(),
+            false => place.items_center(),
+        })
+        .child(design::icon("image", k.ladder.icon_row).text_color(theme.muted))
+        .child(beside.child(chooses))
+        .into_any_element()
+}
+
+/// As wide as the picture is, at most the page's column and what the page has for it, in the picture's
+/// own shape.
+fn in_its_shape<E: Styled>(drawn: E, view: &Pages, size: (u32, u32)) -> E {
+    let (width, height) = view::picture::fit(size, (column_w(view), f32::INFINITY));
+    drawn
+        .w(rem(f64::from(width)))
+        .max_w_full()
+        .aspect_ratio(width / height)
+        .flex_none()
+}
+
+/// What stands where a picture is until it is read: the picture itself as its writer gave it, while
+/// this view has it.
+fn stands_in(given: Option<Arc<Image>>, theme: &Theme) -> AnyElement {
+    match given {
+        Some(given) => img(given)
+            .size_full()
+            .object_fit(ObjectFit::Contain)
+            .into_any_element(),
+        None => div().size_full().bg(theme.surface).into_any_element(),
+    }
+}
+
+fn picture_in_files(
+    view: &Pages,
+    row: &Row,
+    url: &str,
+    given: Option<Arc<Image>>,
+    cx: Cx,
+    k: &Kit,
+) -> AnyElement {
     let theme = k.theme;
     let alt = row.block.inline.text.clone();
     let words = match alt.is_empty() {
@@ -1799,19 +1935,16 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
             .child(words)
     };
     let Some(picture) = loaded(view, url) else {
-        let line = quiet(words).id(ElementId::Name(
-            format!("pages-image-{}-words", row.id).into(),
-        ));
-        let line = match url.is_empty() {
-            true => line,
-            false => line
-                .role(Role::Button)
-                .aria_label(said)
-                .focusable()
-                .cursor_pointer()
-                .resource(leads)
-                .on_click(opens),
-        };
+        let line = quiet(words)
+            .id(ElementId::Name(
+                format!("pages-image-{}-words", row.id).into(),
+            ))
+            .role(Role::Button)
+            .aria_label(said)
+            .focusable()
+            .cursor_pointer()
+            .resource(leads)
+            .on_click(opens);
         return match is_being_read(view, url) {
             true => design::spinner_after(line, &theme).into_any_element(),
             false => line
@@ -1819,9 +1952,8 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
                 .into_any_element(),
         };
     };
-    let (width, height) = view::picture::fit(picture.size, (column_w(view), f32::INFINITY));
     let fallback = words.clone();
-    blob_img(picture.blobs)
+    in_its_shape(blob_img(picture.blobs), view, picture.size)
         .id(ElementId::Name(format!("pages-image-{}", row.id).into()))
         .role(Role::Button)
         .aria_label(said)
@@ -1829,12 +1961,8 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
         .cursor_pointer()
         .resource(leads)
         .on_click(opens)
-        .w(rem(f64::from(width)))
-        .max_w_full()
-        .aspect_ratio(width / height)
-        .flex_none()
         .object_fit(ObjectFit::Contain)
-        .with_loading(move || div().size_full().bg(theme.surface).into_any_element())
+        .with_loading(move || stands_in(given.clone(), &theme))
         .with_fallback(move || {
             let words = quiet(fallback.clone());
             words

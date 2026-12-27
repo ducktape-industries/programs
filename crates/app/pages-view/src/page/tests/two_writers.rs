@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use pages::{BlockEdit, BlockId, Kind, Op, PageRequest, Splice, Style};
 use program::{Env, MockHost, Program};
-use view::methods::{ClipboardRead, HostWidget};
+use view::methods::{ClipboardFiles, HostWidget, Pasted};
 use view::wire::{Node, WidgetCommand};
 
 use super::left::{
@@ -78,7 +78,7 @@ impl Net {
         }
     }
 
-    fn send(&self, by: u64, op: Op) -> Result<Vec<u8>, view::host::Error> {
+    pub(super) fn send(&self, by: u64, op: Op) -> Result<Vec<u8>, view::host::Error> {
         let before = self.0.borrow().state.clone();
         let ran = pages::Pages::execute(&self.0.exec(self.env(by)), op);
         if ran.is_err() {
@@ -124,12 +124,16 @@ impl Net {
         }
     }
 
+    pub(super) fn tells(&self, by: u64, query: Query) -> Result<Reply, view::host::Error> {
+        pages::Pages::query(&self.0.query(self.env(by)), query)
+    }
+
     pub(super) fn tree(&self) -> Tree {
         let every = Query::Blocks {
             page: SHARED,
             list: PageRequest::every(),
         };
-        match pages::Pages::query(&self.0.query(self.env(ADA)), every) {
+        match self.tells(ADA, every) {
             Ok(Reply::Blocks(blocks)) => Tree::of(blocks.items),
             other => panic!("the page's blocks: {other:?}"),
         }
@@ -149,6 +153,13 @@ fn texts_under(page: &Tree, parent: Option<BlockId>) -> Vec<String> {
     words.collect()
 }
 
+pub(super) fn copied(text: &str) -> Pasted {
+    Pasted {
+        files: Vec::new(),
+        text: text.to_owned(),
+    }
+}
+
 /// One person's screen on the page, the ops it sends held back while `holds`.
 pub(super) struct Desk {
     pub(super) cx: TestAppContext,
@@ -163,9 +174,7 @@ impl Desk {
         quiet(&host);
         host.handle::<HostRandom>(move |_| Ok(vec![2 * by as u8, 0, 0, 0, 0, 0, 0, 0]));
         let asked = net.clone();
-        host.handle::<view::methods::Query<pages::Pages>>(move |query| {
-            pages::Pages::query(&asked.0.query(asked.env(by)), query)
-        });
+        host.handle::<view::methods::Query<pages::Pages>>(move |query| asked.tells(by, query));
         let holds = Rc::new(Cell::new(false));
         let (sent, held) = (net.clone(), holds.clone());
         host.handle_or_hold::<Send>(move |op| (!held.get()).then(|| Ok(sent.answers(by, op))));
@@ -754,39 +763,31 @@ fn a_paste_read_while_someone_writes_before_it_lands_at_the_caret_it_was_asked_f
     let net = Net::of(&["one "]);
     let mut desks = Desk::both(&net);
     let [ada, _] = &mut desks;
-    ada.cx.host().never::<ClipboardRead>();
+    ada.cx.host().never::<ClipboardFiles>();
     ada.presses_at(5, 4, "ctrl-v");
     net.writes(5, 0, "A ");
     ada.hears();
-    let copied = |_| {
-        Ok(view::methods::Clipboard {
-            text: "two".to_owned(),
-        })
-    };
-    ada.cx.host().handle::<ClipboardRead>(copied);
-    ada.cx.host().answer_held::<ClipboardRead>();
+    (ada.cx.host()).handle::<ClipboardFiles>(|_| Ok(copied("two")));
+    ada.cx.host().answer_held::<ClipboardFiles>();
     ada.cx.run_until_parked();
     settle(&net, &mut desks);
     shows(&net, &mut desks, &["A one two"]);
 }
 
 #[test]
-fn a_paste_that_brings_no_words_says_why() {
+fn a_paste_that_brings_nothing_says_why() {
     let net = Net::of(&["one "]);
     let mut desks = Desk::both(&net);
     let [ada, _] = &mut desks;
     let said = |ada: &Desk| ada.pages.get().note.clone();
     let holds = |ada: &Desk, words: &'static str| {
-        let text = words.to_owned();
-        ada.cx
-            .host()
-            .handle::<ClipboardRead>(move |_| Ok(view::methods::Clipboard { text: text.clone() }));
+        (ada.cx.host()).handle::<ClipboardFiles>(move |_| Ok(copied(words)));
     };
     holds(ada, "");
     ada.presses_at(5, 4, "ctrl-v");
     ada.cx.run_until_parked();
-    assert_eq!(said(ada).as_deref(), Some(words::NO_TEXT_TO_PASTE));
-    assert!(ada.cx.has_text(words::NO_TEXT_TO_PASTE));
+    assert_eq!(said(ada).as_deref(), Some(words::NOTHING_TO_PASTE));
+    assert!(ada.cx.has_text(words::NOTHING_TO_PASTE));
     assert!(ada.cx.lies_over_content("pages-note"));
     holds(ada, "two");
     ada.presses_at(5, 4, "ctrl-v");
@@ -796,7 +797,7 @@ fn a_paste_that_brings_no_words_says_why() {
     shows(&net, &mut desks, &["one two"]);
     let [ada, _] = &mut desks;
     let why = "the browser did not let this page read the clipboard";
-    ada.cx.host().refuse::<ClipboardRead>("host_fault", why);
+    ada.cx.host().refuse::<ClipboardFiles>("host_fault", why);
     ada.presses_at(5, 7, "ctrl-v");
     ada.cx.run_until_parked();
     assert!(said(ada).is_some_and(|said| said.contains("did not let this page")));

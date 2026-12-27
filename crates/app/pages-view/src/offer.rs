@@ -70,7 +70,6 @@ pub(crate) struct Offered {
 #[derive(Default)]
 pub(crate) struct Offer {
     first_askable: Reread<Option<AskableAgent>>,
-    is_open_to_all: Reread<bool>,
     is_asked_in_words: bool,
 }
 
@@ -85,10 +84,8 @@ fn is_unsaid(talk: &Talk) -> bool {
     is_no_block_spoken_on & (talk.is_page_spoken_on.ready() == Some(&false))
 }
 
-fn lets_anyone_in(access: Option<Access>) -> bool {
-    access.is_some_and(|access| {
-        (access.readers == Readers::Anyone) & (access.posting == Posting::Anyone)
-    })
+fn lets_anyone_in(access: &Access) -> bool {
+    (access.readers == Readers::Anyone) & (access.posting == Posting::Anyone)
 }
 
 impl Pages {
@@ -108,16 +105,6 @@ impl Pages {
         }
         cx.stand(
             self,
-            |view| &mut view.open_page.offer.is_open_to_all,
-            pages_contract::ask::Discussable {
-                kind: pages_contract::discussed::PAGE.to_owned(),
-                id: page.to_string(),
-            },
-            lets_anyone_in,
-            |_, _| {},
-        );
-        cx.stand(
-            self,
             |view| &mut view.open_page.offer.first_askable,
             harness_contract::ask::Askable {
                 account,
@@ -131,9 +118,9 @@ impl Pages {
     pub(crate) fn offered(&self) -> Option<Offered> {
         let page = self.shown_page()?;
         let offer = &self.open_page.offer;
-        let is_open_to_all = offer.is_open_to_all.ready() == Some(&true);
+        let access = self.open_page.access.ready()?.as_ref()?;
         let agent = offer.first_askable.ready()?.clone()?;
-        (is_open_to_all & self.is_untouched()).then_some(Offered {
+        (lets_anyone_in(access) & self.is_untouched()).then_some(Offered {
             agent,
             sent: self.jobs_sent.get(&page).copied(),
         })

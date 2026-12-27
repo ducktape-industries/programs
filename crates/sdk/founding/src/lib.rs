@@ -72,6 +72,11 @@ pub fn files_roots() -> Vec<files::paths::Root> {
             depth: 2,
             owner: Some(Owner::Program(chat::PROGRAM.into())),
         },
+        Root {
+            name: pages::FILES_ROOT.into(),
+            depth: 1,
+            owner: Some(Owner::Program(pages::PROGRAM.into())),
+        },
     ]
 }
 

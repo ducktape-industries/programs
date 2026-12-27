@@ -100,10 +100,8 @@ fn read_block(
         return list(source, lines, at, names);
     }
     if let Some((alt, url)) = image(trimmed) {
-        let kind = Kind::Image {
-            url: url.to_owned(),
-        };
-        return (vec![Node::new(kind, read_inline(alt, names))], at + 1);
+        let node = Node::new(Kind::Image { url }, read_inline(alt, names));
+        return (vec![node], at + 1);
     }
     if let Some(link) = embedded(trimmed) {
         let kind = Kind::Embed {
@@ -442,12 +440,58 @@ fn list_entry(
     (node, next)
 }
 
-fn image(line: &str) -> Option<(&str, &str)> {
+/// The line's one image: its words, whose brackets pair, and its address, whose parentheses pair or
+/// stand behind a backslash.
+fn image(line: &str) -> Option<(&str, String)> {
     let rest = line.strip_prefix("![")?.strip_suffix(')')?;
-    let split = rest.find("](")?;
-    let (alt, url) = (&rest[..split], &rest[split + 2..]);
-    let one_image = !alt.contains(']') & !url.contains('(') & !url.contains(')');
-    one_image.then_some((alt, url))
+    let mut open = 0_usize;
+    for (at, sign) in unescaped(rest) {
+        let address = rest[at..].strip_prefix("](");
+        let address = address.filter(|address| (open == 0) & pairs(address));
+        if let Some(address) = address {
+            return Some((&rest[..at], address_of(address)));
+        }
+        match sign {
+            '[' => open += 1,
+            ']' => open = open.saturating_sub(1),
+            _ => {}
+        }
+    }
+    None
+}
+
+fn unescaped(text: &str) -> impl Iterator<Item = (usize, char)> {
+    let mut is_escaped = false;
+    text.char_indices().filter(move |(_, sign)| {
+        let escapes = !is_escaped & (*sign == '\\');
+        let is_plain = !is_escaped & !escapes;
+        is_escaped = escapes;
+        is_plain
+    })
+}
+
+/// Whether every parenthesis of `text` closes or is closed.
+pub(super) fn pairs(text: &str) -> bool {
+    let mut open = 0_usize;
+    for (_, sign) in unescaped(text) {
+        match sign {
+            '(' => open += 1,
+            ')' if open == 0 => return false,
+            ')' => open -= 1,
+            _ => {}
+        }
+    }
+    open == 0
+}
+
+fn address_of(written: &str) -> String {
+    let mut address = String::with_capacity(written.len());
+    let mut signs = written.chars().peekable();
+    while let Some(sign) = signs.next() {
+        let behind = |next: &char| (sign == '\\') & matches!(next, '(' | ')' | '\\');
+        address.push(signs.next_if(behind).unwrap_or(sign));
+    }
+    address
 }
 
 fn embedded(line: &str) -> Option<String> {

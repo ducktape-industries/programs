@@ -172,7 +172,7 @@ pub(crate) fn act(key: &KeyState, menu: MenuKeys) -> Option<Act> {
 
 type Make = fn() -> Kind;
 
-pub(crate) const KINDS: [(&str, &str, Make); 13] = [
+pub(crate) const KINDS: [(&str, &str, Make); 14] = [
     ("Text", "pilcrow", || Kind::Paragraph),
     ("Heading 1", "heading-1", || Kind::Heading(1)),
     ("Heading 2", "heading-2", || Kind::Heading(2)),
@@ -183,6 +183,7 @@ pub(crate) const KINDS: [(&str, &str, Make); 13] = [
         number: 1,
     }),
     ("To-do", "square-check", || Kind::Todo { indent: 0 }),
+    ("Image", "image", || Kind::Image { url: String::new() }),
     ("Toggle", "chevron-right", || Kind::Toggle { open: false }),
     ("Quote", "quote", || Kind::Quote),
     ("Callout", "info", || Kind::Callout("NOTE".into())),

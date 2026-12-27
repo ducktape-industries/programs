@@ -903,7 +903,8 @@ picture and draws it at no more than the window's pixels. Until it lands
 the image draws its `with_loading` child, and its `with_fallback` child
 where the read or the decode fails. The view's memory holds the ids
 alone, whatever the picture's size; its width and height for layout come
-from the first blob's header (`picture::picture_size`). A picture people zoom
+from the first blob's header (`picture::picture_size`), a photo's as it stands
+upright, since a camera may write one on its side. A picture people zoom
 into by hand keeps a `closer::Closer`, and `closer::InRoom` says what a zoom
 round a point or a move makes of it, never past the picture's edges, and where
 it lies then. What preview each

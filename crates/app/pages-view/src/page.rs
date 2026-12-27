@@ -493,6 +493,7 @@ mod tests {
     mod message_links;
     mod offer;
     mod opening;
+    mod pictures;
     mod sub_page;
     mod ticks;
     mod tree_keys;

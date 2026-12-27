@@ -38,7 +38,8 @@ pub fn format_of(bytes: &[u8]) -> Option<ImageFormat> {
 // A picture's width and height in pixels, as its header names them: a
 // PNG's IHDR, a GIF's logical screen, a BMP's info header, a JPEG's frame
 // (SOFn), a WebP's VP8, VP8L or VP8X chunk, an SVG's root element. `None`
-// where it names none, or a side of zero.
+// where it names none, or a side of zero. A JPEG a camera wrote on its side,
+// as its EXIF orientation says, has the size it is drawn at: upright.
 pub fn picture_size(bytes: &[u8]) -> Option<(u32, u32)> {
     let size = match picture_format(bytes) {
         Some(ImageFormat::Png) => (be32(bytes, 16)?, be32(bytes, 20)?),
@@ -254,6 +255,7 @@ fn bmp_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
 
 fn jpeg_frame_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     let mut at = 2;
+    let mut on_its_side = false;
     loop {
         if *bytes.get(at)? != 0xff {
             return None;
@@ -263,11 +265,39 @@ fn jpeg_frame_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
             0xff => at += 1,
             0x01 | 0xd0..=0xd7 => at += 2,
             0xc0..=0xcf if !matches!(marker, 0xc4 | 0xc8 | 0xcc) => {
-                return Some((be16(bytes, at + 7)?, be16(bytes, at + 5)?));
+                let (width, height) = (be16(bytes, at + 7)?, be16(bytes, at + 5)?);
+                return Some(match on_its_side {
+                    true => (height, width),
+                    false => (width, height),
+                });
             }
-            _ => at += 2 + usize::try_from(be16(bytes, at + 2)?).ok()?,
+            _ => {
+                let next = at + 2 + usize::try_from(be16(bytes, at + 2)?).ok()?;
+                let exif = (marker == 0xe1).then(|| bytes.get(at + 4..next)).flatten();
+                if let Some(turn) = exif.and_then(exif_orientation) {
+                    on_its_side = matches!(turn, 5..=8);
+                }
+                at = next;
+            }
         }
     }
+}
+
+fn exif_orientation(segment: &[u8]) -> Option<u32> {
+    type Read = fn(&[u8], usize) -> Option<u32>;
+    const ORIENTATION: u32 = 0x0112;
+    let tiff = segment.strip_prefix(b"Exif\0\0")?;
+    let (half, word): (Read, Read) = match tiff.get(..4)? {
+        b"II*\0" => (le16, le32),
+        b"MM\0*" => (be16, be32),
+        _ => return None,
+    };
+    let fields = tiff.get(usize::try_from(word(tiff, 4)?).ok()?..)?;
+    let count = usize::try_from(half(fields, 0)?).ok()?;
+    (0..count)
+        .map(|nth| 2 + nth * 12)
+        .find(|field| half(fields, *field) == Some(ORIENTATION))
+        .and_then(|field| half(fields, field + 8))
 }
 
 fn webp_canvas_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
@@ -329,6 +359,37 @@ mod tests {
         assert_eq!(picture_size(&riff(b"VP8L", &lossless)), Some((640, 480)));
         let canvas: [u8; 10] = [0, 0, 0, 0, 0x7f, 0x02, 0x00, 0xdf, 0x01, 0x00];
         assert_eq!(picture_size(&riff(b"VP8X", &canvas)), Some((640, 480)));
+    }
+
+    #[test]
+    fn a_photo_written_on_its_side_has_the_size_it_is_drawn_at() {
+        let photo = |tiff: &[u8]| {
+            let exif = [b"Exif\0\0", tiff].concat();
+            let length = (exif.len() as u16 + 2).to_be_bytes();
+            let frame: [u8; 10] = [0xff, 0xc0, 0x00, 0x11, 0x08, 0x01, 0xe0, 0x02, 0x80, 0x03];
+            let start: [u8; 4] = [0xff, 0xd8, 0xff, 0xe1];
+            [start.as_slice(), &length, &exif, &frame].concat()
+        };
+        let little = |turn: u8| {
+            let make: [u8; 12] = [0x0f, 1, 2, 0, 4, 0, 0, 0, b'a', b'b', b'c', 0];
+            let orientation: [u8; 12] = [0x12, 1, 3, 0, 1, 0, 0, 0, turn, 0, 0, 0];
+            photo(&[b"II*\0\x08\0\0\0\x02\0".as_slice(), &make, &orientation].concat())
+        };
+        let big = |turn: u8| {
+            let orientation: [u8; 12] = [1, 0x12, 0, 3, 0, 0, 0, 1, 0, turn, 0, 0];
+            photo(&[b"MM\0*\0\0\0\x08\0\x01".as_slice(), &orientation].concat())
+        };
+        for turn in 1..=4 {
+            assert_eq!(picture_size(&little(turn)), Some((640, 480)), "{turn}");
+            assert_eq!(picture_size(&big(turn)), Some((640, 480)), "{turn}");
+        }
+        for turn in 5..=8 {
+            assert_eq!(picture_size(&little(turn)), Some((480, 640)), "{turn}");
+            assert_eq!(picture_size(&big(turn)), Some((480, 640)), "{turn}");
+        }
+        for untold in [b"II*\0\xff\0\0\0".as_slice(), b"II*\0", b"XX"] {
+            assert_eq!(picture_size(&photo(untold)), Some((640, 480)));
+        }
     }
 
     #[test]

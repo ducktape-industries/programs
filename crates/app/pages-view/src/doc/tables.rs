@@ -156,18 +156,28 @@ impl Doc {
         Some(Place::Block(table))
     }
 
-    pub(crate) fn set_down(&mut self, id: BlockId, kind: Kind) -> Option<Place> {
-        let is_a_table = kind.is_table();
-        let row = self.row(id)?;
-        let holds_nothing = row.block.inline.text.is_empty() & row.children.is_empty();
-        let gives_its_place = holds_nothing & (row.block.kind != Kind::Title);
-        let made = match gives_its_place {
+    /// Whether what is set down at `id` takes its place: a line that holds nothing, but the title's.
+    pub(crate) fn gives_its_place(&self, id: BlockId) -> bool {
+        self.row(id).is_some_and(|row| {
+            let is_a_line = row.block.kind.has_field() & (row.block.kind != Kind::Title);
+            is_a_line & row.block.inline.text.is_empty() & row.children.is_empty()
+        })
+    }
+
+    /// Puts a block of `kind` in the place of the empty line `id`, or under what `id` holds.
+    pub(super) fn puts_at(&mut self, id: BlockId, kind: Kind) -> Option<BlockId> {
+        match self.gives_its_place(id) {
             true => {
                 self.turn_into(id, kind);
-                id
+                Some(id)
             }
-            false => self.add_after(id, kind)?,
-        };
+            false => self.add_after(id, kind),
+        }
+    }
+
+    pub(crate) fn set_down(&mut self, id: BlockId, kind: Kind) -> Option<Place> {
+        let is_a_table = kind.is_table();
+        let made = self.puts_at(id, kind)?;
         if is_a_table {
             return self.words_of(made, true);
         }

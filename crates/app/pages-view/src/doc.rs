@@ -4,6 +4,7 @@
 mod grid;
 mod numbers;
 mod past;
+mod pictures;
 mod tables;
 
 pub(crate) use tables::Ask;
@@ -504,6 +505,14 @@ impl Doc {
 
     pub(crate) fn key(&self) -> Key {
         (self.by, self.page.id)
+    }
+
+    /// Whether the page is in the home of an account other than the one here, which alone writes in it.
+    pub(crate) fn is_anothers(&self) -> bool {
+        match self.page.place {
+            pages_contract::Place::Shared => false,
+            pages_contract::Place::Home(owner) => self.by != Some(owner),
+        }
     }
 
     pub(crate) fn next_edit(&mut self, seated: bool) -> Option<(u64, Vec<BlockEdit>)> {
@@ -1008,10 +1017,10 @@ impl Doc {
     fn neighbour(&self, id: u64, after: bool) -> Option<u64> {
         let drawn = self.drawn();
         let at = drawn.iter().position(|row| row.id == id)?;
-        let takes_text = |row: &&&Row| row.takes_text();
+        let is_written_in = |row: &&&Row| row.block.kind.has_field();
         let found = match after {
-            true => drawn[at + 1..].iter().find(takes_text),
-            false => drawn[..at].iter().rev().find(takes_text),
+            true => drawn[at + 1..].iter().find(is_written_in),
+            false => drawn[..at].iter().rev().find(is_written_in),
         };
         found.map(|row| row.id)
     }

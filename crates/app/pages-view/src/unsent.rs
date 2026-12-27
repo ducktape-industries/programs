@@ -189,12 +189,18 @@ impl Pages {
 
     pub(crate) fn edited(&mut self, cx: &mut Context<Self>) {
         self.open_page.folding = None;
-        if let Some(doc) = &mut self.doc {
+        if let Some(key) = self.open_key() {
+            self.edited_on(key, cx);
+        }
+    }
+
+    pub(crate) fn edited_on(&mut self, key: Key, cx: &mut Context<Self>) {
+        if let Some(doc) = self.held(key) {
             doc.count_on();
             doc.saving = Saving::Edited;
         }
-        self.notes_the_step();
-        self.save(cx);
+        self.notes_the_step_on(key);
+        self.save_page(key, cx);
     }
 
     pub(crate) fn save(&mut self, cx: &mut Context<Self>) {
@@ -226,7 +232,7 @@ impl Pages {
 
     fn let_go(&mut self, key: Key, cx: &mut Context<Self>) {
         let answered = (self.left.get(&key)).is_some_and(|doc| doc.saving == Saving::Saved);
-        if answered {
+        if answered & !self.uploads.go_to(key) {
             self.left.remove(&key);
         }
         self.stand_pages(cx);
@@ -237,12 +243,16 @@ impl Pages {
         self.open_page = OpenPage::default();
         let Some(doc) = self.doc.take() else { return };
         self.toggles.insert(doc.page.id, doc.unfolded());
+        self.uploads.left(doc.key());
         self.left.insert(doc.key(), doc);
         self.drop_saved(cx);
     }
 
-    fn drop_saved(&mut self, cx: &mut Context<Self>) {
-        self.left.retain(|_, doc| doc.saving != Saving::Saved);
+    /// Lets go of the pages left that wait for nothing: no answer, and no picture on its way there.
+    pub(crate) fn drop_saved(&mut self, cx: &mut Context<Self>) {
+        let uploads = &self.uploads;
+        self.left
+            .retain(|key, doc| (doc.saving != Saving::Saved) | uploads.go_to(*key));
         self.stand_pages(cx);
     }
 

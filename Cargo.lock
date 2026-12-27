@@ -2297,7 +2297,6 @@ dependencies = [
  "sha2 0.10.9",
  "store",
  "trust-view",
- "unicode-normalization",
  "valset",
  "view",
  "vote-view",
@@ -3474,6 +3473,7 @@ name = "file-reads"
 version = "0.1.0"
 dependencies = [
  "files-contract",
+ "unicode-normalization",
  "view",
 ]
 

@@ -70,7 +70,7 @@ fn block(tree: &Tree, id: BlockId, node: &Node, below: Vec<Block>) -> Vec<Block>
         Kind::Code { lang } => Block::Code(lang.clone(), node.text.clone()),
         Kind::Raw => Block::Code(String::new(), node.text.clone()),
         Kind::Divider => Block::Rule,
-        Kind::Image { url } => Block::Paragraph(link(&node.text, url)),
+        Kind::Image { url } if !url.is_empty() => Block::Paragraph(link(&node.text, url)),
         Kind::Embed { link: to, .. } => Block::Paragraph(link("", to)),
         _ => Block::Paragraph(words(node)),
     };

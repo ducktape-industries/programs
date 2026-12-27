@@ -103,11 +103,15 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
 - **A table grows by the keys** (`doc/tables.rs`): Enter goes to the cell below and past the last row
   makes a new one; Backspace at the start of a cell takes an empty row away, and from the first row of
   a table nobody wrote in the table itself, which is a paragraph again. A table whose cells hold words
-  takes no other kind, since none has a place for them. A table or a divider picked in an empty block
-  takes that block's place, else it stands right under it, and the caret goes on in the table's first
-  cell or below the divider.
-- **A paste takes words** and lands them as blocks. A clipboard that holds none, or that a browser does
-  not hand over, is said over the page, since the key alone would show nothing.
+  takes no other kind, since none has a place for them. A table, a divider or a picture picked in an
+  empty block takes that block's place, else it stands right under it, and the caret goes on in the
+  table's first cell, or below the divider or the picture.
+- **A paste takes words** and lands them as blocks, or pictures ("Pictures put in a page"). A clipboard
+  that holds neither, or that a browser does not hand over, is said over the page, since the key alone
+  would show nothing.
+- **Backspace under a picture and Delete over one** choose it, as Escape would, and take the line they
+  were pressed in with them where it holds nothing. A picture has no field, so words joined to it
+  would go into its name, which nobody sees (`Doc::picture_beside`).
 - **Escape chooses the block** the words are in. ↑ and ↓ then choose any block, those with no words
   among them (a picture, a divider, an embed), Shift takes more, Ctrl or ⌘ with Shift moves what is
   chosen, Delete takes it off, Ctrl or ⌘ with C copies it, with Shift and M comments on it, and Enter
@@ -656,6 +660,47 @@ the `CreatePage` and the `Edit` go as one `op.bulk` (`crates/app/pages-view/src/
 a refusal is the edit's, and a link taken out before it was saved makes no page. A network that runs no bulk yet
 (`view::bulk`) takes the two in turn. Where the `Edit` is refused there after the page was made, the page stands under
 its parent, and the next edit links that page: its number is the view's own, so `already_exists` is the page made before.
+
+### Pictures put in a page
+
+A picture's place is a block of the page from the start: an `Image` with no address, named as its file
+is. The page alone holds that place, so whoever moves it, writes around it or deletes it does what
+they do to any block, and what went wrong with a picture leaves a place to choose another in, never a
+picture that does not open. A file picked from the `/` menu, pasted, or let go over a line goes these
+steps (`crates/app/pages-view/src/pictures.rs`):
+
+1. Its first bytes say whether it is a picture the page draws. One that is not is named over the page,
+   and the others go on without it. No place is set down before that, nor before a picker is
+   answered, so one closed without a choice leaves nothing.
+2. Its place is set down: where the caret was as it was asked for, with a line under it to go on in;
+   under the line it was let go over, the writer staying where they are; or at the page's end where
+   that line went meanwhile. A page left by then takes none, which is said over whatever is open.
+3. Its bytes go to the network (`op.put`), the place showing the picture as the host gave it under a
+   ring of how much is up.
+4. Once pages holds the place, files takes the picture at `/pages/<page>/<a number of its own>/<its
+   name>` (`FILES_ROOT`), and the block takes that path for its address. Where pages did not take the
+   place, the picture stops there.
+
+A place deleted, or given another kind, before step 4 ends what goes up to it. So a picture taken out
+again, or one whose place pages refused, never comes to be in files, which everyone reads. Once files
+is asked nothing calls that back: where the place went meanwhile the file is removed by a second
+commit. A page left goes on taking its pictures: it is kept like one with an edit unanswered. One that
+does not go up says why in its place, with **Choose a picture** beside it, or on whatever is open where
+the page was left. The address is no act of the writer's, so it is no step of the ones below: each step
+that knew the place empty is told what stands in it (`Past::filled`), and taking back and making again
+never bring back an empty one.
+
+**A page only some may open takes no picture yet**, and says so. files hands a file to whoever asks for
+it and has no way yet to keep one to a page's readers, so a picture of a Personal Workspace's page
+would be everyone's. The view goes by the page's own `Discussable`, which it reads again as it moves
+and which the offer on an empty page goes by too: before a picker opens, once the files are seen, and
+right before step 4, as the page may be kept from others while a picture goes up.
+A page in another account's home takes none from anyone else, since pages would refuse its place, and
+that is said before a picker opens too (`Doc::is_anothers`).
+
+Words pasted win over a picture that came with them, since a sheet or a document copies its words with
+a picture of themselves. Where the text only names the files, as a file manager's does, the pictures
+are what was copied (`file_reads::picked::only_names`).
 
 ### Taking back what was done
 

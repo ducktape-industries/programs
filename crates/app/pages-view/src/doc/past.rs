@@ -262,6 +262,19 @@ impl Past {
         self.acts.push(act.clone());
     }
 
+    /// The place of a picture, `block`, was filled: every step that has it empty says what it `now`
+    /// says instead.
+    pub(super) fn filled(&mut self, block: BlockId, now: &Rc<Says>) {
+        let steps = self.done.iter_mut().chain(&mut self.taken_back);
+        let sides = steps.flat_map(|step| [&mut step.before, &mut step.after]);
+        for laid in sides.chain([&mut self.stood]) {
+            let is_empty = says_in(laid, block).is_some_and(|says| says.kind.awaits_its_picture());
+            if is_empty {
+                say_in(laid, block, Rc::clone(now));
+            }
+        }
+    }
+
     fn steps(&mut self, way: Way) -> (&mut Vec<Step>, &mut Vec<Step>) {
         match way {
             Way::Back => (&mut self.done, &mut self.taken_back),

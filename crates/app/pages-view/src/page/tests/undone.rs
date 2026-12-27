@@ -1,9 +1,9 @@
 //! What one ⌘Z brings back, pressed where the keyboard is: the newest thing this writer did,
 //! whatever it was, with what somebody else wrote meanwhile left as it stands.
 use pages::{BlockEdit, BlockId, Kind, Style};
-use view::methods::ClipboardRead;
+use view::methods::ClipboardFiles;
 
-use super::two_writers::{ADA, BO, Desk, Net, put, settle};
+use super::two_writers::{ADA, BO, Desk, Net, copied, put, settle};
 use crate::hand::field_id;
 use crate::linking::FIELD;
 use crate::sync::Tree;
@@ -107,17 +107,17 @@ fn on(words: &[&str]) -> (Net, Desk) {
 }
 
 impl Desk {
-    fn undoes(&mut self) {
+    pub(super) fn undoes(&mut self) {
         self.cx.simulate_undo();
         self.cx.run_until_parked();
     }
 
-    fn makes_again(&mut self) {
+    pub(super) fn makes_again(&mut self) {
         self.cx.simulate_redo();
         self.cx.run_until_parked();
     }
 
-    fn writes_in(&mut self, block: BlockId) {
+    pub(super) fn writes_in(&mut self, block: BlockId) {
         self.cx.simulate_focus(&field_id(block));
         self.cx.run_until_parked();
     }
@@ -151,16 +151,11 @@ impl Desk {
     }
 
     fn pastes(&mut self, block: BlockId, at: usize, text: &'static str) {
-        let copied = move |_| {
-            Ok(view::methods::Clipboard {
-                text: text.to_owned(),
-            })
-        };
-        self.cx.host().handle::<ClipboardRead>(copied);
+        (self.cx.host()).handle::<ClipboardFiles>(move |_| Ok(copied(text)));
         self.presses_at(block, at, "ctrl-v");
     }
 
-    fn chosen(&self) -> Vec<BlockId> {
+    pub(super) fn chosen(&self) -> Vec<BlockId> {
         self.pages
             .read(|view| view.open_page.selected.ids().to_vec())
     }

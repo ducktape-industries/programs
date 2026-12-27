@@ -12,6 +12,8 @@ pub(crate) trait Shape {
     fn is_table(&self) -> bool;
     fn has_field(&self) -> bool;
     fn is_a_picture(&self) -> bool;
+    /// It is a picture's place with no picture in it yet.
+    fn awaits_its_picture(&self) -> bool;
     fn takes_the_caret(&self) -> bool;
     fn kept_widths(&self) -> &[u32];
     fn sized(&self, widths: Vec<u32>) -> Option<Kind>;
@@ -85,6 +87,10 @@ impl Shape for Kind {
 
     fn is_a_picture(&self) -> bool {
         matches!(self, Kind::Code { lang } if fence_view::draws(lang))
+    }
+
+    fn awaits_its_picture(&self) -> bool {
+        matches!(self, Kind::Image { url } if url.is_empty())
     }
 
     fn takes_the_caret(&self) -> bool {

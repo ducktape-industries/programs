@@ -2,7 +2,7 @@
 //! by their indent, tables from their rows and cells, toggles with their blocks inside.
 use super::Node;
 use super::inline::write_inline;
-use super::read::list_marker;
+use super::read::{list_marker, pairs};
 use crate::Kind;
 
 pub fn write(nodes: &[Node]) -> String {
@@ -83,9 +83,24 @@ fn written(node: &Node, lead: usize) -> String {
         }
         Kind::Divider => "---".to_owned(),
         Kind::Table { aligns } | Kind::SizedTable { aligns, .. } => table(&node.children, aligns),
-        Kind::Image { url } => format!("![{words}]({url})"),
+        Kind::Image { url } => format!("![{words}]({})", address(url)),
         Kind::Raw => node.text.clone(),
         Kind::Embed { link, .. } => format!("<{link}>"),
+    }
+}
+
+/// An image's address as it reads back: as it is, or with a backslash before each parenthesis and
+/// each backslash where its parentheses do not pair.
+fn address(url: &str) -> String {
+    let reads_back = !url.contains('\\') & pairs(url);
+    match reads_back {
+        true => url.to_owned(),
+        false => (url.chars())
+            .flat_map(|sign| {
+                let guard = matches!(sign, '(' | ')' | '\\').then_some('\\');
+                guard.into_iter().chain([sign])
+            })
+            .collect(),
     }
 }
 

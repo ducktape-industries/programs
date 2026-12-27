@@ -264,7 +264,7 @@ pub(super) fn paragraph() -> String {
     crate::hand::field_id(crate::blocks::mint(&mut 7))
 }
 
-fn refuses(cx: &TestAppContext, why: &'static str) {
+pub(super) fn refuses(cx: &TestAppContext, why: &'static str) {
     cx.host().handle::<Send>(move |op| match op {
         pages::Op::Edit { .. } => Ok(Submitted::Refused {
             frame: FRAME,

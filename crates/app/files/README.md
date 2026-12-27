@@ -54,9 +54,10 @@ names the guard that decides a path and its key in ownership, `guarded/<path>` a
 bytes: `Effective` with that key answers who writes there, and `Relink` with it puts the path under
 another policy of its owner's. A guard on a folder does not reach the paths beneath it that keep one
 of their own, which `GuardedBeneath { path, page }` names. On a network whose files keep a root for a
-program (`Root`, as a founding gives chat), what an account puts beneath it, such as a file beneath a
-chat message (`/chat/<channel>/<message>/…`), is guarded for its creator as it is written, as the
-message reads it where it stands. A file is put there for a message that may go again without its
+program (`Root`, as a founding gives chat and pages), what an account puts beneath it, such as a file
+beneath a chat message (`/chat/<channel>/<message>/…`) or a picture in a page
+(`/pages/<page>/<number>/…`), is guarded for its creator as it is written, as the message or the page
+reads it where it stands. A file is put there for a message that may go again without its
 creator, so its meta may name the program that takes it out (`TAKEN_OUT_BY`, `source.taken-out-by`):
 that program writes it too, by one policy of the creator's for all they put so, which files has
 ownership record as it writes the guard (`Adopt`), in place of the creator's default policy. A name

@@ -11,7 +11,7 @@ use crate::block::Kind;
 use crate::edit::Target;
 use crate::inline::Inline;
 use crate::sync::{Sync, Tree};
-use crate::unsent::{Key, Saving};
+use crate::unsent::Key;
 use crate::{Pages, store, words};
 
 pub(crate) type Unmade = BTreeSet<PageId>;
@@ -43,11 +43,9 @@ impl Pages {
             mark: Mark::Link(url),
         });
         row.reseed(link);
-        doc.saving = Saving::Edited;
         self.unmade.insert(page);
         self.unfolded.insert(key.1);
-        self.notes_the_step_on(key);
-        self.save_page(key, cx);
+        self.edited_on(key, cx);
     }
 
     fn unmade_in(&mut self, key: Key, tree: fn(&Sync) -> &Tree) -> Vec<PageId> {

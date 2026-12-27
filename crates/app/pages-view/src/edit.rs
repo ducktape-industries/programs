@@ -3,9 +3,10 @@
 //! and links.
 use std::collections::BTreeMap;
 
+use file_reads::picked::only_names;
 use pages_contract::{TITLE, text};
 use view::accounts::{Found, Names, Principal};
-use view::methods::{ClipboardRead, ClipboardWrite};
+use view::methods::{ClipboardFiles, ClipboardWrite, Pasted};
 use view::prelude::*;
 use view::wire::{self, ChangedBy, Mark, TextChange, TextMark, TextRange, WidgetCommand};
 
@@ -16,7 +17,9 @@ use crate::find::Place;
 use crate::focus::Focus;
 use crate::inline::Inline;
 use crate::open_page::Picture;
+use crate::pictures::{Held, To, look_at};
 use crate::pointer::{Pointer, Selection};
+use crate::unsent::Key;
 use crate::{Menu, MenuKind, Pages, Side, words};
 
 impl Pages {
@@ -172,6 +175,15 @@ impl Pages {
         else {
             return;
         };
+        let comes_to = match act {
+            Act::JoinBack | Act::JoinForward => {
+                (self.doc.as_ref()).and_then(|doc| doc.picture_beside(id, act == Act::JoinForward))
+            }
+            _ => None,
+        };
+        if let Some(picture) = comes_to {
+            return self.comes_to_a_picture(id, picture, window, cx);
+        }
         let Some(doc) = &mut self.doc else { return };
         let landed = match act {
             Act::Split if id == TITLE => doc.split(id, selection.end..selection.end),
@@ -194,27 +206,7 @@ impl Pages {
                 self.save(cx);
                 return cx.notify();
             }
-            Act::Paste => {
-                let (ask, here) = (cx.host().ask::<ClipboardRead>(()), self.open_key());
-                cx.land(ask, move |view, clip, cx| {
-                    if view.open_key() != here {
-                        return;
-                    }
-                    match clip {
-                        Ok(clip) if clip.text.is_empty() => {
-                            view.note = Some(words::NO_TEXT_TO_PASTE.to_owned());
-                        }
-                        Ok(clip) => {
-                            (view.note).take_if(|said| said.as_str() == words::NO_TEXT_TO_PASTE);
-                            view.pasted(id, clip.text, cx);
-                        }
-                        Err(refusal) => view.note = Some(view::design::sentence(&refusal)),
-                    }
-                    cx.notify();
-                })
-                .detach();
-                return;
-            }
+            Act::Paste => return self.paste_clipboard(id, cx),
             Act::Copy => {
                 let words = doc.copy_words(id, selection);
                 if let Some(words) = words.filter(|words| !words.is_empty()) {
@@ -266,6 +258,22 @@ impl Pages {
         }
         self.open_page.menu = None;
         cx.notify();
+    }
+
+    /// The keys come to a picture as to a block, and take the line they left with them if it was empty.
+    fn comes_to_a_picture(
+        &mut self,
+        from: u64,
+        picture: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = &mut self.doc else { return };
+        if doc.gives_its_place(from) {
+            doc.remove_row(from);
+            self.edited(cx);
+        }
+        self.select_by_keys(picture, picture, window, cx);
     }
 
     fn step_words(&mut self, from: Place, down: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -336,6 +344,51 @@ impl Pages {
         self.edited(cx);
         self.brings_to_words(place, window);
         cx.notify();
+    }
+
+    fn paste_clipboard(&mut self, id: u64, cx: &mut Context<Self>) {
+        let Some(here) = self.open_key() else { return };
+        let ask = cx.host().ask::<ClipboardFiles>(());
+        cx.land(ask, move |view, clip, cx| {
+            match clip {
+                Ok(clip) => view.takes_clip(here, id, clip, cx),
+                Err(refusal) if view.is_open(here) => {
+                    view.note = Some(view::design::sentence(&refusal));
+                }
+                Err(_) => {}
+            }
+            cx.notify();
+        })
+        .detach();
+    }
+
+    /// Words win over a picture that came with them, but for those that only name the files.
+    fn takes_clip(&mut self, here: Key, id: u64, clip: Pasted, cx: &mut Context<Self>) {
+        let files = Held::each(&cx.host(), clip.files);
+        let text = clip.text;
+        if !self.is_open(here) {
+            return;
+        }
+        if files.is_empty() & text.is_empty() {
+            self.note = Some(words::NOTHING_TO_PASTE.to_owned());
+            return;
+        }
+        (self.note).take_if(|said| said.as_str() == words::NOTHING_TO_PASTE);
+        let names: Vec<&str> = files.iter().map(Held::name).collect();
+        let is_words = files.is_empty() | !only_names(&text, &names);
+        if is_words {
+            return self.pasted(id, text, cx);
+        }
+        let looked = look_at(cx.host(), here.1, files);
+        cx.hear(looked, move |view, seen, cx| {
+            let is_words = seen.is_no_picture() & !text.is_empty();
+            match (is_words, view.is_open(here)) {
+                (true, true) => view.pasted(id, text, cx),
+                (true, false) => {}
+                (false, _) => view.puts(here, To::Caret(id), seen, cx),
+            }
+        })
+        .detach();
     }
 
     fn pasted(&mut self, id: u64, text: String, cx: &mut Context<Self>) {
@@ -490,14 +543,18 @@ impl Pages {
         let (head, tail) = (inline.slice(0..typed.start), inline.slice(typed.end..end));
         let mut joined = head;
         match choice {
-            Choice::SubPage => {
+            Choice::SubPage | Choice::Block(_, _, Kind::Image { .. }) => {
+                let makes_a_page = choice == Choice::SubPage;
                 joined.append(&tail);
                 let at = typed.start;
                 let row = doc.row_mut(menu.row).expect("the menu's row");
                 let ask = row.hand().put(joined, taken(at, typed.end), Some(at));
                 self.notes_the_step();
                 self.land(Caret { row: menu.row, at }, Vec::from_iter(ask), window);
-                return self.sub_page_from(menu.row, cx);
+                if makes_a_page {
+                    return self.sub_page_from(menu.row, cx);
+                }
+                self.picks_pictures(To::Caret(menu.row), cx);
             }
             Choice::Block(_, _, kind) => {
                 joined.append(&tail);

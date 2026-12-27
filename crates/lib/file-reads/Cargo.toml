@@ -6,4 +6,5 @@ license.workspace = true
 
 [dependencies]
 files-contract = { path = "../../app/files/contract" }
+unicode-normalization.workspace = true
 view = { path = "../../sdk/view" }

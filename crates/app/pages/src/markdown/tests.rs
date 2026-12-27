@@ -176,6 +176,31 @@ fn what_is_written_reads_back_as_itself() {
     assert_eq!(read(&written, &names()), nodes);
 }
 
+#[test]
+fn an_image_reads_back_whatever_brackets_its_name_and_its_address_hold() {
+    for name in [
+        "image (2).png",
+        "[공지] 화면.png",
+        "[공지](1).png",
+        "1) 표지.png",
+        "a) (b.png",
+        "a](b).png",
+        "back\\slash (.png",
+    ] {
+        let kind = Kind::Image {
+            url: format!("/pages/1/2/{name}"),
+        };
+        let mut image = Node::empty(kind);
+        image.text = name.to_owned();
+        let written = write(std::slice::from_ref(&image));
+        assert_eq!(read(&written, &names()), [image], "{written}");
+    }
+    let empty = "![board.jpg]()";
+    assert_eq!(write(&read(empty, &names())), empty);
+    let two = "![a](x) and ![b](y)";
+    assert_eq!(kinds(&read(two, &names())), [Kind::Paragraph]);
+}
+
 fn spans(marks: &[(u32, u32, Style)]) -> Vec<Marked> {
     (marks.iter())
         .map(|(start, end, style)| Marked {

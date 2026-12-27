@@ -27,6 +27,7 @@ mod offer;
 mod open_page;
 mod page;
 mod page_lines;
+mod pictures;
 mod pieces;
 mod places;
 mod pointer;
@@ -146,6 +147,8 @@ pub struct Pages {
     pub(crate) doc: Option<Doc>,
     #[serde(default, with = "unsent::kept_left")]
     pub(crate) left: unsent::Left,
+    #[serde(skip)]
+    pub(crate) uploads: pictures::Uploads,
     #[serde(default)]
     pub(crate) unmade: sub_page::Unmade,
     #[serde(skip)]
@@ -238,6 +241,7 @@ impl Default for Pages {
             linkable: Default::default(),
             doc: None,
             left: BTreeMap::new(),
+            uploads: Default::default(),
             unmade: BTreeSet::new(),
             open_page: Default::default(),
             opening: None,
@@ -293,6 +297,7 @@ impl View for Pages {
         Capability::Chain,
         Capability::Op,
         Capability::Clipboard,
+        Capability::File,
         Capability::Link,
         Capability::Store,
         Capability::Blob,
@@ -346,6 +351,7 @@ impl Pages {
             self.settle_pictures(cx);
             self.settle_labels(cx);
         }
+        self.settle_uploads(cx);
         self.lay_lines(cx);
         self.settle_fresh(cx);
         self.settle_history(cx);
@@ -353,6 +359,7 @@ impl Pages {
         self.settle_showing(cx);
         self.settle_side(cx);
         self.settle_menu(cx);
+        self.settle_access(cx);
         self.settle_offer(cx);
         let asks = std::mem::take(&mut self.open_page.pending);
         let in_hand = self.open_page.focus.row();

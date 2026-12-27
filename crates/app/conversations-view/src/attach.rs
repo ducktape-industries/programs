@@ -460,7 +460,7 @@ impl Conversation {
         if size == 0 {
             return self.putting(target, id, Ok(Putting::Held(Vec::new())), cx);
         }
-        let blobs = attachments::blobs(file, size);
+        let blobs = file_reads::picked::chunks(file, size);
         let mut putting = cx.host().subscribe::<OpPut>(PutBlobs { blobs });
         let on = target.clone();
         let task = cx.spawn(async move |this, cx| {

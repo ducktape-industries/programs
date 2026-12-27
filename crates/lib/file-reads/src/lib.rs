@@ -1,5 +1,8 @@
 //! A file's bytes as a view reads them: files says which blobs hold the range (`Spans`), and the
-//! node hands those blobs over (`blob.get`). How files cuts a file is never read here.
+//! node hands those blobs over (`blob.get`). How files cuts a file is never read here. The way up, of
+//! a file a person picked, is `picked`.
+pub mod picked;
+
 use files_contract::{BlobId, Spans, ask};
 use view::Host;
 use view::host::{Error, malformed};

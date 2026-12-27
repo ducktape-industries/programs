@@ -16,6 +16,10 @@ pub use text::{Marked, Splice, Style};
 
 pub const PROGRAM: &str = "ducktape-industries/pages";
 
+/// The folder at files' root under which each page's pictures are put, in a folder of the page's
+/// number.
+pub const FILES_ROOT: &str = "pages";
+
 pub type PageId = u64;
 pub type BlockId = u64;
 
@@ -84,7 +88,8 @@ pub enum Kind {
     Row,
     /// A table's cell.
     Cell,
-    /// An image: `url` is its path in files, or a files link to it on this network.
+    /// An image: its words are its name, and `url` is its path in files or a files link to it on
+    /// this network, empty while its picture is yet to come.
     Image { url: String },
     /// Markdown kept as it is: HTML, front matter, definitions.
     Raw,

@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use conversations_contract::{Access, Readers};
 use pages_contract::BlockId;
 use view::prelude::*;
 
@@ -54,7 +55,29 @@ pub(crate) struct OpenPage {
     pub(crate) pending_focus: Option<BlockId>,
     pub(crate) struck: BTreeSet<BlockId>,
     pub(crate) offer: offer::Offer,
+    pub(crate) access: Reread<Option<Access>>,
     pub(crate) is_just_made: bool,
+}
+
+impl Pages {
+    pub(crate) fn settle_access(&mut self, cx: &mut Context<Self>) {
+        let Some((page, _)) = self.shown_page().zip(self.me) else {
+            return;
+        };
+        cx.stand(
+            self,
+            |view| &mut view.open_page.access,
+            store::who_reads(page),
+            |access| access,
+            |_, _| {},
+        );
+    }
+
+    /// Whether the page is known to be kept from others, as one in a Personal Workspace is.
+    pub(crate) fn is_kept_from_others(&self) -> bool {
+        let access = self.open_page.access.ready().and_then(Option::as_ref);
+        access.is_some_and(|access| access.readers != Readers::Anyone)
+    }
 }
 
 /// A page asked for: still being read, or why it is not here.
