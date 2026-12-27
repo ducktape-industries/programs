@@ -1,6 +1,7 @@
 //! What an agent sees: each image a message carries, `image_view` opens or a workspace answers, kept
-//! as its source (a files snapshot or a blob held for the conversation) by its frame, read and scaled
-//! once through `$reads` into a part blob later requests splice; or, where the model can't, words.
+//! as its source (a files snapshot or a blob held for the conversation) by its frame, and looked at
+//! once through `$reads`. Each request names a picture by the blobs that hold its bytes, which the
+//! model node reads: the file's own chunks, or a scaled copy's blob. One the model can't take is words.
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
@@ -8,16 +9,16 @@ use std::io::Cursor;
 use ::image::{DynamicImage, ImageFormat, Rgb, RgbImage, codecs::jpeg::JpegEncoder};
 use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Range, all, code};
 use abi::role::reads;
-use base64::Engine;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files_contract::{EntryInfo, Node};
+pub(crate) use model_wire::picture::{Format, dimensions, format};
 
 use crate::calls::refusal;
 use crate::state::{
-    CALL_PICTURES, HELD_PICTURES, HIDDEN, LOOKING, PICTURE_PARTS, PICTURE_WORDS, PICTURES, RUNNING,
-    THREADS, WITHHELD,
+    CALL_PICTURES, HELD_PICTURES, HIDDEN, LOOKING, PICTURE_WORDS, PICTURES, PICTURES_SHOWN,
+    RUNNING, THREADS, WITHHELD,
 };
-use crate::tools::files::{read_here, resolved, stat};
+use crate::tools::files::{chunks, hold_chunks, read_here, resolved, stat};
 use crate::turns::held_on;
 use crate::{Frame, PART, ThreadRow, Wire, wire};
 
@@ -82,12 +83,22 @@ pub struct Hidden {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct PicturePart {
+pub struct ShownPicture {
     pub wire: Wire,
     pub index: u64,
     pub label: String,
     pub media: String,
-    pub part: BlobId,
+    pub held: HeldPicture,
+}
+
+/// How the conversation holds a picture for its requests: the blobs of its bytes, `size` of them in
+/// all, which a request names; or the base64 a request splices, as pictures were held before that.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum HeldPicture {
+    Part(BlobId) = 0,
+    Bytes { blobs: Vec<BlobId>, size: u64 } = 1,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -102,6 +113,11 @@ pub(crate) enum Look {
         label: String,
         media: String,
         part: BlobId,
+    },
+    Kept {
+        label: String,
+        media: String,
+        blobs: Vec<BlobId>,
     },
     Sealed {
         label: String,
@@ -121,123 +137,8 @@ pub(crate) struct Unshown {
     pub index: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Format {
-    Png,
-    Jpeg,
-    Gif,
-    Webp,
-}
-
-impl Format {
-    pub(crate) fn media(self) -> &'static str {
-        match self {
-            Format::Png => "image/png",
-            Format::Jpeg => "image/jpeg",
-            Format::Gif => "image/gif",
-            Format::Webp => "image/webp",
-        }
-    }
-
-    pub(crate) fn extension(self) -> &'static str {
-        match self {
-            Format::Png => "png",
-            Format::Jpeg => "jpg",
-            Format::Gif => "gif",
-            Format::Webp => "webp",
-        }
-    }
-
-    fn codec(self) -> ImageFormat {
-        match self {
-            Format::Png => ImageFormat::Png,
-            Format::Jpeg => ImageFormat::Jpeg,
-            Format::Gif => ImageFormat::Gif,
-            Format::Webp => ImageFormat::WebP,
-        }
-    }
-}
-
 pub(crate) fn is_pdf(bytes: &[u8]) -> bool {
     bytes.starts_with(b"%PDF-")
-}
-
-pub(crate) fn format(bytes: &[u8]) -> Option<Format> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Some(Format::Png);
-    }
-    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        return Some(Format::Jpeg);
-    }
-    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        return Some(Format::Gif);
-    }
-    let webp = bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(&b"WEBP"[..]);
-    webp.then_some(Format::Webp)
-}
-
-fn be16(bytes: &[u8], at: usize) -> Option<u32> {
-    let pair = bytes.get(at..at + 2)?;
-    Some((u32::from(pair[0]) << 8) | u32::from(pair[1]))
-}
-
-fn le16(bytes: &[u8], at: usize) -> Option<u32> {
-    let pair = bytes.get(at..at + 2)?;
-    Some((u32::from(pair[1]) << 8) | u32::from(pair[0]))
-}
-
-fn le24(bytes: &[u8], at: usize) -> Option<u32> {
-    Some(le16(bytes, at)? | (u32::from(*bytes.get(at + 2)?) << 16))
-}
-
-fn be32(bytes: &[u8], at: usize) -> Option<u32> {
-    Some((be16(bytes, at)? << 16) | be16(bytes, at + 2)?)
-}
-
-fn le32(bytes: &[u8], at: usize) -> Option<u32> {
-    Some(le16(bytes, at)? | (le16(bytes, at + 2)? << 16))
-}
-
-pub(crate) fn dimensions(bytes: &[u8], format: Format) -> Option<(u32, u32)> {
-    match format {
-        Format::Png => match bytes.get(12..16)? == b"IHDR" {
-            true => Some((be32(bytes, 16)?, be32(bytes, 20)?)),
-            false => None,
-        },
-        Format::Gif => Some((le16(bytes, 6)?, le16(bytes, 8)?)),
-        Format::Jpeg => jpeg(bytes),
-        Format::Webp => webp(bytes),
-    }
-}
-
-fn jpeg(bytes: &[u8]) -> Option<(u32, u32)> {
-    let mut at = 2;
-    loop {
-        if *bytes.get(at)? != 0xFF {
-            return None;
-        }
-        let marker = *bytes.get(at + 1)?;
-        match marker {
-            0xFF => at += 1,
-            0x01 | 0xD0..=0xD7 => at += 2,
-            0xC0..=0xCF if !matches!(marker, 0xC4 | 0xC8 | 0xCC) => {
-                return Some((be16(bytes, at + 7)?, be16(bytes, at + 5)?));
-            }
-            _ => at += 2 + be16(bytes, at + 2)? as usize,
-        }
-    }
-}
-
-fn webp(bytes: &[u8]) -> Option<(u32, u32)> {
-    match bytes.get(12..16)? {
-        b"VP8 " => Some((le16(bytes, 26)? & 0x3FFF, le16(bytes, 28)? & 0x3FFF)),
-        b"VP8L" => {
-            let bits = le32(bytes, 21)?;
-            Some(((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1))
-        }
-        b"VP8X" => Some((le24(bytes, 24)? + 1, le24(bytes, 27)? + 1)),
-        _ => None,
-    }
 }
 
 pub(crate) fn of_message(
@@ -398,13 +299,13 @@ pub(crate) fn looks(
         };
         let refused = hidden.as_ref().filter(|hidden| frame.seq <= hidden.through);
         let key = (thread, frame.seq);
-        let (kept, other_wires): (Vec<PicturePart>, Vec<PicturePart>) = PICTURE_PARTS
+        let (kept, other_wires): (Vec<ShownPicture>, Vec<ShownPicture>) = PICTURES_SHOWN
             .get(ctx, &key)?
             .unwrap_or_default()
             .into_iter()
-            .partition(|part| part.wire == wire);
-        for part in &other_wires {
-            ctx.blob_release_lines(part_line(thread, frame.seq, part.index, part.wire));
+            .partition(|shown| shown.wire == wire);
+        for shown in &other_wires {
+            ctx.blob_release_lines(shown_line(thread, frame.seq, shown.index, shown.wire));
         }
         let mut shown = Vec::new();
         for (index, picture) in (0u64..).zip(&pictures) {
@@ -419,8 +320,8 @@ pub(crate) fn looks(
         let dropped_wires = !other_wires.is_empty();
         match (dropped_wires, kept.is_empty()) {
             (false, _) => {}
-            (true, true) => PICTURE_PARTS.remove(ctx, &key),
-            (true, false) => PICTURE_PARTS.put(ctx, &key, &kept),
+            (true, true) => PICTURES_SHOWN.remove(ctx, &key),
+            (true, false) => PICTURES_SHOWN.put(ctx, &key, &kept),
         }
         looks.insert(frame.seq, shown);
     }
@@ -441,7 +342,7 @@ pub(crate) fn looking(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
     Ok(live)
 }
 
-// the pictures of the frames a request reads afresh that keep neither a part nor words for `wire`,
+// the pictures of the frames a request reads afresh that are neither shown nor words on `wire` yet,
 // but those this drive asked for already
 pub(crate) fn unshown(
     ctx: &ExecCtx,
@@ -459,15 +360,15 @@ pub(crate) fn unshown(
             continue;
         }
         let key = (thread.id, seq);
-        let parts = PICTURE_PARTS.get(ctx, &key)?.unwrap_or_default();
+        let shown = PICTURES_SHOWN.get(ctx, &key)?.unwrap_or_default();
         let words = PICTURE_WORDS.get(ctx, &key)?.unwrap_or_default();
         for (index, picture) in (0u64..).zip(&pictures) {
             if !matches!(picture.source, PictureSource::File { .. }) {
                 continue;
             }
-            let imaged = parts
+            let imaged = shown
                 .iter()
-                .any(|part| part.wire == wire && part.index == index);
+                .any(|shown| shown.wire == wire && shown.index == index);
             let said = words
                 .iter()
                 .any(|kept| kept.wire == wire && kept.index == index);
@@ -479,8 +380,8 @@ pub(crate) fn unshown(
     Ok(unshown)
 }
 
-// each picture read and scaled off the block path, `$reads` asking harness `Look`, and what it
-// answers kept: the image as the part every request that shows it splices, else its words
+// each picture looked at off the block path, `$reads` asking harness `Look`, and what it answers kept:
+// the blobs every request that shows it names, else its words
 pub(crate) async fn show(
     ctx: &Ctx,
     thread: u64,
@@ -564,29 +465,52 @@ fn keep_seen(
         return Ok(());
     }
     let key = (thread, at.seq);
-    let text = match seen {
-        Seen::Image { label, media, data } => {
-            let mut kept = PICTURE_PARTS.get(ctx, &key)?.unwrap_or_default();
-            let shown = kept
-                .iter()
-                .any(|part| part.wire == wire && part.index == at.index);
-            if !shown {
-                let line = part_line(thread, at.seq, at.index, wire);
-                let part = ctx.blob_put_on(HashKind::Sha256, PART, data.into_bytes(), line)?;
-                kept.push(PicturePart {
-                    wire,
-                    index: at.index,
-                    label,
-                    media,
-                    part,
-                });
-                PICTURE_PARTS.put(ctx, &key, &kept);
+    let mut kept = PICTURES_SHOWN.get(ctx, &key)?.unwrap_or_default();
+    let shown = kept
+        .iter()
+        .any(|shown| shown.wire == wire && shown.index == at.index);
+    if shown {
+        return Ok(());
+    }
+    let line = shown_line(thread, at.seq, at.index, wire);
+    let (label, media, held) = match seen {
+        Seen::Words(text) => return keep_words(ctx, key, wire, at.index, text),
+        Seen::File {
+            label,
+            media,
+            size,
+            chunks,
+        } => match hold_chunks(ctx, &line, &chunks) {
+            Ok(()) => {
+                let blobs = chunks;
+                (label, media, HeldPicture::Bytes { blobs, size })
             }
-            return Ok(());
+            // files let a chunk go since a member read it: the next request has the picture read again
+            Err(error) if error.code == code::NOT_FOUND => {
+                ctx.blob_release_lines(line);
+                return Ok(());
+            }
+            Err(error) => return Err(error),
+        },
+        Seen::Copy {
+            label,
+            media,
+            bytes,
+        } => {
+            let size = bytes.len() as u64;
+            let blobs = vec![ctx.blob_put_on(HashKind::Sha256, PART, bytes, line)?];
+            (label, media, HeldPicture::Bytes { blobs, size })
         }
-        Seen::Words(text) => text,
     };
-    keep_words(ctx, key, wire, at.index, text)
+    kept.push(ShownPicture {
+        wire,
+        index: at.index,
+        label,
+        media,
+        held,
+    });
+    PICTURES_SHOWN.put(ctx, &key, &kept);
+    Ok(())
 }
 
 fn keep_words(
@@ -615,7 +539,7 @@ pub(crate) struct Pdf {
     index: u64,
 }
 
-// the largest PDF frame `seq` shows the model on `wire`, sized as the request carries it
+// the largest PDF frame `seq` shows the model on `wire`, sized as the base64 its provider is sent
 pub(crate) fn largest_pdf(
     ctx: &ExecCtx,
     thread: u64,
@@ -624,20 +548,23 @@ pub(crate) fn largest_pdf(
 ) -> Result<Option<Pdf>, Error> {
     let key = (thread, seq);
     let pictures = PICTURES.get(ctx, &key)?.unwrap_or_default();
-    let parts = PICTURE_PARTS.get(ctx, &key)?.unwrap_or_default();
-    let shown = parts
+    let shown = PICTURES_SHOWN.get(ctx, &key)?.unwrap_or_default();
+    let pdfs = shown
         .into_iter()
-        .filter(|part| part.wire == wire && part.media == model_wire::PDF);
-    let pdfs = shown.filter_map(|part| {
-        let at = usize::try_from(part.index).ok()?;
+        .filter(|shown| shown.wire == wire && shown.media == model_wire::PDF);
+    let pdfs = pdfs.filter_map(|shown| {
+        let at = usize::try_from(shown.index).ok()?;
         let picture = pictures.get(at)?;
-        let held = ctx.blob_get(part.part)?;
+        let size = match shown.held {
+            HeldPicture::Part(part) => ctx.blob_get(part)?.body.len() as u64,
+            HeldPicture::Bytes { size, .. } => size.div_ceil(3) * 4,
+        };
         Some(Pdf {
             name: picture.name.clone(),
-            size: held.body.len() as u64,
+            size,
             label: picture.label(),
             seq,
-            index: part.index,
+            index: shown.index,
         })
     });
     Ok(pdfs.max_by_key(|pdf| pdf.size))
@@ -652,12 +579,12 @@ pub(crate) fn leave_out(
     why: &str,
 ) -> Result<(), Error> {
     let key = (thread, pdf.seq);
-    let mut parts = PICTURE_PARTS.get(ctx, &key)?.unwrap_or_default();
-    parts.retain(|part| part.wire != wire || part.index != pdf.index);
-    ctx.blob_release_lines(part_line(thread, pdf.seq, pdf.index, wire));
-    match parts.is_empty() {
-        true => PICTURE_PARTS.remove(ctx, &key),
-        false => PICTURE_PARTS.put(ctx, &key, &parts),
+    let mut shown = PICTURES_SHOWN.get(ctx, &key)?.unwrap_or_default();
+    shown.retain(|shown| shown.wire != wire || shown.index != pdf.index);
+    ctx.blob_release_lines(shown_line(thread, pdf.seq, pdf.index, wire));
+    match shown.is_empty() {
+        true => PICTURES_SHOWN.remove(ctx, &key),
+        false => PICTURES_SHOWN.put(ctx, &key, &shown),
     }
     let text = format!("{}: not shown, {why}", pdf.label);
     keep_words(ctx, key, wire, pdf.index, text)
@@ -687,12 +614,12 @@ pub(crate) fn marks(looks: &Looks) -> Vec<(String, BlobId)> {
         .flatten()
         .filter_map(|look| match look {
             Look::Image { part, .. } => Some((crate::reading::mark(part), *part)),
-            Look::Words(_) | Look::Sealed { .. } => None,
+            Look::Words(_) | Look::Kept { .. } | Look::Sealed { .. } => None,
         })
         .collect()
 }
 
-fn part_line(thread: u64, seq: u64, index: u64, wire: Wire) -> Vec<u8> {
+fn shown_line(thread: u64, seq: u64, index: u64, wire: Wire) -> Vec<u8> {
     let line = [
         b"picture/".as_slice(),
         &seq.to_be_bytes(),
@@ -704,14 +631,14 @@ fn part_line(thread: u64, seq: u64, index: u64, wire: Wire) -> Vec<u8> {
 }
 
 pub(crate) fn let_go_through(ctx: &ExecCtx, thread: u64, through: u64) -> Result<(), Error> {
-    for ((_, seq), parts) in PICTURE_PARTS.scan(ctx, PICTURE_PARTS.prefix_of(&thread))? {
+    for ((_, seq), pictures) in PICTURES_SHOWN.scan(ctx, PICTURES_SHOWN.prefix_of(&thread))? {
         if seq > through {
             continue;
         }
-        for part in &parts {
-            ctx.blob_release_lines(part_line(thread, seq, part.index, part.wire));
+        for shown in &pictures {
+            ctx.blob_release_lines(shown_line(thread, seq, shown.index, shown.wire));
         }
-        PICTURE_PARTS.remove(ctx, &(thread, seq));
+        PICTURES_SHOWN.remove(ctx, &(thread, seq));
     }
     for ((_, seq), _) in PICTURE_WORDS.scan(ctx, PICTURE_WORDS.prefix_of(&thread))? {
         if seq <= through {
@@ -730,10 +657,16 @@ struct PictureAt {
 
 #[derive(BorshSerialize, BorshDeserialize)]
 enum Seen {
-    Image {
+    File {
         label: String,
         media: String,
-        data: String,
+        size: u64,
+        chunks: Vec<BlobId>,
+    },
+    Copy {
+        label: String,
+        media: String,
+        bytes: Vec<u8>,
     },
     Words(String),
 }
@@ -743,7 +676,7 @@ fn kept_look(
     at: PictureAt,
     picture: &Picture,
     hidden: Option<&Hidden>,
-    kept: &[PicturePart],
+    kept: &[ShownPicture],
 ) -> Result<Look, Error> {
     if let PictureSource::Voice { sound, .. } = &picture.source {
         let said = crate::voices::said(ctx, sound);
@@ -782,12 +715,20 @@ fn kept_look(
     }
     let shown_before = kept
         .iter()
-        .find(|part| part.wire == at.wire && part.index == at.index);
-    if let Some(part) = shown_before {
-        return Ok(Look::Image {
-            label: part.label.clone(),
-            media: part.media.clone(),
-            part: part.part,
+        .find(|shown| shown.wire == at.wire && shown.index == at.index);
+    if let Some(shown) = shown_before {
+        let (label, media) = (shown.label.clone(), shown.media.clone());
+        return Ok(match &shown.held {
+            HeldPicture::Part(part) => Look::Image {
+                label,
+                media,
+                part: *part,
+            },
+            HeldPicture::Bytes { blobs, .. } => Look::Kept {
+                label,
+                media,
+                blobs: blobs.clone(),
+            },
         });
     }
     let said_before = PICTURE_WORDS
@@ -806,70 +747,70 @@ fn kept_look(
 
 fn look(ctx: &QueryCtx, thread: u64, wire: Wire, picture: &Picture) -> Seen {
     let label = picture.label();
-    let (bytes, size, read_at_head) = match source(ctx, thread, wire, picture) {
+    let words = |why: String| Seen::Words(format!("{label}: not shown, {why}"));
+    let (file, read_at_head) = match source(ctx, thread, wire, picture) {
         Ok(read) => read,
-        Err(why) => return Seen::Words(format!("{label}: not shown, {why}")),
+        Err(why) => return words(why),
     };
     let read = match read_at_head {
         true => ", read at the head as that snapshot is pruned",
         false => "",
     };
-    if is_pdf(&bytes) {
-        return Seen::Image {
-            label: format!("{label}: {}, {}{read}", model_wire::PDF, amount(size)),
-            media: model_wire::PDF.to_owned(),
-            data: base64::engine::general_purpose::STANDARD.encode(&bytes),
-        };
+    let size = file.bytes.len() as u64;
+    let as_it_is = |media: &str, said: String| Seen::File {
+        label: format!("{label}: {said}"),
+        media: media.to_owned(),
+        size,
+        chunks: file.chunks.clone(),
+    };
+    if is_pdf(&file.bytes) {
+        let said = format!("{}, {}{read}", model_wire::PDF, amount(size));
+        return as_it_is(model_wire::PDF, said);
     }
-    match image(wire, bytes, size) {
-        Ok(image) => {
-            let (width, height) = image.side;
-            let file_media = image.format.media();
-            let file = format!(
-                "{file_media}, {}, {width}×{height} px{read}",
-                amount(image.size)
-            );
-            let (label, media, bytes) = match image.shown {
-                Shown::TheFile(bytes) => (format!("{label}: {file}"), file_media, bytes),
-                Shown::Jpeg {
-                    bytes,
-                    side: (width, height),
-                    transparency_on_white,
-                } => {
-                    let transparency = match transparency_on_white {
-                        true => ", its transparency shown on white",
-                        false => "",
-                    };
-                    let media = Format::Jpeg.media();
-                    let size = amount(bytes.len() as u64);
-                    let label = format!(
-                        "{label}: {file}, shown as {media}, {size}, {width}×{height} px{transparency}"
-                    );
-                    (label, media, bytes)
-                }
+    let image = match image(wire, &file.bytes) {
+        Ok(image) => image,
+        Err(why) => return words(why),
+    };
+    let (width, height) = image.side;
+    let media = image.format.media();
+    let said = format!("{media}, {}, {width}×{height} px{read}", amount(size));
+    match image.copy {
+        None => as_it_is(media, said),
+        Some(copy) => {
+            let transparency = match copy.transparency_on_white {
+                true => ", its transparency shown on white",
+                false => "",
             };
-            let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
-            let media = media.to_owned();
-            Seen::Image { label, media, data }
+            let (width, height) = copy.side;
+            let media = Format::Jpeg.media();
+            let copied = amount(copy.bytes.len() as u64);
+            Seen::Copy {
+                label: format!(
+                    "{label}: {said}, shown as {media}, {copied}, {width}×{height} px{transparency}"
+                ),
+                media: media.to_owned(),
+                bytes: copy.bytes,
+            }
         }
-        Err(why) => Seen::Words(format!("{label}: not shown, {why}")),
     }
 }
 
+struct File {
+    bytes: Vec<u8>,
+    chunks: Vec<BlobId>,
+}
+
+// what a request shows of an image: the file itself, or the copy made of it
 struct Image {
     format: Format,
-    size: u64,
     side: (u32, u32),
-    shown: Shown,
+    copy: Option<Copied>,
 }
 
-enum Shown {
-    TheFile(Vec<u8>),
-    Jpeg {
-        bytes: Vec<u8>,
-        side: (u32, u32),
-        transparency_on_white: bool,
-    },
+struct Copied {
+    bytes: Vec<u8>,
+    side: (u32, u32),
+    transparency_on_white: bool,
 }
 
 fn source(
@@ -877,7 +818,7 @@ fn source(
     thread: u64,
     wire: Wire,
     picture: &Picture,
-) -> Result<(Vec<u8>, u64, bool), String> {
+) -> Result<(File, bool), String> {
     match &picture.source {
         PictureSource::File { path, snapshot } => {
             file(ctx, thread, path, snapshot, &decoding_limits(wire))
@@ -890,14 +831,23 @@ fn source(
     }
 }
 
-fn image(wire: Wire, bytes: Vec<u8>, size: u64) -> Result<Image, String> {
+fn codec(format: Format) -> ImageFormat {
+    match format {
+        Format::Png => ImageFormat::Png,
+        Format::Jpeg => ImageFormat::Jpeg,
+        Format::Gif => ImageFormat::Gif,
+        Format::Webp => ImageFormat::WebP,
+    }
+}
+
+fn image(wire: Wire, file: &[u8]) -> Result<Image, String> {
     let limits = decoding_limits(wire);
-    let format = format(&bytes).ok_or("it is not a png, jpeg, gif or webp image")?;
-    if let Some((width, height)) = dimensions(&bytes, format) {
+    let size = file.len() as u64;
+    let format = format(file).ok_or("it is not a png, jpeg, gif or webp image")?;
+    if let Some((width, height)) = dimensions(file, format) {
         wire::image_side(wire, width, height)?;
     }
-    let mut reader =
-        ::image::ImageReader::with_format(Cursor::new(bytes.as_slice()), format.codec());
+    let mut reader = ::image::ImageReader::with_format(Cursor::new(file), codec(format));
     reader.limits(limits);
     let decoded = reader.decode().map_err(|error| {
         format!(
@@ -905,18 +855,13 @@ fn image(wire: Wire, bytes: Vec<u8>, size: u64) -> Result<Image, String> {
             amount(size)
         )
     })?;
-    let side = (decoded.width(), decoded.height());
-    let shown = shown(wire, bytes, &decoded)?;
-    let sent = match &shown {
-        Shown::TheFile(bytes) | Shown::Jpeg { bytes, .. } => bytes,
-    };
-    let sent_size = sent.len() as u64;
-    wire::image_size(wire, sent_size).map_err(|why| format!("{}, {why}", amount(sent_size)))?;
+    let copy = copy(wire, size, &decoded)?;
+    let sent = copy.as_ref().map_or(size, |copy| copy.bytes.len() as u64);
+    wire::image_size(wire, sent).map_err(|why| format!("{}, {why}", amount(sent)))?;
     Ok(Image {
         format,
-        size,
-        side,
-        shown,
+        side: (decoded.width(), decoded.height()),
+        copy,
     })
 }
 
@@ -926,7 +871,7 @@ fn file(
     path: &str,
     snapshot: &BlobId,
     limits: &::image::Limits,
-) -> Result<(Vec<u8>, u64, bool), String> {
+) -> Result<(File, bool), String> {
     let unread = |error: Error| format!("files answered {}", refusal(&error));
     let agent = match crate::state::THREADS.get(ctx, &thread) {
         Ok(Some(owner)) => owner.agent,
@@ -944,7 +889,7 @@ fn file(
         }
     };
     let Some(EntryInfo {
-        node: Node::File { size, .. },
+        node: Node::File { size, file, .. },
         ..
     }) = found
     else {
@@ -956,7 +901,8 @@ fn file(
     };
     fits(size, limits)?;
     let bytes = read_here(ctx, agent, path, at.as_ref()).map_err(unread)?;
-    Ok((bytes, size, read_at_head))
+    let (_, chunks) = chunks(ctx, agent, file).map_err(unread)?;
+    Ok((File { bytes, chunks }, read_at_head))
 }
 
 fn fits(size: u64, limits: &::image::Limits) -> Result<(), String> {
@@ -978,7 +924,10 @@ fn decoding_limits(wire: Wire) -> ::image::Limits {
     limits
 }
 
-fn shown(wire: Wire, file: Vec<u8>, decoded: &DynamicImage) -> Result<Shown, String> {
+// The network holds the file's bytes already, so a request names the file as it is, and only a copy that
+// spares much is another blob for every member and a second loss on a JPEG: one of an image with more
+// pixels than the model looks at, one under half the file, or one of a file the model's provider refuses.
+fn copy(wire: Wire, file: u64, decoded: &DynamicImage) -> Result<Option<Copied>, String> {
     let longest = wire::longest_image_side_looked_at(wire);
     let fits = decoded.width().max(decoded.height()) <= longest;
     let scaled = match fits {
@@ -986,19 +935,19 @@ fn shown(wire: Wire, file: Vec<u8>, decoded: &DynamicImage) -> Result<Shown, Str
         false => Cow::Owned(decoded.thumbnail(longest, longest)),
     };
     let (flattened, transparency_on_white) = on_white(&scaled);
-    let mut jpeg = Vec::new();
+    let mut bytes = Vec::new();
     flattened
-        .write_with_encoder(JpegEncoder::new(&mut jpeg))
+        .write_with_encoder(JpegEncoder::new(&mut bytes))
         .map_err(|error| format!("it could not be made a JPEG: {error}"))?;
-    let the_file_is_fewer_bytes = fits && file.len() <= jpeg.len();
-    match the_file_is_fewer_bytes {
-        true => Ok(Shown::TheFile(file)),
-        false => Ok(Shown::Jpeg {
-            bytes: jpeg,
-            side: flattened.dimensions(),
-            transparency_on_white,
-        }),
-    }
+    let under_half = (bytes.len() as u64) < file / 2;
+    let taken = wire::image_size(wire, file).is_ok();
+    let as_it_is = fits && taken && !under_half;
+    let side = flattened.dimensions();
+    Ok((!as_it_is).then_some(Copied {
+        bytes,
+        side,
+        transparency_on_white,
+    }))
 }
 
 fn on_white(image: &DynamicImage) -> (RgbImage, bool) {

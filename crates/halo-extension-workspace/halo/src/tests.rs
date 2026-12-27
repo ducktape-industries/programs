@@ -2,10 +2,12 @@
 //! follows, and a background command and a stop against a fake host.
 use abi::BlobId;
 use abi::role::halo::{
-    self, Capability, Contents, Ended, Event, FOLLOW, FollowAsk, Found, Heads, Lock, LockAsk,
-    PLACEMENT, Placement, ProcessAsk, QueryAsk, Rows, SUBMIT, Started, Waited, WorkdirAsk,
+    self, BlobsAsk, BlobsPut, Capability, Contents, Ended, Event, FOLLOW, FollowAsk, Found, Heads,
+    Lock, LockAsk, PLACEMENT, Placement, ProcessAsk, QueryAsk, Rows, SUBMIT, Started, Waited,
+    WorkdirAsk,
 };
-use contract::{Answer, Calling, Delivery, Op, Told, Tool, Want, stream};
+use blob::contract::{Op as Blobs, Released};
+use contract::{Answer, Calling, Delivery, Op, PICTURE, Picture, Told, Tool, Want, stream};
 use halo_queue::Call;
 use program::awaiting::{Step, resume, start};
 use program::{Called, MockHost, Placed as _};
@@ -35,14 +37,11 @@ fn a_whole_answer_streamed_says_ended_or_refused_as_event_stream_lines() {
 }
 
 #[test]
-fn text_reads_numbered_from_its_offset_and_images_by_their_magic() {
+fn text_reads_numbered_from_its_offset_and_a_pdf_page_by_page() {
     let files::Rows::Said(said) = files::numbered("a\nb\nc\n", Some(2), Some(1)) else {
         panic!("a short line fits an answer");
     };
     assert_eq!(said, "     2\tb\n");
-    assert_eq!(files::image(b"\x89PNG...."), Some("image/png"));
-    assert_eq!(files::image(b"GIF89a.."), Some("image/gif"));
-    assert_eq!(files::image(b"plain"), None);
     assert_eq!(
         files::pages_of("one\u{c}\u{c}three"),
         "--- page 1 ---\none\n--- page 3 ---\nthree"
@@ -527,6 +526,8 @@ const NODE: [u8; 32] = [7; 32];
 const AGENT: u64 = 21;
 const HELD: u64 = 8;
 const ANSWERS_LATER: &str = "egress";
+const BLOBS: &str = "blobs";
+const BUNDLE: u64 = 40;
 
 const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
 const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("queue/assigned/");
@@ -546,6 +547,14 @@ fn call(id: u64, assigned: u64, tool: Tool, delivery: Delivery) -> Call {
     }
 }
 
+fn chunk_id(kind: &str, body: &[u8]) -> BlobId {
+    blob::id_of(abi::HashKind::Sha256, &blob::frame(kind, body).unwrap()).unwrap()
+}
+
+fn in_the_blobs_role() -> programs_contract::Reply {
+    programs_contract::Reply::Roles(abi::Roles::from_iter([(abi::role::BLOBS, BLOBS)]))
+}
+
 #[derive(Default)]
 struct Computer {
     calls: Vec<Call>,
@@ -560,6 +569,9 @@ struct Computer {
     takes: Vec<u8>,
     ends_unanswered: bool,
     ended: bool,
+    put: Vec<(String, Vec<u8>)>,
+    let_go: Vec<Blobs>,
+    asked_in_turn: Vec<String>,
 }
 
 impl Computer {
@@ -666,6 +678,7 @@ impl Computer {
     }
 
     fn answered(&mut self, asked: &Called) -> Result<Vec<u8>, program::Error> {
+        self.asked_in_turn.push(asked.target.to_string());
         let answer = match asked.target.as_str() {
             halo::WORKDIR => self.filed(abi::decode(&asked.payload).unwrap())?,
             halo::LOCK => self.locked(abi::decode(&asked.payload).unwrap()),
@@ -677,11 +690,32 @@ impl Computer {
                 Vec::new()
             }
             halo::QUERY => {
-                self.read.push(abi::decode(&asked.payload).unwrap());
+                let ask: QueryAsk = abi::decode(&asked.payload).unwrap();
+                if ask.program == programs_contract::PROGRAM {
+                    return Ok(abi::encode(&in_the_blobs_role()));
+                }
+                self.read.push(ask);
                 abi::encode(&contract::CarriedAnswer::Answered("7".into()))
             }
+            halo::BLOBS_PUT => {
+                let ask: BlobsAsk = abi::decode(&asked.payload).unwrap();
+                let blobs = ask.blobs.iter().map(|(kind, body)| chunk_id(kind, body));
+                let put = BlobsPut {
+                    bundle: Some(BUNDLE),
+                    blobs: blobs.collect(),
+                };
+                self.put.extend(ask.blobs);
+                abi::encode(&put)
+            }
             halo::LAND => {
-                let (_, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
+                let (to, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
+                if to == BLOBS {
+                    self.let_go.push(abi::decode(&op).unwrap());
+                    return Ok(abi::encode(&Released {
+                        released: 1,
+                        next: None,
+                    }));
+                }
                 let op: Op = abi::decode(&op).unwrap();
                 let waits = matches!(&op, Op::Act { program, .. } if program == ANSWERS_LATER);
                 self.said.push(op);
@@ -1161,4 +1195,116 @@ fn a_command_that_ends_before_its_op_lands_is_answered_once_it_has() {
     let said = &computer.said[..];
     let in_turn = matches!(said, [Op::Act { .. }, Op::Answer { id: 4, .. }]);
     assert!(in_turn, "{said:?}");
+}
+
+fn gif(size: usize) -> String {
+    let sides = "GIF89a \0\u{10}\0";
+    format!("{sides}{}", "x".repeat(size - sides.len()))
+}
+
+fn reading_a_file_of(text: &str) -> Computer {
+    let read = Tool::Read {
+        path: "shot.gif".into(),
+        offset: None,
+        limit: None,
+        pages: None,
+    };
+    Computer {
+        calls: vec![call(4, 11, read, Delivery::Whole)],
+        file: Some(text.to_owned()),
+        ..Computer::default()
+    }
+}
+
+#[test]
+fn a_picture_a_call_reads_is_put_as_files_chunks_and_named_in_its_answer_and_let_go_after() {
+    let chunk = usize::try_from(files_contract::CHUNK_SIZE).unwrap();
+    let picture = gif(chunk + 3);
+    let mut computer = reading_a_file_of(&picture);
+    computer.is_handed(4);
+    let (first, rest) = picture.as_bytes().split_at(chunk);
+    let kind = files_contract::CHUNK;
+    assert_eq!(
+        computer.put,
+        [
+            (kind.to_owned(), first.to_vec()),
+            (kind.to_owned(), rest.to_vec())
+        ]
+    );
+    let [
+        Op::Answer {
+            id: 4,
+            answer: Answer::Output(output),
+        },
+    ] = &computer.said[..]
+    else {
+        panic!("a picture is answered once: {:?}", computer.said);
+    };
+    let response: halo::http::Response = abi::decode(output).unwrap();
+    let typed = ("content-type".to_owned(), PICTURE.to_owned());
+    assert_eq!(response.headers, [typed]);
+    let hex = |bytes| abi::hex(chunk_id(kind, bytes).digest());
+    let said = Picture {
+        media: "image/gif".to_owned(),
+        size: picture.len() as u64,
+        chunks: vec![hex(first), hex(rest)],
+        width: Some(32),
+        height: Some(16),
+    };
+    assert_eq!(
+        serde_json::from_slice::<Picture>(&response.body).unwrap(),
+        said
+    );
+    let released = Blobs::Release {
+        from: BUNDLE,
+        to: BUNDLE + 1,
+        kind: kind.to_owned(),
+    };
+    assert_eq!(computer.let_go, [released]);
+    let asked = computer.asked_in_turn.iter().map(String::as_str);
+    let once_put: Vec<&str> = asked
+        .skip_while(|target| *target != halo::BLOBS_PUT)
+        .collect();
+    let answered_then_let_go = [halo::BLOBS_PUT, halo::LAND, halo::QUERY, halo::LAND];
+    assert_eq!(once_put, answered_then_let_go);
+}
+
+#[test]
+fn a_picture_asked_for_as_a_stream_is_refused_and_none_of_it_is_said() {
+    let streamed = Delivery::Events {
+        deliver: Vec::new(),
+    };
+    let mut computer = reading_a_file_of(&gif(64));
+    computer.calls[0].delivery = streamed;
+    computer.is_handed(4);
+    assert!(computer.put.is_empty());
+    let [Op::Events(events), Op::End { .. }] = &computer.said[..] else {
+        panic!("a stream says one event and its end: {:?}", computer.said);
+    };
+    let (word, said) = told(&events[0]);
+    assert_eq!(
+        (word.as_str(), &said["status"]),
+        (stream::REFUSED, &json!(400))
+    );
+    let why = said["error"].as_str().unwrap();
+    assert!(why.contains("answered whole"), "{why}");
+}
+
+#[test]
+fn a_text_a_call_reads_stands_in_its_answer_and_puts_no_blob() {
+    let mut computer = reading_a_file_of("one\ntwo\n");
+    computer.is_handed(4);
+    assert!(computer.put.is_empty());
+    assert!(computer.let_go.is_empty());
+    let [
+        Op::Answer {
+            answer: Answer::Output(output),
+            ..
+        },
+    ] = &computer.said[..]
+    else {
+        panic!("a text is answered once: {:?}", computer.said);
+    };
+    let response: halo::http::Response = abi::decode(output).unwrap();
+    assert_eq!(response.body, b"     1\tone\n     2\ttwo\n");
 }

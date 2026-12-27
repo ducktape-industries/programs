@@ -164,6 +164,7 @@ pub(crate) async fn answer(
         Err(failure) => return replying.respond(ctx, failed(&failure)).await,
     };
     crate::sealed::opened(ctx, &mut asking.request, requester).await?;
+    crate::named::shown(ctx, &mut asking.request).await;
     asking.request.target = Target::Pinned {
         service: ask.provider.clone(),
         account: ask.account.clone(),

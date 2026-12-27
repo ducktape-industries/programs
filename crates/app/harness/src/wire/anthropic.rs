@@ -206,9 +206,9 @@ fn seen(look: &Look) -> Vec<Value> {
             let picture = json!({ "type": kind, "source": { "type": "base64", "media_type": media, "data": crate::reading::placeholder(part) } });
             text_block(label).into_iter().chain([picture]).collect()
         }
-        Look::Sealed { label, .. } => {
+        Look::Kept { label, .. } | Look::Sealed { label, .. } => {
             let said = format!(
-                "{label}: not shown, as it is sealed to the model nodes and this wire reaches none"
+                "{label}: not shown, as only a model node reads it and this wire reaches none"
             );
             text_block(&said).into_iter().collect()
         }

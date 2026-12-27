@@ -43,6 +43,10 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(crate::moved_pictures::moved_page(ctx, after, 64)?.next)
     })
     .out_of(crate::moved_pictures::TABLES),
+    Move::new("shown pictures by blob", |ctx, after| {
+        Ok(crate::moved_pictures::parts_page(ctx, after, 64)?.next)
+    })
+    .out_of(crate::moved_pictures::PARTS),
     Move::new("place keys", |ctx, _| {
         Ok(moves::more(crate::respelled::respell_page(ctx, 64)?))
     })

@@ -56,6 +56,10 @@ impl Whole {
         }
     }
 
+    pub(crate) fn is_picture(&self) -> bool {
+        self.media.starts_with("image/")
+    }
+
     pub(crate) fn json(said: &impl Serialize) -> Whole {
         let body = serde_json::to_vec(said).unwrap_or_default();
         Whole::bytes("application/json", body)
@@ -109,6 +113,10 @@ impl Answering {
         Answering { id, streamed, seq }
     }
 
+    pub(crate) fn streams(&self) -> bool {
+        self.streamed
+    }
+
     pub(crate) async fn sent(&mut self, ctx: &Ctx, told: &Told) -> Result<(), Error> {
         let event = Event {
             id: self.id,
@@ -137,16 +145,27 @@ impl Answering {
         hosted::submit(ctx, &end).await
     }
 
+    fn answer(&self, whole: &Whole) -> Op {
+        let answered = response(whole.status, &whole.media, whole.body.clone());
+        Op::Answer {
+            id: self.id,
+            answer: Answer::Output(abi::encode(&answered)),
+        }
+    }
+
     pub(crate) async fn whole(mut self, ctx: &Ctx, whole: &Whole) -> Result<(), Error> {
         if !self.streamed {
-            let answered = response(whole.status, &whole.media, whole.body.clone());
-            let op = Op::Answer {
-                id: self.id,
-                answer: Answer::Output(abi::encode(&answered)),
-            };
-            return hosted::submit(ctx, &op).await;
+            return hosted::submit(ctx, &self.answer(whole)).await;
         }
         self.sent(ctx, &said(whole)).await?;
         self.ended(ctx).await
+    }
+
+    /// As `whole`, but back only once a block holds the answer.
+    pub(crate) async fn landed(self, ctx: &Ctx, whole: &Whole) -> Result<(), Error> {
+        if self.streamed {
+            return self.whole(ctx, whole).await;
+        }
+        hosted::land(ctx, &self.answer(whole)).await.map(drop)
     }
 }

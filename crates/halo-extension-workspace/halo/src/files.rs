@@ -11,30 +11,6 @@ use crate::answer::{Refused, Whole};
 use crate::hosted::{self, Shell};
 use crate::long::{self, PART};
 
-pub(crate) fn image(bytes: &[u8]) -> Option<&'static str> {
-    match bytes {
-        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
-        [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
-        [b'G', b'I', b'F', b'8', b'7' | b'9', b'a', ..] => Some("image/gif"),
-        [
-            b'R',
-            b'I',
-            b'F',
-            b'F',
-            _,
-            _,
-            _,
-            _,
-            b'W',
-            b'E',
-            b'B',
-            b'P',
-            ..,
-        ] => Some("image/webp"),
-        _ => None,
-    }
-}
-
 /// What a read of a text comes to.
 pub(crate) enum Rows<'a> {
     /// The rows asked for, or as many of them as one answer holds and where the next begin.
@@ -170,8 +146,8 @@ pub(crate) async fn read(
     pages: Option<u32>,
 ) -> Result<Whole, Refused> {
     let Contents { path, bytes } = read_file(ctx, shell, path).await?;
-    if let Some(media) = image(&bytes) {
-        return Ok(Whole::bytes(media, bytes));
+    if let Some(format) = model_wire::picture::format(&bytes) {
+        return Ok(Whole::bytes(format.media(), bytes));
     }
     if bytes.starts_with(b"%PDF-") {
         return pdf(ctx, shell, call, &path, pages).await;

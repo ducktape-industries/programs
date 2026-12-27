@@ -10,7 +10,7 @@ use identity_contract::AccountNumber;
 use notifications_contract::Source;
 use store::{Counted, Item, Map, Set, Shrunk};
 
-use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
+use crate::pictures::{Hidden, Picture, PictureWords, ShownPicture};
 use crate::threads::Threads;
 
 use crate::{
@@ -95,7 +95,7 @@ pub const SHOWN: Map<(u64, String), String> = Map::new("shown/");
 pub const PICTURES: Map<(u64, u64), Vec<Picture>> = Map::new("pictured/");
 pub const HELD_PICTURES: Map<(u64, u64), Vec<Picture>> = Map::new("held-pictured/");
 pub const CALL_PICTURES: Map<(u64, String), Vec<Picture>> = Map::new("call-pictured/");
-pub const PICTURE_PARTS: Map<(u64, u64), Vec<PicturePart>> = Map::new("picture-part/");
+pub const PICTURES_SHOWN: Map<(u64, u64), Vec<ShownPicture>> = Map::new("picture-shown/");
 pub const PICTURE_WORDS: Map<(u64, u64), Vec<PictureWords>> = Map::new("picture-words/");
 pub const LOOKING: Map<u64, u64> = Map::new("looking/");
 pub const HEARING: Map<(u64, u64), crate::voices::Hearing> = Map::new("hearing/");
@@ -395,7 +395,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::moved_pictures::FILE_PICTURES.table(),
     crate::moved_pictures::HELD_FILE_PICTURES.table(),
     crate::moved_pictures::CALL_FILE_PICTURES.table(),
-    PICTURE_PARTS.table(),
+    crate::moved_pictures::PICTURE_PARTS.table(),
+    PICTURES_SHOWN.table(),
     PICTURE_WORDS.table(),
     LOOKING.table(),
     HEARING.table(),

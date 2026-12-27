@@ -325,7 +325,7 @@ fn shown(shown: &Shown) -> Option<Value> {
     match shown {
         Shown::Text { text } => text_block(text),
         Shown::Image { media, data } => Some(image(media, data)),
-        Shown::SealedImage { .. } => None,
+        Shown::SealedImage { .. } | Shown::Kept { .. } => None,
     }
 }
 
@@ -357,7 +357,9 @@ fn user_block(block: &UserBlock, follows_a_deferral: bool) -> Vec<Value> {
     match block {
         UserBlock::Text { text } => text_block(text).into_iter().collect(),
         UserBlock::Image { media, data } => vec![image(media, data)],
-        UserBlock::SealedImage { .. } | UserBlock::Tools { .. } => Vec::new(),
+        UserBlock::SealedImage { .. } | UserBlock::Kept { .. } | UserBlock::Tools { .. } => {
+            Vec::new()
+        }
         UserBlock::Result {
             call,
             failed: true,

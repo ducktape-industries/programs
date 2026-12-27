@@ -4719,6 +4719,7 @@ dependencies = [
  "abi",
  "blob",
  "borsh",
+ "files-contract",
  "halo-extension-model-contract",
  "halo-extension-workspace-contract",
  "halo-queue",

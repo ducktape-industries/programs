@@ -55,9 +55,9 @@ text-reads = { path = "../../lib/text-reads" }
 # network_query and network_call: JSON to a program's borsh and back
 borsh-json = { workspace = true }
 model-wire = { path = "../../lib/model-wire" }
-# what a model is shown of an image: its bytes as base64
+# an image a drawing model is given to work from: its bytes as base64
 base64 = { workspace = true }
-# an image is shown scaled to the side the model looks at, as a JPEG when that is fewer bytes
+# an image with more pixels than the model looks at is shown scaled to them, as a JPEG
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 # a time a run is booked for, as a model writes it
 chrono = { workspace = true }

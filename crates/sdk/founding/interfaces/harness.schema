@@ -4747,6 +4747,57 @@
       }
     ],
     [
+      "HeldPicture",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Part",
+              "HeldPicture__Part"
+            ],
+            [
+              1,
+              "Bytes",
+              "HeldPicture__Bytes"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "HeldPicture__Bytes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blobs",
+                "Vec<BlobId>"
+              ],
+              [
+                "size",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HeldPicture__Part",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "BlobId"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Held__Calls",
       {
         "struct": {
@@ -16417,6 +16468,37 @@
       }
     ],
     [
+      "ShownPicture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "wire",
+                "Wire"
+              ],
+              [
+                "index",
+                "u64"
+              ],
+              [
+                "label",
+                "String"
+              ],
+              [
+                "media",
+                "String"
+              ],
+              [
+                "held",
+                "HeldPicture"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Since",
       {
         "enum": {
@@ -17243,6 +17325,10 @@
               [
                 "picture-part/",
                 "Vec<PicturePart>"
+              ],
+              [
+                "picture-shown/",
+                "Vec<ShownPicture>"
               ],
               [
                 "picture-words/",
@@ -21223,6 +21309,19 @@
       }
     ],
     [
+      "Vec<ShownPicture>",
+      {
+        "sequence": {
+          "elements": "ShownPicture",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Spoken>",
       {
         "sequence": {
@@ -22277,6 +22376,10 @@
               ],
               [
                 "pictures by source",
+                "()"
+              ],
+              [
+                "shown pictures by blob",
                 "()"
               ],
               [

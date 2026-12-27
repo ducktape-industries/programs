@@ -53,12 +53,18 @@ fn a_computers_answer_to_network_call_reads_as_a_steps_and_no_other_ops_does() {
             "body": { "exit_code": 0, "stdout": "Linux" },
         }))
     );
-    let shot = said(&asked, &answered(workspace::SCREENSHOT, &[0xff, 0])).unwrap();
-    assert!(
-        shot["unread"].as_str().unwrap().contains("tool file"),
-        "{shot}"
-    );
-    assert!(shot.get("body").is_none(), "{shot}");
+    let shown_by_a_tool_file_alone = [
+        (workspace::SCREENSHOT, [0xff, 0].as_slice()),
+        (workspace::PICTURE, br#"{"media": "image/png"}"#.as_slice()),
+    ];
+    for (media, body) in shown_by_a_tool_file_alone {
+        let picture = said(&asked, &answered(media, body)).unwrap();
+        assert!(
+            picture["unread"].as_str().unwrap().contains("tool file"),
+            "{picture}"
+        );
+        assert!(picture.get("body").is_none(), "{picture}");
+    }
     let moved = abi::encode(&workspace::Op::CarryOn);
     assert_eq!(said(&moved, &ran), None);
     let elsewhere = super::interface::machine_said("ducktape-industries/files", &asked, &ran);

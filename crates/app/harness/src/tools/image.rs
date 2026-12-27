@@ -1,4 +1,4 @@
-//! `image_view` shows the model an image file of `files` at a snapshot, scaled off the block path;
+//! `image_view` shows the model an image file of `files` at a snapshot, looked at off the block path;
 //! `image_generate` asks an image-drawing provider in the model pool for its models and has it
 //! draw one image, as harness, committing the kept chunks.
 use std::collections::BTreeMap;
@@ -32,7 +32,7 @@ impl Tool for View {
     const NAME: &'static str = "image_view";
     const DOING: &'static str = "looking at a picture";
     const ICON: &'static str = "image";
-    const DESCRIPTION: &'static str = "Look at an image (png, jpeg, gif or webp) or a PDF of the network's filesystem: the result names it, and the file itself comes with it, an image scaled to at most 1568 px on its longest side and sent as a JPEG when that is fewer bytes than the file, a PDF whole. It stays in your context until the conversation is summarized, or until the model refuses a request over its images, after which it reads as words. An image kept elsewhere, such as a screenshot, is copied into files first, then viewed here.";
+    const DESCRIPTION: &'static str = "Look at an image (png, jpeg, gif or webp) or a PDF of the network's filesystem: the result names it, and the file comes with it as it is. An image over 1568 px on its longest side comes as a JPEG copy scaled to that, and so does, at its own size, one whose copy is under half its bytes or whose file the model's provider refuses for its size. It stays in your context until the conversation is summarized, or until the model refuses a request over its images, after which it reads as words. An image kept elsewhere, such as a screenshot, is copied into files first, then viewed here.";
     type Args = ViewArgs;
 
     fn schema() -> Value {
@@ -451,8 +451,14 @@ fn image_of(reply: model_wire::Reply, service: &str) -> Result<Drawn, Error> {
                 size,
                 revised_prompt,
             } if !chunks.is_empty() => {
-                let chunks: Result<Vec<BlobId>, Error> =
-                    chunks.iter().map(|chunk| chunk_id(chunk)).collect();
+                let named = |chunk: &String| {
+                    chunk_id(chunk).ok_or_else(|| {
+                        invalid(format!(
+                            "no image was drawn: the model node named a chunk {chunk:?}, not 64 hex digits"
+                        ))
+                    })
+                };
+                let chunks: Result<Vec<BlobId>, Error> = chunks.iter().map(named).collect();
                 return Ok(Drawn {
                     media,
                     chunks: chunks?,
@@ -495,14 +501,9 @@ fn image_of(reply: model_wire::Reply, service: &str) -> Result<Drawn, Error> {
     })
 }
 
-fn chunk_id(chunk: &str) -> Result<BlobId, Error> {
-    let digest: Option<[u8; 32]> = design::unhex(chunk).and_then(|bytes| bytes.try_into().ok());
-    let Some(digest) = digest else {
-        return Err(invalid(format!(
-            "no image was drawn: the model node named a chunk {chunk:?}, not 64 hex digits"
-        )));
-    };
-    Ok(BlobId::Sha256(digest))
+pub(super) fn chunk_id(chunk: &str) -> Option<BlobId> {
+    let digest: [u8; 32] = design::unhex(chunk)?.try_into().ok()?;
+    Some(BlobId::Sha256(digest))
 }
 
 fn committed(ctx: &ExecCtx, output: &[u8], provider: String, model: String) -> Result<Run, Error> {

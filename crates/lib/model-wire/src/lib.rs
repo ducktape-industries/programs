@@ -7,7 +7,9 @@ pub mod budget;
 pub mod codex;
 pub mod fit;
 pub mod google;
+pub mod named;
 pub mod naming;
+pub mod picture;
 pub mod sign_in;
 pub mod unseal;
 
@@ -198,6 +200,10 @@ pub enum UserBlock {
         agent: u64,
         node: String,
     },
+    Kept {
+        media: String,
+        blobs: Vec<String>,
+    },
     Tools {
         #[serde(default)]
         defined: Vec<Tool>,
@@ -206,7 +212,8 @@ pub enum UserBlock {
     },
 }
 
-// what a tool result shows: its text, and the images it carries
+// what a tool result shows: its text, and the pictures it carries, or names by the blobs that hold
+// their bytes (`Kept`) or their sealed bytes (`SealedImage`), as `UserBlock` does (`named`)
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Shown {
@@ -223,6 +230,31 @@ pub enum Shown {
         agent: u64,
         node: String,
     },
+    Kept {
+        media: String,
+        blobs: Vec<String>,
+    },
+}
+
+impl From<Shown> for UserBlock {
+    fn from(shown: Shown) -> UserBlock {
+        match shown {
+            Shown::Text { text } => UserBlock::Text { text },
+            Shown::Image { media, data } => UserBlock::Image { media, data },
+            Shown::SealedImage {
+                media,
+                blob,
+                agent,
+                node,
+            } => UserBlock::SealedImage {
+                media,
+                blob,
+                agent,
+                node,
+            },
+            Shown::Kept { media, blobs } => UserBlock::Kept { media, blobs },
+        }
+    }
 }
 
 // an assistant's block; `sealed` and `citations` hold what the provider issued and takes back

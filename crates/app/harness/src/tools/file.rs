@@ -1332,7 +1332,8 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 let then = move |ctx: &ExecCtx, output: &[u8]| {
                     if let Some(path) = keep {
                         let response = answered(output).map_err(|error| labelled(&label, error))?;
-                        return kept(ctx, walk, index, label, path, response);
+                        let body = Body::whole(ctx, &walk, response)?;
+                        return kept(ctx, walk, index, label, path, body);
                     }
                     let step = &walk.tool.steps[index];
                     let answer = interface.returned(&step.program, &payload, output);
@@ -1379,7 +1380,8 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 let then = move |ctx: &ExecCtx, output: &[u8]| {
                     if let Some(path) = keep {
                         let response = answered(output).map_err(|error| labelled(&label, error))?;
-                        return kept(ctx, walk, index, label, path, response);
+                        let body = Body::whole(ctx, &walk, response)?;
+                        return kept(ctx, walk, index, label, path, body);
                     }
                     let answer = answered(output)
                         .and_then(|response| served(&service, response))
@@ -1451,13 +1453,15 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     let (node, response) =
                         workspace_answered(output).map_err(|error| labelled(&label, error))?;
                     if let Some(path) = keep {
-                        return kept(ctx, walk, index, label, path, response);
+                        let body = match picture_answered(&response) {
+                            true => Body::named(ctx, &walk, response),
+                            false => Body::whole(ctx, &walk, response),
+                        };
+                        let body = body.map_err(|error| labelled(&label, error))?;
+                        return kept(ctx, walk, index, label, path, body);
                     }
-                    let shown = match screenshot_answered(&response) {
-                        true => screenshot(&response, node),
-                        false => served(&about, response),
-                    };
-                    let answer = shown.map_err(|error| labelled(&label, error))?;
+                    let answer = answered_by_a_machine(&about, node, response)
+                        .map_err(|error| labelled(&label, error))?;
                     heard_back(ctx, walk, index, label, answer)
                 };
                 return Ok(Run::Step {
@@ -1497,6 +1501,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
 enum Served {
     Said(Value),
     Image(Vec<u8>, Format),
+    Picture(workspace::Picture),
     Blob(workspace::Screenshot, Vec<u8>),
 }
 
@@ -1527,6 +1532,33 @@ fn media(response: &http::Response) -> String {
 
 pub(super) fn screenshot_answered(response: &http::Response) -> bool {
     (200..300).contains(&response.status) && media(response) == workspace::SCREENSHOT
+}
+
+pub(super) fn picture_answered(response: &http::Response) -> bool {
+    (200..300).contains(&response.status) && media(response) == workspace::PICTURE
+}
+
+fn picture(response: &http::Response) -> Result<workspace::Picture, Error> {
+    serde_json::from_slice(&response.body).map_err(|fault| {
+        let why = format!("the answer names no picture: {fault}");
+        Error::new(code::UNEXPECTED_REPLY, why)
+    })
+}
+
+// what a machine answered: a picture it put on the network and names, a screenshot it sealed, or, as
+// any service answers, the body itself
+fn answered_by_a_machine(
+    about: &str,
+    node: Vec<u8>,
+    response: http::Response,
+) -> Result<Served, Error> {
+    if screenshot_answered(&response) {
+        return screenshot(&response, node);
+    }
+    if picture_answered(&response) {
+        return picture(&response).map(Served::Picture);
+    }
+    served(about, response)
 }
 
 fn screenshot(response: &http::Response, node: Vec<u8>) -> Result<Served, Error> {
@@ -1577,7 +1609,8 @@ fn heard_back(
     answer: Served,
 ) -> Result<Run, Error> {
     let name = walk.tool.steps[index].bind.clone();
-    let (bytes, format) = match answer {
+    let held_for_the_call = super::held_for(walk.thread, &walk.call);
+    let (content, format, side) = match answer {
         Served::Said(value) => {
             bind(&mut walk.bound, name, value);
             return self::walk(ctx, walk);
@@ -1585,7 +1618,17 @@ fn heard_back(
         Served::Blob(shot, node) => {
             return screenshot_shown(ctx, walk, index, name, shot, node);
         }
-        Served::Image(bytes, format) => (bytes, format),
+        Served::Picture(picture) => {
+            let format = format_of(&picture.media)?;
+            let side = picture.width.zip(picture.height);
+            let content = chunks_of(ctx, &held_for_the_call, &picture)?;
+            (content, format, side)
+        }
+        Served::Image(bytes, format) => {
+            let side = pictures::dimensions(&bytes, format);
+            let content = super::files::chunked(ctx, &held_for_the_call, &bytes)?;
+            (content, format, side)
+        }
     };
     let home = home(ctx, walk.agent)?
         .ok_or_else(|| not_found(format!("account {} has no home folder", walk.agent)))?;
@@ -1600,20 +1643,79 @@ fn heard_back(
         path: format!("{home}/seen/{file}"),
         file,
         format,
-        size: bytes.len() as u64,
-        side: pictures::dimensions(&bytes, format),
+        size: size_of(&content),
+        side,
     };
     let path = seen.path.clone();
     let program = walk.tool.steps[index].program.clone();
-    let held_for_the_call = super::held_for(walk.thread, &walk.call);
     let agent = walk.agent;
     let then = move |ctx: &ExecCtx, snapshot| shown(ctx, walk, name, seen, snapshot);
-    let content = Stored {
-        path,
-        bytes: &bytes,
-        held_for_the_call,
-    };
-    stored(ctx, agent, label, &program, content, then)
+    stored(ctx, agent, label, &program, (path, content), then)
+}
+
+fn format_of(media: &str) -> Result<Format, Error> {
+    let formats = [Format::Png, Format::Jpeg, Format::Gif, Format::Webp];
+    let mut formats = formats.into_iter();
+    formats
+        .find(|format| format.media() == media)
+        .ok_or_else(|| {
+            let why = format!(
+                "a computer named a picture of type {media}, which is no png, jpeg, gif or webp image"
+            );
+            Error::new(code::UNEXPECTED_REPLY, why)
+        })
+}
+
+fn size_of(content: &files_contract::Content) -> u64 {
+    match content {
+        files_contract::Content::Chunks { size, .. } => *size,
+    }
+}
+
+// a picture's chunks, held for the call once the machine that put them lets them go
+fn chunks_of(
+    ctx: &ExecCtx,
+    held_for_the_call: &[u8],
+    picture: &workspace::Picture,
+) -> Result<files_contract::Content, Error> {
+    let chunks: Option<Vec<BlobId>> = (picture.chunks.iter())
+        .map(|chunk| super::image::chunk_id(chunk))
+        .collect();
+    let chunks = chunks.ok_or_else(|| {
+        let why = "a computer named a chunk of its picture that is not 64 hex digits";
+        Error::new(code::UNEXPECTED_REPLY, why)
+    })?;
+    super::files::hold_chunks(ctx, held_for_the_call, &chunks)?;
+    let size = picture.size;
+    Ok(files_contract::Content::Chunks { size, chunks })
+}
+
+struct Body {
+    status: u16,
+    headers: Vec<(String, String)>,
+    content: files_contract::Content,
+}
+
+impl Body {
+    fn whole(ctx: &ExecCtx, walk: &Walk, response: http::Response) -> Result<Body, Error> {
+        let held_for_the_call = super::held_for(walk.thread, &walk.call);
+        Ok(Body {
+            status: response.status,
+            headers: response.headers,
+            content: super::files::chunked(ctx, &held_for_the_call, &response.body)?,
+        })
+    }
+
+    // the picture as a machine named it, under the type the picture itself has
+    fn named(ctx: &ExecCtx, walk: &Walk, response: http::Response) -> Result<Body, Error> {
+        let picture = picture(&response)?;
+        let held_for_the_call = super::held_for(walk.thread, &walk.call);
+        Ok(Body {
+            status: response.status,
+            headers: vec![("content-type".to_owned(), picture.media.clone())],
+            content: chunks_of(ctx, &held_for_the_call, &picture)?,
+        })
+    }
 }
 
 fn kept_at(
@@ -1635,68 +1737,51 @@ fn kept(
     index: usize,
     label: String,
     path: String,
-    response: http::Response,
+    body: Body,
 ) -> Result<Run, Error> {
     let name = walk.tool.steps[index].bind.clone();
     let program = walk.tool.steps[index].program.clone();
     let mut said = json!({
         "path": path,
-        "status": response.status,
-        "headers": response.headers,
-        "size": response.body.len(),
+        "status": body.status,
+        "headers": body.headers,
+        "size": size_of(&body.content),
     });
-    let held_for_the_call = super::held_for(walk.thread, &walk.call);
     let agent = walk.agent;
     let then = move |ctx: &ExecCtx, snapshot: BlobId| {
         said["snapshot"] = json!(super::blob(&snapshot));
         bind(&mut walk.bound, name, said);
         self::walk(ctx, walk)
     };
-    let content = Stored {
-        path,
-        bytes: &response.body,
-        held_for_the_call,
-    };
-    stored(ctx, agent, label, &program, content, then)
+    stored(ctx, agent, label, &program, (path, body.content), then)
 }
 
-/// Bytes a step keeps at a files path, put on the call's own line until the commit holds them.
-struct Stored<'a> {
-    path: String,
-    bytes: &'a [u8],
-    held_for_the_call: Vec<u8>,
-}
-
-// bytes at path as the agent, a file already holding them kept as it is
+// a file at path as the agent, one already of these chunks kept as it is
 fn stored(
     ctx: &ExecCtx,
     agent: AccountNumber,
     label: String,
     program: &str,
-    content: Stored,
+    (path, content): (String, files_contract::Content),
     then: impl FnOnce(&ExecCtx, BlobId) -> Result<Run, Error> + 'static,
 ) -> Result<Run, Error> {
-    let Stored {
-        path,
-        bytes,
-        held_for_the_call,
-    } = content;
     let head = super::files::resolved(ctx, agent, None)?;
     let held = match head.as_ref() {
         Some(at) => held_at(ctx, agent, &path, at)?,
         None => None,
     };
-    if let (Some(at), Some(file)) = (head, held)
-        && files_contract::client::is_file(ctx, file, bytes)?
-    {
-        return then(ctx, at);
+    if let (Some(at), Some(file)) = (head, held) {
+        let (size, chunks) = super::files::chunks(ctx, agent, file)?;
+        if content == (files_contract::Content::Chunks { size, chunks }) {
+            return then(ctx, at);
+        }
     }
     let base = head.filter(|_| held.is_some());
     let put = files_contract::Change::Put {
         path: path.clone(),
         exec: false,
         meta: BTreeMap::new(),
-        content: super::files::chunked(ctx, &held_for_the_call, bytes)?,
+        content,
     };
     let message = format!("harness: what {program} answered, kept at {path}");
     let commit = files_contract::Op::Commit {

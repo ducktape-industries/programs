@@ -8,6 +8,8 @@ mod files;
 mod hosted;
 mod in_answer;
 mod long;
+mod named;
+mod picture;
 mod runs;
 mod search;
 
@@ -92,7 +94,21 @@ async fn routed(
             offset,
             limit,
             pages,
-        } => files::read(ctx, shell, kept.call, path, (offset, limit), pages).await,
+        } => {
+            let read = files::read(ctx, shell, kept.call, path, (offset, limit), pages).await;
+            match (answering.streams(), read) {
+                (false, Ok(read)) if read.is_picture() => {
+                    let picture = picture::named(ctx, read).await;
+                    return named::answered(ctx, answering, picture).await;
+                }
+                (true, Ok(read)) if read.is_picture() => {
+                    let why =
+                        "a picture is answered whole: read it with a call that does not stream";
+                    Err(Refused::new(400, why))
+                }
+                (_, read) => read,
+            }
+        }
         Tool::Write { path, content } => files::write(ctx, shell, path, content).await,
         Tool::Edit {
             path,
@@ -133,14 +149,8 @@ async fn routed(
         }
         Tool::Glob { pattern, path } => search::glob(ctx, shell, kept.call, pattern, path).await,
         Tool::Screenshot { longest } => {
-            return match desktop::screenshot(ctx, longest, bound).await {
-                Ok(shown) => {
-                    let answered = answering.whole(ctx, &shown.whole).await;
-                    let released = desktop::let_go(ctx, shown.bundle).await;
-                    answered.and(released)
-                }
-                Err(refused) => answering.whole(ctx, &Whole::refused(&refused)).await,
-            };
+            let shot = desktop::screenshot(ctx, longest, bound).await;
+            return named::answered(ctx, answering, shot).await;
         }
         tool @ (Tool::Move { .. }
         | Tool::Click { .. }

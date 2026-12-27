@@ -965,6 +965,93 @@ fn screen_png(width: u32, height: u32) -> Vec<u8> {
     bytes
 }
 
+fn picture_answered(chain: &MockChain, bytes: &[u8]) -> BlobId {
+    turn(
+        chain,
+        3,
+        &[("p1", "read", json!({ "path": "/tmp/shot.png" }))],
+    );
+    chain.at(5, 0);
+    let row = handed_row(chain);
+    chain.at(6, 0);
+    let chunk = chain.put_blob(files::CHUNK, bytes.to_vec()).unwrap();
+    let picture = workspace::Picture {
+        media: "image/png".to_owned(),
+        size: bytes.len() as u64,
+        chunks: vec![abi::hex(chunk.digest())],
+        width: Some(64),
+        height: Some(40),
+    };
+    let named = serde_json::to_vec(&picture).unwrap();
+    let Answer::Output(output) = raw(200, workspace::PICTURE, &named) else {
+        unreachable!()
+    };
+    let answer = workspace::Op::Answer {
+        id: row.id,
+        answer: workspace::Answer::Output(output),
+    };
+    as_workspace(chain, &answer);
+    chain.end_custody_as_its_putter_does(&chunk);
+    chunk
+}
+
+#[test]
+fn a_picture_a_workspace_names_is_kept_as_the_file_of_its_chunks_and_shown_by_them() {
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "look at the shot", Some(WINDOW));
+    let bytes = screen_png(64, 40);
+    let chunk = picture_answered(chain, &bytes);
+    let seen = json_result(chain, thread, "p1");
+    let path = format!("/home/Scout/seen/{thread}-p1-1.png");
+    let read = &seen["read"];
+    let said = [
+        ("path", json!(path)),
+        ("media_type", json!("image/png")),
+        ("size", json!(bytes.len())),
+        ("width", json!(64)),
+        ("height", json!(40)),
+    ];
+    for (field, value) in said {
+        assert_eq!(read[field], value, "{field}: {seen}");
+    }
+    assert_eq!(read_bytes(chain, &path), bytes);
+    chain.at(7, 0);
+    let (request, _) = open_request(chain);
+    let wired = body(chain, &request).to_string();
+    let kept = json!({
+        "kind": "kept",
+        "media": "image/png",
+        "blobs": [abi::hex(chunk.digest())],
+    });
+    assert!(wired.contains(&kept.to_string()), "{wired}");
+}
+
+#[test]
+fn a_kept_picture_a_workspace_names_is_written_whole_under_the_type_it_has() {
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let node = wanting_the_label();
+    let path = "/home/Scout/kept/shot.png";
+    let tool = format!(
+        "name = \"read\"\ndescription = \"Keep a file of the computer.\"\n\n[input]\npath = {{ type = \"string\", description = \"a path\" }}\n\n[[step]]\nworkspace = {node}\ntool = \"read\"\nbody = {{ path = \"$path\" }}\nkeep = \"{path}\"\nas = \"got\"\n"
+    );
+    commit(chain, ADA, "/home/Scout/tools/read.toml", &tool);
+    let thread = world.opened("m1", "keep the shot", Some(WINDOW));
+    let bytes = screen_png(64, 40);
+    picture_answered(chain, &bytes);
+    let result = json_result(chain, thread, "p1");
+    let got = &result["got"];
+    let head = (&got["path"], &got["status"], &got["size"], &got["headers"]);
+    let media = json!([["content-type", "image/png"]]);
+    assert_eq!(
+        head,
+        (&json!(path), &json!(200), &json!(bytes.len()), &media),
+        "{result}"
+    );
+    assert_eq!(read_bytes(chain, path), bytes);
+}
+
 fn screenshot_answered(chain: &MockChain) -> (workspace::Row, BlobId, Vec<u8>) {
     turn(chain, 3, &[("s1", "screenshot", json!({}))]);
     chain.at(5, 0);

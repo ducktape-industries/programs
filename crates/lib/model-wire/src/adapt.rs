@@ -284,10 +284,10 @@ pub fn spell(
     request: &Request,
     credential: Credential,
 ) -> Result<Spelled, Failure> {
-    if !crate::unseal::sealed(request).is_empty() {
+    if !crate::named::named(request).is_empty() {
         return Err(Failure::new(
             Class::Wire,
-            "a sealed image is opened on the model node before the request is spelled",
+            "a picture a request names is read on the model node before the request is spelled",
         ));
     }
     let sealed = carries_sealed(provider, request);

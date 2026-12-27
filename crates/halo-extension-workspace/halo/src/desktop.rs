@@ -2,8 +2,8 @@
 //! program, agent and node, put as a blob in a bundle of its own whose custody the call releases on
 //! every end of it, and the mouse and keyboard.
 use abi::role::halo::{
-    BLOBS_PUT, BlobsAsk, BlobsPut, Button as Pressed, INPUT, InputAsk, Key, LAND, Pixel, QUERY,
-    QueryAsk, SCREEN, ScreenAsk, Seen, Shot,
+    Button as Pressed, INPUT, InputAsk, Key, LAND, Pixel, QUERY, QueryAsk, SCREEN, ScreenAsk, Seen,
+    Shot,
 };
 use blob::contract::{Op as Blobs, Released};
 use contract::{Button, SCREENSHOT, Screenshot, Tool};
@@ -11,19 +11,15 @@ use program::{Ctx, Error};
 
 use crate::answer::{Refused, Whole};
 use crate::hosted;
+use crate::named::{Named, put};
 
 const KIND: &str = "screenshot";
-
-pub(crate) struct Shown {
-    pub(crate) whole: Whole,
-    pub(crate) bundle: u64,
-}
 
 pub(crate) async fn screenshot(
     ctx: &Ctx,
     longest: Option<u32>,
     bound: Vec<u8>,
-) -> Result<Shown, Refused> {
+) -> Result<Named, Refused> {
     let to = vec![opener(ctx).await?];
     let asked = abi::encode(&ScreenAsk {
         longest,
@@ -33,33 +29,18 @@ pub(crate) async fn screenshot(
     });
     let shot: Shot = hosted::awaited(ctx, SCREEN, asked, "screen answer").await?;
     let len = shot.sealed.len() as u64;
-    let ask = BlobsAsk {
-        blobs: vec![(KIND.to_owned(), shot.sealed)],
+    let (bundle, blobs) = put(ctx, KIND, vec![shot.sealed]).await?;
+    let shown = Screenshot {
+        blob: blobs[0],
+        len,
+        width: shot.width,
+        height: shot.height,
+        display: shot.display,
     };
-    let put: BlobsPut = hosted::awaited(ctx, BLOBS_PUT, abi::encode(&ask), "blobs answer").await?;
-    let Some(bundle) = put.bundle else {
-        return Err(Refused::new(
-            500,
-            "the node put the screenshot in no bundle",
-        ));
-    };
-    let whole = match <[abi::BlobId; 1]>::try_from(put.blobs) {
-        Ok([blob]) => {
-            let shown = Screenshot {
-                blob,
-                len,
-                width: shot.width,
-                height: shot.height,
-                display: shot.display,
-            };
-            Whole::bytes(SCREENSHOT, abi::encode(&shown))
-        }
-        Err(_) => Whole::refused(&Refused::new(
-            500,
-            "the node put the screenshot as other than one blob",
-        )),
-    };
-    Ok(Shown { whole, bundle })
+    Ok(Named {
+        whole: Whole::bytes(SCREENSHOT, abi::encode(&shown)),
+        bundle,
+    })
 }
 
 pub(crate) async fn input(ctx: &Ctx, tool: Tool) -> Result<Whole, Refused> {
@@ -198,10 +179,6 @@ async fn opener(ctx: &Ctx) -> Result<[u8; 32], Refused> {
             "model answered Opener with another reply",
         )),
     }
-}
-
-pub(crate) async fn let_go(ctx: &Ctx, bundle: u64) -> Result<(), Error> {
-    released(ctx, bundle, bundle + 1, KIND).await
 }
 
 pub(crate) async fn let_go_of(ctx: &Ctx, bundle: u64, kind: &str) -> Result<(), Error> {

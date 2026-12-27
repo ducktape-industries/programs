@@ -1,5 +1,5 @@
 //! What a call answers. Whole, its `Answered` holds an HTTP response whose JSON body is one of the
-//! types here, or the text, picture or search result its tool read; streamed, the call tells `Told`
+//! types here, or the text or search result its tool read; streamed, the call tells `Told`
 //! event by event, then answers `stream::end`. A reader passes over a word or field it does not know.
 use halo_queue::stream;
 use serde::{Deserialize, Serialize};
@@ -77,6 +77,20 @@ pub struct Stopped {
     pub stopped: bool,
     pub exit_code: Option<i32>,
     pub signal: Option<i32>,
+}
+
+/// An image a `read` found or a PDF's page it drew, of type `media`: `size` bytes, in the `chunk`
+/// blobs named here in hex, each files' chunk size but the last. The node put them and lets them go
+/// once this answer has landed, so whoever wants the picture holds them in the call it hears it in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Picture {
+    pub media: String,
+    pub size: u64,
+    pub chunks: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

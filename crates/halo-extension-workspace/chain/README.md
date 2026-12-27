@@ -49,6 +49,21 @@ an agent at work whole: of 736 shell answers in one conversation half were under
 
 The files are the agent's to remove, as everything in its folder is.
 
+## Pictures
+
+No answer carries a picture's bytes, since a block would. The node puts them as blobs of a bundle of its
+own, answers what names them, and lets the bundle go once a block holds its answer. Whoever hears the
+answer holds what it wants of them as it hears it, in that block unless its fuel is spent:
+
+- `read` of a png, jpeg, gif or webp puts the file as files `chunk` blobs and answers `Picture`, as JSON
+  under the media type `application/x-ducktape-picture`: its media type, size and sides, and the chunks'
+  ids in turn, from which a file is committed without reading one. Asked as a stream, whose events name
+  no blob anyone holds, it is refused;
+- `screenshot` puts what it took sealed to the model nodes and answers `Screenshot`, borsh under
+  `application/x-ducktape-screenshot`.
+
+A halo that stops between the two leaves that one bundle held.
+
 ## Attach a computer
 
 1. The owner allows the node the grants its tools need (halo `ChangeAllowed`). A new node takes every

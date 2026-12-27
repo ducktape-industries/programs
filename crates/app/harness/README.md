@@ -469,7 +469,9 @@ its output goes to, and then its end. Such a command sends no op as its agent.
 
 It answers as a service step does: whole (an HTTP response read the same way, images and `keep`
 included), or with `stream = true` on the last step as a service stream, its events taken from
-`ducktape-industries/workspace` alone.
+`ducktape-industries/workspace` alone. A picture answered whole comes named, never carried: its node
+puts it as files chunk blobs and answers their ids (`Picture`), and harness holds them for the call and
+commits the file from them, so no block carries the picture.
 A screenshot answers a blob the node put, sealed to model's opener key and bound to
 the program, agent and node the call came from: harness holds it for the conversation without
 reading it, beside the agent and the node the whole answer names, and the model node that answers opens it and shows
@@ -892,7 +894,15 @@ ownership: it stays, and nothing reads it.
 
 ## Pictures, and what earlier versions kept
 
-A file's picture is read and scaled once, by a member off the block path (`$reads` asking `Look`).
+A file's picture is read once, by a member off the block path (`$reads` asking `Look`), which answers
+what to show and never the picture: its line, its media type and the file's own chunks, which harness
+holds for the conversation (`picture-shown/`) and every request names (model-wire's `Kept`), and the model
+node that answers reads them and makes the base64 its provider takes. So a picture shown as its file
+crosses no block and no request, and the network keeps the one copy files has. A copy is made only of an
+image with more pixels than the model looks at, one the copy is under half of, or one its provider refuses
+for its size: that JPEG crosses a block once, in the read's answer, is a part of its own from then on, and
+is named the same way. Where files let a chunk go between the read and the hold, nothing is kept
+and the next request has the picture read again.
 Where that read trapped, as past the fuel one read may burn, the picture reads as words saying so and
 no member does the work again. Any other refusal of the read is about the member, which failed itself,
 or says that none read, and never about the picture: the request says it is not shown yet, and the
@@ -907,7 +917,9 @@ written down, is told as that.
 The pictures harness kept before each named its source (a files path at a snapshot, or a sealed blob
 held for the conversation, as a workspace screenshot is, which harness never reads and the model
 node that answers opens; a screenshot kept unsealed before that reads as words, never shown) move to the rows that name it by
-an upgrade, a bounded page a run. The notice queue harness kept before conversations owned the
+an upgrade, a bounded page a run. A picture shown before requests named blobs is the base64 a request
+splices, which its sealed messages still hold: another walk moves its row (`picture-part/`) to the ones
+read now, where it stays that part until its conversation is summarized. The notice queue harness kept before conversations owned the
 answers each account owes (each mention, direct message or thread reply a conversation held until its
 agent posted in its place) is let go by one too. Harness records each answer an agent owes itself,
 and alone keeps it; `init` subscribes at the subscriptions role to conversations' own

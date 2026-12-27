@@ -1,0 +1,63 @@
+//! An answer that names blobs the call put for it: they are put in one bundle, and the call lets that
+//! bundle go once a block holds its answer, whatever became of it, since whoever hears the answer
+//! holds what it wants of them.
+use abi::BlobId;
+use abi::role::halo::{BLOBS_PUT, BlobsAsk, BlobsPut};
+use program::{Ctx, Error};
+
+use crate::answer::{Answering, Refused, Whole};
+use crate::{desktop, hosted};
+
+pub(crate) struct Named {
+    pub(crate) whole: Whole,
+    pub(crate) bundle: Bundle,
+}
+
+pub(crate) struct Bundle {
+    number: u64,
+    kind: &'static str,
+}
+
+pub(crate) async fn put(
+    ctx: &Ctx,
+    kind: &'static str,
+    bodies: Vec<Vec<u8>>,
+) -> Result<(Bundle, Vec<BlobId>), Refused> {
+    let blobs = bodies.into_iter().map(|body| (kind.to_owned(), body));
+    let ask = BlobsAsk {
+        blobs: blobs.collect(),
+    };
+    let wanted = ask.blobs.len();
+    let put: BlobsPut = hosted::awaited(ctx, BLOBS_PUT, abi::encode(&ask), "blobs answer").await?;
+    let Some(number) = put.bundle else {
+        let why = format!("the node put the {kind} in no bundle");
+        return Err(Refused::new(500, why));
+    };
+    let bundle = Bundle { number, kind };
+    if put.blobs.len() != wanted {
+        let_go(ctx, &bundle).await.map_err(Refused::of)?;
+        let named = put.blobs.len();
+        let why = format!("the node put {wanted} blobs of kind {kind} and named {named}");
+        return Err(Refused::new(500, why));
+    }
+    Ok((bundle, put.blobs))
+}
+
+async fn let_go(ctx: &Ctx, bundle: &Bundle) -> Result<(), Error> {
+    desktop::let_go_of(ctx, bundle.number, bundle.kind).await
+}
+
+pub(crate) async fn answered(
+    ctx: &Ctx,
+    answering: Answering,
+    named: Result<Named, Refused>,
+) -> Result<(), Error> {
+    match named {
+        Ok(Named { whole, bundle }) => {
+            let answered = answering.landed(ctx, &whole).await;
+            let released = let_go(ctx, &bundle).await;
+            answered.and(released)
+        }
+        Err(refused) => answering.whole(ctx, &Whole::refused(&refused)).await,
+    }
+}

@@ -1,7 +1,8 @@
 //! What an agent sees: an image a message carries reaches the model beside its text and in every
 //! later request, scaled to a JPEG when larger or heavier, another file stays its name, a request
 //! refused over its images, whole or as it streams, is asked once more with them as words, and
-//! `image_view`, whose PDF is what an overflow leaves out when it is the largest.
+//! `image_view`, whose PDF is what an overflow leaves out when it is the largest. Whatever is shown, a
+//! request names it by the blobs that hold it and no block carries its bytes.
 use ::image::codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder};
 use base64::Engine;
 
@@ -37,6 +38,29 @@ fn speckled(width: u32, height: u32) -> Vec<u8> {
         ])
     });
     encoded_png(speckled.into())
+}
+
+fn grained_jpeg(width: u32, height: u32) -> Vec<u8> {
+    let mut state: u32 = 1;
+    let grained = ::image::RgbImage::from_fn(width, height, |x, y| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let [red, green, blue, _] = state.to_be_bytes();
+        let shade = u8::try_from((x + y) % 192).unwrap();
+        ::image::Rgb([shade + red % 32, shade + green % 32, shade + blue % 32])
+    });
+    let mut bytes = Vec::new();
+    let encoder = ::image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 80);
+    grained.write_with_encoder(encoder).unwrap();
+    bytes
+}
+
+fn chunk_names(bytes: &[u8]) -> Vec<String> {
+    let chunks = bytes.chunks(files::CHUNK_SIZE as usize);
+    let named = |chunk: &[u8]| {
+        let id = ::program::blob_id(::program::HashKind::Sha256, files::CHUNK, chunk).unwrap();
+        abi::hex(id.digest())
+    };
+    chunks.map(named).collect()
 }
 
 fn put(chain: &MockChain, path: &str, bytes: &[u8]) -> BlobId {
@@ -431,6 +455,109 @@ fn a_picture_is_read_and_scaled_off_the_block_path_before_the_request_that_first
         panic!("the read's image, as files no longer holds the file: {content:?}");
     };
     assert_eq!(image["source"]["media_type"], "image/jpeg");
+}
+
+fn look_out(chain: &MockChain) -> ::program::Ticket {
+    let reads = chain.reads().into_iter();
+    let looks: Vec<::program::Ticket> = reads
+        .filter(|(_, open)| looks_at_a_picture(open))
+        .map(|(id, _)| id)
+        .collect();
+    let [look] = looks[..] else {
+        panic!("one picture asked of $reads: {looks:?}");
+    };
+    look
+}
+
+fn named_in_a_request(chain: &MockChain) -> Vec<Value> {
+    let (request, _) = open_request(chain);
+    let wired = body(chain, &request);
+    let blocks = (wired["messages"].as_array().into_iter().flatten())
+        .flat_map(|message| message["blocks"].as_array().cloned().unwrap_or_default());
+    let shown = blocks.flat_map(|block| match block["content"].as_array() {
+        Some(content) => content.clone(),
+        None => vec![block],
+    });
+    shown.filter(|shown| shown["media"].is_string()).collect()
+}
+
+#[test]
+fn a_picture_is_named_by_its_files_chunks_and_neither_its_read_nor_its_request_carries_its_bytes() {
+    let world = world();
+    let chain = &world.chain;
+    let bytes = grained_jpeg(1200, 900);
+    let shot = put(chain, SHOT, &bytes);
+    mentioned(
+        &world,
+        vec![attached(SHOT, shot, "image/jpeg", bytes.len())],
+    );
+    let look = look_out(chain);
+    chain.answer_read(look).unwrap();
+    let mut reads = chain.reads().into_iter();
+    let answered = reads
+        .find(|(id, _)| *id == look)
+        .and_then(|(_, open)| open.answered)
+        .expect("the read is answered");
+    assert!(
+        answered.entry.len < 1024,
+        "{} bytes are answered of a picture of {}",
+        answered.entry.len,
+        bytes.len()
+    );
+    chain.ready_read(look).unwrap();
+    let kept = json!({ "kind": "kept", "media": "image/jpeg", "blobs": chunk_names(&bytes) });
+    assert_eq!(named_in_a_request(chain), [kept]);
+    let content = last_content(chain);
+    let [image] = images(&content)[..] else {
+        panic!("one image block: {content:?}");
+    };
+    assert_eq!(decoded(image), bytes);
+}
+
+#[test]
+fn a_pdf_of_several_chunks_is_named_by_each_in_turn() {
+    let world = world();
+    let chain = &world.chain;
+    let chunk = usize::try_from(files::CHUNK_SIZE).unwrap();
+    let bytes = [b"%PDF-1.7\n".to_vec(), b"a".repeat(chunk)].concat();
+    shown_a_pdf(&world, &bytes, "and who wrote it?");
+    let names = chunk_names(&bytes);
+    assert_eq!(names.len(), 2);
+    let kept = json!({ "kind": "kept", "media": model_wire::PDF, "blobs": names });
+    assert_eq!(named_in_a_request(chain), [kept]);
+    assert_eq!(decoded(&documents(&last_content(chain))[0]), bytes);
+}
+
+#[test]
+fn a_picture_whose_chunk_files_let_go_since_it_was_read_is_read_again_for_the_next_request() {
+    let world = world();
+    let chain = &world.chain;
+    let bytes = png(640, 480);
+    let shot = put(chain, SHOT, &bytes);
+    mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
+    let look = look_out(chain);
+    chain.answer_read(look).unwrap();
+    chain.drop_blob(&chain.put_blob(files::CHUNK, bytes.clone()).unwrap());
+    chain.ready_read(look).unwrap();
+    let content = last_content(chain);
+    assert!(images(&content).is_empty(), "{content:?}");
+    let words = texts(&content);
+    assert!(
+        words.iter().any(|line| line.contains("not shown yet")),
+        "{words:?}"
+    );
+
+    put(chain, SHOT, &bytes);
+    chain.at(3, 0);
+    let said = json!([{ "type": "text", "text": "I see no picture yet." }]);
+    model_says(chain, said, "end_turn");
+    said_again(&world, "m2", 4);
+    let messages = sent_messages(chain);
+    let first = messages[0]["content"].as_array().unwrap();
+    let [image] = images(first)[..] else {
+        panic!("the picture is read again: {first:?}");
+    };
+    assert_eq!(decoded(image), bytes);
 }
 
 pub(super) fn said_again(world: &World, message: &str, at: u64) {
@@ -874,4 +1001,50 @@ fn move_pictures_moves_a_bounded_page_of_the_rows_kept_before_a_picture_named_it
         Some(vec![named("c.png"), named("d.png")]),
         "a row kept before moves ahead of what the call added since"
     );
+}
+
+#[test]
+fn a_picture_held_as_its_base64_moves_to_the_rows_read_now_and_shows_the_same() {
+    use crate::Wire;
+    use crate::moved_pictures::{PICTURE_PARTS, PicturePart, parts_page};
+    use crate::state::{PICTURES, PICTURES_SHOWN};
+    let world = world();
+    let chain = &world.chain;
+    let bytes = png(640, 480);
+    let shot = put(chain, SHOT, &bytes);
+    let thread = mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
+    let before = png(320, 240);
+    {
+        let ctx = chain.host(&harness()).exec(chain.env(harness()));
+        let pictured = PICTURES.scan(&ctx, PICTURES.prefix_of(&thread)).unwrap();
+        let [(key, _)] = &pictured[..] else {
+            panic!("one frame has a picture: {pictured:?}");
+        };
+        let base64 = base64::engine::general_purpose::STANDARD.encode(&before);
+        let part = ctx
+            .blob_put(
+                ::program::HashKind::Sha256,
+                crate::PART,
+                base64.into_bytes(),
+            )
+            .unwrap();
+        let shown = PicturePart {
+            wire: Wire::Harness,
+            index: 0,
+            label: "shot.png: as it was shown".into(),
+            media: "image/png".into(),
+            part,
+        };
+        PICTURE_PARTS.put(&ctx, key, &vec![shown]);
+        assert!(parts_page(&ctx, None, 64).unwrap().next.is_none());
+        assert_eq!(PICTURE_PARTS.get(&ctx, key).unwrap(), None);
+        assert_eq!(PICTURES_SHOWN.get(&ctx, key).unwrap().unwrap().len(), 1);
+    }
+    let content = last_content(chain);
+    let [image] = images(&content)[..] else {
+        panic!("the picture as it was shown: {content:?}");
+    };
+    assert_eq!(decoded(image), before);
+    let words = texts(&content);
+    assert!(words.contains(&"shot.png: as it was shown"), "{words:?}");
 }

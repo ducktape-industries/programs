@@ -1,11 +1,12 @@
 //! A model node's runs against a fake host: a call whose account is gone, expired or never connected
 //! is given back unsent, one cut after it was sent fails, one whose run broke fails with why, one a
-//! restart left is lost, and a streamed one writes what its provider says and never its silence, and
-//! is cut where one event goes on past what a block carries.
-use std::collections::VecDeque;
+//! restart left is lost, a streamed one writes what its provider says and never its silence, and is
+//! cut where one event goes on past what a block carries, and a picture a call names by its blobs is
+//! read on this node and sent whole.
+use std::collections::{BTreeMap, VecDeque};
 
 use abi::role::halo::http::{Head, Method, Opened};
-use abi::role::halo::{self, Event, SecretAsk, Seeding};
+use abi::role::halo::{self, BlobsRead, Event, SecretAsk, Seeding};
 use abi::{BLOCK_BYTES, Blob, BlobId};
 use contract::{Answer, Ask, Attempt, Call, Delivery, End, Evidence, Op, Report, Use};
 use program::awaiting::{Step, resume, start};
@@ -20,6 +21,7 @@ const NODE: [u8; 32] = [7; 32];
 const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
 const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("queue/assigned/");
 const NOW: u64 = 1_000;
+const BODY: BlobId = BlobId::Sha256([1; 32]);
 
 fn attempt() -> Attempt {
     let account = model::registered(&("anthropic".to_owned(), "a".to_owned()), Some(7));
@@ -72,7 +74,9 @@ fn keyed() -> Account {
 struct Node {
     attempt: Attempt,
     call: Call,
-    body: Vec<u8>,
+    blobs: BTreeMap<BlobId, Vec<u8>>,
+    unreadable: Option<BlobId>,
+    sent: Vec<u8>,
     says: Option<VecDeque<Vec<u8>>>,
     accounts: Vec<Account>,
     opens: Error,
@@ -85,7 +89,9 @@ impl Node {
         Node {
             attempt: attempt(),
             call: call(),
-            body: Vec::new(),
+            blobs: BTreeMap::new(),
+            unreadable: None,
+            sent: Vec::new(),
             says: None,
             accounts,
             opens: Error::new(code::WRONG_STATE, "the connection closed"),
@@ -95,6 +101,10 @@ impl Node {
     }
 
     fn streaming_a_turn_of_openai(says: &[Value]) -> Node {
+        Node::streaming(says, Vec::new())
+    }
+
+    fn streaming(says: &[Value], messages: Vec<model_wire::Message>) -> Node {
         let provider = model_wire::codex::PROVIDER;
         let account = Account {
             base: "https://api.openai.com/v1".into(),
@@ -102,6 +112,7 @@ impl Node {
         };
         let request = model_wire::Request {
             model: "gpt-test".into(),
+            messages,
             ..model_wire::Request::default()
         };
         let ask = Ask {
@@ -112,7 +123,7 @@ impl Node {
                 target: model_wire::TURN.into(),
                 headers: Vec::new(),
             },
-            body: vec![BlobId::Sha256([1; 32])],
+            body: vec![BODY],
         };
         let says = says.iter().map(|event| format!("data: {event}\n\n"));
         Node {
@@ -127,7 +138,7 @@ impl Node {
                 },
                 ..call()
             },
-            body: serde_json::to_vec(&request).unwrap(),
+            blobs: BTreeMap::from([(BODY, serde_json::to_vec(&request).unwrap())]),
             says: Some(says.map(String::into_bytes).collect()),
             ..Node::holding(vec![account])
         }
@@ -146,10 +157,19 @@ impl Node {
                 by: 0,
                 since: 0,
             })),
-            halo::BLOBS_READ => Ok(abi::encode(&vec![Some(Blob {
-                kind: "part".into(),
-                body: self.body.clone(),
-            })])),
+            halo::BLOBS_READ => {
+                let ask: BlobsRead = abi::decode(&asked.payload).unwrap();
+                let out_of_reach = self.unreadable.is_some_and(|id| ask.ids.contains(&id));
+                if out_of_reach {
+                    return Err(Error::new(code::WRONG_STATE, "no storage answers"));
+                }
+                let read = ask.ids.iter().map(|id| {
+                    let body = self.blobs.get(id)?.clone();
+                    let kind = "part".into();
+                    Some(Blob { kind, body })
+                });
+                Ok(abi::encode(&read.collect::<Vec<_>>()))
+            }
             halo::SECRETS => {
                 let SecretAsk::Get { name } = abi::decode(&asked.payload).unwrap() else {
                     panic!("a call only reads this node's secrets");
@@ -158,11 +178,14 @@ impl Node {
                     .then(|| serde_json::to_vec(&self.accounts).unwrap());
                 Ok(abi::encode(&accounts))
             }
-            halo::HTTP_OPEN if self.says.is_some() => Ok(abi::encode(&Opened {
-                status: 200,
-                headers: Vec::new(),
-                stream: 1,
-            })),
+            halo::HTTP_OPEN if self.says.is_some() => {
+                self.sent.clone_from(&asked.payload);
+                Ok(abi::encode(&Opened {
+                    status: 200,
+                    headers: Vec::new(),
+                    stream: 1,
+                }))
+            }
             halo::HTTP_OPEN => Err(self.opens.clone()),
             halo::HTTP_NEXT => {
                 let said = self.says.as_mut().and_then(VecDeque::pop_front);
@@ -422,4 +445,39 @@ fn a_model_whose_event_never_ends_is_read_no_further_than_a_block_carries() {
         panic!("{:?}", node.landed);
     };
     assert!(why.contains("more than a block carries"), "{why}");
+}
+
+#[test]
+fn a_picture_a_call_names_by_its_blobs_is_sent_whole_and_one_no_node_gives_it_as_words() {
+    let named = |blobs: &[BlobId]| model_wire::Shown::Kept {
+        media: "image/png".into(),
+        blobs: blobs.iter().map(|id| abi::hex(id.digest())).collect(),
+    };
+    let [first, second, gone, far] = [2, 3, 4, 5].map(|byte| BlobId::Sha256([byte; 32]));
+    let shown = model_wire::UserBlock::Result {
+        call: "v1".into(),
+        failed: false,
+        content: vec![named(&[first, second]), named(&[gone]), named(&[far])],
+    };
+    let message = model_wire::Message::User {
+        blocks: vec![shown],
+    };
+    let mut node = Node::streaming(&[], vec![message]);
+    node.blobs.insert(first, b"a picture ".to_vec());
+    node.blobs.insert(second, b"in two chunks".to_vec());
+    node.unreadable = Some(far);
+    node.runs(&assigned()).unwrap();
+    let sent = String::from_utf8_lossy(&node.sent);
+    let whole = "data:image/png;base64,YSBwaWN0dXJlIGluIHR3byBjaHVua3M=";
+    assert!(sent.contains(whole), "{sent}");
+    for (blob, why) in [
+        (gone, "this node does not hold it"),
+        (far, "this node could not read it: no storage answers"),
+    ] {
+        let said = format!(
+            "picture blob {}: not shown, as {why}",
+            abi::hex(blob.digest())
+        );
+        assert!(sent.contains(&said), "{sent}");
+    }
 }

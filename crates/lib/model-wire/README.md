@@ -65,7 +65,11 @@ How the vocabulary grows, and what each side does with a word it was not built f
   before it fits it), and a `cache_key` the conversation's calls share (harness sends its
   conversation's number; the Codex surface sends it as the body's `prompt_cache_key` and as the `session-id`, `thread-id` and `x-client-request-id` headers, as
   the Codex CLI does). A user message holds text, images, tool results and tool changes; an image whose media
-  is `application/pdf` (`PDF`) is a PDF, which each adapter sends as its provider's document;
+  is `application/pdf` (`PDF`) is a PDF, which each adapter sends as its provider's document. An image is
+  carried as base64 (`Image`), or named for the node that answers to read: by the blobs its bytes are in, in
+  turn (`Kept`, `named.rs`), or by the blob that holds a screenshot sealed to the model nodes
+  (`SealedImage`, `unseal.rs`). The node puts each back as an `Image`, or as words where it can't read one of its
+  blobs, before an adapter spells the request, and `spell` refuses one that still names any;
   a tool change (`tools`) names the tools defined anew or differently (`defined`) and the ones taken
   away (`withdrawn`) from that message on, while `tools` stays as first sent, so what a provider
   cached of the conversation stays valid. Anthropic is told each change right after its message

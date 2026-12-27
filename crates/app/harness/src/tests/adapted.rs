@@ -23,7 +23,18 @@ pub(super) fn provider_body(chain: &MockChain, row: &impl Sent) -> Value {
     if let Some(pinned) = row.pinned() {
         asked.target = pinned;
     }
+    shown(chain, &mut asked);
     adapter::body(&asked, ask)
+}
+
+fn shown(chain: &MockChain, asked: &mut model_wire::Request) {
+    let host = chain.host(model::PROGRAM).borrow();
+    let held = model_wire::named::kept(asked).into_iter().map(|blob| {
+        let digest: [u8; 32] = abi::unhex(&blob).unwrap().try_into().unwrap();
+        let body = host.blobs[&BlobId::Sha256(digest)].body.clone();
+        (blob, Ok(body))
+    });
+    model_wire::named::show(asked, &held.collect());
 }
 
 fn budgeted(mut headers: Vec<(String, String)>) -> Vec<(String, String)> {

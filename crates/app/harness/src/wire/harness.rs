@@ -73,6 +73,19 @@ fn shown(look: &Look) -> Vec<Shown> {
                 data: crate::reading::placeholder(part),
             },
         ],
+        Look::Kept {
+            label,
+            media,
+            blobs,
+        } => vec![
+            Shown::Text {
+                text: label.clone(),
+            },
+            Shown::Kept {
+                media: media.clone(),
+                blobs: blobs.iter().map(|blob| abi::hex(blob.digest())).collect(),
+            },
+        ],
         Look::Sealed {
             label,
             blob,
@@ -93,24 +106,6 @@ fn shown(look: &Look) -> Vec<Shown> {
     }
 }
 
-fn user_block(shown: Shown) -> UserBlock {
-    match shown {
-        Shown::Text { text } => UserBlock::Text { text },
-        Shown::Image { media, data } => UserBlock::Image { media, data },
-        Shown::SealedImage {
-            media,
-            blob,
-            agent,
-            node,
-        } => UserBlock::SealedImage {
-            media,
-            blob,
-            agent,
-            node,
-        },
-    }
-}
-
 fn user_blocks(frame: &Frame, beside: &Beside) -> Vec<UserBlock> {
     let looks = beside.looks(frame);
     let shows = || looks.iter().flat_map(shown);
@@ -118,7 +113,7 @@ fn user_blocks(frame: &Frame, beside: &Beside) -> Vec<UserBlock> {
         Body::Heard { items } => {
             let text = super::heard::heard_at(items, frame.time);
             let mut blocks = vec![UserBlock::Text { text }];
-            blocks.extend(shows().map(user_block));
+            blocks.extend(shows().map(UserBlock::from));
             blocks
         }
         Body::Harness {
@@ -130,13 +125,13 @@ fn user_blocks(frame: &Frame, beside: &Beside) -> Vec<UserBlock> {
         Body::Harness { notice } => {
             let text = super::notice::notice_at(notice, frame.time);
             let mut blocks = vec![UserBlock::Text { text }];
-            blocks.extend(shows().map(user_block));
+            blocks.extend(shows().map(UserBlock::from));
             blocks
         }
         #[allow(deprecated)]
         Body::Post { text, .. } | Body::Light { text, .. } => {
             let mut blocks = vec![UserBlock::Text { text: text.clone() }];
-            blocks.extend(shows().map(user_block));
+            blocks.extend(shows().map(UserBlock::from));
             blocks
         }
         Body::Refused { call, problem, .. } => vec![UserBlock::Result {
@@ -172,7 +167,7 @@ fn user_blocks(frame: &Frame, beside: &Beside) -> Vec<UserBlock> {
         } => {
             let text = Body::arrived(call, tool, beside.asked(call), text, *failed);
             let mut blocks = vec![UserBlock::Text { text }];
-            blocks.extend(shows().map(user_block));
+            blocks.extend(shows().map(UserBlock::from));
             blocks
         }
         Body::Read {

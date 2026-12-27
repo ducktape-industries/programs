@@ -557,6 +557,12 @@ pub(crate) fn machine_said(program: &str, payload: &[u8], output: &[u8]) -> Opti
         );
         return Some(said);
     }
+    if super::file::picture_answered(&response) {
+        said["unread"] = json!(
+            "a picture, which only a tool file's step shows: harness's guide says how, under ### Calling a workspace"
+        );
+        return Some(said);
+    }
     said["body"] = serde_json::from_slice(&response.body)
         .unwrap_or_else(|_| json!(String::from_utf8_lossy(&response.body)));
     Some(said)

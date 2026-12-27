@@ -3,7 +3,8 @@
 //! node the request names, or as words where it was not or the node can't open it.
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Message, Request, Shown, UserBlock};
+use crate::Request;
+use crate::named::{Named, named, put_back};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unsealed {
@@ -26,79 +27,23 @@ pub fn bound_as(program: &str, rest: &[u8]) -> Vec<u8> {
 }
 
 pub fn sealed(request: &Request) -> BTreeSet<String> {
-    let mut blobs = BTreeSet::new();
-    for message in &request.messages {
-        let Message::User { blocks } = message else {
-            continue;
-        };
-        for block in blocks {
-            match block {
-                UserBlock::SealedImage { blob, .. } => {
-                    blobs.insert(blob.clone());
-                }
-                UserBlock::Result { content, .. } => {
-                    for shown in content {
-                        if let Shown::SealedImage { blob, .. } = shown {
-                            blobs.insert(blob.clone());
-                        }
-                    }
-                }
-                UserBlock::Text { .. } | UserBlock::Image { .. } | UserBlock::Tools { .. } => {}
-            }
-        }
-    }
-    blobs
+    let blobs = named(request).into_iter().filter_map(|named| match named {
+        Named::Sealed { blob, .. } => Some(blob),
+        Named::Kept { .. } => None,
+    });
+    blobs.collect()
 }
 
 pub fn unseal(request: &mut Request, requester: &str, opened: &BTreeMap<String, Unsealed>) {
-    for message in &mut request.messages {
-        let Message::User { blocks } = message else {
-            continue;
-        };
-        for block in blocks.iter_mut() {
-            match block {
-                UserBlock::SealedImage {
-                    media,
-                    blob,
-                    agent,
-                    node,
-                } => {
-                    if let Some(unsealed) = opened.get(blob.as_str()) {
-                        let asked = bound(requester, *agent, node);
-                        *block = match shown_for(unsealed, blob, &asked) {
-                            Ok(data) => UserBlock::Image {
-                                media: media.clone(),
-                                data,
-                            },
-                            Err(text) => UserBlock::Text { text },
-                        };
-                    }
-                }
-                UserBlock::Result { content, .. } => {
-                    for item in content.iter_mut() {
-                        if let Shown::SealedImage {
-                            media,
-                            blob,
-                            agent,
-                            node,
-                        } = item
-                            && let Some(unsealed) = opened.get(blob.as_str())
-                        {
-                            let asked = bound(requester, *agent, node);
-                            *item = match shown_for(unsealed, blob, &asked) {
-                                Ok(data) => Shown::Image {
-                                    media: media.clone(),
-                                    data,
-                                },
-                                Err(text) => Shown::Text { text },
-                            };
-                        }
-                    }
-                }
-                UserBlock::Text { .. } | UserBlock::Image { .. } | UserBlock::Tools { .. } => {}
-            }
+    put_back(request, |named| match named {
+        Named::Sealed {
+            blob, agent, node, ..
+        } => {
+            let unsealed = opened.get(blob)?;
+            Some(shown_for(unsealed, blob, &bound(requester, *agent, node)))
         }
-    }
+        Named::Kept { .. } => None,
+    });
 }
 
 fn shown_for(unsealed: &Unsealed, blob: &str, asked: &[u8]) -> Result<String, String> {

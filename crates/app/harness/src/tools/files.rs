@@ -51,6 +51,16 @@ pub(crate) fn stat(
     })
 }
 
+pub(crate) fn chunks(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    file: BlobId,
+) -> Result<(u64, Vec<BlobId>), Error> {
+    crate::readers::read(ctx, agent, files_contract::PROGRAM, |ctx| {
+        files_contract::client::chunks(ctx, file)
+    })
+}
+
 // a file's bytes, for a tool that answers outside the block; one that runs in a block asks
 // `with_files`
 pub(crate) fn read_here(
@@ -1288,6 +1298,16 @@ pub(crate) fn chunked(
         size: bytes.len() as u64,
         chunks,
     })
+}
+
+/// Holds chunks another put on lines under `line`, as `chunked` holds those it puts. No block of
+/// harness reads one, so a network with storages may keep them there.
+pub(crate) fn hold_chunks(ctx: &ExecCtx, line: &[u8], chunks: &[BlobId]) -> Result<(), Error> {
+    ctx.blob_unread(files_contract::CHUNK);
+    for (index, chunk) in (0u64..).zip(chunks) {
+        ctx.blob_hold_on(*chunk, [line, &index.to_be_bytes()].concat())?;
+    }
+    Ok(())
 }
 
 // an agent whose settings file stops reading takes no turn, so it could neither mend it nor say so

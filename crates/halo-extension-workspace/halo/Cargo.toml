@@ -11,6 +11,8 @@ abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-workspace-contract", path = "../contract" }
+# a picture is put as files' chunks, so the file it becomes holds the blobs the node put
+files-contract = { path = "../../app/files/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
 model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 model-wire = { path = "../../lib/model-wire" }
