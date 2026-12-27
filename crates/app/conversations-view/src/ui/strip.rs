@@ -336,9 +336,7 @@ fn unfolded(
         .overflow_y_scroll()
         .children(rows)
         .children(more);
-    let rows = fitted(rows, |size, style| {
-        style.max_h(crate::threads_open::composer_tallest(size.height))
-    });
+    let rows = chat.share(pane).of(rows);
     (head.into_any_element(), rows.into_any_element())
 }
 

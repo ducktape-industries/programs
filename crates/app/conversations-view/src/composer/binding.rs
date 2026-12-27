@@ -6,6 +6,7 @@ use super::code;
 use super::draft::{Draft, MentionChoice, matching_choices};
 use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place, pictured};
 use crate::shortcuts::MARKS;
+use crate::threads_open::Share;
 use crate::words;
 use conversations_contract::message::Attachment;
 use std::collections::BTreeMap;
@@ -50,6 +51,7 @@ const HAIRLINE: Pixels = px(1.);
 /// into, the tools beside its own, the mentions drawn in the text and the picture seen whole.
 pub struct Pieces<'a> {
     pub ladder: design::Ladder,
+    pub(crate) share: Share,
     pub shows: view::file_preview::Shows,
     pub chips: BTreeMap<u64, AnyElement>,
     pub strip: Option<AnyElement>,
@@ -571,11 +573,17 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
                 on_click: commits,
             }),
     };
-    let editor = fitted(editor, |size, style| {
-        style.max_h(crate::threads_open::composer_tallest(size.height))
-    });
+    let editor = pieces.share.of(editor);
     let around = Around::default();
-    let within = text_and_files(key, editor, pieces.strip, chips, around, &ladder);
+    let within = text_and_files(
+        key,
+        editor,
+        pieces.strip,
+        chips,
+        around,
+        pieces.share,
+        &ladder,
+    );
     let field = div()
         .flex()
         .items_end()
@@ -710,6 +718,7 @@ pub(crate) fn text_and_files(
     strip: Option<AnyElement>,
     files: Option<Stateful<Div>>,
     around: Around,
+    share: Share,
     ladder: &Ladder,
 ) -> Div {
     let files = files.map(|files| around.clears_each_close_and_its_press(files, ladder));
@@ -720,14 +729,11 @@ pub(crate) fn text_and_files(
         .overflow_y_scroll()
         .child(field.into_element().flex_none())
         .children(strip);
-    let text = fitted(text, |size, style| {
-        style.max_h(crate::threads_open::composer_tallest(size.height))
-    });
     div()
         .flex()
         .flex_col()
         .children(files.map(|files| files.flex_none()))
-        .child(text)
+        .child(share.of(text))
 }
 
 // Files the host holds, let go over what takes them, to `handle`.

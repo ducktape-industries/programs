@@ -1050,9 +1050,9 @@ is drawn through `keeps_the_pointer`, which hands the files to its pane, and
 `src/tests/dropped.rs` drops one on every such part. A place the reader may not write in takes none,
 and neither does a phone's pane while an edit stands where the new message was.
 
-The composer stands in the share of the pane a thread's replies leave: the replies open at most
-seven tenths of the viewport height the host tells the view, and the composer
-(`threads_open::composer_tallest`) at most the three tenths left. The files staged stand over the
+A field's text stands at most three tenths of the viewport height the host tells the view
+(`threads_open::Share`), and under a thread open below its message no more than an even part of the
+thread's box. The files staged stand over the
 text in one row that scrolls sideways, and the text is a column that stands at most that share and
 scrolls inside it, so the messages above stay in sight however many files a draft holds: in a room,
 a thread below its message or alone, a frame, an edit and on a phone. The field and the files each
@@ -1305,11 +1305,29 @@ without threads are drawn as the room's own messages.
 The message after one whose replies are open, below it or in the flow, says whose it is and when even
 where it goes on from there, since what others say stands between the two (`Around`, `message.rs`).
 
-The replies scroll in a box that opens at their end once they are read. How tall that box may stand
-is seven tenths of the pane until the reader drags the thread's edge, and then what they dragged it
-to, never under a reply's height (`ThreadsOpening`). Only a drag writes it. The host draws a list
-with no height until it knows its width, each time the thread is drawn anew, so a height told by what
-was drawn would hide the replies; what was drawn says only where a drag that shortens them begins.
+The replies scroll in a box that opens at their end once they are read. It opens at most six tenths of
+the pane tall, the replies and all that stands under them together (`threads_open::box_tallest`), and
+the replies give way as that grows (`ListFit::Boxed`). `threads_open` alone divides the box: what
+scrolls inside itself, the text of an edit, the text of a reply and the work unfolded over it, takes no
+more than an even part each, the replies having one too (`Share::OfTheBox`), and what stands around
+their words, the buttons among it, keeps its height. The field a reply is edited in stands under the
+replies in the box and not in their list, so they give way to it too. In a pane too short for all of
+it, as a phone's with its keyboard up, the box itself scrolls, so nothing in it is ever out of reach.
+
+The pane is the view's own, with the room's composer in it and without what an embedder draws around
+it, so the share leaves some of the room in sight whatever the reader opens. It is a style fitted to
+the pane: while a pane or a window is dragged the host moves that one length and the view draws
+nothing. Once the reader drags the thread's edge the replies stand as tall as they dragged them,
+whatever stands under them, never under a reply's height (`ThreadsOpening`). Only a drag writes it. The
+host draws a list with no height until it knows its width, each time the thread is drawn anew, so a
+height told by what was drawn would hide the replies; how tall the replies and what is under them were
+drawn says only where a drag begins.
+
+A wheel or a trackpad that goes up over the replies brings the root into sight first and goes on in the
+replies, in one swipe: `below::wrap` is the box around both and says that it leads the replies
+(`.leads`, wire level 113). What is in sight and how far there is to go is the host's to know. Going
+down, the replies move first, as before.
+
 The line is drawn in two parts: the one in the root's row goes with a row a finger pulls aside, the
 other stands beside the replies. A folded burst folds the thread open under its first message with it.
 

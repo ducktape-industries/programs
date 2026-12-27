@@ -1009,6 +1009,14 @@ scroller. One inside the node that has room the way the gesture goes takes it fi
 then what stands around the node. Where no scroller has that name, and on a host below 109, which skips
 the field, what stands around the node takes it.
 
+`Interactivity.leads` (wire level 113) names, by its id, a scroller inside this node that the node leads,
+as a post leads the thread open under it. A wheel or a trackpad that goes up over that scroller moves what
+is around the node first, until the node's start is in sight or the scroller would go from under the
+pointer, and then the scroller, in one gesture. The host moves by what the gesture gives and sets nothing
+to a place. Going down, a finger's pan, a scroller with no room up and one that names nothing are as
+without it. The name is read as `scrolls`' is. A host below 113 skips the field: there the scroller goes
+to its own start first.
+
 ### Pictures, sound and web pages
 
 From wire level 73 (`Hosted::draws_svg_pictures`) a host draws an SVG's bytes

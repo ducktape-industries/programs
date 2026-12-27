@@ -1,6 +1,7 @@
 //! A page's own conversation framed on a phone, as the page's Discussion sheet embeds it: it fills
 //! the frame with its messages and its composer, under no title of its own.
 use super::*;
+use crate::threads_open::Share;
 use conversations::frame::Given;
 use view::methods::{Framing, FramingGiven};
 
@@ -83,7 +84,7 @@ fn a_thread_framed_alone_on_a_phone_keeps_its_text_and_files_in_the_composers_sh
     let (mut cx, view) = a_thread_framed_alone_on_a_phone();
     let key = format!("draft-{}/2", super::threads::room_of(&view));
     super::threads::stage_pictures(&mut cx, &view, &key);
-    super::threads::text_and_files_scroll_in_the_composers_share(&cx, &key);
+    super::threads::text_and_files_scroll_in(Share::OfThePane, &cx, &key);
 }
 
 #[test]

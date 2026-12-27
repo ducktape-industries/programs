@@ -114,6 +114,7 @@ pub(crate) struct Interactions {
     stays: bool,
     resource: Option<SharedString>,
     scrolls: Option<ElementId>,
+    leads: Option<ElementId>,
 }
 
 /// Add GPUI's stateless and stateful interactivity declarations to an element.
@@ -529,6 +530,13 @@ pub trait InteractiveElement: Sized {
     /// A wheel, a trackpad or a finger over this box moves the scroller `id`, wherever that stands.
     fn scrolls(mut self, id: impl Into<ElementId>) -> Self {
         self.interactivity().interactions().scrolls = Some(id.into());
+        self
+    }
+
+    /// A wheel or a trackpad that goes up over the scroller `id`, which stands in this box, brings the
+    /// start of this box into sight before it moves that scroller.
+    fn leads(mut self, id: impl Into<ElementId>) -> Self {
+        self.interactivity().interactions().leads = Some(id.into());
         self
     }
 

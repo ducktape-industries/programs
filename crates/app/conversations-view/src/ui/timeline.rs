@@ -24,7 +24,8 @@ use super::columns::Head;
 
 /// A pane's messages: the room's timeline or the open thread. Around the
 /// list: paging older, the copy range's bar, the way back to the latest
-/// message, and the edit field. Kept until the conversation, or the thread it reads, moves.
+/// message, and the edit field, which a thread hung below its message holds under its replies instead.
+/// Kept until the conversation, or the thread it reads, moves.
 pub fn list(
     pane: Pane,
     beneath: Rems,
@@ -82,19 +83,11 @@ fn drawn(
     }
     let timeline = pane == Pane::Timeline;
     let selecting = timeline && chat.takes(pane);
-    let editing = super::menu::editing(chat, pane, cx).map(|field| full::in_column(chat, field));
     let inset = match selecting {
         true => Rems(0.),
         false => beneath,
     };
-    let goes_up_with_it = listing.as_ref().is_none_or(Listing::rests_at_its_end);
-    let edited = match goes_up_with_it {
-        true => design::unfolded("edited", editing),
-        false => div().id("edited").w_full().children(editing),
-    };
-    let edited = (edited.flex_none().relative())
-        .bottom(inset)
-        .bg(theme.background);
+    let edits_in_its_box = chat.hangs(pane);
     content
         .when(selecting, |el| el.pb(beneath))
         .when_some(listing, |el, listing| {
@@ -120,7 +113,30 @@ fn drawn(
             let bar = selection_bar(chat, cx, theme, ladder).into_any_element();
             el.child(full::in_column(chat, bar))
         })
-        .child(edited)
+        .when(!edits_in_its_box, |el| {
+            el.child(edited(chat, pane, inset, cx, theme))
+        })
+}
+
+/// The field a message of `pane` is edited in, under its rows. It unfolds under rows that rest at their
+/// end, which go up with it, and is there at once under others.
+pub(super) fn edited(
+    chat: &Conversation,
+    pane: Pane,
+    inset: Rems,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let editing = super::menu::editing(chat, pane, cx).map(|field| full::in_column(chat, field));
+    let drawn = chat.drawn(pane);
+    let goes_up_with_it = (drawn.borrow().listing.as_ref()).is_none_or(Listing::rests_at_its_end);
+    let edited = match goes_up_with_it {
+        true => design::unfolded("edited", editing),
+        false => div().id("edited").w_full().children(editing),
+    };
+    (edited.flex_none().relative())
+        .bottom(inset)
+        .bg(theme.background)
 }
 
 fn nothing_yet(
@@ -537,7 +553,7 @@ fn rows(
             .then(|| super::below::thread(chat, seq, false, cx, &theme, &ladder))
             .flatten();
         let row = match thread {
-            Some(thread) => super::below::wrap(&id, row, thread),
+            Some(thread) => super::below::wrap(chat, &shown, row, thread),
             None => row,
         };
         let row = match among_agents.contains(&id) {

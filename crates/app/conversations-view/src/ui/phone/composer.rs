@@ -14,6 +14,7 @@ use crate::composer::{
     dropped, editor, editor_id, field_box, matching_choices, picks_a_name, press, presses,
     text_and_files, to_channel, under_what_was_refused, with_tokens,
 };
+use crate::threads_open::{ListFit, Share};
 use crate::ui::{pill, voice};
 use crate::words;
 use crate::{Conversation, Pane};
@@ -218,6 +219,7 @@ fn composed(
                 last,
                 edits,
                 full_width,
+                chat.share(pane),
                 theme,
                 ladder,
             )
@@ -242,7 +244,8 @@ fn composed(
                 .px(design::space::MD)
                 .py(design::space::SM)
         }));
-    let held = match chat.layout.narrow() {
+    let scrolls_with_its_box = chat.list_fit(pane) == ListFit::Boxed;
+    let held = match chat.layout.narrow() && !scrolls_with_its_box {
         true => fitted(held.overflow_y_scroll(), |screen, style| {
             style.max_h(screen.height * TALLEST_BAND)
         })
@@ -444,6 +447,7 @@ fn field_row(
     last: Last,
     editing: bool,
     full_width: Option<(Rems, bool, [Stateful<Div>; 2])>,
+    share: Share,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
@@ -486,6 +490,7 @@ fn field_row(
             tick,
             attach,
             send: send.into_any_element(),
+            share,
             stacked,
             corners,
         };
@@ -509,7 +514,9 @@ fn field_row(
         let within = field_box(draft, key, label, border, theme)
             .flex_1()
             .min_w_0()
-            .child(text_and_files(key, field, strip, chips, around, ladder));
+            .child(text_and_files(
+                key, field, strip, chips, around, share, ladder,
+            ));
         return div()
             .flex()
             .items_end()
@@ -541,7 +548,9 @@ fn field_row(
         )
         .child(send);
     let card = field_box(draft, key, label, border, theme)
-        .child(text_and_files(key, field, strip, chips, around, ladder))
+        .child(text_and_files(
+            key, field, strip, chips, around, share, ladder,
+        ))
         .child(actions);
     div()
         .px(design::space::LG)

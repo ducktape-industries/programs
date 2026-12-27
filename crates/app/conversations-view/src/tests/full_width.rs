@@ -64,7 +64,7 @@ pub(super) fn framed(cx: &mut TestAppContext, given: &Given) {
     cx.run_until_parked();
 }
 
-fn work(conversation: u64, state: ActivityState) -> harness::Mark {
+pub(super) fn work(conversation: u64, state: ActivityState) -> harness::Mark {
     harness::Mark {
         conversation,
         agent: 8,

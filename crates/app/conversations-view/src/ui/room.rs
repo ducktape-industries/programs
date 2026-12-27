@@ -395,6 +395,7 @@ fn composed(
     let mic = super::voice::tool(chat, &target, cx, &theme);
     let pieces = crate::composer::Pieces {
         ladder: *ladder,
+        share: chat.share(chat.written_in(&target)),
         shows: chat.shows_of(draft),
         chips: super::voice::chips(chat, &target, draft, cx, &theme, ladder),
         strip: super::voice::strip(chat, &target, draft, cx, &theme, ladder),

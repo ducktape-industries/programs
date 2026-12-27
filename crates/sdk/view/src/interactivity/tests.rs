@@ -71,6 +71,13 @@ fn an_element_names_the_scroller_a_wheel_over_it_moves() {
     assert_eq!(interactivity(&bar).scrolls, Some(songs));
 }
 
+#[test]
+fn an_element_names_the_scroller_in_it_that_it_leads() {
+    let opened = lower(div().leads("replies"));
+    let replies = wire::ElementIdWire::Name("replies".into());
+    assert_eq!(interactivity(&opened).leads, Some(replies));
+}
+
 fn named(names: &[&'static str]) -> Vec<wire::ElementIdWire> {
     names
         .iter()

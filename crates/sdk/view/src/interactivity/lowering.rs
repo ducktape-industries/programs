@@ -209,6 +209,7 @@ impl Interactions {
             stays: self.stays,
             resource: self.resource,
             scrolls: self.scrolls.map(crate::element::wire_id),
+            leads: self.leads.map(crate::element::wire_id),
             on_focus_within: self
                 .on_focus_within
                 .map(|listener| lowering.route(Kind::FocusWithin, listener)),

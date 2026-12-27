@@ -638,6 +638,11 @@ the present shape, so a view runs on an app from before the change with nothing 
   would then be a height the host measures and the view draws again, so the rows would move
   a drawing after what grew. An app below wire level 109 leaves that wheel to what stands
   around it.
+- What tells of a scroller and stands over it in the flow, as a post over the thread open under it,
+  stands in one box with it, and the box says `.leads(<the scroller's id>)`: a wheel or a trackpad
+  that goes up over the scroller brings the start of the box into sight first and goes on in the
+  scroller, so nobody has to scroll a long one to its start to see what it belongs to. An app below
+  wire level 113 scrolls the scroller to its start first.
 - `InteractiveElement`, `StatefulInteractiveElement`, `FocusHandle`,
   `ScrollHandle` (`src/interactivity.rs`): listeners and focus become wire
   routes; `track_scroll` lets a handle move its scroller, and a move asked

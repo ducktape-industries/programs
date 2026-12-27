@@ -3,7 +3,7 @@
 //! from the root's face, or from the row's edge where words take the whole width, stand the replies,
 //! each in a bubble, and the reply field, set in to where the root's words begin. Alone, the same body
 //! stands bare. In a place without threads the replies are rows in the flow.
-use view::design::{Ladder, space};
+use view::design::{Ladder, bar_room, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
@@ -13,6 +13,7 @@ use super::full;
 use crate::composer::Target;
 use crate::markup::Part;
 use crate::message::ChatMessage;
+use crate::threads_open::{KEPT_OF_THE_REPLIES, ListFit, box_tallest};
 use crate::ui::reply_mark::ThreadButton;
 use crate::{Conversation, Pane, words};
 
@@ -45,12 +46,36 @@ pub(crate) fn thread(
     if !hangs {
         return Some(replies.id(id).into_any_element());
     }
+    let fit = chat.list_fit(pane);
+    let shrinks = fit == ListFit::Boxed;
     let room_id = room.id.clone();
     let drawn = cx.listener(move |chat, bounds: &Bounds<Pixels>, _, _| {
         let top_to_foot = bounds.top().into()..bounds.bottom().into();
         chat.threads_open.drawn(&room_id, root, top_to_foot);
     });
-    let replies = sensor(id, replies).on_bounds(drawn);
+    let replies = replies.when(shrinks, |replies| {
+        replies.flex_initial().min_h(px(0.)).overflow_hidden()
+    });
+    let replies = sensor(id, replies)
+        .on_bounds(drawn)
+        .flex()
+        .flex_col()
+        .when(shrinks, |replies| {
+            replies
+                .flex_initial()
+                .min_h(KEPT_OF_THE_REPLIES)
+                .mr(-bar_room(ladder.touch))
+        });
+    let room_id = room.id.clone();
+    let drawn = cx.listener(move |chat, bounds: &Bounds<Pixels>, _, _| {
+        let tall = bounds.size.height.into();
+        chat.threads_open.drawn_under(&room_id, root, tall);
+    });
+    let under = div().w_full().flex().flex_col().children(body);
+    let under = sensor(format!("chat-thread-below-{root}-under"), under)
+        .on_bounds(drawn)
+        .flex_none()
+        .when(shrinks, |under| under.mr(-bar_room(ladder.touch)));
     let comments = div()
         .id(format!("chat-thread-below-{root}"))
         .relative()
@@ -61,8 +86,15 @@ pub(crate) fn thread(
         .aria_label(words::THREAD);
     let comments = keeps_the_pointer(chat, comments, pane, cx)
         .child(replies)
-        .children(body)
+        .child(under)
         .children(lit(chat, pane, theme));
+    let comments = match shrinks {
+        true => fitted(comments.overflow_y_scroll(), |size, style| {
+            style.max_h(box_tallest(size.height))
+        })
+        .into_any_element(),
+        false => comments.into_any_element(),
+    };
     let columns = Columns::of(chat, Pane::Timeline, ladder);
     let under_the_face = div()
         .id(format!("chat-thread-below-{root}-line"))
@@ -84,7 +116,7 @@ pub(crate) fn thread(
         .flex_col()
         .child(under_the_face)
         .child(comments)
-        .when(chat.list_fit(pane).cap().is_some(), |hung| {
+        .when(fit.has_an_edge(), |hung| {
             let edge = edge(room.id.clone(), root, theme, cx);
             hung.child(div().pl(faces_begin(chat, pane, ladder)).child(edge))
         });
@@ -252,13 +284,21 @@ pub(crate) fn alone(
     }
 }
 
-pub(crate) fn wrap(id: &str, root: AnyElement, thread: AnyElement) -> AnyElement {
+/// A root over the thread open below it: a wheel that goes up over the replies brings the root into
+/// sight before it moves them.
+pub(crate) fn wrap(
+    chat: &Conversation,
+    root: &ChatMessage,
+    row: AnyElement,
+    thread: AnyElement,
+) -> AnyElement {
     div()
-        .id(format!("chat-message-{id}-unfolded"))
+        .id(format!("chat-message-{}-unfolded", root.id))
         .w_full()
         .flex()
         .flex_col()
-        .child(root)
+        .leads(chat.list_of(Pane::Thread(root.seq)))
+        .child(row)
         .child(thread)
         .into_any_element()
 }
@@ -277,8 +317,8 @@ fn edge(
         cx,
         move |chat: &mut Conversation, dy, size| {
             let pane = size.height.into();
-            let opens = chat.threads_open_at_most();
-            chat.threads_open.drag((&room, root), dy, opens, pane);
+            let fit = chat.list_fit(Pane::Thread(root));
+            chat.threads_open.drag((&room, root), dy, fit, pane);
         },
     )
 }
@@ -294,6 +334,13 @@ fn body(
     let pane = Pane::Thread(thread_state.root);
     let list = super::timeline::list(pane, Rems(0.), cx, theme, ladder);
     let mut body = vec![list.into_any_element()];
+    if chat.hangs(pane) {
+        let theme = *theme;
+        let edited = cx.part("edited", move |chat, _, cx| {
+            super::timeline::edited(chat, pane, Rems(0.), cx, &theme)
+        });
+        body.push(edited.into_any_element());
+    }
     let reads_replies = thread_state.replies.is_loading() && !thread_state.has_no_replies();
     if reads_replies {
         let loading = div()

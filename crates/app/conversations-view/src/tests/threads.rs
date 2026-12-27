@@ -3,7 +3,7 @@
 //! message's strip carries Open thread for whoever may write, and for anyone else where there are
 //! replies to read.
 use super::*;
-use crate::threads_open::Tallest;
+use crate::threads_open::{KEPT_OF_THE_REPLIES, ListFit, Share, box_tallest};
 use conversations::Switch;
 
 pub(super) fn a_whole_page(talk: Talk) -> (TestAppContext, Entity<Conversation>) {
@@ -37,7 +37,7 @@ fn a_program_that_turned_threads_off_offers_no_reply_in_thread() {
 }
 
 #[test]
-fn a_thread_below_its_message_is_as_tall_as_its_replies_up_to_its_cap() {
+fn a_thread_below_its_message_is_as_tall_as_its_replies_until_the_box_with_its_field_is_full() {
     let talk = Talk::new();
     talk.replies.borrow_mut().push(MsgRow {
         thread: Some(2),
@@ -50,13 +50,8 @@ fn a_thread_below_its_message_is_as_tall_as_its_replies_up_to_its_cap() {
     });
     cx.run_until_parked();
     assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
-    let cap = view.read(|chat| {
-        let room = (chat.room.as_ref()).map_or(String::new(), |room| room.id.clone());
-        chat.threads_open.tallest(&room, 2, Tallest::MostOfThePane)
-    });
-    let tallest = cap.of(px(600.));
     let fit = view.read(|chat| chat.list_fit(Pane::Thread(2)));
-    assert_eq!(fit, crate::threads_open::ListFit::Capped(cap));
+    assert_eq!(fit, ListFit::Boxed);
     let replies = list_in(cx.node("chat-thread-below-2")).expect("its replies list");
     assert!(
         matches!(
@@ -66,14 +61,49 @@ fn a_thread_below_its_message_is_as_tall_as_its_replies_up_to_its_cap() {
                 ..
             }
         ),
-        "the replies list is sized by its rows, not given the cap as its height"
+        "the replies list is sized by its rows, not given a height"
     );
-    let style = &cx.styles()[replies.style().expect("the list's style")];
+    let boxed = cx.style("chat-thread-below-2");
+    assert_eq!(boxed.max_size.height, Some(box_tallest(px(600.)).into()));
+    let list = &cx.styles()[replies.style().expect("the list's style")];
+    let replies = cx.style("chat-thread-below-2-replies");
+    for (gives_way, keeps) in [(list, px(0.).into()), (replies, KEPT_OF_THE_REPLIES.into())] {
+        assert_eq!(gives_way.max_size.height, None);
+        assert_eq!(gives_way.min_size.height, Some(keeps));
+        assert_eq!(
+            gives_way.flex_shrink,
+            Some(1.),
+            "and scrolls in what is left"
+        );
+    }
+    let field = cx.style("chat-thread-below-2-under");
     assert_eq!(
-        style.max_size.height,
-        Some(tallest.into()),
-        "and stops at the cap, where it scrolls"
+        field.flex_shrink,
+        Some(0.),
+        "the reply field keeps its height"
     );
+    let bar = view::design::bar_room(false);
+    assert_eq!(boxed.padding.right, Some(bar.into()));
+    for as_wide_as_the_box in [replies, field] {
+        assert_eq!(as_wide_as_the_box.margin.right, Some((-bar).into()));
+        assert_eq!(as_wide_as_the_box.size.width, None);
+    }
+}
+
+#[test]
+fn a_root_leads_the_replies_open_below_it() {
+    for touch in [false, true] {
+        let (mut cx, view) = a_whole_page(Talk::new());
+        super::below::framed(&mut cx, touch);
+        cx.update(&view, |chat, _, cx| {
+            chat.toggle_thread(InThread::under(2), cx)
+        });
+        cx.run_until_parked();
+        let replies = view.read(|chat| chat.list_of(Pane::Thread(2)));
+        let opened = cx.interactivity("chat-message-m2-unfolded");
+        let led = opened.leads.as_ref();
+        assert_eq!(led, Some(&view::wire::ElementIdWire::Name(replies.into())));
+    }
 }
 
 #[test]
@@ -268,14 +298,14 @@ pub(super) fn stage_pictures(cx: &mut TestAppContext, chat_view: &Entity<Convers
     assert!(named.is_some_and(|named| named.starts_with("shot-11.png")));
 }
 
-pub(super) fn text_and_files_scroll_in_the_composers_share(cx: &TestAppContext, key: &str) {
+pub(super) fn text_and_files_scroll_in(share: Share, cx: &TestAppContext, key: &str) {
     let (_, pane) = cx.viewport();
-    let share = crate::threads_open::composer_tallest(px(pane));
+    let share = share.tallest(px(pane));
     let column = cx.style(&format!("{key}/text"));
     assert_eq!(
         column.max_size.height,
         Some(share.into()),
-        "the field and its staged files stand at most the composer's share of the pane"
+        "the field and its staged files stand at most its share of the pane"
     );
     assert_eq!(
         format!("{:?}", column.overflow.y),
@@ -310,25 +340,16 @@ pub(super) fn room_of(chat_view: &Entity<Conversation>) -> String {
 }
 
 #[test]
-fn a_reply_field_holding_many_pictures_stands_in_the_share_its_replies_leave() {
+fn a_reply_field_holding_many_pictures_stands_in_its_share_of_the_pane() {
     let (mut cx, view) = a_whole_page(Talk::new());
     cx.simulate_resize(800., 600.);
     cx.update(&view, |chat, _, cx| {
         chat.toggle_thread(InThread::under(2), cx)
     });
     cx.run_until_parked();
-    let room = room_of(&view);
-    let pane = 600.;
-    let cap = view.read(|chat| chat.threads_open.tallest(&room, 2, Tallest::MostOfThePane));
-    let replies = f32::from(cap.of(px(pane)));
-    let composer = f32::from(crate::threads_open::composer_tallest(px(pane)));
-    assert!(
-        (replies + composer - pane).abs() < 0.5,
-        "the replies and the reply field split the pane: {replies} + {composer} of {pane}"
-    );
-    let key = format!("draft-{room}/2");
+    let key = format!("draft-{}/2", room_of(&view));
     stage_pictures(&mut cx, &view, &key);
-    text_and_files_scroll_in_the_composers_share(&cx, &key);
+    text_and_files_scroll_in(Share::OfTheBox { parts: 1 }, &cx, &key);
 }
 
 #[test]
@@ -338,11 +359,11 @@ fn a_room_field_holding_many_pictures_stands_in_its_share_of_the_pane() {
     cx.run_until_parked();
     let key = format!("draft-{}", room_of(&view));
     stage_pictures(&mut cx, &view, &key);
-    text_and_files_scroll_in_the_composers_share(&cx, &key);
+    text_and_files_scroll_in(Share::OfThePane, &cx, &key);
 }
 
 #[test]
-fn a_dragged_pane_caps_the_replies_at_its_new_height_with_nothing_built() {
+fn a_dragged_pane_caps_the_thread_at_its_new_height_with_nothing_built() {
     let talk = Talk::new();
     talk.replies.borrow_mut().push(MsgRow {
         thread: Some(2),
@@ -359,11 +380,8 @@ fn a_dragged_pane_caps_the_replies_at_its_new_height_with_nothing_built() {
         cx.simulate_resize(800. + step as f32, 600. + step as f32);
     }
     assert_eq!(cx.renders(), renders);
-    let room = room_of(&view);
-    let cap = view.read(|chat| chat.threads_open.tallest(&room, 2, Tallest::MostOfThePane));
-    let replies = list_in(cx.node("chat-thread-below-2")).expect("its replies list");
-    let style = &cx.styles()[replies.style().expect("the list's style")];
-    assert_eq!(style.max_size.height, Some(cap.of(px(700.)).into()));
+    let boxed = cx.style("chat-thread-below-2");
+    assert_eq!(boxed.max_size.height, Some(box_tallest(px(700.)).into()));
 }
 
 #[test]

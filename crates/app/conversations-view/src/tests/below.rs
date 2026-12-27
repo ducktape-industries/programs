@@ -1,10 +1,14 @@
 //! A thread open below its message by a press on its replies: comments on the original, said so and
 //! counted under it, beside a line from under its face, each in a bubble under a face and a name a
 //! step smaller.
-use super::threads::{a_whole_page, a_whole_page_with, room_of};
+use super::full_width::{self, IN_THE_THREAD, at_a_desk, at_work, page_wide, work};
+use super::menus::holds;
+use super::threads::{a_whole_page, a_whole_page_with, room_of, stage_pictures};
 use super::*;
+use crate::threads_open::{Share, box_tallest};
 use conversations::Block;
 use conversations::frame::Given;
+use harness::ActivityState;
 use view::methods::{Framing, FramingGiven};
 use view::testing::drawn_px;
 use view::wire::Node;
@@ -68,6 +72,80 @@ fn parent<'a>(node: &'a Node, key: &str) -> Option<&'a Node> {
     match holds {
         true => Some(node),
         false => (node.children().iter()).find_map(|child| parent(child, key)),
+    }
+}
+
+/// Whether something around `key` in `within` hides what is taller than it, with no way to scroll there.
+fn cuts_off(cx: &TestAppContext, within: &Node, key: &str) -> bool {
+    let around =
+        (within.children().iter()).find(|part| holds(part, key) && part.key() != Some(key));
+    around.is_some_and(|part| {
+        let style = part.style().map(|style| &cx.styles()[style]);
+        let hides = style.is_some_and(|style| format!("{:?}", style.overflow.y) == "Some(Hidden)");
+        hides || cuts_off(cx, part, key)
+    })
+}
+
+#[test]
+fn a_thread_shares_its_box_among_all_that_opens_in_it_and_cuts_off_no_button() {
+    for touch in [false, true] {
+        let works = at_work();
+        works.marks.borrow_mut().push(work(41, ActivityState::Held));
+        let talk = Talk::new();
+        talk.replies.borrow_mut().push(MsgRow {
+            thread: Some(2),
+            ..row(4, 7, "the one reply")
+        });
+        let (mut cx, view) = match touch {
+            true => full_width::drawn(true, page_wide(), talk, |cx| works.serve(cx)),
+            false => at_a_desk(true, talk, |cx| works.serve(cx)),
+        };
+        cx.update(&view, |chat, _, cx| {
+            chat.toggle_thread(InThread::under(2), cx)
+        });
+        cx.run_until_parked();
+        let room = room_of(&view);
+        let (reply, edit) = (format!("draft-{room}/2"), format!("edit-{room}-4"));
+        stage_pictures(&mut cx, &view, &reply);
+        cx.simulate_click(&format!("{IN_THE_THREAD}-fold"));
+        cx.update(&view, |chat, window, cx| {
+            let from = crate::Spot::Window((40., 100.));
+            chat.open_menu(Pane::Thread(2), 4, crate::Mode::Editing, from, window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+
+        let cancel = format!("{edit}/cancel");
+        let (fields, buttons) = match touch {
+            true => (vec![&edit], vec!["send".to_owned(), cancel]),
+            false => {
+                let sends = [&edit, &reply].map(|key| format!("{key}/send"));
+                (
+                    vec![&edit, &reply],
+                    [cancel].into_iter().chain(sends).collect(),
+                )
+            }
+        };
+        let share = view.read(|chat| chat.share(Pane::Thread(2)));
+        let its_work = 1;
+        let parts = fields.len() as u8 + its_work;
+        assert_eq!(share, Share::OfTheBox { parts });
+        let (_, pane) = cx.viewport();
+        let texts = fields.iter().map(|key| format!("{key}/text"));
+        let scrolling = texts.chain([format!("{IN_THE_THREAD}-rows")]);
+        let tallest = scrolling.map(|part| (part, share.tallest(px(pane))));
+        let whole = ("chat-thread-below-2".to_owned(), box_tallest(px(pane)));
+        for (part, tallest) in tallest.chain([whole]) {
+            let style = cx.style(&part);
+            assert_eq!(style.max_size.height, Some(tallest.into()), "{part}");
+            assert_eq!(format!("{:?}", style.overflow.y), "Some(Scroll)", "{part}");
+        }
+        let under = cx.node("chat-thread-below-2-under");
+        assert_eq!(cx.style("chat-thread-below-2-under").flex_shrink, Some(0.));
+        for button in buttons {
+            assert!(holds(under, &button), "{button}");
+            assert!(!cuts_off(&cx, under, &button), "{button}");
+        }
     }
 }
 
@@ -538,10 +616,15 @@ impl Dragged {
         self.cx.run_until_parked();
     }
 
+    /// How tall the replies may stand by themselves, else with their field.
     fn may_stand(&self) -> Option<f32> {
-        let replies = list_in(self.cx.node("chat-thread-below-2")).expect("its replies list");
-        let style = &self.cx.styles()[replies.style().expect("the list's style")];
-        drawn_px(style.max_size.height)
+        let thread = self.cx.node("chat-thread-below-2");
+        let replies = list_in(thread).expect("its replies list");
+        let tallest = |node: &Node| {
+            let style = &self.cx.styles()[node.style().expect("a style")];
+            drawn_px(style.max_size.height)
+        };
+        tallest(replies).or_else(|| tallest(thread))
     }
 }
 

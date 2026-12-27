@@ -1289,6 +1289,7 @@ Interactivity struct
   resource: Option(Str)
   scrolls: Option(TypeName("WireRepr"))
   consumes_keys_at_rest: Seq(Str)
+  leads: Option(TypeName("WireRepr"))
 Invalid enum
   0 true: Unit
   1 grammar: Unit

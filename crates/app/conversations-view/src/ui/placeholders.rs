@@ -118,7 +118,7 @@ fn held(pane: Pane, shapes: Stateful<Div>) -> Stateful<Div> {
 fn shapes(chat: &Conversation, pane: Pane) -> usize {
     match chat.list_fit(pane) {
         ListFit::Shrinks => 0,
-        ListFit::Fill | ListFit::Capped(_) | ListFit::Whole => ROWS,
+        ListFit::Fill | ListFit::Capped(_) | ListFit::Boxed | ListFit::Whole => ROWS,
     }
 }
 

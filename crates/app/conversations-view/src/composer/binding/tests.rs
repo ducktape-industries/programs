@@ -88,6 +88,7 @@ fn drawn_with(draft: &Draft, key: &str, choices: &[MentionChoice]) -> wire::Node
 fn nothing_beside() -> Pieces<'static> {
     Pieces {
         ladder: design::POINTER,
+        share: Share::OfThePane,
         shows: Default::default(),
         chips: BTreeMap::new(),
         strip: None,

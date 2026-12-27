@@ -3,7 +3,7 @@
 use crate::attach::picking::Picking;
 use crate::composer::{Draft, Event, MentionChoice, Outcome, Send, Target};
 use crate::session::Gate;
-use crate::{Conversation, Mode};
+use crate::{Conversation, Mode, Pane};
 use conversations_contract::{Address, MsgRow, frame};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -313,6 +313,15 @@ impl Conversation {
         }
         let channel = self.room_id();
         crate::composer::focus(window, &Target::Post { channel, thread }.key());
+    }
+
+    /// The pane whose rows `target`'s field stands under.
+    pub(crate) fn written_in(&self, target: &Target) -> Pane {
+        let edited_in = self.menu.as_ref().map(|menu| menu.pane);
+        match target {
+            Target::Post { thread, .. } => thread.map_or(Pane::Timeline, Pane::Thread),
+            Target::Edit { .. } => edited_in.unwrap_or(Pane::Timeline),
+        }
     }
 
     /// The message the open menu edits, as its composer's target.

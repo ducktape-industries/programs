@@ -321,7 +321,7 @@ fn rows(
                     .then(|| crate::ui::below::thread(chat, message.seq, true, cx, &theme, &ladder))
                     .flatten();
                 let row = match thread {
-                    Some(thread) => crate::ui::below::wrap(&message.id, row, thread),
+                    Some(thread) => crate::ui::below::wrap(chat, message, row, thread),
                     None => row,
                 };
                 match among_agents.contains(&message.id) {

@@ -6,6 +6,7 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use crate::composer::{Around, Draft, field_box, text_and_files};
+use crate::threads_open::Share;
 
 const LINES: f32 = 5.;
 const EDGES: Rems = design::rem(2.);
@@ -18,6 +19,7 @@ pub(super) struct Parts {
     pub(super) tick: Option<Stateful<Div>>,
     pub(super) attach: Option<AnyElement>,
     pub(super) send: AnyElement,
+    pub(super) share: Share,
     pub(super) stacked: bool,
     pub(super) corners: [Stateful<Div>; 2],
 }
@@ -49,7 +51,15 @@ pub(super) fn soft(
         beside: space::XS,
     };
     let holds_files = parts.files.is_some();
-    let text = text_and_files(key, field, parts.strip, parts.files, files_stand, ladder);
+    let text = text_and_files(
+        key,
+        field,
+        parts.strip,
+        parts.files,
+        files_stand,
+        parts.share,
+        ladder,
+    );
     if parts.stacked {
         let share = parts.tick.map(|tick| {
             tick.px(space::SM)

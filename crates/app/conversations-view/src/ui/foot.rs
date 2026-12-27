@@ -6,7 +6,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::linked::Unfinished;
-use crate::{Conversation, words};
+use crate::{Conversation, Pane, words};
 
 pub(crate) fn foot(
     chat: &Conversation,
@@ -20,7 +20,8 @@ pub(crate) fn foot(
     }
     let (theme, ladder) = (*theme, *ladder);
     let foot = cx.part(id(root), move |chat, _, cx| {
-        drawn(chat, root, cx, &theme, &ladder)
+        let share = chat.share(Pane::Thread(root));
+        share.of(drawn(chat, root, cx, &theme, &ladder))
     });
     Some(foot.into_any_element())
 }
@@ -33,6 +34,11 @@ fn unfolds(chat: &Conversation, root: u64) -> String {
     format!("{}/{}", chat.room_id(), id(root))
 }
 
+/// All the unfinished work of the thread shows, not the first line of it alone.
+pub(crate) fn is_unfolded(chat: &Conversation, root: u64) -> bool {
+    chat.opened(&unfolds(chat, root)) && chat.unfinished(root).len() > 1
+}
+
 fn drawn(
     chat: &Conversation,
     root: u64,
@@ -43,12 +49,13 @@ fn drawn(
     let works = chat.unfinished(root);
     let count = works.len();
     let unfolds = unfolds(chat, root);
-    let unfolded = chat.opened(&unfolds) && count > 1;
+    let unfolded = is_unfolded(chat, root);
     let shown = if unfolded { count } else { 1 };
     let mut fold = (count > 1).then(|| fold(root, unfolds, count, unfolded, cx, theme, ladder));
     let rows: Vec<Div> = (works.iter().take(shown).enumerate())
         .map(|(index, work)| {
             div()
+                .flex_none()
                 .flex()
                 .items_center()
                 .gap(space::SM)
@@ -63,6 +70,7 @@ fn drawn(
         .flex_none()
         .flex()
         .flex_col()
+        .overflow_y_scroll()
         .when(!chat.hangs(crate::Pane::Thread(root)), |foot| {
             foot.border_t_1()
                 .border_color(theme.border)

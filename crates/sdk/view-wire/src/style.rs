@@ -161,6 +161,11 @@ pub struct Interactivity {
     pub scrolls: Option<crate::ElementIdWire>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub consumes_keys_at_rest: Vec<SharedString>,
+    /// The scroller inside this container, by its id, that this container leads: a wheel or a
+    /// trackpad that goes up over that scroller first moves what is around it until the start of this
+    /// container is in sight.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leads: Option<crate::ElementIdWire>,
 }
 
 /// An [`Overlay`](crate::Node::Overlay)'s modal that is the whole screen; `dark` where its top is.
