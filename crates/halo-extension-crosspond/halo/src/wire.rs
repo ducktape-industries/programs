@@ -280,6 +280,13 @@ impl Stream {
         hosted::write(ctx, self.id, framed(value)).await
     }
 
+    /// Finishes what this end wrote one way, and keeps the stream until its reader finished its own
+    /// half: halo cuts a run, even one it has yet to start, whose stream the far end let go before.
+    pub async fn said(&self, ctx: &Ctx) -> Result<(), Error> {
+        hosted::finish(ctx, self.id).await?;
+        hosted::read(ctx, self.id).await.map(drop)
+    }
+
     pub async fn next<T: BorshDeserialize>(&mut self, ctx: &Ctx) -> Result<Option<T>, Error> {
         loop {
             if let Some(value) = self.frames.next()? {

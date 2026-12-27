@@ -574,13 +574,23 @@ async fn learned(ctx: &Ctx, link: LinkId, version: Version) -> Result<Option<Ver
 }
 
 async fn show_newest(ctx: &Ctx, link: LinkId, peer: LinkId) -> Result<(), Error> {
+    let mut hold = Hold::on(format!("showing/{link}"));
+    if !hold.take(ctx).await? {
+        return Ok(());
+    }
+    let shown = shows_newest(ctx, link, peer).await;
+    hold.leave(ctx).await?;
+    shown
+}
+
+async fn shows_newest(ctx: &Ctx, link: LinkId, peer: LinkId) -> Result<(), Error> {
     let meta = Meta::Message {
         link: peer,
         collects: false,
         version: chosen(ctx, link)?.map_err(program::wrong_state)?,
     };
     let shown = reached(ctx, &meta, &relays_of(ctx, link)?).await?;
-    hosted::finish(ctx, shown.id).await
+    shown.said(ctx).await
 }
 
 pub fn newer(version: &Version) -> &'static [Version] {
@@ -621,7 +631,7 @@ async fn name_ours(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
         known: VERSIONS.to_vec(),
     };
     match reach(ctx, &meta, &relays_of(ctx, link)?).await? {
-        Some(back) => hosted::finish(ctx, back.id).await,
+        Some(back) => back.said(ctx).await,
         None => Ok(()),
     }
 }
@@ -879,6 +889,7 @@ struct Opening {
 
 struct Posted<'a> {
     stream: Stream,
+    collects: bool,
     rest: Vec<&'a Letter>,
 }
 
@@ -908,14 +919,21 @@ impl<'a> Posted<'a> {
             }
         };
         let stream = reached(ctx, &meta, relays).await?;
-        Ok(Posted { stream, rest })
+        Ok(Posted {
+            stream,
+            collects,
+            rest,
+        })
     }
 
     async fn finish(&self, ctx: &Ctx) -> Result<(), Error> {
         for letter in &self.rest {
             self.stream.send(ctx, *letter).await?;
         }
-        hosted::finish(ctx, self.stream.id).await
+        match self.collects {
+            true => hosted::finish(ctx, self.stream.id).await,
+            false => self.stream.said(ctx).await,
+        }
     }
 }
 

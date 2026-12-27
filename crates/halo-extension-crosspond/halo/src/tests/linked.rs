@@ -647,7 +647,6 @@ struct Rig {
     keeps_none: BTreeSet<usize>,
     keeps_later: BTreeSet<usize>,
     signs_for_crosspond_alone: BTreeSet<usize>,
-    serves_once: BTreeSet<usize>,
     hears_later: BTreeSet<usize>,
     on_their_way: Vec<Arriving>,
     wrote: Vec<(usize, Letter)>,
@@ -679,7 +678,6 @@ impl Rig {
             keeps_none: BTreeSet::new(),
             keeps_later: BTreeSet::new(),
             signs_for_crosspond_alone: BTreeSet::new(),
-            serves_once: BTreeSet::new(),
             hears_later: BTreeSet::new(),
             on_their_way: Vec::new(),
             wrote: Vec::new(),
@@ -942,6 +940,9 @@ impl Rig {
 
     fn outlives(&mut self, handed: halo::StreamId) {
         let of_it = |run: &Run| run.handed == Some(handed) && run.parked.is_some();
+        let on_their_way = self.on_their_way.len();
+        (self.on_their_way).retain(|arriving| arriving.stream + 1 != handed);
+        self.outlived += on_their_way - self.on_their_way.len();
         if let Some(at) = self.runs.iter().position(of_it) {
             self.outlived += 1;
             self.ended(at);
@@ -1365,10 +1366,6 @@ impl Rig {
         let mut frames = Frames::default();
         frames.push(bytes);
         while let Some(letter) = frames.next::<Letter>().unwrap() {
-            if let (true, Letter::Part(served)) = (self.serves_once.contains(&by), &letter) {
-                let kept = |blob: &Blob| blob.body != *served;
-                self.sides[by].blobs.retain(|_, blob| kept(blob));
-            }
             self.wrote.push((by, letter));
         }
     }
@@ -2572,6 +2569,38 @@ fn a_long_blob_arrives_though_each_writer_lets_its_letter_go_once_written() {
 }
 
 #[test]
+fn a_short_blob_arrives_though_its_reader_starts_after_it_was_written() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let body = b"a small picture";
+        let blob = rig.sides[THERE].offers(body);
+        rig.settles().await;
+        rig.hears_later.insert(HERE);
+        rig.sides[HERE].asks(LINK, blob, body.len());
+        rig.beats(2).await;
+        rig.letters_arrive().await;
+        rig.beats(2).await;
+        assert_eq!(rig.outlived, 0);
+        assert_eq!(rig.sides[HERE].received(), 1);
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_packet_arrives_though_its_reader_starts_after_its_writer_recorded_it() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        rig.hears_later.insert(THERE);
+        rig.sides[HERE].post(LINK, "read late");
+        rig.beats(2).await;
+        rig.letters_arrive().await;
+        assert_eq!(rig.outlived, 0);
+        assert_eq!(rig.sides[THERE].posts(), ["read late"]);
+        rig.unrefused();
+    });
+}
+
+#[test]
 fn a_blob_whose_stream_is_cut_on_its_way_is_asked_for_again() {
     run(async |mut rig: Rig| {
         rig.settles().await;
@@ -2665,31 +2694,24 @@ fn a_link_is_asked_for_no_blob_while_it_is_still_bringing_one() {
 }
 
 #[test]
-fn blobs_two_letters_bring_at_once_all_arrive_from_an_end_that_serves_each_once() {
+fn blobs_two_letters_bring_at_once_all_arrive_and_none_is_asked_for_again() {
     run(async |mut rig: Rig| {
         rig.settles().await;
-        let (first, second) = (b"the first pack", b"the second pack");
-        let blobs = [
-            rig.sides[THERE].offers(first),
-            rig.sides[THERE].offers(second),
-        ];
+        let bodies: [&[u8]; 2] = [b"the first pack", b"the second pack"];
+        let blobs = bodies.map(|body| rig.sides[THERE].offers(body));
         rig.settles().await;
-        rig.serves_once.insert(THERE);
-        rig.hears_later.insert(HERE);
-        rig.sides[HERE].asks(LINK, blobs[0], first.len());
+        rig.loses.insert(THERE);
+        let requests = [0, 1].map(|at| rig.sides[HERE].asks(LINK, blobs[at], bodies[at].len()));
         rig.beats(2).await;
-        rig.sides[HERE].asks(LINK, blobs[1], second.len());
-        rig.beats(2).await;
-        assert_eq!(
-            rig.wrote
-                .iter()
-                .filter(|wrote| asks_for_blobs(wrote))
-                .count(),
-            2
-        );
+        rig.loses.clear();
         rig.forgets_what_was_said();
         rig.keeps_later.insert(HERE);
-        rig.letters_arrive().await;
+        for (request, body) in requests.into_iter().zip(bodies) {
+            let coming = rig.opens(THERE, HERE).await;
+            rig.brings(coming, request, body, body.len());
+            rig.other(coming).finished = true;
+            rig.pump().await;
+        }
         rig.beats(2).await;
         rig.keeps_later.clear();
         rig.pump().await;
