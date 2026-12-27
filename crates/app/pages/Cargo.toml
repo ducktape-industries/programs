@@ -21,6 +21,8 @@ identity-contract = { path = "../../system/identity/contract" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
+# moves asks it for each page of an upgrade's walk
+scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
 # how a page's text and a search's terms are cut into words, as chat's search cuts them
 words = { path = "../../lib/words" }

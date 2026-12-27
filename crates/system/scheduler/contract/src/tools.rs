@@ -8,7 +8,8 @@ use crate::{Op, Query, When};
 
 pub const ENDS: &str = "\
     Schedule later\nCancel at_once\n\
-    ScheduleAt later\nScheduleTold later\nCarryOn at_once\n";
+    ScheduleAt later\nScheduleTold later\nCarryOn at_once\n\
+    ScheduleInTurn at_once\n";
 
 pub struct Ops;
 
@@ -35,7 +36,7 @@ impl Described for Ops {
         returns::<EntryId>("ScheduleAt"),
         returns::<EntryId>("ScheduleTold"),
     ];
-    const ABOUT: &'static str = "Lets programs do things later; an agent books its own later ops through harness instead. Runs an op as this block ends, at a later height, or at the first block whose time has reached a moment: a program schedules one, may cancel it before it runs, and the kernel runs each due entry at the end of its block, or of the first block after it that can. A run that applied leaves nothing here; one that was refused stays, with its receipt.";
+    const ABOUT: &'static str = "Lets programs do things later; an agent books its own later ops through harness instead. Runs an op as this block ends, at a later height, or at the first block whose time has reached a moment, and gives work nobody waits for, such as moving older rows, one line for the whole network, a run a block: a program schedules one, may cancel it before it runs, and the kernel runs each due entry at the end of its block, or of the first block after it that can. A run that applied leaves nothing here; one that was refused stays, with its receipt.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -82,6 +83,14 @@ impl Described for Ops {
                 Op::CarryOn,
                 "",
             ),
+            told(
+                "ScheduleInTurn",
+                "From a program, as itself, for work in many small pieces that nobody waits for, such as moving older rows: run payload as an op of its own when its turn comes. The whole network has one line for such work and each block takes one run of it, the programs taking turns, so a run that has more to do asks for its next one. A program has one place in the line: what it asks for while it stands there takes the place of what it asked before. Keep a run small, about a hundred rows. Line says who stands there.",
+                Op::ScheduleInTurn {
+                    payload: Vec::new(),
+                },
+                "",
+            ),
         ]
     }
 }
@@ -107,12 +116,18 @@ impl Described for Queries {
             ),
             told(
                 "Waiting",
-                "Every entry that has not run, whenever it is due: those booked for a height first, the soonest first, then those booked for a time. A program whose upgrade still moves its older rows books its next page for the next block, so while that goes on it stands among the first with that program as its scheduler. After an entry and at most limit of them; next is where to go on while a page comes back full, and once that entry has run or was cancelled the list starts over, so a page may say an entry again and never leaves one out.",
+                "Every entry that has not run, whenever it is due: those booked for a height first, the soonest first, then those booked for a time. Of the line of work nobody waits for (ScheduleInTurn) the run whose turn it is stands here, and Line says every program in it. After an entry and at most limit of them; next is where to go on while a page comes back full, and once that entry has run or was cancelled the list starts over, so a page may say an entry again and never leaves one out.",
                 Query::Waiting {
                     after: None,
                     limit: Some(20),
                 },
                 "Due",
+            ),
+            told(
+                "Line",
+                "The programs that stand in the one line of work nobody waits for (ScheduleInTurn), the one whose run comes next first. A program whose upgrade still moves its older rows stands here until the last page; one asked for again beside its own run stands here twice.",
+                Query::Line,
+                "Line",
             ),
         ]
     }

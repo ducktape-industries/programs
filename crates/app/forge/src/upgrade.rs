@@ -90,8 +90,9 @@ fn work(ctx: &ExecCtx) -> Result<(), Error> {
     if moved {
         crate::placing::page(ctx)?;
     }
-    match crate::placing::has_more(ctx)? {
-        true => moves::book_apart(ctx, &Op::CarryOn),
-        false => Ok(()),
+    let commits_wait = crate::placing::has_more(ctx)?;
+    if commits_wait {
+        scheduler_contract::again_in_turn(ctx, &Op::CarryOn);
     }
+    Ok(())
 }

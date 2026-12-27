@@ -1,6 +1,6 @@
 //! The work a program's old rows need from its new code, one page a run: the first page in the
 //! block the code lands in, or once a role that work asks and a change still brings is filled, and
-//! each next one as the program's own run a block later.
+//! each next one as the program's own run when its turn comes among the programs that have such work.
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::schema::Table;
 use program::{BlobId, Entry, Error, ExecCtx, Range, Reply};
@@ -167,6 +167,7 @@ fn rows_of(table: &str) -> Range {
     }
 }
 
+/// The next block, once a run is booked for it: by work that waits for a role, or that came with an op.
 const BOOKED: Item<u64> = Item::new("moves_booked");
 
 pub const TABLES: &[Table] = &[
@@ -225,10 +226,11 @@ pub fn carry_on<Op: BorshSerialize>(
         return Ok(());
     };
     page(ctx, each, after)?;
-    match first_unfinished(ctx, moves)? {
-        Some(_) => book(ctx, next_run),
-        None => Ok(()),
+    let goes_on = first_unfinished(ctx, moves)?.is_some();
+    if goes_on {
+        scheduler_contract::again_in_turn(ctx, next_run);
     }
+    Ok(())
 }
 
 pub fn are_done(ctx: &ExecCtx, moves: &[Move]) -> Result<bool, Error> {

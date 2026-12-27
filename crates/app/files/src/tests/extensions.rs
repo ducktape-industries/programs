@@ -4,7 +4,10 @@ use ::program::{MockHost, code};
 
 use super::{ada, ask, commit, head, host, put};
 use crate::extensions::ENTRIES_A_RUN;
-use crate::state::{BY_EXTENSION, COUNT, DATED_TO, EXTENSION_OF, EXTENSION_WALK, newest_first};
+use crate::state::{
+    BY_EXTENSION, COUNT, DATED_TO, EXTENSION_OF, EXTENSION_WALK, ExtensionWalk, newest_first,
+};
+use crate::tour::ROWS_A_RUN;
 use crate::*;
 
 fn pages(host: &MockHost, extension: &str, limit: u64) -> Vec<Vec<String>> {
@@ -317,15 +320,23 @@ fn a_run_of_the_walk_brings_a_bounded_number_of_files_however_many_a_folder_or_a
     change(&host, vec![gone]);
     forget_the_index(&host);
     let mut before = dates(&host);
+    let its_row_and_a_row_a_word = 3;
     loop {
-        let goes_on =
-            crate::extensions::index_page(&host.exec(ada()), crate::tour::ROWS_A_RUN).unwrap();
+        let dates_commits = matches!(
+            EXTENSION_WALK.get(&host.exec(ada())).unwrap(),
+            Some(ExtensionWalk::History { .. })
+        );
+        let most = match dates_commits {
+            true => ENTRIES_A_RUN,
+            false => ROWS_A_RUN.div_ceil(its_row_and_a_row_a_word),
+        };
+        let goes_on = crate::extensions::index_page(&host.exec(ada()), ROWS_A_RUN).unwrap();
         let now = dates(&host);
         let brought = now
             .iter()
             .filter(|(path, date)| before.get(*path) != Some(date));
         let brought = brought.count() as u64;
-        assert!(brought <= ENTRIES_A_RUN, "{brought} files in one run");
+        assert!(brought <= most, "{brought} files in one run");
         before = now;
         if !goes_on {
             break;

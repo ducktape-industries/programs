@@ -1,6 +1,6 @@
 //! What each program says it calls, in the contract crates it links, against the programs a founding
 //! seats: a contract that names another role, or leaves an op's answer out, is found here, and so is a
-//! program that drops an old watch at one that may not tell at the subscriptions role yet.
+//! program that sends an op the one that runs may not take yet.
 use std::collections::BTreeMap;
 
 use borsh::BorshDeserialize;
@@ -93,25 +93,35 @@ fn before_it_had(teller: &str, op: &str) -> Vec<u8> {
     borsh::to_vec(&earlier).unwrap()
 }
 
+fn waits_for_one_that_takes(caller: &str, callee: &str, op: &str) {
+    let seats = seats();
+    let (seat, _) = seats.iter().find(|(_, seated)| *seated == callee).unwrap();
+    let calls = founding::calls(caller).unwrap();
+    let contract = calls.into_iter().find(|(called, _)| called == seat);
+    let (_, contract) = contract.unwrap_or_else(|| panic!("{caller} calls {callee}"));
+    let earlier = judge::Runs {
+        interface: Ok(Some(before_it_had(callee, op))),
+        answers: Ok(None),
+    };
+    let unmet = judge::meets(callee, &contract, Some(earlier));
+    let waits = matches!(&unmet, Some(Unmet::Older(why)) if why.contains(op));
+    assert!(waits, "{caller} over a {callee} without {op}: {unmet:?}");
+}
+
 #[test]
 fn a_program_that_drops_an_old_watch_waits_for_one_that_tells_at_the_subscriptions_role() {
-    let hears = [
-        ("harness", "conversations", "DropWatches"),
-        ("task", "conversations", "DropWatches"),
-        ("task", "forge", "DropWatch"),
-    ];
-    let seats = seats();
-    for (hearer, teller, op) in hears {
-        let (seat, _) = seats.iter().find(|(_, seated)| *seated == teller).unwrap();
-        let calls = founding::calls(hearer).unwrap();
-        let contract = calls.into_iter().find(|(callee, _)| callee == seat);
-        let (_, contract) = contract.unwrap_or_else(|| panic!("{hearer} calls {teller}"));
-        let tells_watches_alone = judge::Runs {
-            interface: Ok(Some(before_it_had(teller, op))),
-            answers: Ok(None),
-        };
-        let unmet = judge::meets(teller, &contract, Some(tells_watches_alone));
-        let waits = matches!(&unmet, Some(Unmet::Older(why)) if why.contains(op));
-        assert!(waits, "{hearer} over a {teller} without {op}: {unmet:?}");
+    waits_for_one_that_takes("harness", "conversations", "DropWatches");
+    waits_for_one_that_takes("task", "conversations", "DropWatches");
+    waits_for_one_that_takes("task", "forge", "DropWatch");
+}
+
+#[test]
+fn a_program_that_walks_its_older_rows_waits_for_a_scheduler_that_gives_it_a_turn() {
+    let walks = |program: &&str| {
+        let walks = program::schema::walks(&founding::schema(program).unwrap());
+        !walks.unwrap_or_default().is_empty()
+    };
+    for program in every().filter(walks).filter(|walks| *walks != "scheduler") {
+        waits_for_one_that_takes(program, "scheduler", "ScheduleInTurn");
     }
 }

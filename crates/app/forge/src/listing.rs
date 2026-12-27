@@ -218,7 +218,7 @@ fn every_repo_is_indexed(ctx: &QueryCtx) -> Result<(), Error> {
     match REPOS_INDEXED.get(ctx)? {
         Some(IndexWalk::Done) => Ok(()),
         Some(IndexWalk::After(_)) | None => Err(wrong_state(
-            "forge's repositories are not all indexed yet: the walk its new code started is still on its way, a page a block",
+            "forge's repositories are not all indexed yet: the walk its new code started is still on its way, a page at a time",
         )),
     }
 }

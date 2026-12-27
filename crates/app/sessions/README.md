@@ -35,7 +35,7 @@ A node reads `Sessions` and `Commits` through its carrier, as every `sessions` a
 - `session/<program, room>`: `Row`.
 - `commit/<program, room, number>`: `Committed`. Its `standing` holds only what was found of that commit itself; whether a settlement before it voided it is in `voided/`. Builds before the runs wrote that here too.
 - `voided/<program, room, number>`: `VoidedRun`, the voided commits in a row that start at that number: the commit whose settlement voided them, where the run ends, and how far no commit stands, which is where the next settlement goes on looking. Every commit that does not stand is in one run. It goes with the last of its commits. An upgrade gives each commit an earlier build voided a run of its own (`src/upgrade.rs`), and until that walk ends a settlement first does so itself for those after the commit it settles.
-- `moves/<walk>` and `moves_booked`: how far each upgrade's walk has come, and the block its next page is booked for.
+- `moves/<walk>` and `moves_booked`: how far each upgrade's walk has come, and the block work that waits for a role is booked for.
 - `opening/<program, room, number>`: a height before which none of that commit's inputs was taken: the claim or commit before the last. It goes with its commit.
 - `checked/<program, room, key>` and `settled/<program, room>`: how many commits each of today's validators passed, and how many are settled for good.
 - `barred/<key>`: a node key that forged a tick or an input, until the vote lifts it.

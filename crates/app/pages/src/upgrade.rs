@@ -21,7 +21,7 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
     }
 }
 
-pub(crate) const WORD_ROWS_A_PAGE: usize = 500;
+pub(crate) const WORD_ROWS_A_PAGE: usize = 100;
 
 pub(crate) const ASKS: &[&str] = &[hierarchy_contract::ROLE];
 

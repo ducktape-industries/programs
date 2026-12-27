@@ -8,6 +8,7 @@ use scheduler_contract::Schedule as _;
 use crate::{Entry, PROGRAM, Query, Reply, RunRefused, Scheduler, When};
 
 mod chain;
+mod in_turn;
 mod rules;
 
 const KEY: &[u8] = b"ada-key";

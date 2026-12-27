@@ -6,7 +6,7 @@ use moves::Move;
 use crate::Op;
 use crate::rules::{CLAIMED, CLAIMS_INDEXED};
 
-const PAGE: u64 = 1024;
+const PAGE: u64 = 100;
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("claims by putter and blob", |ctx, _| {

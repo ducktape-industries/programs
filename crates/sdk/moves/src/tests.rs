@@ -1,5 +1,5 @@
-//! A program's moves over the mock host: one page a run, in order, each booked once, and work that
-//! asks a role kept unstarted while a program that brings the role waits to land.
+//! A program's moves over the mock host: one page a run, in order, the next asked for in its turn, and
+//! work that asks a role kept unstarted while a program that brings the role waits to land.
 use abi::section::schema::interface;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::schema::{SECTION, Table, walking};
@@ -55,55 +55,49 @@ fn with_rows(rows: u64) -> MockHost {
     host
 }
 
-fn booked(host: &MockHost) -> Vec<u64> {
+#[derive(Debug, PartialEq)]
+enum Next {
+    InTurn,
+    At(u64),
+}
+
+fn booked(host: &MockHost) -> Vec<Next> {
     let sent = host.take_emissions().into_iter();
     let scheduled = sent.map(|message| {
         assert_eq!(message.target, MockHost::role(abi::role::SCHEDULER));
         assert!(!message.reply, "a refused booking has to fail the upgrade");
-        match abi::decode(&message.payload).unwrap() {
+        let (next, payload) = match abi::decode(&message.payload).unwrap() {
             scheduler_contract::Op::Schedule {
                 height,
                 target,
                 payload,
             } => {
                 assert_eq!(target, PROGRAM);
-                assert_eq!(payload, abi::encode(&Op::CarryOn));
-                height
+                (Next::At(height), payload)
             }
+            scheduler_contract::Op::ScheduleInTurn { payload } => (Next::InTurn, payload),
             other => panic!("{other:?}"),
-        }
+        };
+        assert_eq!(payload, abi::encode(&Op::CarryOn));
+        next
     });
     scheduled.collect()
 }
 
 #[test]
-fn each_run_moves_one_page_and_books_the_next_until_every_move_is_done() {
+fn each_run_moves_one_page_and_asks_for_the_next_until_every_move_is_done() {
     let host = with_rows(5);
-    let mut height = 2;
-    loop {
-        carry_on(&at(&host, height), MOVES, &Op::CarryOn).unwrap();
-        match booked(&host).as_slice() {
-            [] => break,
-            [next] => {
-                assert_eq!(*next, height + 1);
-                height = *next;
-            }
-            more => panic!("{more:?} booked at {height}"),
-        }
+    let mut runs = 1;
+    carry_on(&at(&host, 2), MOVES, &Op::CarryOn).unwrap();
+    while booked(&host) == [Next::InTurn] {
+        carry_on(&at(&host, 2), MOVES, &Op::CarryOn).unwrap();
+        runs += 1;
     }
-    let ctx = at(&host, height);
+    let ctx = at(&host, 2);
     let whole: Vec<_> = (0..5).map(|key| (key, key * 10)).collect();
     assert_eq!(NEW.all(&ctx).unwrap(), whole);
     assert_eq!(SEEN.all(&ctx).unwrap(), whole);
-    assert_eq!(height, 7);
-}
-
-#[test]
-fn an_upgrade_while_a_run_is_booked_books_no_second_one() {
-    let host = with_rows(5);
-    carry_on(&at(&host, 2), MOVES, &Op::CarryOn).unwrap();
-    carry_on(&at(&host, 2), MOVES, &Op::CarryOn).unwrap();
-    assert_eq!(booked(&host), [3]);
+    assert_eq!(runs, 6);
 }
 
 #[test]
@@ -139,7 +133,7 @@ fn a_cleared_table_goes_a_page_a_run_and_leaves_its_neighbours() {
     let host = with_rows(3);
     NEW.put(&at(&host, 1), &1, &1);
     carry_on(&at(&host, 2), CLEARS, &Op::CarryOn).unwrap();
-    assert_eq!(booked(&host), [3]);
+    assert_eq!(booked(&host), [Next::InTurn]);
     carry_on(&at(&host, 3), CLEARS, &Op::CarryOn).unwrap();
     assert!(booked(&host).is_empty());
     let ctx = at(&host, 4);
@@ -158,7 +152,7 @@ fn a_page_that_clears_goes_on_after_the_last_row_removed_and_never_from_the_fron
     let behind_the_walk = (0, 7);
     OLD.put(&at(&host, 2), &behind_the_walk.0, &behind_the_walk.1);
     let mut height = 3;
-    while booked(&host) == [height] {
+    while booked(&host) == [Next::InTurn] {
         carry_on(&at(&host, height), CLEARS, &Op::CarryOn).unwrap();
         height += 1;
     }
@@ -283,7 +277,7 @@ fn work_that_asks_an_unfilled_role_is_one_run_booked_for_the_block_after() {
     };
     assert!(!works(&unfilled));
     assert!(!works(&unfilled));
-    assert_eq!(booked(&host), [8]);
+    assert_eq!(booked(&host), [Next::At(8)]);
     let filled = Env {
         roles: MockHost::roles_with("tree", "owner/tree"),
         ..unfilled.clone()
@@ -359,10 +353,10 @@ fn work_stays_unstarted_while_a_due_change_that_brings_its_role_waits() {
     lists(&host, vec![tree(7)]);
     assert!(!works_after_landing(&host, unfilled(8)));
     assert!(!works_after_landing(&host, unfilled(8)));
-    assert_eq!(booked(&host), [9]);
+    assert_eq!(booked(&host), [Next::At(9)]);
     lists(&host, behind_another);
     assert!(!works_after_landing(&host, unfilled(9)));
-    assert_eq!(booked(&host), [10]);
+    assert_eq!(booked(&host), [Next::At(10)]);
     let filled = Env {
         roles: MockHost::roles_with("tree", "owner/tree"),
         ..unfilled(10)

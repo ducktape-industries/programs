@@ -24,6 +24,7 @@ dependencies = [
  "ownership-contract",
  "program",
  "programs-contract",
+ "scheduler-contract",
  "store",
 ]
 
@@ -74,6 +75,7 @@ dependencies = [
  "describe",
  "moves",
  "program",
+ "scheduler-contract",
  "store",
 ]
 
@@ -713,6 +715,7 @@ dependencies = [
  "moves",
  "notifications-contract",
  "program",
+ "scheduler-contract",
  "store",
 ]
 
@@ -979,6 +982,7 @@ dependencies = [
  "describe",
  "moves",
  "program",
+ "scheduler-contract",
  "store",
  "valset",
  "valset-contract",
@@ -1924,6 +1928,7 @@ dependencies = [
  "program",
  "programs",
  "scheduler",
+ "scheduler-contract",
  "serde_json",
  "store",
  "subscriptions-contract",
@@ -5028,6 +5033,7 @@ dependencies = [
  "moves",
  "program",
  "programs-contract",
+ "scheduler-contract",
  "store",
 ]
 
@@ -7279,6 +7285,7 @@ dependencies = [
  "ownership-contract",
  "program",
  "programs-contract",
+ "scheduler-contract",
  "store",
 ]
 
@@ -7397,6 +7404,7 @@ dependencies = [
  "pages-contract",
  "program",
  "scheduler",
+ "scheduler-contract",
  "store",
  "words",
 ]
@@ -8536,6 +8544,7 @@ dependencies = [
  "programs",
  "programs-contract",
  "scheduler",
+ "scheduler-contract",
  "store",
 ]
 
@@ -9482,6 +9491,7 @@ dependencies = [
  "program",
  "programs",
  "programs-contract",
+ "scheduler-contract",
  "sessions-contract",
  "store",
  "valset-contract",
@@ -10557,6 +10567,7 @@ dependencies = [
  "programs",
  "programs-contract",
  "scheduler",
+ "scheduler-contract",
  "store",
  "subscriptions-contract",
  "task-contract",
@@ -12335,6 +12346,7 @@ dependencies = [
  "program",
  "programs-contract",
  "scheduler",
+ "scheduler-contract",
  "store",
 ]
 

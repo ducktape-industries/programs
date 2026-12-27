@@ -60,7 +60,7 @@ fn due(
     }
 }
 
-fn waiting(
+pub(super) fn waiting(
     chain: &MockChain,
     after: Option<EntryId>,
     limit: Option<u32>,

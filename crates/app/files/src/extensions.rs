@@ -16,7 +16,7 @@ use crate::tree::{Met, TreeEdit};
 use crate::{DiffKind, EntryInfo, Node, PageRequest, PageResponse};
 
 const UNDATED: u64 = 0;
-pub(crate) const ENTRIES_A_RUN: u64 = 200;
+pub(crate) const ENTRIES_A_RUN: u64 = 25;
 
 pub(crate) fn extension(name: &str) -> Option<&str> {
     let (stem, extension) = name.rsplit_once('.')?;
@@ -285,7 +285,7 @@ pub(crate) fn find(
     let filled = EXTENSION_WALK.get(ctx)? == Some(ExtensionWalk::Done);
     if !filled {
         return Err(wrong_state(
-            "the files committed before this index are not all in it yet: the walk an upgrade starts brings them, a page a block, and CarryOn starts it where no upgrade has",
+            "the files committed before this index are not all in it yet: the walk an upgrade starts brings them, a page at a time, and CarryOn starts it where no upgrade has",
         ));
     }
     let rows = BY_EXTENSION

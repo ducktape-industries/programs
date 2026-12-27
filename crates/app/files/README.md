@@ -132,11 +132,11 @@ page }` answers a page of that index, the files of one extension newest created 
 created before files recorded its commits last, in path order), leaving out paths in a
 sealed folder the reader may not read; it reads the head only, and it and `WithExtension` refuse until
 the files that predate the index are all in it. An upgrade's walk
-gives the entries older than these rows theirs: first a tour of the head in path order, 500 rows a run
+gives the entries older than these rows theirs: first a tour of the head in path order, 100 rows a run
 (`ROWS_A_RUN`, `src/tour.rs`), which enters no sealed folder and which a folder moved from ahead of it
 to behind takes back to that folder; then the recorded commits, oldest first up to the walk's start,
 dating every entry at or beneath a path a commit added to that commit, the newest such commit winning,
-no more than 200 entries a run (`ENTRIES_A_RUN`, `src/extensions.rs`). One commit can add a whole tree,
+no more than 25 entries a run (`ENTRIES_A_RUN`, `src/extensions.rs`). One commit can add a whole tree,
 so a run may end inside one, and `dated-to` keeps the path and the entry it reached. A network founded
 with these rows has nothing to fill. A file
 moved inside a folder before the walk is dated to the move, and one moved while the walk goes on

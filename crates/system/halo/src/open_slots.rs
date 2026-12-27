@@ -1,6 +1,6 @@
 //! The slots open to everyone: each program's whose terms take a call from anyone that names no
 //! label, noted as the terms are written, so the newest of them is one read. The slots an earlier
-//! build kept are noted by an upgrade, a page a block, and until its last page no answer is given.
+//! build kept are noted by an upgrade, a page a run, and until its last page no answer is given.
 use ::program::{Error, ExecCtx, QueryCtx, wrong_state};
 use halo_contract::tables::OPEN_SLOTS;
 use store::Item;
@@ -50,7 +50,7 @@ pub(crate) fn note_a_page(
 pub(crate) fn newest(ctx: &QueryCtx, program: String) -> Result<Option<Slot>, Error> {
     if ALL_NOTED.get(ctx)?.is_none() {
         return Err(wrong_state(
-            "halo is still noting which slots are open to everyone, a page a block since its upgrade: ask again in a later block",
+            "halo is still noting which slots are open to everyone, a page at a time since its upgrade: ask again in a later block",
         ));
     }
     let not_yet_moved = FOLLOWING.get(ctx, &program)?;

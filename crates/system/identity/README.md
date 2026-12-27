@@ -434,7 +434,7 @@ all of them read a page at a time as it is scrolled.
 The rows an account is found by (`by-name/`, what is left of its name from each of its words on,
 `run-by/`, the program its script calls, and `among/`, its sort) are written with the account
 (`finding::keep`, the one writer of an account). A network whose accounts are older than those rows
-lists them as it is upgraded, a page a block; until the last page the finds answer the same by
+lists them as it is upgraded, a page a run; until the last page the finds answer the same by
 reading every account.
 
 ## Hearing that an account changed

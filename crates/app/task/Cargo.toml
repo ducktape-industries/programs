@@ -25,6 +25,8 @@ hierarchy-contract = { path = "../hierarchy/contract" }
 ducklink = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
+# moves asks it for each page of an upgrade's walk
+scheduler-contract = { path = "../../system/scheduler/contract" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 store = { path = "../../sdk/store" }

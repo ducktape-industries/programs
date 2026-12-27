@@ -396,7 +396,7 @@ on another key than the current one. So a device that sets a key also moves ever
   secrets or the row kept before identity, and commits the room, which rotates the leaf in place. A
   seat whose key it cannot open it leaves, for another device of the account or for the peer: every
   member's next commit in the room adds the account's current leaf and removes the old one.
-- An upgrade fills that record for the groups committed before it was kept, a page a block.
+- An upgrade fills that record for the groups committed before it was kept, a page a run.
 
 ## A person of another network
 

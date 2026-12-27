@@ -975,7 +975,7 @@ fn booked(chain: &MockChain, entry: scheduler_contract::EntryId) -> bool {
     let asked = scheduler_contract::Query::Entry { id: entry };
     match chain.query(::scheduler::PROGRAM, &asked).unwrap() {
         scheduler_contract::Reply::Entry(entry) => entry.is_some(),
-        scheduler_contract::Reply::Due { .. } => panic!("Entry answers Entry"),
+        other => panic!("Entry answers Entry, not {other:?}"),
     }
 }
 

@@ -10,7 +10,7 @@ use program::{
 };
 
 use crate::state::{CALLED, DUE, ENTRIES, LAST_RUN, NAMES, NEXT, START, Start, TIMED, TIMES, TOLD};
-use crate::{Entry, EntryId, Reply, RunRefused, When};
+use crate::{Entry, EntryId, Reply, RunRefused, When, in_turn};
 
 const SWEPT_AT_ONCE: u64 = 4;
 
@@ -47,7 +47,7 @@ pub(crate) fn init(ctx: &ExecCtx) {
 
 // Entries kept from before applied ones were dropped go a few with each entry scheduled: an applied
 // one is dropped, and one whose block was missed then, too old to run now, ends as refused.
-fn sweep(ctx: &ExecCtx) -> Result<(), Error> {
+pub(crate) fn sweep(ctx: &ExecCtx) -> Result<(), Error> {
     let from = match START.get(ctx)? {
         Some(from) => from,
         None => Start {
@@ -166,6 +166,23 @@ fn kept_new(
 ) -> Result<EntryId, Error> {
     let scheduler = ctx.env().sending_program()?;
     sweep(ctx)?;
+    let id = numbered(ctx, scheduler, height, target, payload)?;
+    ctx.set_return_data(abi::encode(&id));
+    let is_a_call = Unhindered(ctx).called_as().is_some();
+    if is_a_call {
+        CALLED.insert(ctx, &id);
+    }
+    Unhindered(ctx).ending(Ending::later(&id, None))?;
+    Ok(id)
+}
+
+pub(crate) fn numbered(
+    ctx: &ExecCtx,
+    scheduler: ProgramId,
+    height: u64,
+    target: ProgramId,
+    payload: Vec<u8>,
+) -> Result<EntryId, Error> {
     let id = NEXT.get(ctx)?.unwrap_or(0);
     let entry = Entry {
         id,
@@ -177,12 +194,6 @@ fn kept_new(
     };
     NEXT.put(ctx, &(id + 1));
     ENTRIES.put(ctx, &id, &entry);
-    ctx.set_return_data(abi::encode(&id));
-    let is_a_call = Unhindered(ctx).called_as().is_some();
-    if is_a_call {
-        CALLED.insert(ctx, &id);
-    }
-    Unhindered(ctx).ending(Ending::later(&id, None))?;
     Ok(id)
 }
 
@@ -207,7 +218,7 @@ fn undue(ctx: &ExecCtx, entry: &Entry) -> Result<(), Error> {
         }
         None => DUE.remove(ctx, &(entry.height, entry.id)),
     }
-    Ok(())
+    in_turn::is_over(ctx, entry.id)
 }
 
 pub(crate) fn cancel(ctx: &ExecCtx, id: EntryId) -> Result<(), Error> {

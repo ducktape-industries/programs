@@ -21,6 +21,8 @@ halo-queue = { path = "../../lib/halo-queue" }
 moves = { path = "../../sdk/moves" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
+# moves asks it for each page of an upgrade's walk
+scheduler-contract = { path = "../../system/scheduler/contract" }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
 # each run's end announced at its own duck:// path, compute/run/<id>

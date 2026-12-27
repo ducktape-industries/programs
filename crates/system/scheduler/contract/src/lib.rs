@@ -1,4 +1,5 @@
-//! The scheduler program's interface: a run booked for this block's end, a later height or a block time, its entry and receipt.
+//! The scheduler program's interface: a run booked for this block's end, a later height, a block time or
+//! its turn in the one line of work nobody waits for, its entry and receipt.
 pub mod tools;
 
 use abi::ProgramId;
@@ -23,6 +24,8 @@ pub enum Query {
         after: Option<EntryId>,
         limit: Option<u32>,
     },
+    #[ask(Reply::Line(Vec<ProgramId>))]
+    Line,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -32,6 +35,7 @@ pub enum Reply {
         next: Option<EntryId>,
     },
     Entry(Option<Entry>),
+    Line(Vec<ProgramId>),
 }
 
 pub const PROGRAM: &str = "scheduler";
@@ -61,6 +65,9 @@ pub enum Op {
     },
     /// The next page of the moves an upgrade starts; the scheduler books each itself. Anyone.
     CarryOn,
+    ScheduleInTurn {
+        payload: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -201,6 +208,19 @@ pub fn next_block(
     Ok(())
 }
 
+/// Runs `op` of this program once more when its turn comes in the network's one line of work nobody
+/// waits for, on a network whose scheduler role is filled.
+pub fn again_in_turn(ctx: &program::ExecCtx, op: &impl BorshSerialize) {
+    let env = ctx.env();
+    let Ok(scheduler) = env.role(abi::role::SCHEDULER) else {
+        return;
+    };
+    let in_turn = Op::ScheduleInTurn {
+        payload: abi::encode(op),
+    };
+    ctx.emit(scheduler.clone(), &in_turn, program::Reply::None);
+}
+
 pub fn run_apart(ctx: &program::ExecCtx, target: ProgramId, payload: Vec<u8>) {
     let env = ctx.env();
     let Ok(scheduler) = env.role(abi::role::SCHEDULER) else {
@@ -245,7 +265,8 @@ fn op_variants_only_append() {
             "-",
             "ScheduleAt",
             "ScheduleTold",
-            "CarryOn"
+            "CarryOn",
+            "ScheduleInTurn"
         ]
     );
 }

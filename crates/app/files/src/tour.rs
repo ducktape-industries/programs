@@ -9,7 +9,7 @@ use crate::objects::{At, Folders};
 use crate::paths::join;
 use crate::state::HEAD;
 
-pub(crate) const ROWS_A_RUN: u64 = 500;
+pub(crate) const ROWS_A_RUN: u64 = 100;
 
 pub(crate) fn index_past(
     ctx: &ExecCtx,

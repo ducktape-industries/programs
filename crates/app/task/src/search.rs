@@ -10,7 +10,7 @@ use crate::rules::{listed, newest_first};
 use crate::state::{TASKS, WORDS};
 use crate::{PageRequest, PageResponse, TaskId, TaskRow};
 
-const WORD_ROWS_A_PAGE: usize = 500;
+const WORD_ROWS_A_PAGE: usize = 100;
 const HELD_BY_EVERY_TASK: [&str; 2] = ["task", "t"];
 
 /// Where a search goes on: from which of the words it walks, and from which task of their lists.

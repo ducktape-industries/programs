@@ -4,8 +4,11 @@ What a program's older rows need from its new code, and how it gets done with no
 
 A program lists its walks in its `upgrade` module as `MOVES`, and names them in `Program::WALKS`, each a `Move::new(name, page)`: `page`
 moves a bounded page of rows from a cursor and answers the next cursor, none at the end. `carry_on` runs
-one page of the first walk that isn't done and, while any is left, books the program's own `CarryOn`
-op for the next block through the scheduler role. So a program calls it twice:
+one page of the first walk that isn't done and, while any is left, asks the scheduler role to run the
+program's own `CarryOn` op when its turn comes (`ScheduleInTurn`). The whole network has one line for
+such runs and a block takes one of them, so however many programs walk at once, a block carries one
+page, and two walks take as long as both together
+([scheduler](../../system/scheduler/README.md)). A program calls it twice:
 
 - `Program::upgraded` calls it as new code lands, right after `upgraded`, which says which walks begin
   again (below): the first page moves in that block, before any frame. A page or a booking it refuses
@@ -13,7 +16,7 @@ op for the next block through the scheduler role. So a program calls it twice:
   code that takes `Upgrade::ctx` is refused; code that takes `Upgrade::may_wait` lands, answers over
   the older rows and walks from that version's first block.
 - its `CarryOn` op calls it for each page after. Anyone may send it, which only moves the next page
-  sooner. A booked page that is refused is not booked again: the next `CarryOn`, or the next
+  sooner. A page that is refused is not booked again: the next `CarryOn`, or the next
   upgrade, goes on from the place kept.
 
 **Work that asks a role begins once that role answers.** A block that lands several programs runs each
@@ -47,19 +50,21 @@ that would tell it. Where the programs role gives no answer, no change is taken 
 - The roles every network is founded with (scheduler, identity, ownership, halo) go unnamed.
 
 **Work that comes with an op** and may wait for a later block, as forge's places for the commits of a push do,
-is kept in rows and done by `CarryOn` after the walks. The op books that run with `book_apart`, once a block with the
-walks' own: a scheduler that refuses it comes back to the program's `reply` and leaves the op standing, and the
+is kept in rows and done by `CarryOn` after the walks. The op books that run with `book_apart` for the next block, once
+a block: a scheduler that refuses it comes back to the program's `reply` and leaves the op standing, and the
 rows wait for the next run booked. An op can leave as much of it as a walk has, so each run keeps its place and
-ends as a walk's page does (rules 3 and 5 below).
+ends as a walk's page does (rules 3 and 5 below), and one that leaves some asks for the next as a walk does
+(`scheduler_contract::again_in_turn`).
 
 A network that fills no scheduler role books nothing: its upgrade still moves the first page, and the
 rest goes on from the place kept at each `CarryOn` or upgrade.
 
-**Whether a network's walks have ended** is read off the scheduler: `Waiting` lists what has not run,
-the soonest first, and a program with a page left stands there with its own `CarryOn`, booked for the next
-block. One that isn't there has walked every row, or had a page refused. Its `CarryOn`, sent by anyone, tells
-which: a page that is still refused is refused to the sender, with the reason, and otherwise the walk goes on
-from the place kept, so that a program which then isn't in `Waiting` has walked every row.
+**Whether a network's walks have ended** is read off the scheduler: `Line` lists the programs that wait
+for their turn, and a program with a page left stands there. One that isn't there has walked every row,
+or had a page refused, or still waits for a role (`land`, above), whose booked run `Waiting` lists. Its
+`CarryOn`, sent by anyone, tells which: a page that is still refused is refused to the sender, with the
+reason, and otherwise the walk goes on from the place kept, so that a program which then stands in
+neither has walked every row.
 
 `init` calls `founded` where its work runs at once, since a network founded with this code has no older
 rows. It ends every walk unrun and writes each mark a walk's end would (`.whole_at`, below), or what
@@ -155,13 +160,14 @@ Adding a walk:
    that names no row, which chat's page takes to mean that the history is handed over. A walk that
    answered `more` in an earlier build and names a row now reads its place through `row`.
 4. A program that declares its `TABLES` lists `moves::TABLES` among them.
-5. Size a page by the rows it writes or removes, not by the rows it reads. A walk runs a page in every
-   block until it ends, nobody can pause it, and everyone's frames wait for the same blocks. Where one
+5. Size a page by the rows it writes or removes, not by the rows it reads: about a hundred. While any
+   walk goes on each block carries a page, a full one too, nobody can pause it, and everyone's frames
+   wait for the same blocks, so what a page costs is what every block costs. Where one
    row read can write many, count the writes and end the page once they reach its size, inside that row
    too: files' walk over its commits keeps how far into a commit it came (`dated-to`), since one commit
    can add a whole tree. pages' walk
    over words took 200 blocks a page, however many words they held, and kept duckpond at 0.4 blocks a
-   second for minutes; a page of it now ends with the block that brings it to 500 word rows. A removed
+   second for minutes; a page of it now ends with the block that brings it to 100 word rows. A removed
    row costs as much as a written one, as the state's commitment works through each. activity's walk
    into packs took 500 rows a page: its own run was 5 ms, but committing them took 0.35 s of every
    block and up to 2.2 s while the disk was cold. A page of `bring` is therefore 100 rows, for every
@@ -179,6 +185,9 @@ Adding a walk:
    suspended or revoked, so ask first whether it still acts, as harness' walk over old waits does.
    `walked` runs the pages alone and delivers none of what they send, so a page that sends is also
    tested on a chain.
+
+A program links `scheduler-contract` beside `moves`, so that its code says it calls the scheduler and an
+update lands after the scheduler that knows `ScheduleInTurn` (`crates/sdk/founding/tests/calls.rs`).
 
 A program tests its walks with `walked`, which runs every page over the rows a test keeps as an
 earlier build left them, and then every walk once more from its start. It fails on a refusal, on a page

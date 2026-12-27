@@ -11,7 +11,7 @@ const REMOVED: [&str; 2] = ["removed/", "removed-head"];
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("accounts by name, runner and sort", |ctx, _| {
-        Ok(moves::more(!list_page(ctx, 500)?))
+        Ok(moves::more(!list_page(ctx, 100)?))
     })
     .whole_at(LISTED.table(), |ctx| LISTED.begun(ctx))
     .refilling(&[

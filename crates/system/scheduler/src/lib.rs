@@ -1,6 +1,7 @@
 //! The `scheduler` program, bound to the scheduler role (`scheduler_contract`): a program
 //! schedules a run of a target for this block's end, a later height or a block time, may cancel it before it runs, and the kernel
 //! runs each entry at the end of its block and hands back the run's receipt, kept when it refuses.
+mod in_turn;
 mod kept;
 mod program;
 mod rules;
@@ -59,6 +60,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 vec![due, field("payload", Value::count(payload.len() as u64))],
             )
         }
+        Op::ScheduleInTurn { payload } => (
+            "Run an op of its own when its turn comes".to_owned(),
+            vec![field("payload", Value::count(payload.len() as u64))],
+        ),
     };
     describe::Description { title, fields }
 }

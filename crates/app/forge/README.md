@@ -809,8 +809,9 @@ same edits may conflict.
   place in the next one booked. A commit with no place yet is read itself, so a merge onto one that landed in the
   same block costs one commit more. A run ends once it wrote 100 rows, as every block commits what such a run
   writes (`crates/sdk/moves/README.md`, rule 5); only one commit that brought much in may write more. So a long
-  history pushed for the first time, or held since before forge kept places, gets them over many blocks, some
-  25 commits in each, and is read whole until they are there. `PLACED_TO` keeps where the next run takes both up.
+  history pushed for the first time, or held since before forge kept places, gets them over many runs, some
+  25 commits in each, all but the first in turn with the rows other programs move
+  (`scheduler_contract::again_in_turn`), and is read whole until they are there. `PLACED_TO` keeps where the next run takes both up.
   A run that looked for the first row instead would walk past every row taken out before it, which stay in the
   store until its files are merged (the same README, rule 3).
 - **What a side holds alone is read commit by commit**: the source's commits of a merge, `ahead` of a
@@ -1034,7 +1035,7 @@ role that moved to another program, is told again by it. A repository in an acco
 a `/` in its name, which no object's id may hold, so forge reports no review asked there: the
 notice in the change's conversation tells it. On a network that seats no program at the
 role forge reports nothing. A change opened before forge reported is told by the walk
-an upgrade starts (`src/upgrade.rs`) over every open change with reviewers, a page a block, once the program at the role has landed where both come together.
+an upgrade starts (`src/upgrade.rs`) over every open change with reviewers, a page a run, once the program at the role has landed where both come together.
 
 ### Announced
 

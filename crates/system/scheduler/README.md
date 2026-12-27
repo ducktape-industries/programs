@@ -4,8 +4,8 @@ scheduler keeps the runs programs schedule for later heights (`Schedule { height
 target, payload }`), for a moment of the block clock (`ScheduleAt { time, target,
 payload }`, ms since the epoch, run in the first block at or past it) or for the end of the
 block they ask in (`ScheduleTold` with `When::ThisBlock`, below), each answered with
-the entry id; only the program that scheduled an entry cancels it, and only before it
-runs. A length a person feels, such as how long a ring lasts, is a moment: how many
+the entry id, and those that wait for their turn (`ScheduleInTurn`, below). Only the program
+that scheduled an entry cancels it, and only before it runs. A length a person feels, such as how long a ring lasts, is a moment: how many
 blocks it takes is each network's own. The kernel asks what is due (`Due`) at the end of each
 block, runs each entry as the program that scheduled it (`Cause::Scheduled`) and hands back
 the run's receipt (`Ran`).
@@ -18,6 +18,19 @@ while no program filled the role, runs at the end of the next block that can. An
 asking block's, so asking height by height names each entry once. `Waiting` lists every entry that has
 not run, the soonest height first and then the soonest time, so whether a program still has something
 booked is read without knowing for when.
+
+Work in many small pieces that nobody waits for, such as the older rows an upgrade moves, does not pick
+its block. A program asks for its next run with `ScheduleInTurn { payload }`, an op of its own, and the
+whole network has one line for such runs: a block takes one of them, and a program that has more to do
+asks again from its run and stands last. So such work costs a block one run however many programs have
+some, and each takes as long as all of it together. It says nothing of how full a block is: a quiet block
+takes no more than one, and a busy one carries it too, so the work always ends. The first in the line is
+booked as an ordinary entry due the next block, and once that ran, was refused or was cancelled the next
+one is. A program has one place, where its last ask counts, however often it is asked for, beside the run
+already booked. A run that is refused loses the ask it made with it and leaves the line, so it holds up
+nobody. `Line` lists the programs that stand there, the one whose run is booked first. The line is one row
+read whole, since a scan for the first of a row each would walk past every row taken out before it
+(`crates/sdk/moves/README.md`, rule 3).
 
 A run that applied leaves nothing here. One that was refused keeps its entry with its receipt. A
 network that ran an older scheduler still holds its applied entries, and entries whose block was

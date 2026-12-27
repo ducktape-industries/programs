@@ -132,7 +132,7 @@ stream: `Move { program, limit }` (anyone) asks the program's `held` query for a
 and the derived indexes to rebuild, writes them, and sends the program's `handed { through }`
 op so it deletes what it handed. `Move` answers whether the stream ended: once the program holds
 nothing it is sent an empty `through` and `Move` answers true. chat and pages send `Move` for
-themselves as their code is upgraded, a page a block, and register again without a `hand` hook once they hold nothing. Message ids and custom emoji are
+themselves as their code is upgraded, a page a run, and register again without a `hand` hook once they hold nothing. Message ids and custom emoji are
 written unclaimed, and their ownership records come with them: the handing program offers them
 as itself (ownership `Offer`), and conversations takes each from the program's key of the same
 bytes onto its own (ownership `Take`), owner and policy kept. A handed emoji is taken only where
@@ -357,7 +357,7 @@ message that writes it, to whoever may read the conversation. It reads `thread-l
 which every write of a message keeps: a post adds its links, an edit swaps them, a delete takes them out.
 A link is a paragraph's link mark whose address parses as a duck:// link, so one in
 a quote or in a fold's summary is left out. An upgrade notes the
-messages kept before that, a page a block (`src/upgrade.rs`). A sealed message's links are never seen here, so none is noted.
+messages kept before that, a page a run (`src/upgrade.rs`). A sealed message's links are never seen here, so none is noted.
 
 ## What links a message
 
@@ -745,7 +745,7 @@ discussion, and every message there is said in it.
 The rows conversations kept while it decided the turn are retired: whom each message passed it
 to (`turn/`), each place's last responder (`last-responder/`), each owed line (`owed/`,
 `owed-at/` and the counter `owed-next`) and who said they answer where (`answering/`).
-An upgrade removes them a page a block (the move `turns retired`, `retired.rs`). The ops `Answer`, `AnswerFor`, `Responded` and
+An upgrade removes them a page a run (the move `turns retired`, `retired.rs`). The ops `Answer`, `AnswerFor`, `Responded` and
 `EndedUnanswered` and the queries `Answering`, `OwedResponses`, `Misplaced`, `OwedFor` and
 `LastResponders` are retired with their tags kept.
 
@@ -859,7 +859,7 @@ A direct room between two people, or a members-only room of people, can be seale
 
 **Account leaves.** An account may hold one leaf in a room for all its devices, its account leaf, at the device `account/<program>/<account>`. The Ed25519 key that leaf signs under is the account's MLS key identity keeps for the program. `PublishAccountKeyPackages { program, key_packages, last_resort, upload }` publishes a batch of the account leaf's KeyPackages (that key, `credential(chain id, account)`) from such a device, with `upload`, the batch's openmls KeyPackageUpload sealed under the device group's archive key of its current epoch, for the account's other devices to open Welcomes to the batch. The batch replaces every package the account leaf offered; `AccountPool { program, account }` names the device group's generation and epoch it was made under, so a device publishes again when its group has moved on, and `LeafKeys { program, accounts }` answers, for each account in order, the MLS key its account leaf stands on (identity's live one, else the one kept here while identity counts no departure for it, else null), the key a device seats each account's leaf under when it plans a commit. `PoolUploads { program, account, from, limit }` answers the uploads with the generation and epoch that seal each (`AccountUploads` answers the ones kept before identity owned the group); `KeyPackages` answers the packages under the account device like any device's. A commit for an account leaf is framed by any device holding a leaf of the account's device group, and so is its post, `PostAccountMls { at, message_id, message, in_timeline, generation_id }`: the devices share the leaf's sender ratchet, so the first post at a generation id of an epoch stays and another device hears it before it posts again (`PostMls` stays a device leaf's). A commit must add a leafless reader's account leaf once it has KeyPackages, in place of its devices. `AccountKey { program, account }` answers the key kept before identity owned it.
 
-**Seats on an earlier key.** `src/seats.rs` keeps, for each account, the conversations it sits in by its account leaf and the key each leaf stands on, in the op that changes the leaves. `OldSeats { program, after, limit }` answers the asking account the seats that stand on another key than its current one, for its device to move by a `Commit` in each; it answers no other account's. The commit that takes an account's last seat off the key kept before identity removes that key's row and its uploads. An upgrade fills the record for groups committed before it was kept, a page a block.
+**Seats on an earlier key.** `src/seats.rs` keeps, for each account, the conversations it sits in by its account leaf and the key each leaf stands on, in the op that changes the leaves. `OldSeats { program, after, limit }` answers the asking account the seats that stand on another key than its current one, for its device to move by a `Commit` in each; it answers no other account's. The commit that takes an account's last seat off the key kept before identity removes that key's row and its uploads. An upgrade fills the record for groups committed before it was kept, a page a run.
 
 **Commits.** `Commit { resource, commit, welcome }` takes a PublicMessage commit at the current epoch from the signing device's own leaf, under its current MLS key, with adds (KeyPackages published here, used up; a device whose old leaf the same commit removes may be added again) and removes by value. After it every leaf is a reader's live device and every joinable device of an account seated since the last commit is a leaf; a commit that adds carries its Welcome. A room goes Behind when its readers move, when a key or a device entry of an account holding a leaf stops acting for it (the group keeps identity's `Departed` count of each such account at its commit and reads them again, in one `Departures` read, at each post and `Group` answer), when identity keeps another account key than an account leaf's, or when a device whose Welcome doesn't open sends `Rejoin { resource }` for a leaf of its own (which the next commit must remove, and may add again; a leaf an account holds takes none); a commit clears that. `Group { resource }` answers the group (epoch, leaves with the epoch each was added at, Behind, seated), `Commits { resource, from, limit }` its commits, `Welcome { resource, epoch }` a commit's Welcome.
 

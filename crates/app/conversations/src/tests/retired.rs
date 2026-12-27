@@ -1,4 +1,4 @@
-//! The turn's older rows: the upgrade's walk lets them go a bounded page a block, with the owed counter,
+//! The turn's older rows: the upgrade's walk lets them go a bounded page a run, with the owed counter,
 //! and books nothing more once none is left.
 use ::program::{MockChain, Origin};
 
@@ -30,7 +30,7 @@ fn rows_left(chain: &MockChain) -> (usize, usize, usize, usize, Option<u64>) {
 }
 
 #[test]
-fn an_upgrade_lets_every_older_row_go_a_page_a_block_and_then_stops() {
+fn an_upgrade_lets_every_older_row_go_a_page_a_run_and_then_stops() {
     let chain = chain();
     {
         let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));

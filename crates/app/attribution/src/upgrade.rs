@@ -13,13 +13,13 @@ const CHANGES_BY_ACCOUNT: &[&str] = &["to/", "live/", "live-walk"];
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("notices", |ctx, _| {
-        Ok(moves::more(!index_notices_page(ctx, 500)?))
+        Ok(moves::more(!index_notices_page(ctx, 100)?))
     })
     .into(&[NOTICES.table(), LIVE_NOTICES.table()])
     .whole_at(NOTICE_WALK.table(), |ctx| NOTICE_WALK.put(ctx, &Walk::Done))
     .clearing(&[NOTICES_SINCE.table(), LIVE_NOTICES.table()]),
     Move::new("changes by account let go", |ctx, after| {
-        Ok(moves::clear(ctx, CHANGES_BY_ACCOUNT, after, 500))
+        Ok(moves::clear(ctx, CHANGES_BY_ACCOUNT, after, 100))
     })
     .out_of(CHANGES_BY_ACCOUNT),
 ];

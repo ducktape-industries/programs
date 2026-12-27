@@ -1,5 +1,5 @@
 //! The links a thread's messages write: listed newest message first, following an edit and a
-//! delete, each thread apart, and noted a page a block for the messages kept before they were.
+//! delete, each thread apart, and noted a page a run for the messages kept before they were.
 use ::program::Program as _;
 
 use super::search::{ADA_KEY, chain, send};

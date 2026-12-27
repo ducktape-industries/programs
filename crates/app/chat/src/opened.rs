@@ -1,5 +1,5 @@
 //! The rooms that are not archived, noted as each room's row is written, and the list a reader's
-//! chat shows from them. The rooms written before are noted a page a block, once; until then the
+//! chat shows from them. The rooms written before are noted a page a run, once; until then the
 //! list is read off every room.
 use std::collections::BTreeMap;
 

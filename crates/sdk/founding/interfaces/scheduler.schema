@@ -54,6 +54,25 @@
       }
     ],
     [
+      "InTurn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MoveReached",
       {
         "enum": {
@@ -167,6 +186,11 @@
               7,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              8,
+              "ScheduleInTurn",
+              "Op__ScheduleInTurn"
             ]
           ]
         }
@@ -232,6 +256,21 @@
                 "target",
                 "String"
               ],
+              [
+                "payload",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ScheduleInTurn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "payload",
                 "Vec<u8>"
@@ -415,6 +454,11 @@
               2,
               "Waiting",
               "Query__Waiting"
+            ],
+            [
+              3,
+              "Line",
+              "Query__Line"
             ]
           ]
         }
@@ -455,6 +499,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Line",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -538,6 +590,11 @@
               1,
               "Entry",
               "Reply__Entry"
+            ],
+            [
+              2,
+              "Line",
+              "Reply__Line"
             ]
           ]
         }
@@ -569,6 +626,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Entry>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Line",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
             ]
           }
         }
@@ -719,6 +788,14 @@
                 "Name"
               ],
               [
+                "line",
+                "Vec<InTurn>"
+              ],
+              [
+                "turn",
+                "u64"
+              ],
+              [
                 "moves/",
                 "MoveReached"
               ],
@@ -757,10 +834,36 @@
       }
     ],
     [
+      "Vec<InTurn>",
+      {
+        "sequence": {
+          "elements": "InTurn",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Receipt>",
       {
         "sequence": {
           "elements": "Receipt",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
           "length_range": {
             "end": 4294967295,
             "start": 0

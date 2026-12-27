@@ -7,7 +7,7 @@ use abi::kernel;
 
 use crate::rules::{cancel, due, entry, owed, ran, schedule, schedule_at, schedule_told, waiting};
 use crate::state::NAMES;
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply, in_turn};
 
 pub struct Scheduler;
 
@@ -63,6 +63,7 @@ impl Program for Scheduler {
                 payload,
                 told,
             } => schedule_told(ctx, when, target, payload, told),
+            Op::ScheduleInTurn { payload } => in_turn::schedule(ctx, payload),
         }
     }
 
@@ -71,6 +72,7 @@ impl Program for Scheduler {
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        in_turn::renamed(ctx, from, to)?;
         NAMES.follow(ctx, from, to)
     }
 
@@ -107,6 +109,7 @@ impl Program for Scheduler {
             } => due(ctx, height, after, limit),
             Query::Entry { id } => Ok(Reply::Entry(entry(ctx, id)?)),
             Query::Waiting { after, limit } => waiting(ctx, after, limit),
+            Query::Line => Ok(Reply::Line(in_turn::line(ctx)?)),
         }
     }
 }

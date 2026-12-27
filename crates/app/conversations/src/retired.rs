@@ -1,5 +1,5 @@
 //! The rows conversations kept while it decided whose turn a message was, before harness owned
-//! the turn, kept only to let them go: an upgrade's walk clears them a bounded page a block.
+//! the turn, kept only to let them go: an upgrade's walk clears them a bounded page a run.
 use ::program::Principal;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map};
