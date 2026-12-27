@@ -1,6 +1,6 @@
-//! The turn a new message passes, decided here alone: which agents, if any, take the next move.
-//! A tag hands it on; an agent's untagged word hands it back to each agent whose tag gave it a turn
-//! the word answers, and no further; a person's untagged one goes to the agent answering its place.
+//! The turn a new message passes, decided here alone: to every agent it tags; from an agent's
+//! untagged word back to each agent whose tag gave it a turn the word answers, and no further; from
+//! a person's untagged word to the one agent answering its place.
 use ::conversations_contract::Hears;
 use ::program::Error;
 use identity_contract::{AccountNumber, Standing};
@@ -65,9 +65,9 @@ pub(crate) enum Turn {
     Nobody,
     /// One account.
     One(AccountNumber),
-    /// The first agent the message's tags name, which holds its part from then on.
-    Tagged(AccountNumber),
-    /// The place's agents, for a person's top-level `@agents`.
+    /// Every agent the message's tags name, in order.
+    Tagged(Vec<AccountNumber>),
+    /// The place's agents, for a person's top-level `@agents`, and those tagged beside it.
     Agents(Vec<AccountNumber>),
     HandedBack(Vec<AccountNumber>),
 }
@@ -76,8 +76,8 @@ impl Turn {
     pub(crate) fn takers(self) -> Vec<AccountNumber> {
         match self {
             Turn::Nobody => Vec::new(),
-            Turn::One(account) | Turn::Tagged(account) => vec![account],
-            Turn::Agents(agents) | Turn::HandedBack(agents) => agents,
+            Turn::One(account) => vec![account],
+            Turn::Tagged(agents) | Turn::Agents(agents) | Turn::HandedBack(agents) => agents,
         }
     }
 }
@@ -90,10 +90,12 @@ pub(crate) fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
     let by_person = said.by_person;
     let person_calls_agents = by_person && said.top_level && said.calls_agents;
     if person_calls_agents {
-        return called(said, place);
+        let mut accounts = place.agents()?;
+        accounts.extend(said.tags);
+        return Ok(given(called(said, place, &accounts)?, Turn::Agents));
     }
     if !said.tags.is_empty() {
-        return first_tagged_agent(said, place);
+        return Ok(given(called(said, place, said.tags)?, Turn::Tagged));
     }
     if !by_person {
         return handed_back(said, place);
@@ -144,10 +146,14 @@ fn handed_back(said: &Said, place: &impl Place) -> Result<Turn, Error> {
             agents.push(agent);
         }
     }
-    Ok(match agents.is_empty() {
+    Ok(given(agents, Turn::HandedBack))
+}
+
+fn given(agents: Vec<AccountNumber>, turn: fn(Vec<AccountNumber>) -> Turn) -> Turn {
+    match agents.is_empty() {
         true => Turn::Nobody,
-        false => Turn::HandedBack(agents),
-    })
+        false => turn(agents),
+    }
 }
 
 fn takes_untagged(who: Who) -> bool {
@@ -161,21 +167,24 @@ fn takes_a_call(who: Who) -> bool {
     matches!(who, Who::Agent(hears) if hears != Hears::Off)
 }
 
-fn called(said: &Said, place: &impl Place) -> Result<Turn, Error> {
+fn called(
+    said: &Said,
+    place: &impl Place,
+    accounts: &[AccountNumber],
+) -> Result<Vec<AccountNumber>, Error> {
     let mut agents = Vec::new();
-    for account in place.agents()? {
+    for &account in accounts {
         let is_author = Some(account) == said.author;
-        if is_author {
+        let is_called_already = agents.contains(&account);
+        let is_passed_over = is_author || is_called_already;
+        if is_passed_over {
             continue;
         }
         if takes_a_call(place.who(account)?) {
             agents.push(account);
         }
     }
-    Ok(match agents.is_empty() {
-        true => Turn::Nobody,
-        false => Turn::Agents(agents),
-    })
+    Ok(agents)
 }
 
 fn first_answering(
@@ -193,19 +202,6 @@ fn first_answering(
         }
     }
     Ok(None)
-}
-
-fn first_tagged_agent(said: &Said, place: &impl Place) -> Result<Turn, Error> {
-    for &account in said.tags {
-        let is_author = Some(account) == said.author;
-        if is_author {
-            continue;
-        }
-        if takes_a_call(place.who(account)?) {
-            return Ok(Turn::Tagged(account));
-        }
-    }
-    Ok(Turn::Nobody)
 }
 
 fn listening_agents(said: &Said, place: &impl Place) -> Result<Vec<AccountNumber>, Error> {

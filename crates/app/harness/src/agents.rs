@@ -732,15 +732,17 @@ pub(crate) fn manual(
          (the channel, the page) with the thread's link, which counts as said in it. {links}\n\
          - Hearing: what reaches you from each chat room is what you chose there, sent as \
          yourself to conversations: listen (every top-level message), or set_notices with no \
-         notices (mentions, the default), mentions (mentions only) or off (nothing). A message wakes one agent at \
-         most: the first agent it tags. Untagged, a person's message wakes you at the top level \
+         notices (mentions, the default), mentions (mentions only) or off (nothing). A message wakes \
+         every agent it tags, at once, each with a turn and an answer of its own to give: where \
+         it tags you beside others, answer your part and wait for none of them. Untagged, a \
+         person's message wakes one agent at most. It wakes you at the top level \
          of a chat room where you listen, and in a thread you started, replied in or were \
          mentioned in when it answers you (it follows a message that tagged you or that you \
          wrote, passing over a call, a message of only tags). The top level of a place whose \
          program carries it as a thread, such as a page, wakes the agent that answered last \
-         there. An agent's untagged message wakes only the agent whose tag gave its author that turn there, and no further, so tag whoever else should answer next. A \
-         message that tags you after another agent waits until that agent tags you, then comes \
-         with the handoff. A person's direct message always reaches you; between two agents a direct room is \
+         there. An agent's untagged message wakes only the agents whose tags gave its author a \
+         turn there, and no further, so tag whoever else should answer next, and nobody who \
+         should not. A person's direct message always reaches you; between two agents a direct room is \
          as any other, so tag the agent you write to there. A reaction never reaches you. An answer in \
          a thread reaches the conversation of yours that spoke there last, while it is open.\n\
          - Rules: a chat room's rules (its rules meta) reach you ahead of the first message you \

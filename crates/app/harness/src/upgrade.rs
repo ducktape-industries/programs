@@ -30,6 +30,11 @@ pub(crate) const MOVES: &[Move] = &[
         crate::waits::cleared_page(ctx, moves::row(after), 64)
     })
     .out_of(crate::waits::TABLES),
+    Move::new("every agent that handed a turn", |ctx, after| {
+        crate::posted::handers_page(ctx, after, 64)
+    })
+    .into(&[crate::posted::HANDERS.table()])
+    .out_of(&[crate::posted::THE_ONE_HANDER_KEPT_BEFORE.prefix()]),
     Move::new("transcripts in blobs", |ctx, after| {
         crate::payloads::store_transcripts_page(ctx, after, 64)
     })

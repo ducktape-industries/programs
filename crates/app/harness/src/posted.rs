@@ -1,12 +1,12 @@
 //! Every post on the network, as conversations tells harness: the facts turn.rs decides whose move
-//! it passes from, read here, with the place's last answerer and the agent that handed each agent
-//! its turn there until that agent's answer there is over, kept here; an agent whose tag no one can
+//! it passes from, read here, with the place's last answerer and the agents that handed each agent
+//! a turn there until that agent's answer there is over, kept here; an agent whose tag no one can
 //! take is told. agents.rs delivers the move.
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use ::program::{
-    Ctx, Error, ExecCtx, Principal, QueryCtx, invalid, unauthorized, unexpected_reply,
+    Ctx, Error, ExecCtx, Principal, QueryCtx, all, invalid, unauthorized, unexpected_reply,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract::{Address, Hearer, Hears, MsgRow, Posted, Resource};
@@ -23,13 +23,15 @@ use crate::{Body, HarnessNotice, Op};
 
 pub const LAST_ANSWERED: Map<(String, Option<u64>), (AccountNumber, u64)> =
     Map::new("last-answered/");
-pub const HANDED: Map<(String, Option<u64>, AccountNumber), AccountNumber> = Map::new("handed/");
+pub type Taking = (String, Option<u64>, AccountNumber, AccountNumber);
+pub const HANDERS: Set<Taking> = Set::new("handers/");
 pub type Handing = (AccountNumber, String, Option<u64>, AccountNumber);
 pub const HANDED_BY: Set<Handing> = Set::new("handed-by/");
+pub const THE_ONE_HANDER_KEPT_BEFORE: Map<Handoff, AccountNumber> = Map::new("handed/");
 
 type Part = (String, Option<u64>);
 type Stopped = (AccountNumber, Standing);
-pub(crate) type Handoff = (String, Option<u64>, AccountNumber);
+pub type Handoff = (String, Option<u64>, AccountNumber);
 
 #[allow(deprecated)]
 pub(crate) fn watch_posts(ctx: &ExecCtx) {
@@ -104,10 +106,10 @@ impl Passed {
         if let Some(told) = self.not_taken {
             hearings.extend(say_not_taken(ctx, &row, told)?);
         }
-        for hearing in hearings {
-            crate::agents::settle(ctx, hearing).await?;
-        }
-        Ok(())
+        let at_once = hearings
+            .into_iter()
+            .map(|one| crate::agents::settle(ctx, one));
+        all(at_once).await.into_iter().collect()
     }
 }
 
@@ -152,7 +154,7 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         carried = carried_on(ctx, agent, &row)?;
         let here = crate::rooms::thread_at(crate::rooms::address(&row)?, part.1);
         for at in carried.iter().chain([&here]) {
-            if let Some(hander) = took(ctx, &part_of(at), agent)? {
+            for hander in took(ctx, &part_of(at), agent)? {
                 answers.push((hander, at.clone()));
             }
         }
@@ -179,8 +181,12 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         handed_the_turn_by: &handers,
     };
     let turn = crate::turn::passed(&said, &place)?;
-    if let (true, Turn::Tagged(agent)) = (said.by_person, &turn) {
-        hold(ctx, &part, row.seq, *agent)?;
+    let first_a_person_tagged = match &turn {
+        Turn::Tagged(agents) if said.by_person => agents.first(),
+        _ => None,
+    };
+    if let Some(&until_one_answers) = first_a_person_tagged {
+        hold(ctx, &part, row.seq, until_one_answers)?;
     }
     handed(ctx, &part, by_agent, &turn)?;
     let takers = takers(ctx, turn, &carried, &answers)?;
@@ -351,27 +357,37 @@ fn hold(ctx: &ExecCtx, part: &Part, seq: u64, agent: AccountNumber) -> Result<()
 pub(crate) fn took(
     ctx: &ExecCtx,
     part: &Part,
-    agent: AccountNumber,
-) -> Result<Option<AccountNumber>, Error> {
-    let handing = HANDED.get(ctx, &(part.0.clone(), part.1, agent))?;
-    let_go(ctx, part, agent)?;
-    Ok(handing)
+    taker: AccountNumber,
+) -> Result<Vec<AccountNumber>, Error> {
+    let taking = (part.0.clone(), part.1, taker);
+    if let Some(hander) = THE_ONE_HANDER_KEPT_BEFORE.get(ctx, &taking)? {
+        THE_ONE_HANDER_KEPT_BEFORE.remove(ctx, &taking);
+        hand(ctx, part.clone(), taker, hander);
+    }
+    let mut handers = Vec::new();
+    for row in HANDERS.scan(ctx, HANDERS.prefix_of(&taking))? {
+        HANDERS.remove(ctx, &row);
+        let (root_key, thread, taker, hander) = row;
+        HANDED_BY.remove(ctx, &(hander, root_key, thread, taker));
+        handers.push(hander);
+    }
+    Ok(handers)
 }
 
 pub(crate) fn over(ctx: &ExecCtx, part: &Part, taker: AccountNumber) -> Result<bool, Error> {
-    let Some(hander) = took(ctx, part, taker)? else {
-        return Ok(false);
-    };
-    let Some(thread) = crate::wakes::hearing(ctx, hander, &part.0, part.1)? else {
-        return Ok(true);
-    };
-    let waits_on_its_failed_ask =
-        RETRIES.has(ctx, &thread.id) || crate::failures::unresolved(ctx, &thread)?;
-    if !waits_on_its_failed_ask {
-        let resume = Op::Resume { thread: thread.id };
-        ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
+    let handers = took(ctx, part, taker)?;
+    for &hander in &handers {
+        let Some(thread) = crate::wakes::hearing(ctx, hander, &part.0, part.1)? else {
+            continue;
+        };
+        let waits_on_its_failed_ask =
+            RETRIES.has(ctx, &thread.id) || crate::failures::unresolved(ctx, &thread)?;
+        if !waits_on_its_failed_ask {
+            let resume = Op::Resume { thread: thread.id };
+            ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
+        }
     }
-    Ok(true)
+    Ok(!handers.is_empty())
 }
 
 pub(crate) fn handed(
@@ -380,25 +396,40 @@ pub(crate) fn handed(
     by_agent: Option<AccountNumber>,
     turn: &Turn,
 ) -> Result<(), Error> {
-    if let (Turn::Tagged(taker), Some(agent)) = (turn, by_agent) {
-        let_go(ctx, part, *taker)?;
-        HANDED.put(ctx, &(part.0.clone(), part.1, *taker), &agent);
-        HANDED_BY.insert(ctx, &(agent, part.0.clone(), part.1, *taker));
-        return Ok(());
-    }
-    for taker in turn.clone().takers() {
-        let_go(ctx, part, taker)?;
+    match (turn, by_agent) {
+        (Turn::Tagged(takers), Some(hander)) => {
+            for &taker in takers {
+                hand(ctx, part.clone(), taker, hander);
+            }
+        }
+        (Turn::HandedBack(_), _) => {}
+        (turn, _) => {
+            for taker in turn.clone().takers() {
+                took(ctx, part, taker)?;
+            }
+        }
     }
     Ok(())
 }
 
-fn let_go(ctx: &ExecCtx, part: &Part, taker: AccountNumber) -> Result<(), Error> {
-    let key = (part.0.clone(), part.1, taker);
-    if let Some(hander) = HANDED.get(ctx, &key)? {
-        HANDED_BY.remove(ctx, &(hander, part.0.clone(), part.1, taker));
+fn hand(ctx: &ExecCtx, part: Part, taker: AccountNumber, hander: AccountNumber) {
+    let (root_key, thread) = part;
+    HANDERS.insert(ctx, &(root_key.clone(), thread, taker, hander));
+    HANDED_BY.insert(ctx, &(hander, root_key, thread, taker));
+}
+
+pub(crate) fn handers_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let page = moves::take(ctx, &[THE_ONE_HANDER_KEPT_BEFORE.prefix()], after, limit);
+    for (_, row) in &page.rows {
+        let (root_key, thread, taker) = THE_ONE_HANDER_KEPT_BEFORE.key_of(&row.key)?;
+        let hander = ::program::decoded("harness", "who handed a turn", &row.value)?;
+        hand(ctx, (root_key, thread), taker, hander);
     }
-    HANDED.remove(ctx, &key);
-    Ok(())
+    Ok(page.next)
 }
 
 pub(crate) fn handed_by(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<Handoff>, Error> {

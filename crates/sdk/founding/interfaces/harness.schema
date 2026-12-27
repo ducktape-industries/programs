@@ -17919,6 +17919,10 @@
                 "u64"
               ],
               [
+                "handers/",
+                "()"
+              ],
+              [
                 "handed-by/",
                 "()"
               ],
@@ -22539,6 +22543,10 @@
             "named_fields": [
               [
                 "waits cleared",
+                "()"
+              ],
+              [
+                "every agent that handed a turn",
                 "()"
               ],
               [

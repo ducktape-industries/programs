@@ -150,7 +150,7 @@ fn a_dm_agent_peer_takes_a_persons_word_and_an_agents_untagged_word_goes_nowhere
         tags: &tagging,
         ..top(CHIEF)
     };
-    assert_eq!(turn(said, &between_agents), Turn::Tagged(TECH));
+    assert_eq!(turn(said, &between_agents), Turn::Tagged(vec![TECH]));
 }
 
 #[test]
@@ -158,13 +158,21 @@ fn a_persons_top_level_agents_call_passes_to_every_agent_of_the_place_but_those_
     let place = Fake::new()
         .hears(GRACE, Hears::Off)
         .in_room(&[TECH, CHIEF, GRACE]);
-    let tags = [REVIEWER];
     let said = Said {
         calls_agents: true,
-        tags: &tags,
         ..top(PERSON)
     };
     assert_eq!(turn(said, &place), Turn::Agents(vec![TECH, CHIEF]));
+    let tags = [CHIEF, REVIEWER];
+    let tagging_beside_it = Said {
+        tags: &tags,
+        ..said
+    };
+    assert_eq!(
+        turn(tagging_beside_it, &place),
+        Turn::Agents(vec![TECH, CHIEF, REVIEWER]),
+        "one tagged beside the call wakes too, and one both name wakes once"
+    );
     let only_off = Fake::new().hears(GRACE, Hears::Off).in_room(&[GRACE]);
     let said = Said {
         calls_agents: true,
@@ -197,7 +205,7 @@ fn a_persons_agents_call_in_a_thread_is_an_untagged_reply() {
 }
 
 #[test]
-fn a_tag_passes_to_the_first_tagged_agent_past_people_the_author_and_agents_off() {
+fn a_message_passes_to_every_agent_it_tags_but_people_its_author_and_agents_off() {
     let place = Fake::new()
         .hears(CHIEF, Hears::Off)
         .hears(REVIEWER, Hears::Mentions);
@@ -206,12 +214,13 @@ fn a_tag_passes_to_the_first_tagged_agent_past_people_the_author_and_agents_off(
         tags: &tags,
         ..top(TECH)
     };
-    assert_eq!(turn(said, &place), Turn::Tagged(REVIEWER));
+    assert_eq!(turn(said, &place), Turn::Tagged(vec![REVIEWER, GRACE]));
     let said = Said {
         tags: &tags,
         ..reply(PERSON)
     };
-    assert_eq!(turn(said, &place), Turn::Tagged(TECH));
+    let every = Turn::Tagged(vec![TECH, REVIEWER, GRACE]);
+    assert_eq!(turn(said, &place), every);
 }
 
 #[test]
@@ -224,7 +233,7 @@ fn a_suspended_or_revoked_agent_takes_no_turn_by_a_tag_or_by_having_answered_las
             tags: &both,
             ..top(TECH)
         };
-        assert_eq!(turn(said, &place), Turn::Tagged(REVIEWER));
+        assert_eq!(turn(said, &place), Turn::Tagged(vec![REVIEWER]));
         let only_stopped = [GRACE];
         let said = Said {
             tags: &only_stopped,
@@ -254,7 +263,7 @@ fn tags_naming_no_agent_pass_nothing_however_the_place_listens() {
 }
 
 #[test]
-fn a_programs_notice_passes_to_the_first_agent_it_tags_past_people_and_agents_off() {
+fn a_programs_notice_passes_to_every_agent_it_tags_but_people_and_agents_off() {
     let place = Fake::new()
         .listens(GRACE)
         .hears(CHIEF, Hears::Off)
@@ -264,7 +273,7 @@ fn a_programs_notice_passes_to_the_first_agent_it_tags_past_people_and_agents_of
         tags: &tags,
         ..top(PROGRAM)
     };
-    assert_eq!(turn(said, &place), Turn::Tagged(REVIEWER));
+    assert_eq!(turn(said, &place), Turn::Tagged(vec![REVIEWER, TECH]));
 }
 
 #[test]
@@ -391,7 +400,7 @@ fn in_a_discussion_a_tag_and_an_agents_call_still_decide_over_who_answered_last(
         tags: &tags,
         ..in_discussion(PERSON)
     };
-    assert_eq!(turn(tagged, &place), Turn::Tagged(REVIEWER));
+    assert_eq!(turn(tagged, &place), Turn::Tagged(vec![REVIEWER]));
     let calling = Said {
         calls_agents: true,
         ..in_discussion(PERSON)
@@ -486,7 +495,7 @@ fn an_agent_answering_there_takes_no_tag_of_another_no_agents_word_and_nothing_o
         ..reply(PERSON)
     };
     let place = Fake::new().answers(TECH);
-    assert_eq!(turn(tagged, &place), Turn::Tagged(CHIEF));
+    assert_eq!(turn(tagged, &place), Turn::Tagged(vec![CHIEF]));
     assert_eq!(turn(reply(GRACE), &place), Turn::Nobody);
     let mentions = Fake::new().answers(TECH).hears(TECH, Hears::Mentions);
     assert_eq!(turn(reply(PERSON), &mentions), Turn::One(TECH));
@@ -536,7 +545,7 @@ fn a_tag_in_an_agents_word_still_decides_over_the_agent_that_handed_it_the_turn(
         handed_the_turn_by: &[GRACE],
         ..reply(TECH)
     };
-    assert_eq!(turn(tagging, &Fake::new()), Turn::Tagged(REVIEWER));
+    assert_eq!(turn(tagging, &Fake::new()), Turn::Tagged(vec![REVIEWER]));
 }
 
 #[test]

@@ -65,6 +65,7 @@ halo: nodes their owners switch
 halo: codes the vote approved
 halo: slots open to everyone
 harness: waits cleared
+harness: every agent that handed a turn
 harness: transcripts in blobs
 harness: watches of compute runs
 harness: pictures by source

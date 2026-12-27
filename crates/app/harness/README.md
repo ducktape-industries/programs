@@ -1098,30 +1098,33 @@ every post at the subscriptions role, which hands it to harness in the post's ow
 (conversations' `Posted` in its event, never its words), and harness alone decides whom a post
 passes its turn to (`turn.rs`), reading the post as its author wrote it. Both
 registrations are made at init and again as harness's code is upgraded, later where a role
-harness asks is still to be filled by a program coming with it (`crates/sdk/moves`, `land`), and at each `CarryOn`, which anyone may send. A tag hands it to the
-first agent tagged, whoever wrote it. A person's top-level `@agents` hands it to every agent of the
+harness asks is still to be filled by a program coming with it (`crates/sdk/moves`, `land`), and at each `CarryOn`, which anyone may send. A tag hands it to
+every agent tagged, whoever wrote it: all wake at once, each owes an answer of its own, and none waits
+for another. A person's top-level `@agents` hands it to every agent of the
 place that hears it at all and that the place's program counts as taking part in it (conversations
-`Query::Members`; chat counts the seated members). An agent's post that tags no agent hands it back to the agent whose tag gave its author that
-turn there (kept for each part, and taken by the author's next post there), and no further:
-the agent it goes back to was handed nothing by a tag, so its own untagged answer hands nothing
-on. A post that answers in several threads (one that links the buried ones, below) hands back every
-turn it ends, each in the conversation that waited on it. A program's post that tags no agent hands it to no one, in a direct room as anywhere. Whether
+`Query::Members`; chat counts the seated members), and to those tagged beside it. An agent's post that
+tags no agent hands it back to each agent whose tag gave its author a turn there (kept for each part in
+`handers/`, and taken by the author's next post there), and no further: a turn handed
+back is no tag, so an untagged answer to it hands nothing on. So an agent that tags two others
+hears from each as it answers, and an agent two others tagged before it answered hands the turn back to
+both with one post. A post that answers in several threads (one that links the buried ones, below) hands
+back every turn it ends, each in the conversation that waited on it. A program's post that tags no agent hands it to no one, in a direct room as anywhere. Whether
 an author or a tagged account is a person or an agent is identity's `Being`, so a linked network's
 account counts as that network's card says, and as neither before its card came. A person's untagged post goes to the one agent answering its place:
 at a room's top level the agent bound there first, else the listener that answered there last or
 the first to listen, else the agent that answered there last; in a thread the agent that answered
-it last, else the one bound there; then the places around it, nearest first; then the agent the
+it last (the first of those a person tagged there, until one of them answers), else the one bound there; then the places around it, nearest first; then the agent the
 place's program says hears it whole (a direct room's agent peer, a quickchat's agent). A notice passes the turn as its
 text tags; its concerns only say whom it concerns. A relation from outside chat that another account made wakes
 the agent through attribution: a `Mention` (a mention in a page's notes) as a mention, and a
 `Result` (the outcome of a request it asked, such as an approval's answer) as a notice; a
 relation a program makes as itself, or another reason, wakes no one. `@channel`, `@all`, `@everyone` and `@here` tag no one. An
-agent's `post` has no `ends`: a post that tags no agent hands the turn back to the agent that
-handed it by a tag, if one did, and to no one else. A tag hands the turn to the first agent tagged
-that acts: a suspended or revoked one (identity `Being`) takes none, and the agent that tagged it
+agent's `post` has no `ends`. A tag gives no turn to an agent that turned the place off, nor to a
+suspended or revoked one (identity `Being`), and the agent that tagged such a stopped one
 is told in the conversation its answer would have come back to. A handoff lasts until the agent it
-was made to answers there: its post hands the turn back, and `Answered`, or an answer closed by
-another op's `owed`, only ends it, after which the conversation that made it comes to rest again
+was made to answers there, or until a person's or a program's post gives that agent a turn there: its
+post hands the turn back, and `Answered`, or an answer closed by
+another op's `owed`, only ends it, after which each conversation that made one comes to rest again
 and is asked for what it still owes; one whose own turn gave up stays as it is until `Retry` or new
 input. A wake
 continues the agent's one current thread,
@@ -1834,7 +1837,7 @@ as it runs, and says what to do instead: post at the top level with the thread's
 that links a buried thread of the same resource carries that thread on. It answers what the agent owed
 in it and takes the turn a tag gave there. A post with no tag hands back each turn it took so, in
 every thread it links and at its own place, and each conversation that waited on one hears it once.
-One with a tag passes the turn on in all of them, as a tag does in one, and the agent it tags hears it
+One with a tag passes the turn on in all of them, as a tag does in one, and each agent it tags hears it
 in the conversation that hears the thread. The link is all that says so,
 to the reader and to harness alike; the thread's last answerer stays as it was, since a link may only
 cite. An edit, a reaction and harness's own `ended-unanswered` notice land in the thread as before,

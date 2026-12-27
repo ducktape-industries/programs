@@ -30,8 +30,38 @@ fn only_thread(chain: &MockChain, agent: AccountNumber) -> u64 {
     thread.id
 }
 
+fn said_in_thread(world: &World, key: &[u8], root: u64, id: &str, text: &str) {
+    let post = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room("general"), Some(root)),
+        message_id: id.into(),
+        blocks: ::conversations::parse_message(text),
+        in_timeline: false,
+    };
+    world
+        .chain
+        .submit(signed(key), ::conversations::PROGRAM, &post)
+        .unwrap();
+}
+
+fn last_heard(chain: &MockChain, thread: u64) -> String {
+    posts(chain, thread).pop().unwrap_or_default()
+}
+
+fn owes(chain: &MockChain, agent: AccountNumber) -> Vec<String> {
+    let asked = Query::Owed {
+        agent,
+        page: PageRequest::every(),
+    };
+    let Reply::Owed(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("harness answers what an agent owes")
+    };
+    (page.items.into_iter())
+        .map(|owed| owed.message_id)
+        .collect()
+}
+
 #[test]
-fn a_message_tagging_two_agents_wakes_the_first_and_the_second_wakes_on_the_handoff() {
+fn a_message_tagging_two_agents_wakes_both_and_each_owes_an_answer_of_its_own() {
     let world = world();
     let chain = &world.chain;
     let scout = world.opened("m1", "hello", Some(WINDOW));
@@ -40,31 +70,69 @@ fn a_message_tagging_two_agents_wakes_the_first_and_the_second_wakes_on_the_hand
     let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
     chain.at(4, 0);
     let asked = format!("<@{}> <@{ranger}> who builds it?", world.agent);
-    world.post(ADA, "general", "q1", &asked);
-    assert_eq!(called(chain).len(), 1, "one agent wakes");
-    let told = posts(chain, scout);
-    let first = told.last().expect("the first agent tagged hears it");
-    assert!(first.contains("who builds it?"), "{first}");
-    chain.at(5, 0);
-    let handoff =
-        json!({ "at": room_at("general"), "text": format!("<@{ranger}> yours"), "reply_to": 2 });
-    model_says(
-        chain,
-        json!([tool_use("toolu_a", "post", handoff)]),
-        "tool_use",
+    world.post_owing(ADA, "general", "q1", &asked);
+    let rangers = only_thread(chain, ranger);
+    assert_eq!(called(chain).len(), 2, "both are asked at once");
+    for thread in [scout, rangers] {
+        let heard = last_heard(chain, thread);
+        assert!(heard.ends_with("who builds it?"), "{heard}");
+    }
+    said_in_thread(&world, ADA, 2, "q2", "anyone?");
+    assert!(last_heard(chain, scout).ends_with("anyone?"));
+    assert!(
+        !last_heard(chain, rangers).ends_with("anyone?"),
+        "a person's untagged word goes to the first tagged until one of them answers"
     );
-    chain.at(6, 0);
-    let_call_run(chain, "toolu_a");
-    assert_eq!(
-        called(chain).len(),
-        1,
-        "the handoff wakes the second; the first's turn ended on its post"
+    said_in_thread(&world, &key_of(ranger), 2, "a1", "I do");
+    assert!(owes(chain, ranger).is_empty());
+    assert_eq!(owes(chain, world.agent), ["q1", "q2"]);
+    said_in_thread(&world, ADA, 2, "q3", "by when?");
+    assert!(
+        last_heard(chain, rangers).ends_with("by when?"),
+        "then to the one that answered last"
     );
-    let heard = posts(chain, only_thread(chain, ranger));
-    let [handed] = &heard[..] else {
-        panic!("{heard:?}")
-    };
-    assert!(handed.ends_with("yours"), "{handed}");
+    assert!(!last_heard(chain, scout).ends_with("by when?"));
+}
+
+#[test]
+fn an_agent_that_tags_two_others_hears_from_each_as_it_answers() {
+    let world = world();
+    let chain = &world.chain;
+    let scout = world.opened("m1", "who builds it?", Some(WINDOW));
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
+    let miner = agent_on(&world, "Miner", MODEL, PROVIDER);
+    let asks = format!("<@{ranger}> <@{miner}> your views?");
+    said_in_thread(&world, &key_of(world.agent), 1, "a1", &asks);
+    assert!(handed_to(chain, scout, ranger) && handed_to(chain, scout, miner));
+    said_in_thread(&world, &key_of(ranger), 1, "r1", "the ranger's view");
+    assert!(last_heard(chain, scout).ends_with("the ranger's view"));
+    assert!(!handed_to(chain, scout, ranger));
+    assert!(handed_to(chain, scout, miner), "it waits for the other yet");
+    said_in_thread(&world, &key_of(miner), 1, "n1", "the miner's view");
+    assert!(last_heard(chain, scout).ends_with("the miner's view"));
+    assert!(!handed_to(chain, scout, miner));
+}
+
+#[test]
+fn an_agent_two_others_tagged_before_it_answered_answers_both_with_one_post() {
+    let world = world();
+    let chain = &world.chain;
+    let scout = world.opened("m1", "who builds it?", Some(WINDOW));
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
+    let miner = agent_on(&world, "Miner", MODEL, PROVIDER);
+    let asks = format!("<@{ranger}> <@{miner}> your views?");
+    said_in_thread(&world, &key_of(world.agent), 1, "a1", &asks);
+    let asks_too = format!("<@{ranger}> have you a log?");
+    said_in_thread(&world, &key_of(miner), 1, "n1", &asks_too);
+    assert!(
+        handed_to(chain, scout, ranger),
+        "another's tag takes nothing from the agent that waits already"
+    );
+    said_in_thread(&world, &key_of(ranger), 1, "r1", "here is all of it");
+    for thread in [scout, only_thread(chain, miner)] {
+        let heard = last_heard(chain, thread);
+        assert!(heard.ends_with("here is all of it"), "{heard}");
+    }
 }
 
 fn handed_to(chain: &MockChain, thread: u64, agent: AccountNumber) -> bool {
@@ -165,7 +233,7 @@ fn an_agents_untagged_reply_to_another_agent_wakes_no_one() {
 }
 
 #[test]
-fn when_the_first_agent_tagged_turned_the_room_off_the_next_one_tagged_wakes() {
+fn a_tag_leaves_an_agent_that_turned_the_room_off_asleep_and_wakes_the_one_beside_it() {
     let world = world();
     let chain = &world.chain;
     let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);

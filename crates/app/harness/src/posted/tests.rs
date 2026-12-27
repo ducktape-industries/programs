@@ -14,37 +14,97 @@ fn thread() -> Part {
 fn an_agents_tag_is_kept_for_the_tagged_agent_and_taken_once_by_its_next_word_there() {
     let host = MockHost::default();
     let ctx = host.exec(MockHost::env("harness"));
-    handed(&ctx, &thread(), Some(GRACE), &Turn::Tagged(TECH)).unwrap();
+    handed(&ctx, &thread(), Some(GRACE), &Turn::Tagged(vec![TECH])).unwrap();
     let elsewhere = (thread().0, Some(90));
-    assert_eq!(took(&ctx, &elsewhere, TECH).unwrap(), None);
-    assert_eq!(took(&ctx, &thread(), REVIEWER).unwrap(), None);
-    assert_eq!(took(&ctx, &thread(), TECH).unwrap(), Some(GRACE));
-    assert_eq!(
-        took(&ctx, &thread(), TECH).unwrap(),
-        None,
+    assert!(took(&ctx, &elsewhere, TECH).unwrap().is_empty());
+    assert!(took(&ctx, &thread(), REVIEWER).unwrap().is_empty());
+    assert_eq!(took(&ctx, &thread(), TECH).unwrap(), [GRACE]);
+    assert!(
+        took(&ctx, &thread(), TECH).unwrap().is_empty(),
         "a turn handed back hands nothing on"
     );
 }
 
 #[test]
-fn a_turn_given_any_other_way_lets_go_of_who_handed_the_taker_its_last() {
+fn an_agents_tags_are_kept_for_each_agent_they_name_until_that_one_answers() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env("harness"));
+    let both = Turn::Tagged(vec![TECH, REVIEWER]);
+    handed(&ctx, &thread(), Some(GRACE), &both).unwrap();
+    let (root_key, root) = thread();
+    assert_eq!(took(&ctx, &thread(), TECH).unwrap(), [GRACE]);
+    assert_eq!(
+        handed_by(&ctx, GRACE).unwrap(),
+        [(root_key, root, REVIEWER)]
+    );
+    assert_eq!(took(&ctx, &thread(), REVIEWER).unwrap(), [GRACE]);
+    assert!(handed_by(&ctx, GRACE).unwrap().is_empty());
+}
+
+#[test]
+fn a_turn_a_person_gives_lets_go_of_who_handed_the_taker_its_last() {
     let host = MockHost::default();
     let ctx = host.exec(MockHost::env("harness"));
     for given in [
-        Turn::Tagged(TECH),
+        Turn::Tagged(vec![TECH]),
         Turn::One(TECH),
         Turn::Agents(vec![TECH]),
     ] {
-        handed(&ctx, &thread(), Some(GRACE), &Turn::Tagged(TECH)).unwrap();
+        handed(&ctx, &thread(), Some(GRACE), &Turn::Tagged(vec![TECH])).unwrap();
         handed(&ctx, &thread(), None, &given).unwrap();
-        assert_eq!(took(&ctx, &thread(), TECH).unwrap(), None, "{given:?}");
+        let handers = took(&ctx, &thread(), TECH).unwrap();
+        assert!(handers.is_empty(), "{given:?}");
+        assert!(handed_by(&ctx, GRACE).unwrap().is_empty(), "{given:?}");
     }
-    handed(&ctx, &thread(), Some(GRACE), &Turn::Tagged(TECH)).unwrap();
-    handed(&ctx, &thread(), Some(REVIEWER), &Turn::One(TECH)).unwrap();
-    assert_eq!(
-        took(&ctx, &thread(), TECH).unwrap(),
-        None,
-        "an agent's word handed back is no tag"
+}
+
+#[test]
+fn an_agents_word_handed_back_is_no_tag_and_leaves_the_turns_others_gave() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env("harness"));
+    handed(&ctx, &thread(), Some(GRACE), &Turn::Tagged(vec![TECH])).unwrap();
+    let back = Turn::HandedBack(vec![TECH]);
+    handed(&ctx, &thread(), Some(REVIEWER), &back).unwrap();
+    assert_eq!(took(&ctx, &thread(), TECH).unwrap(), [GRACE]);
+}
+
+#[test]
+fn the_one_agent_an_earlier_build_kept_for_a_taker_still_hears_its_answer() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env("harness"));
+    let (root_key, root) = thread();
+    THE_ONE_HANDER_KEPT_BEFORE.put(&ctx, &(root_key.clone(), root, TECH), &GRACE);
+    HANDED_BY.insert(&ctx, &(GRACE, root_key.clone(), root, TECH));
+    THE_ONE_HANDER_KEPT_BEFORE.put(&ctx, &(root_key.clone(), root, REVIEWER), &TECH);
+    HANDED_BY.insert(&ctx, &(TECH, root_key, root, REVIEWER));
+    let mut next = handers_page(&ctx, None, 1).unwrap();
+    assert_eq!(HANDERS.all(&ctx).unwrap().len(), 1, "a page moves one row");
+    while next.is_some() {
+        next = handers_page(&ctx, next, 1).unwrap();
+    }
+    assert!(THE_ONE_HANDER_KEPT_BEFORE.all(&ctx).unwrap().is_empty());
+    assert_eq!(took(&ctx, &thread(), TECH).unwrap(), [GRACE]);
+    assert_eq!(took(&ctx, &thread(), REVIEWER).unwrap(), [TECH]);
+    assert!(HANDED_BY.all(&ctx).unwrap().is_empty());
+}
+
+#[test]
+fn an_answer_before_the_walk_comes_goes_back_to_the_one_kept_before_and_to_who_tagged_since() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env("harness"));
+    let (root_key, root) = thread();
+    THE_ONE_HANDER_KEPT_BEFORE.put(&ctx, &(root_key.clone(), root, TECH), &GRACE);
+    HANDED_BY.insert(&ctx, &(GRACE, root_key, root, TECH));
+    let tags_it = Turn::Tagged(vec![TECH]);
+    for since in [REVIEWER, GRACE] {
+        handed(&ctx, &thread(), Some(since), &tags_it).unwrap();
+    }
+    assert_eq!(took(&ctx, &thread(), TECH).unwrap(), [REVIEWER, GRACE]);
+    assert!(HANDED_BY.all(&ctx).unwrap().is_empty());
+    assert_eq!(handers_page(&ctx, None, 64).unwrap(), None);
+    assert!(
+        took(&ctx, &thread(), TECH).unwrap().is_empty(),
+        "the walk finds nothing answered to bring back"
     );
 }
 
@@ -52,15 +112,16 @@ fn a_turn_given_any_other_way_lets_go_of_who_handed_the_taker_its_last() {
 fn a_handoff_is_found_by_who_handed_it_until_the_taker_takes_it_back() {
     let host = MockHost::default();
     let ctx = host.exec(MockHost::env("harness"));
-    handed(&ctx, &thread(), Some(GRACE), &Turn::Tagged(TECH)).unwrap();
+    handed(&ctx, &thread(), Some(GRACE), &Turn::Tagged(vec![TECH])).unwrap();
     let (root_key, root) = thread();
     assert_eq!(handed_by(&ctx, GRACE).unwrap(), [(root_key, root, TECH)]);
-    handed(&ctx, &thread(), Some(REVIEWER), &Turn::Tagged(TECH)).unwrap();
-    assert!(
-        handed_by(&ctx, GRACE).unwrap().is_empty(),
-        "a later handoff to the same taker replaces it"
+    handed(&ctx, &thread(), Some(REVIEWER), &Turn::Tagged(vec![TECH])).unwrap();
+    assert_eq!(
+        took(&ctx, &thread(), TECH).unwrap(),
+        [REVIEWER, GRACE],
+        "one answer goes back to everyone who tagged it before"
     );
-    took(&ctx, &thread(), TECH).unwrap();
+    assert!(handed_by(&ctx, GRACE).unwrap().is_empty());
     assert!(handed_by(&ctx, REVIEWER).unwrap().is_empty());
 }
 

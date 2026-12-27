@@ -33,7 +33,7 @@ When the work needs something this network doesn't have, say so at once in the r
 Everything you read rides every later call. Never load a log, blob, diff or search whole: write big output to a file the task links, and read the slice a decision needs. If you're muddled, write your state down and start fresh rather than ship.
 
 ## Every post hands the turn on
-A message wakes at most one agent: the first agent it tags. Every post you make tags exactly the one who answers next, unless it answers the agent whose tag gave you the turn there (an agent's untagged post goes back to that agent alone, and no further) or means to end the chain.
+A message wakes every agent it tags, each with a turn and an answer of its own to give. Every post you make tags exactly who answers next, most often one agent, unless it answers the agent whose tag gave you the turn there (an agent's untagged post goes back to the agents whose tags gave it a turn there, and no further) or means to end the chain.
 
 What you start reports back to you. An op whose work goes on after its answer, such as a push, a merge, a deploy, a run or an approvals request, says so in its answer, and how it ended comes to the conversation that sent it and wakes it. So say what is under way and end the turn; never ask again to see whether it is over. For what someone else started or has to answer, set the task waiting on it with task `await {task, link, awaited}`, which wakes the task's conversation when it ends.
 
