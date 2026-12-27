@@ -60,9 +60,13 @@ fn turned_to(cx: &mut TestAppContext, place: &str) {
     cx.run_until_parked();
 }
 
+const LINES: &str = "sidebar-now-lines";
+
 fn stands_in_now(cx: &TestAppContext) -> Vec<String> {
     let now = cx.find("sidebar-now").expect("Now");
-    let named = now.children().iter().filter_map(|node| node.key());
+    let head = now.children().first();
+    let lines = (cx.node(LINES).children().iter()).flat_map(|lines| lines.children());
+    let named = head.into_iter().chain(lines).filter_map(|node| node.key());
     named.map(str::to_owned).collect()
 }
 
@@ -358,6 +362,21 @@ fn under_a_finger_now_is_one_row_until_a_press_unfolds_it_and_one_on_its_head_fo
     );
     press(&mut cx, "now-head");
     assert_eq!(stands_in_now(&cx), one_row);
+}
+
+#[test]
+fn under_a_finger_the_lines_unfold_and_fold_by_a_height_that_grows_and_shrinks() {
+    let mut cx = under_a_finger(&a_busy_network());
+    let held = |cx: &TestAppContext| {
+        let motion = cx.interactivity(LINES).motion.clone();
+        let folds = motion.is_some_and(|motion| motion.height.is_some());
+        (folds, cx.node(LINES).children().len())
+    };
+    assert_eq!(held(&cx), (true, 0), "folded, and there to unfold");
+    press(&mut cx, "now-head");
+    assert_eq!(held(&cx), (true, 1));
+    press(&mut cx, "now-head");
+    assert_eq!(held(&cx), (true, 0), "there still, to fold away");
 }
 
 #[test]

@@ -2,6 +2,8 @@
 //! role keeps it, three lines at the top of the sidebar or, under a finger, one that unfolds to
 //! them. Each is worded by the program whose thing it is, so what the reader may not read is none.
 //! Its room stands before its lines do and is let go only while the sidebar is left alone.
+use std::collections::HashMap;
+
 use futures::StreamExt as _;
 use newest_view::{Did, Place, beat};
 use subscriptions_contract::PageRequest;
@@ -113,16 +115,26 @@ impl Sidebar {
         let now = match did.last() {
             None => self.room_of_now(is_one_row, ladder, theme),
             Some(newest) => {
-                let now = div()
+                let (head, lines) = match is_one_row {
+                    true => {
+                        let alone = self.newest_alone(newest, ladder, theme, cx);
+                        (alone.into_any_element(), None)
+                    }
+                    false => {
+                        let came = self.now.came.turns(did.iter().map(|did| did.n), cx);
+                        let beats = came.contains_key(&newest.n);
+                        let head = self.head_of_lines(newest.n, beats, ladder, theme, cx);
+                        (head, Some(self.lines_of_now(did, &came, ladder, theme, cx)))
+                    }
+                };
+                div()
                     .id("sidebar-now")
                     .role(view::Role::Group)
                     .aria_label("Now")
                     .flex()
-                    .flex_col();
-                match is_one_row {
-                    true => now.child(self.newest_alone(newest, ladder, theme, cx)),
-                    false => now.children(self.every_line(did, newest.n, ladder, theme, cx)),
-                }
+                    .flex_col()
+                    .child(head)
+                    .child(design::unfolded("sidebar-now-lines", lines))
             }
         };
         div()
@@ -146,23 +158,22 @@ impl Sidebar {
         design::unfolded("sidebar-now-room", room)
     }
 
-    fn every_line(
+    fn head_of_lines(
         &self,
-        did: &[Did],
         newest: u64,
+        beats: bool,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
-        let came = (self.now.came).turns(did.iter().map(|did| did.n), cx);
+    ) -> AnyElement {
         let head = div()
             .child(
                 design::sidebar_caption("Now", ladder, theme)
                     .font_weight(FontWeight::MEDIUM)
                     .flex_none(),
             )
-            .child(beat(newest, came.contains_key(&newest), theme));
-        let head = match (self.now_alone(), ladder.touch) {
+            .child(beat(newest, beats, theme));
+        match (self.now_alone(), ladder.touch) {
             (Some(alone), true) => {
                 (self.head_that_opens_and_folds(head, alone, ladder, theme, cx)).into_any_element()
             }
@@ -177,17 +188,24 @@ impl Sidebar {
                 .h(ladder.row)
                 .px(space::SM)
                 .into_any_element(),
-        };
+        }
+    }
+
+    fn lines_of_now(
+        &self,
+        did: &[Did],
+        came: &HashMap<u64, usize>,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let gone = self.now.room - did.len();
         let kept = (gone > 0).then(|| div().h(Rems(each(ladder).0 * gone as f32)));
-        let mut lines = vec![head];
+        let mut lines = div().flex().flex_col();
         for did in did {
-            let row = self.did_row(did, came.contains_key(&did.n), ladder, theme, cx);
-            lines.push(row.into_any_element());
+            lines = lines.child(self.did_row(did, came.contains_key(&did.n), ladder, theme, cx));
         }
-        lines.extend(kept.map(IntoElement::into_any_element));
-        lines.push(rule(theme).into_any_element());
-        lines
+        lines.children(kept).child(rule(theme))
     }
 
     fn now_alone(&self) -> Option<String> {

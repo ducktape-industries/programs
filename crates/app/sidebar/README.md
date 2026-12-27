@@ -164,8 +164,9 @@ there. The first line of a network where nobody had done anything waits for that
 
 On a phone it stands in Desk, between the title and the tabs, as one row a finger high: the dot,
 the newest line, and a chevron. A newer line rolls the one before it up and out within that row. A press unfolds
-Now to its head and the three lines, and a press on the head folds it. The view keeps which it is and tells no
-one, so it starts folded, and does again for another account or network.
+Now to its head and the three lines, and a press on the head folds it. The lines stand in one element whose
+height grows and shrinks (`design::unfolded`), so the tabs and the rows under Now go along with them. The view
+keeps which it is and tells no one, so it starts folded, and does again for another account or network.
 
 Now's head says `See all`, and a press on it opens the screen of Now, who works at this moment and every
 account's last act, by its link
