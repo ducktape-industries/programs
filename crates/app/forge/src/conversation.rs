@@ -15,7 +15,7 @@ use conversations_contract::{
 use crate::state::{CHANGES, NOTICES, load_change, load_repo, load_review, next};
 use identity_contract::RequireAccount as _;
 
-use crate::{Change, ChangeState, ReviewDraft, Side, Verdict};
+use crate::{Change, ChangeState, ReviewDraft, Right, Side, Verdict};
 
 use crate::{Query, Reply, Watched};
 
@@ -155,9 +155,8 @@ impl Event {
     }
 
     fn detail(&self, change: &Change) -> String {
-        let asks_review = !change.reviewers.is_empty();
         match self {
-            Event::Opened if asks_review => "opened, review requested".into(),
+            Event::Opened if asks_someone_else(change) => "opened, review requested".into(),
             Event::Opened => "opened".into(),
             Event::Closed => "closed".into(),
             Event::Merged => format!("merged into {}", branch(&change.into)),
@@ -212,10 +211,9 @@ impl Event {
         repo: &str,
         change: &Change,
     ) -> Result<Vec<Principal>, Error> {
-        let asks_review = !change.reviewers.is_empty();
         let mut concerns = match self {
-            Event::Opened if asks_review => change.reviewers.clone(),
-            Event::Opened => vec![load_repo(ctx, repo)?.owner],
+            Event::Opened if asks_someone_else(change) => change.reviewers.clone(),
+            Event::Opened => owners_left_to_land_it(ctx, repo, change)?,
             Event::Closed | Event::Merged | Event::Reviewed { .. } | Event::Left { .. } => {
                 std::iter::once(&change.author)
                     .chain(&change.reviewers)
@@ -230,6 +228,27 @@ impl Event {
         }
         Ok(concerns)
     }
+}
+
+fn asks_someone_else(change: &Change) -> bool {
+    (change.reviewers.iter()).any(|asked| *asked != change.author)
+}
+
+fn owners_left_to_land_it(
+    ctx: &QueryCtx,
+    repo: &str,
+    change: &Change,
+) -> Result<Vec<Principal>, Error> {
+    let its_author_may = match change.author.account() {
+        Some(author) => crate::admits::admits(ctx, repo, author, Right::Push)?,
+        None => false,
+    };
+    if its_author_may {
+        return Ok(Vec::new());
+    }
+    let owner = crate::listing::owner_now(ctx, repo, &load_repo(ctx, repo)?)?;
+    let owners = ownership_contract::accounts_of(ctx, &owner)?;
+    Ok(owners.into_iter().map(Principal::Account).collect())
 }
 
 fn named_in(ctx: &QueryCtx, said: &str) -> Result<Vec<Principal>, Error> {

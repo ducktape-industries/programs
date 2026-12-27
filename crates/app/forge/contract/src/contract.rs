@@ -87,7 +87,7 @@ pub enum Op {
         result: String,
         change: Option<u64>,
     },
-    #[tool_op(ends = later, description = "Open a change (a pull request) from a branch or commit into a branch, with reviewers. Anyone may; the program in the role ci and whoever subscribes hear Opened. Returns the change's number. Ends when the last check of the change's head has, or says that none run.", returns = OpReply, example = crate::examples::open)]
+    #[tool_op(ends = later, description = "Open a change (a pull request) from a branch or commit into a branch, with reviewers. The reviewers and whoever its body mentions are told it opened; one that asks nobody but its author for a review is told to the repository's owners, and only where its author may not push there. Anyone may; the program in the role ci and whoever subscribes hear Opened. Returns the change's number. Ends when the last check of the change's head has, or says that none run.", returns = OpReply, example = crate::examples::open)]
     ChangeOpen {
         repo: String,
         from: Revision,

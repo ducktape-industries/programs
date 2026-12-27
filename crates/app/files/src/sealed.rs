@@ -10,8 +10,7 @@ use ::program::{
     not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::open::Open;
-use ownership_contract::{GroupId, PolicyId, Writers};
-use store::PageRequest;
+use ownership_contract::{PolicyId, Writers};
 
 use crate::commit::ReadBy;
 use crate::objects::{At, Folders};
@@ -59,41 +58,16 @@ fn policy(ctx: &QueryCtx, id: PolicyId) -> Result<ownership_contract::Policy, Er
     }
 }
 
-fn members(
-    ctx: &QueryCtx,
-    group: GroupId,
-    into: &mut BTreeSet<AccountNumber>,
-) -> Result<(), Error> {
-    let ownership = ownership_role(ctx)?;
-    let mut after = None;
-    loop {
-        let page = PageRequest { after, limit: None };
-        let asked = ownership_contract::Query::Members { group, page };
-        let page = match ctx
-            .query::<ownership_contract::Query, ownership_contract::Reply>(&ownership, &asked)?
-        {
-            ownership_contract::Reply::Members(page) => page,
-            other => return Err(unexpected_reply(&ownership, "Members", &other)),
-        };
-        into.extend(page.items);
-        match page.next {
-            Some(next) => after = Some(next),
-            None => return Ok(()),
-        }
-    }
-}
-
 fn party(
     ctx: &QueryCtx,
     party: &ownership_contract::Party,
     into: &mut BTreeSet<AccountNumber>,
 ) -> Result<(), Error> {
     match party {
-        ownership_contract::Party::Account(account) => {
-            into.insert(*account);
+        ownership_contract::Party::Account(_) | ownership_contract::Party::Group(_) => {
+            into.extend(ownership_contract::accounts_of(ctx, party)?);
             Ok(())
         }
-        ownership_contract::Party::Group(group) => members(ctx, *group, into),
         other => Err(unauthorized(format!(
             "{other} is no person: a sealed folder's readers are people"
         ))),

@@ -23,7 +23,7 @@ fn listed_as(ctx: &QueryCtx, party: Party) -> Result<Party, Error> {
     Ok(account.map_or(party, Party::Account))
 }
 
-fn owner_now(ctx: &QueryCtx, name: &str, repo: &Repo) -> Result<Party, Error> {
+pub(crate) fn owner_now(ctx: &QueryCtx, name: &str, repo: &Repo) -> Result<Party, Error> {
     let recorded = recorded_owner(ctx, CUSTODY.key(&name.to_owned()))?;
     let owner = recorded.unwrap_or_else(|| owner_of(&repo.owner, &ctx.env().program));
     listed_as(ctx, owner)

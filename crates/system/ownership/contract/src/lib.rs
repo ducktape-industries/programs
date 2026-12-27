@@ -11,7 +11,7 @@ pub use absent::{Amended, MembersSet};
 use access_contract::Party as Lister;
 pub use adopt::{adopt, owner_of, rule_of, writers_of};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use owners::{acts_for, recorded_owner, watch};
+pub use owners::{accounts_of, acts_for, recorded, recorded_owner, watch};
 use program::{AccountNumber, Error, ProgramId, QueryCtx, code, unexpected_reply};
 pub use rules::acting_account;
 use std::fmt;

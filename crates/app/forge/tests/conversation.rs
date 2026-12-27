@@ -6,6 +6,8 @@ use common::talk::{Talk, heard, told};
 use common::*;
 use conversations::message::Status;
 use conversations::{Access, Address, Posting, Readers};
+use forge::tables::CUSTODY;
+use ownership::Party;
 use program::{Error, ExecCtx, QueryCtx};
 use store::standings::{LinkStandings, On, Stage};
 
@@ -65,7 +67,10 @@ impl Program for Saying {
 }
 
 fn talked() -> MemorySandbox {
-    let mut sandbox = founded();
+    talking(founded())
+}
+
+fn talking(mut sandbox: MemorySandbox) -> MemorySandbox {
     sandbox.chain.seat::<Talk>(conversations::PROGRAM);
     sandbox.chain.register(conversations::PROGRAM, 904);
     create(&sandbox, REPO, HashKind::Sha1);
@@ -77,6 +82,12 @@ fn opened(sandbox: &MemorySandbox, reviewers: Vec<Principal>) -> Oid {
 }
 
 fn opened_saying(sandbox: &MemorySandbox, reviewers: Vec<Principal>, body: &str) -> Oid {
+    let feature = pushed(sandbox);
+    act(sandbox, OWNER, &opening(reviewers, body)).unwrap();
+    feature
+}
+
+fn pushed(sandbox: &MemorySandbox) -> Oid {
     let mut source = MemoryObjects::new(Hash::Sha1);
     let root = file_commit(&mut source, &[], 1, &[("a", b"1\n")]);
     let feature = file_commit(&mut source, &[root], 2, &[("a", b"2\n")]);
@@ -87,16 +98,33 @@ fn opened_saying(sandbox: &MemorySandbox, reviewers: Vec<Principal>, body: &str)
         (zero, feature, "refs/heads/feature"),
     ];
     push(sandbox, OWNER, REPO, &made, &pack).unwrap();
-    let open = Op::ChangeOpen {
+    feature
+}
+
+fn opening(reviewers: Vec<Principal>, body: &str) -> Op {
+    Op::ChangeOpen {
         repo: REPO.into(),
         from: forge::Revision::Ref(b"refs/heads/feature".to_vec()),
         into: b"refs/heads/main".to_vec(),
         title: "Feature".into(),
         body: body.into(),
         reviewers,
-    };
-    act(sandbox, OWNER, &open).unwrap();
-    feature
+    }
+}
+
+fn told_of_a_change_by(
+    sandbox: &MemorySandbox,
+    author: &[u8],
+    reviewers: Vec<Principal>,
+) -> (String, Vec<u64>) {
+    act(sandbox, author, &opening(reviewers, "")).unwrap();
+    let opening = told(&heard(sandbox)).pop().expect("its opening notice");
+    (opening.notice.detail, opening.notice.concerns)
+}
+
+fn as_owner(sandbox: &MemorySandbox, op: &ownership::Op) -> Vec<u8> {
+    let owner = Origin::Signed(OWNER.to_vec());
+    sandbox.chain.submit(owner, ownership::PROGRAM, op).unwrap()
 }
 
 fn change_one() -> Address {
@@ -212,12 +240,48 @@ fn leaving_a_merge_line_is_told_in_the_change_s_room_and_a_close_there_is_told_c
 }
 
 #[test]
-fn a_change_opened_with_no_reviewer_is_told_to_its_repository_s_owner_unless_they_opened_it() {
-    let sandbox = talked();
-    opened(&sandbox, Vec::new());
-    let [opening] = told(&heard(&sandbox)).try_into().ok().expect("one notice");
-    assert_eq!(opening.notice.detail, "opened");
-    assert!(opening.notice.concerns.is_empty(), "the owner opened it");
+fn a_change_that_asks_no_review_concerns_nobody_where_its_author_may_land_it() {
+    let sandbox = talking(founded_under_ownership());
+    let let_the_writer_in = ownership::Op::AmendItem {
+        program: forge::PROGRAM.into(),
+        key: CUSTODY.key(&REPO.to_owned()),
+        name: "writers".into(),
+        add: vec![Party::Account(12)],
+        remove: Vec::new(),
+        like: None,
+    };
+    as_owner(&sandbox, &let_the_writer_in);
+    pushed(&sandbox);
+    let nobody = ("opened".to_owned(), Vec::new());
+    for author in [OWNER, WRITER] {
+        let told = told_of_a_change_by(&sandbox, author, Vec::new());
+        assert_eq!(told, nobody, "{}", String::from_utf8_lossy(author));
+    }
+}
+
+#[test]
+fn a_change_that_asks_no_review_is_told_to_the_owners_where_its_author_may_not_land_it() {
+    let sandbox = talking(founded_under_ownership());
+    pushed(&sandbox);
+    let told_to = |accounts: &[u64]| ("opened".to_owned(), accounts.to_vec());
+    let told = told_of_a_change_by(&sandbox, STRANGER, Vec::new());
+    assert_eq!(told, told_to(&[11]), "its owner");
+    let told = told_of_a_change_by(&sandbox, STRANGER, vec![person(STRANGER)]);
+    assert_eq!(told, told_to(&[11]), "its author alone is no reviewer");
+    let team = ownership::Op::CreateGroup {
+        name: "team".into(),
+        manager: Party::Account(11),
+        members: vec![12, 13],
+    };
+    let team = Party::Group(abi::decode(&as_owner(&sandbox, &team)).unwrap());
+    let hand_over = ownership::Op::Transfer {
+        program: forge::PROGRAM.into(),
+        key: CUSTODY.key(&REPO.to_owned()),
+        to: team,
+    };
+    as_owner(&sandbox, &hand_over);
+    let told = told_of_a_change_by(&sandbox, OWNER, Vec::new());
+    assert_eq!(told, told_to(&[12, 13]), "whose it is now, not its maker");
 }
 
 #[test]

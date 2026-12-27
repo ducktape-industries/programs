@@ -35,24 +35,14 @@ pub(crate) fn access(ctx: &QueryCtx, repo: &str) -> Result<[Guarded; 2], Error> 
 }
 
 fn guarded(ctx: &QueryCtx, repo: &str, right: Right) -> Result<Guarded, Error> {
-    use ownership_contract::{Query, Reply};
     let at = repo.to_owned();
     let has_its_own_settings = right == Right::Settings && SETTINGS_CUSTODY.has(ctx, &at);
     let key = match has_its_own_settings {
         true => SETTINGS_CUSTODY.key(&at),
         false => CUSTODY.key(&at),
     };
-    let Some(ownership) = ctx.env().roles.get(abi::role::OWNERSHIP).cloned() else {
-        return Ok(Guarded { key, record: None });
-    };
-    let asked = Query::Record {
-        program: ctx.env().program.clone(),
-        key: key.clone(),
-    };
-    match ctx.query::<Query, Reply>(&ownership, &asked)? {
-        Reply::Record(record) => Ok(Guarded { key, record }),
-        other => Err(unexpected_reply(&ownership, "Record", &other)),
-    }
+    let record = ownership_contract::recorded(ctx, key.clone())?;
+    Ok(Guarded { key, record })
 }
 
 fn owned(ctx: &QueryCtx, repo: &str, account: AccountNumber, right: Right) -> Result<bool, Error> {

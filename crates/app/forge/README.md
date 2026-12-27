@@ -957,13 +957,20 @@ With each event below it also tells conversations, in the op that made the event
 
 | event | `Follow` | notice group | status | detail | concerns |
 |---|---|---|---|---|---|
-| `Opened` | the author and the reviewers | `opened <repo> <n>` | Running | `opened, review requested`, or `opened` when no reviewer is asked | the reviewers, or the repository's owner when none is asked, and each account its body mentions |
+| `Opened` | the author and the reviewers | `opened <repo> <n>` | Running | `opened, review requested`, or `opened` when nobody but its author is asked | the reviewers; or, when nobody but its author is asked and its author may not push to the repository, the repository's owners; and each account its body mentions |
 | `Head` | | `head <repo> <n>` | Running | `new head <oid>` | the reviewers |
 | `Edited` asking reviewers | the reviewers it asks | `requested <repo> <n>` | Running | `review requested` | the reviewers it asks |
 | `Reviewed` | the review's author | `review <id> <repo> <n>` | Passed, Failed or Note by verdict | `review <id>: approved`, `changes requested` or `commented` | the author, the reviewers and each account its body or a line comment mentions |
 | `Merged` | | `merged <repo> <n>` | Passed | `merged into <branch>` | the author and the reviewers |
 | `Closed` | | `closed <repo> <n>` | Note | `closed` | the author and the reviewers |
 | `Left` of an open change | | `left <repo> <n>` | Note | `left its merge line into <branch> without landing: <reason>` | the author and the reviewers |
+
+A change that asks no one for a review is its author's to land, so it is told to the repository's
+owners only where its author can't: where `Admits { repo, account, right: Push }` says no. They are
+the accounts of the party ownership records as the repository's owner now (`src/listing.rs`'s
+`owner_now`, `ownership_contract::accounts_of`): the account itself, the one a program acts as, or
+every member of a group. The `owner` in `Repo` stays the account that created it and is not asked.
+The validators' vote has no account, so a repository it owns tells no one.
 
 Each notice is a `Notify` at the change's address with kind `change` (`NOTICE`), subject
 `<repo> #<n>: <title>`, link `<forge>/<repo>/change/<n>`, message id `<forge>:notice-<k>` (`k`
