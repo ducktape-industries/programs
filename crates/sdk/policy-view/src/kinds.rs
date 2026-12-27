@@ -1,7 +1,9 @@
 //! The kinds of item the ownership program records, as the programs' owned tables claim them (a
 //! test holds the two together), what a person calls each, and what its key says one of them is.
 use identity_contract::AccountNumber;
+use ownership_contract::Linked;
 use store::KeyCodec;
+use view::methods::Session;
 use view::{Words, says};
 
 /// What stands in an item's key after its table's name.
@@ -167,10 +169,12 @@ pub fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|kind| kind.name == name)
 }
 
-pub(crate) fn item(program: &str, key: &[u8]) -> Option<(&'static Kind, Said)> {
-    let mut kinds = KINDS.iter().filter(|kind| kind.program == program);
+/// What `linked` is, its program known by the id the network of `session` runs it under.
+pub(crate) fn item(session: &Session, linked: &Linked) -> Option<(&'static Kind, Said)> {
+    let keeps = |kind: &&Kind| session.runs_as(kind.program) == linked.program;
+    let mut kinds = KINDS.iter().filter(keeps);
     kinds.find_map(|kind| {
-        let mut rest = key.strip_prefix(kind.table.as_bytes())?;
+        let mut rest = linked.key.strip_prefix(kind.table.as_bytes())?;
         let said = kind.keyed.said(&mut rest)?;
         rest.is_empty().then_some((kind, said))
     })

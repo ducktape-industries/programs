@@ -967,6 +967,14 @@ identity for it. A link spells the same network `<label>-<salt>`, so a view neve
 writes `chain_id` into one: `ducklink::mint(&session.chain_id, program, &tail)`
 is the link, or `None` where no network is named.
 
+A view names a program by the id in its contract crate, and a network may run that program under
+another. The app leads there what a view asks and sends (`query`, `watch`, `changes`, `describe`,
+`submit`, `bulk`, `allow`, `farewell`), to the view's own program first, and opens a link that
+names it either way. It reads nothing inside an op or a query, so an id a view writes there, in a
+conversation's address or in a link that may leave the app, and one it compares with an id the
+network answered, is `session.runs_as(contract::PROGRAM)`. An app from before `runs_as` tells a
+view none, and the id stays as it was asked.
+
 `KeyState` (`cx.follow::<WatchKey>`, `host.key`) is this network's device
 key as the host holds it: `Closed`, `Opening`, `Open` (its public key, hex),
 `Password`, `Locked`, `Failed` (why), or `Absent` when this device holds no

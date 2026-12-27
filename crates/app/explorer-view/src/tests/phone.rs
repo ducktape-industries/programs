@@ -55,6 +55,7 @@ fn on_named_chain(cx: &TestAppContext, account: u64, signer: [u8; 32]) {
         signer: abi::hex(&signer),
         account: Some(account),
         endpoint: String::new(),
+        ..Default::default()
     });
 }
 

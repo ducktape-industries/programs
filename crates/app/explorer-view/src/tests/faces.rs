@@ -86,6 +86,7 @@ fn on_a_phone_the_root_leads_with_the_readers_picture() {
         signer: abi::hex(&ADA),
         account: Some(3),
         endpoint: String::new(),
+        ..Default::default()
     });
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);

@@ -893,9 +893,23 @@ pub struct Session {
     pub signer: String,
     pub account: Option<u64>,
     pub endpoint: String,
+    /// The ids of programs that run here under another, each with that one ([`Session::runs_as`]).
+    #[serde(default)]
+    #[borsh(skip)]
+    pub runs_as: Vec<(String, String)>,
 }
 
 impl Session {
+    /// The id `program` runs under here, where its own crate names it by the id its code was
+    /// written as. A network may run it under another, and what a view asks and sends reaches it
+    /// under either. The app reads no program's id inside an op, a link or a conversation's
+    /// address, so a view writes this one there, and compares by it.
+    pub fn runs_as<'a>(&'a self, program: &'a str) -> &'a str {
+        (self.runs_as.iter())
+            .find(|(id, _)| id == program)
+            .map_or(program, |(_, runs_as)| runs_as)
+    }
+
     /// Whether a reader that holds what it read as `held` begins again: another network, signer
     /// or account, or the first link of this one. A link that drops and comes back begins nothing.
     pub fn begins_after(&self, held: &Session) -> bool {

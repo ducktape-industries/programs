@@ -7,6 +7,7 @@ use crate::page::{Under, hint};
 use crate::{Holdings, KINDS, Label, PROGRAMS, scope, writers};
 use ownership::{Party, Policy, Scope, ScopeDefault, Writers};
 use view::accounts::Names;
+use view::methods::Session;
 use view::{Tongue, Words};
 
 fn people() -> Names {
@@ -259,6 +260,7 @@ fn answered() -> Called {
         ..MsgRow::by(Principal::Account(7))
     };
     Called {
+        session: Session::default(),
         names: people(),
         rooms: [(ROOM.to_owned(), "qa".to_owned())].into(),
         messages: [(MESSAGE.to_owned(), Message::Read(Box::new(row)))].into(),
@@ -272,6 +274,7 @@ fn under((program, key): (&str, Vec<u8>), called: &Called) -> Under {
     };
     Under {
         through: 3,
+        kind: called.kind(&linked),
         said: called.label(&linked),
         way: called.way(&linked),
         linked,
@@ -358,6 +361,26 @@ fn an_item_under_a_policy_opens_where_its_program_shows_it() {
     let gone = Called::default();
     let room = under((chat::PROGRAM, chat::owned_key(ROOM)), &gone);
     assert_eq!(room.link("testnet#0a1b2c3d"), None, "a room that is gone");
+}
+
+#[test]
+fn an_item_of_a_program_that_runs_under_another_name_is_called_what_it_is_and_opens_there() {
+    let called = Called {
+        session: Session {
+            runs_as: vec![(forge::PROGRAM.into(), "forge".into())],
+            ..Session::default()
+        },
+        ..answered()
+    };
+    let repo = under(("forge", forge::owned_repo_key("core")), &called);
+    assert_eq!(repo.said, "core");
+    let as_ours = under((forge::PROGRAM, forge::owned_repo_key("core")), &answered());
+    assert_eq!(hint(&repo, 3), hint(&as_ours, 3));
+    let way = forge::repo_segments("core").join("/");
+    assert_eq!(
+        repo.link("testnet#0a1b2c3d"),
+        Some(format!("duck://testnet-0a1b2c3d/forge/{way}"))
+    );
 }
 
 #[test]

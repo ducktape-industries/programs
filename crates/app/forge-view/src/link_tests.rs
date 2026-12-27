@@ -995,3 +995,94 @@ fn a_code_link_whose_ref_is_gone_shows_its_reading_until_the_root_tells_where_it
         assert_eq!(visits(&cx), 1);
     }
 }
+
+/// Forge's account and the program it acts as, on a network that runs forge under a name of its own.
+fn known_where_forge_is(name: &'static str) -> impl Fn(identity::Query) -> identity::Reply {
+    let mut accounts = accounts();
+    for account in accounts
+        .iter_mut()
+        .filter(|account| account.number == FORGE)
+    {
+        account.control = identity::Control::System {
+            program: name.into(),
+        };
+    }
+    move |query| identity::mock::held(&accounts, &query).expect("an identity query of the view's")
+}
+
+#[test]
+fn where_forge_runs_under_another_name_all_the_view_writes_names_it_by_that_one() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1180., 760.);
+    configure(&mut cx, "default");
+    let known = known_where_forge_is("forge");
+    cx.host()
+        .handle::<ProgramQuery<Identity>>(move |query| Ok(known(query)));
+    let sessions = cx.host().stream::<HostSession>();
+    let view = cx.open::<Forge>();
+    cx.run_until_parked();
+    sessions.send(Session {
+        runs_as: vec![(forge::PROGRAM.into(), "forge".into())],
+        ..seat(b"reviewer", Some(1))
+    });
+    cx.run_until_parked();
+    press(&mut cx, "forge-repo-project-open");
+    let of_forge = "duck://testnet-0a1b2c3d/forge/project";
+    view.read(|forge| {
+        assert_eq!(forge.repo_link("project"), of_forge);
+        let file = forge.browsed().link("blob", b"empty.txt");
+        assert!(
+            file.as_ref().is_some_and(|link| link.starts_with(of_forge)),
+            "{file:?}"
+        );
+    });
+    press(&mut cx, "forge-tab-changes");
+    press(&mut cx, "forge-change-1");
+    view.read(|forge| {
+        let change = forge.change_link(1);
+        assert!(
+            change
+                .as_ref()
+                .is_some_and(|link| link.starts_with(of_forge)),
+            "{change:?}"
+        );
+    });
+
+    let talked = cx
+        .host()
+        .requests::<ProgramQuery<::conversations::Conversations>>();
+    let addresses: Vec<_> = (talked.into_iter())
+        .filter_map(|query| match query {
+            conversations::Query::Roots { at, .. } => Some(at.resource.program),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !addresses.is_empty(),
+        "the change's conversation is asked for"
+    );
+    assert!(
+        addresses.iter().all(|program| program == "forge"),
+        "{addresses:?}"
+    );
+    assert!(cx.has_text("Reading it now"), "{:?}", cx.texts());
+    assert!(
+        !cx.has_text("raw forge text"),
+        "forge's own lines are read as events: {:?}",
+        cx.texts()
+    );
+
+    let owned = cx.host().requests::<ProgramQuery<ownership::Ownership>>();
+    let policies: Vec<_> = (owned.into_iter())
+        .filter_map(|query| match query {
+            ownership::Query::Effective { program, .. }
+            | ownership::Query::Record { program, .. } => Some(program),
+            _ => None,
+        })
+        .collect();
+    assert!(!policies.is_empty(), "who may write is asked for");
+    assert!(
+        policies.iter().all(|program| program == "forge"),
+        "{policies:?}"
+    );
+}

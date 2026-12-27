@@ -9,6 +9,7 @@ pub(super) fn session(account: u64) -> Session {
         signer: format!("key-{account}"),
         account: Some(account),
         endpoint: "test".into(),
+        ..Default::default()
     }
 }
 pub(super) fn player(account: u64) -> town::Player {

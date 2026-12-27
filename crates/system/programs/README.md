@@ -107,9 +107,9 @@ from the reader and any other path read as null.
 
 `Query::Written { code }` answers what a held code says of itself before it runs, from its
 `ducktape.requires` section: the id it was written as and the programs and roles it cannot run
-without. Any free id takes any code, but a program's screen and whatever calls it ask for the id
-the code was written as and follow only a `Rename` away from it, so a code put up under another id
-runs and nobody finds it.
+without. Any free id takes any code, but the programs that call it ask for the id the code was
+written as and follow only a `Rename` away from it, so under another id they do not find it. The
+app does: it reads that id out of each code that runs, and leads there what a view asks by it.
 
 `Query::Landed { page }` lists the changes that have landed, newest first: each one's height,
 the time of the block that took it in, the name it landed under, the change itself (`Change`, so

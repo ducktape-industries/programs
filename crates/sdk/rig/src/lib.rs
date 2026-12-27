@@ -549,6 +549,7 @@ impl Network {
             signer: abi::hex(&self.key_of(me)),
             account: Some(me),
             endpoint: "http://127.0.0.1:0".into(),
+            ..Default::default()
         }
     }
 

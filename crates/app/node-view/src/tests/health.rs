@@ -180,6 +180,7 @@ fn an_old_network_status_cannot_replace_the_new_networks_history() {
         signer: String::new(),
         account: None,
         endpoint: String::new(),
+        ..Default::default()
     });
     cx.run_until_parked();
     cx.host().handle::<ChainStatus>(|()| Ok(status()));

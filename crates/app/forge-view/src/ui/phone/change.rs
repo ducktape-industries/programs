@@ -1212,7 +1212,7 @@ fn actions(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         .into_iter()
         .chain([number.as_str()])
         .collect();
-    let copy = forge.link(forge_contract::PROGRAM, &segments).map(|link| {
+    let copy = forge.link(forge.program(), &segments).map(|link| {
         let copy = cx.listener(move |forge, _: &ClickEvent, _, cx| {
             forge.copy(link.clone(), ACTIONS_BUTTON, cx);
             forge.close_sheet(cx);

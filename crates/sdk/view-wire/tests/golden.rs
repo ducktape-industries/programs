@@ -612,6 +612,7 @@ fn every_method() -> Vec<Sampled> {
                 signer: "ab01".into(),
                 account: Some(3),
                 endpoint: "http://127.0.0.1:1".into(),
+                runs_as: vec![("acme/notes".into(), "notes".into())],
             },
         ),
         exchange::<HostVisible>((), true),

@@ -8,11 +8,12 @@ use ownership_contract::{Linked, PageRequest, Party, Policy, PolicyId, Writers};
 use view::accounts::Names;
 use view::design::Ladder;
 use view::host::{Error, Page};
+use view::methods::{HostSession, Session};
 use view::prelude::*;
 use view::{Div, Paged, Stateful, particle};
 
 use crate::called::called;
-use crate::kinds;
+use crate::kinds::Kind;
 use crate::reads::named;
 
 pub(crate) const OWNER: Words = Words::new("Owner", "소유자");
@@ -52,12 +53,13 @@ pub struct Read {
     pub sources: Vec<PolicyId>,
 }
 
-/// An item the policy governs, what it is, the way under its program that opens it where one does,
-/// and the policy ownership links it to.
+/// An item the policy governs, its kind where one names it, what it is, the way under its program
+/// that opens it where one does, and the policy ownership links it to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Under {
     pub through: PolicyId,
     pub linked: Linked,
+    pub kind: Option<&'static Kind>,
     pub said: String,
     pub way: Option<Vec<String>>,
 }
@@ -75,16 +77,26 @@ pub struct PolicyPage {
     read: Reread<Read>,
     items: Option<Paged<Under, PolicyPage>>,
     listed: Vec<PolicyId>,
+    // which ids the network runs programs under, by which an item's kind is known
+    session: Session,
+    _told: Task<()>,
 }
 
 impl PolicyPage {
     pub fn open(shows: Shows, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
+            let told = cx.follow::<HostSession>((), |page: &mut Self, session, cx| {
+                if let Ok(session) = session {
+                    page.is_told(session, cx);
+                }
+            });
             let mut page = PolicyPage {
                 shows,
                 read: Reread::default(),
                 items: None,
                 listed: Vec::new(),
+                session: Session::default(),
+                _told: told,
             };
             page.reread(cx);
             page
@@ -121,6 +133,15 @@ impl PolicyPage {
         );
     }
 
+    fn is_told(&mut self, session: Session, cx: &mut Context<Self>) {
+        let runs_otherwise = session.runs_as != self.session.runs_as;
+        self.session = session;
+        if runs_otherwise {
+            self.items = None;
+            self.list_items(cx);
+        }
+    }
+
     fn reread_items(&mut self, cx: &mut Context<Self>) {
         if let Some(items) = &mut self.items {
             items.reread(cx);
@@ -137,7 +158,10 @@ impl PolicyPage {
         }
         let sources: Rc<[PolicyId]> = read.sources.clone().into();
         self.listed = read.sources.clone();
-        let ask = move |reading: &Reading, after| under(reading.host(), sources.clone(), after);
+        let session = self.session.clone();
+        let ask = move |reading: &Reading, after| {
+            under(reading.host(), session.clone(), sources.clone(), after)
+        };
         self.items = Some(Paged::new(ask, |page: &mut Self| page.items.as_mut(), cx));
     }
 }
@@ -196,6 +220,7 @@ pub fn split(cursor: &[u8]) -> (u64, Option<Vec<u8>>) {
 
 async fn under(
     host: Host,
+    session: Session,
     sources: Rc<[PolicyId]>,
     after: Option<Vec<u8>>,
 ) -> Result<Page<Under>, Error> {
@@ -214,12 +239,13 @@ async fn under(
                 },
             })
             .await?;
-        let called = called(&host, &page.items).await?;
+        let called = called(&host, session.clone(), &page.items).await?;
         let rows: Vec<Under> = page
             .items
             .into_iter()
             .map(|linked| Under {
                 through: policy,
+                kind: called.kind(&linked),
                 said: called.label(&linked),
                 way: called.way(&linked),
                 linked,
@@ -558,9 +584,7 @@ fn state(policy: &Policy, id: &str, chain: &str, ladder: &Ladder, theme: &Theme)
 }
 
 pub fn hint(under: &Under, shown: PolicyId) -> String {
-    let linked = &under.linked;
-    let kind = kinds::item(&linked.program, &linked.key);
-    let kept = kind.map_or(linked.program.as_str(), |(kind, _)| kind.label.said());
+    let kept = (under.kind).map_or(under.linked.program.as_str(), |kind| kind.label.said());
     match under.through == shown {
         true => kept.to_owned(),
         false => says!(

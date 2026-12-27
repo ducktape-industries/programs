@@ -260,22 +260,24 @@ impl Forge {
 
     /// `duck://<chain>/@ducktape-industries/forge/<name>`: the repository's
     /// clone address and link, minted by ducklink from the session's chain
-    /// id (`<label>#<salt>`) and forge's contract id; a placeholder
+    /// id (`<label>#<salt>`) and the id forge runs under there; a placeholder
     /// `duck://<network>/…` while no chain is known.
     pub(crate) fn repo_link(&self, name: &str) -> String {
         self.whole_link(name).unwrap_or_else(|| {
             let segments = forge_contract::repo_segments(name);
-            let path = ducklink::path(forge_contract::PROGRAM, &segments).unwrap_or_default();
+            let path = ducklink::path(self.program(), &segments).unwrap_or_default();
             format!("duck://<network>/{path}")
         })
     }
 
     /// A whole repository's link; `None` while no chain is known.
     pub(crate) fn whole_link(&self, name: &str) -> Option<String> {
-        self.link(
-            forge_contract::PROGRAM,
-            &forge_contract::repo_segments(name),
-        )
+        self.link(self.program(), &forge_contract::repo_segments(name))
+    }
+
+    /// The id forge runs under on this network, which its links, policies and conversations name it by.
+    pub(crate) fn program(&self) -> &str {
+        self.session.runs_as(forge_contract::PROGRAM)
     }
 
     /// `duck://<chain>/<program>/<segments…>`, minted by ducklink from the
@@ -288,13 +290,13 @@ impl Forge {
     pub(crate) fn change_link(&self, n: u64) -> Option<String> {
         let path = forge_contract::change_path(&self.repo_name(), n);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        self.link(forge_contract::PROGRAM, &path)
+        self.link(self.program(), &path)
     }
 
     pub(crate) fn commit_link(&self, commit: &str) -> Option<String> {
         let path = forge_contract::commit_path(&self.repo_name(), commit);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        self.link(forge_contract::PROGRAM, &path)
+        self.link(self.program(), &path)
     }
 
     pub(crate) fn check_log(&self, status: &CommitStatus) -> Option<String> {
@@ -304,7 +306,7 @@ impl Forge {
         }
         let path = files_contract::paths::segments(url).ok()?;
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        self.link(files_contract::PROGRAM, &path)
+        self.link(self.session.runs_as(files_contract::PROGRAM), &path)
     }
 
     pub(crate) fn copy(
@@ -1010,7 +1012,7 @@ impl Forge {
         if program.is_none() {
             return self.is_named(&row.author).then_some(false);
         }
-        Some(program == Some(forge_contract::PROGRAM))
+        Some(program == Some(self.program()))
     }
 
     pub(crate) fn change_event(&self, row: &MsgRow) -> Option<ChangeEvent<'_>> {

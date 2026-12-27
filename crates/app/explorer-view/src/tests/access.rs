@@ -53,6 +53,7 @@ pub(super) fn session_of(account: Option<u64>, signer: [u8; 32]) -> Session {
         signer: abi::hex(&signer),
         account,
         endpoint: String::new(),
+        ..Default::default()
     }
 }
 

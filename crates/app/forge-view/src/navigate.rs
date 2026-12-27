@@ -348,6 +348,7 @@ impl Forge {
     fn browsing(&self, rev: &[u8], commit: Option<String>, read_first: Vec<RefInfo>) -> Browsed {
         Browsed {
             chain: self.session.chain_id.clone(),
+            program: self.program().to_owned(),
             repo: self.repo_name(),
             is_default: rev == self.default_head(),
             label: words::ref_label(rev),
@@ -838,6 +839,7 @@ fn oid_hex(hash: abi::HashKind) -> usize {
 /// would be read as one of `read_first`, the refs a reader takes them for before it.
 pub(crate) struct Browsed {
     chain: String,
+    program: String,
     repo: String,
     is_default: bool,
     label: String,
@@ -865,7 +867,7 @@ impl Browsed {
         let route = self.route(kind, parts(path));
         let mut segments = forge_contract::repo_segments(&self.repo);
         segments.extend(route.iter().map(String::as_str));
-        ducklink::mint(&self.chain, forge_contract::PROGRAM, &segments)
+        ducklink::mint(&self.chain, &self.program, &segments)
     }
 }
 

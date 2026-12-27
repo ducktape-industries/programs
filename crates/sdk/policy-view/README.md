@@ -24,6 +24,8 @@ caller's one `op.bulk`.
   refuses as `unauthorized` is kept from this reader alone, so its row reads "A
   message you can't read" and the others stand; any other refusal is the list's.
   An item of a program no kind names shows its key's text, or its bytes.
+  An item's program is known by the id the network runs it under (`Session::runs_as`),
+  which `PolicyPage` follows for itself.
 - `writers(write, owner, reader, names)`: who may write the items on a policy,
   besides its owner, in words: "Anyone", "Only you", "You, Ada and board (group)" to
   the owner, "Only Maya" to anyone else. `party(party, names)` and `scope(scope)`

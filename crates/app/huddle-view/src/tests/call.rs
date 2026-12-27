@@ -197,6 +197,7 @@ fn reads_as(account: u64, signer: &str) -> Session {
         signer: signer.into(),
         account: Some(account),
         endpoint: String::new(),
+        ..Default::default()
     }
 }
 
@@ -597,6 +598,7 @@ fn a_way_back_into_a_call_says_whose_it_is_only_once_their_name_is_read_or_canno
             signer: "0102".into(),
             account: Some(ME),
             endpoint: String::new(),
+            ..Default::default()
         });
         line.cx.run_until_parked();
         line.cx.simulate_click(&format!("huddle-return-{ADAS}"));
@@ -2517,6 +2519,7 @@ fn changing_principal_cancels_pending_start_without_using_the_new_signer() {
         signer: "0304".into(),
         account: Some(ADA),
         endpoint: String::new(),
+        ..Default::default()
     });
     line.cx.run_until_parked();
     line.cx.update(&line.view, |view, _, cx| {
@@ -2745,6 +2748,7 @@ fn a_call_names_the_node_the_app_is_on_and_the_next_one_once_it_moves() {
         signer: "0102".into(),
         account: Some(ME),
         endpoint: "https://second.example".into(),
+        ..Default::default()
     });
     line.cx.run_until_parked();
     let moved = Op::JoinFrom {
@@ -2803,6 +2807,7 @@ fn one_in_a_call_as_the_view_is_replaced_names_their_node_as_they_return() {
         signer: "0102".into(),
         account: Some(ME),
         endpoint: String::new(),
+        ..Default::default()
     });
     line.cx.run_until_parked();
     let left = line.cx.host().requests::<OpFarewell>();

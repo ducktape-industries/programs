@@ -449,7 +449,7 @@ impl Forge {
     fn set_writers(&mut self, act: Act, label: &str, cx: &mut Context<Self>) {
         let repo = self.repo_name();
         let item = policy_view::Item {
-            program: forge_contract::PROGRAM.to_owned(),
+            program: self.program().to_owned(),
             key: forge_contract::owned_repo_key(&repo),
             label: policy_view::Label::Name(format!("{repo} writers")),
         };
@@ -463,7 +463,7 @@ impl Forge {
         let host = cx.host();
         let steps = async move {
             let key = forge_contract::repo_key(&repo);
-            let access = act.access_step(&host, forge_contract::PROGRAM, &key);
+            let access = act.access_step(&host, &item.program, &key);
             let mut steps: Vec<_> = access.await?.into_iter().collect();
             match owner {
                 Some(owner) => {
@@ -517,7 +517,7 @@ impl Forge {
             return;
         };
         cx.haptic(Haptic::Tap);
-        let at = crate::queries::change_conversation(&talk);
+        let at = crate::queries::change_conversation(self.program(), &talk);
         let id = self.issue(scope, Some(of), words::REPLYING, cx);
         let host = cx.host();
         let sent = text.clone();

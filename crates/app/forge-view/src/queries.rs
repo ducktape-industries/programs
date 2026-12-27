@@ -197,13 +197,13 @@ pub(crate) struct Writing {
     pub access: Option<Writers>,
 }
 
-pub(crate) async fn writers(host: Host, repo: String) -> Result<Writing, Error> {
+pub(crate) async fn writers(host: Host, program: String, repo: String) -> Result<Writing, Error> {
     let policy = host.query(ownership_contract::ask::Effective {
-        program: forge_contract::PROGRAM.to_owned(),
+        program: program.clone(),
         key: forge_contract::owned_repo_key(&repo),
     });
     let key = forge_contract::repo_key(&repo);
-    let access = policy_view::link::access_writers(&host, forge_contract::PROGRAM, &key).await?;
+    let access = policy_view::link::access_writers(&host, &program, &key).await?;
     let by_policy = (policy.await?).map_or(Writers::Anyone, |policy| policy.write);
     let write = match access.clone() {
         Some(access) => policy_view::link::narrower(by_policy, access),
@@ -224,8 +224,8 @@ pub(crate) async fn conversation(
     Ok((page.items, page.next))
 }
 
-pub(crate) fn change_conversation(talk: &Talk) -> conversations_contract::Address {
-    let resource = forge_contract::change_conversation(forge_contract::PROGRAM, &talk.repo, talk.n);
+pub(crate) fn change_conversation(program: &str, talk: &Talk) -> conversations_contract::Address {
+    let resource = forge_contract::change_conversation(program, &talk.repo, talk.n);
     conversations_contract::Address::of(resource)
 }
 

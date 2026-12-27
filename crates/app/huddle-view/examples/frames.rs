@@ -144,6 +144,7 @@ fn line(touch: bool, dark: bool) -> Line {
         signer: "0102".into(),
         account: Some(ME),
         endpoint: String::new(),
+        ..Default::default()
     });
     cx.run_until_parked();
     Line {

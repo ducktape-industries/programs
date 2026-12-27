@@ -152,7 +152,7 @@ fn file_page(
         .into_iter()
         .chain(route.iter().map(String::as_str))
         .collect();
-    let link = forge.link(forge_contract::PROGRAM, &segments);
+    let link = forge.link(forge.program(), &segments);
     design::page(key, name.to_owned(), nav, ladder, theme)
         .caption(caption)
         .trailing(parts::copy_button(

@@ -29,14 +29,15 @@ impl Forge {
         if next == self.session {
             return;
         }
-        let reader_changed = next.signer != self.session.signer;
+        let reads_otherwise =
+            (&next.signer, &next.runs_as) != (&self.session.signer, &self.session.runs_as);
         let was_on = std::mem::replace(&mut self.session, next).chain_id;
         let left_a_network = !was_on.is_empty() && was_on != self.session.chain_id;
         if left_a_network {
             self.follow_accounts(cx);
         }
         self.ask_labels(cx);
-        if reader_changed {
+        if reads_otherwise {
             self.data.clear();
             self.whole.clear();
             self.writers.clear();
@@ -228,7 +229,8 @@ impl Forge {
     }
 
     fn read_talk(&mut self, talk: Talk, cx: &mut Context<Self>) {
-        let (at, viewer) = (queries::change_conversation(&talk), self.viewer());
+        let at = queries::change_conversation(self.program(), &talk);
+        let viewer = self.viewer();
         let page = move |reading: &Reading, after| {
             queries::conversation(reading.host(), at.clone(), viewer.clone(), after)
         };
@@ -254,10 +256,11 @@ impl Forge {
             return;
         }
         let (at, asked, again) = (repo.clone(), repo.clone(), repo);
+        let program = self.program().to_owned();
         cx.reread(
             self,
             move |forge| forge.writers.entry(at.clone()).or_default(),
-            move |_, reading| queries::writers(reading.host(), asked),
+            move |_, reading| queries::writers(reading.host(), program, asked),
             move |forge, cx| forge.read_writers(again, cx),
         );
     }

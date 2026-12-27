@@ -13,6 +13,7 @@ const LATER: u8 = 0x7f;
 const BEYOND_BORSH: &[(&str, &[u8])] = &[
     ("CatalogCode", &[0xa0]),
     ("Field", &[0xa0]),
+    ("Session", &[0x90]),
     ("SlotRow", &[0xc0]),
 ];
 

@@ -147,6 +147,7 @@ fn seat(me: u64, relay: &Relay, says: &Says) -> Seat {
         signer: String::new(),
         account: Some(me),
         endpoint: String::new(),
+        ..Default::default()
     });
     visible.send(true);
     cx.run_until_parked();

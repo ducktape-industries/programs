@@ -24,7 +24,7 @@ impl Forge {
     fn repo_item(&self) -> Option<Item> {
         let name = self.nav.repo.clone()?;
         Some(Item {
-            program: forge_contract::PROGRAM.to_owned(),
+            program: self.program().to_owned(),
             key: forge_contract::owned_repo_key(&name),
             label: Label::Name(name),
         })
@@ -33,7 +33,7 @@ impl Forge {
     fn settings_item(&self) -> Option<Item> {
         let name = self.nav.repo.clone()?;
         Some(Item {
-            program: forge_contract::PROGRAM.to_owned(),
+            program: self.program().to_owned(),
             key: forge_contract::owned_settings_key(&name),
             label: Label::Name(format!("{name}'s settings")),
         })
@@ -42,7 +42,7 @@ impl Forge {
     fn change_item(&self) -> Option<Item> {
         let (repo, n) = (self.nav.repo.clone()?, self.nav.change?);
         Some(Item {
-            program: forge_contract::PROGRAM.to_owned(),
+            program: self.program().to_owned(),
             key: forge_contract::owned_change_key(&repo, n),
             label: Label::Name(format!("change #{n}")),
         })

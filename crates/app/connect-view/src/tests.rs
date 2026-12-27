@@ -309,6 +309,7 @@ fn opened_beside(scene: Scene, touch: bool, locale: &str) -> (TestAppContext, Ne
         account: Some(ME),
         signer: "09".repeat(32),
         endpoint: scene.address.into(),
+        ..Default::default()
     });
     cx.run_until_parked();
     (cx, networks)
@@ -824,6 +825,7 @@ fn what_was_said_waits_for_its_account_to_be_told_again_and_is_never_told_to_ano
             account,
             signer: "09".repeat(32),
             endpoint: NEAR.into(),
+            ..Default::default()
         });
         cx.run_until_parked();
         let says = cx.has_text("끊지 못했습니다. 다시 눌러 주세요.");
@@ -843,6 +845,7 @@ fn reaching_the_network_through_another_node_leaves_the_open_product_open() {
         account: Some(ME),
         signer: "09".repeat(32),
         endpoint: "http://10.0.0.9:9000".into(),
+        ..Default::default()
     });
     cx.run_until_parked();
     assert!(gives_a_line(&cx), "{:?}", cx.texts());

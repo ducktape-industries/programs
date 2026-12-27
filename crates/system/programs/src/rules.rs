@@ -561,7 +561,7 @@ fn admit(ctx: &ExecCtx, scheduled: &Scheduled) -> Result<Admitted, Error> {
         let own = code.and_then(|code| written(ctx, code).ok()?.id);
         return Err(invalid(match own.filter(|own| own.contains('/')) {
             Some(own) => format!(
-                "{id} is a new id, and a new id names its owner. This code was written as {own}, and its own screen and the programs that call it ask for that id alone: put it up as {own}"
+                "{id} is a new id, and a new id names its owner. This code was written as {own}, and the programs that call it ask for that id alone: put it up as {own}"
             ),
             None => {
                 format!("{id} is a new id, and a new id names its owner: <owner>/{id}")
@@ -1404,7 +1404,7 @@ fn came_to(ctx: &QueryCtx, at: &At, change: &Change, unlanded: &Option<Why>) -> 
                 let lands = format!("{name} runs the new code since block {height}");
                 match asked_under_another(ctx, at, entry) {
                     Ok(Some(id)) => format!(
-                        "{lands}, but the code was written as {id}: its own screen and the programs that call it ask for {id} and do not find it under {name}. Unless {name} is meant as a second copy, put the code up as {id}, asking whoever holds that name where you do not, and remove {name}"
+                        "{lands}, but the code was written as {id}: the programs that call it ask for {id} and do not find it under {name}. Unless {name} is meant as a second copy, put the code up as {id}, asking whoever holds that name where you do not, and remove {name}"
                     ),
                     Ok(None) | Err(_) => lands,
                 }

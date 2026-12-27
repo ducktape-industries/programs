@@ -191,7 +191,7 @@ Only the app knows its windows, who is signed in, and what the person came from.
 | Name | What it does |
 |---|---|
 | `host.methods` | What this app answers, so a view offers only what works. |
-| `host.session` | Who is signed in and which network this is. |
+| `host.session` | Who is signed in, which network this is, and the programs it runs under another id than a view asks for them by (`Session::runs_as`). |
 | `host.visible` | Whether a person has the view before them. |
 | `host.route` | Each link opened into this view. |
 | `host.showing` | The view says which of its places it shows. |

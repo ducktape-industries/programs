@@ -80,6 +80,7 @@ pub(super) fn sheet_over(
         signer: abi::hex(signer),
         account: Some(1),
         endpoint: String::new(),
+        ..Default::default()
     });
     cx.run_until_parked();
     (cx, nodes)
@@ -422,6 +423,7 @@ pub(super) fn connected_to(cx: &mut TestAppContext, chain: &str) {
         signer: abi::hex(&THIS),
         account: Some(1),
         endpoint: String::new(),
+        ..Default::default()
     });
     cx.run_until_parked();
 }
