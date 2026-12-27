@@ -347,11 +347,6 @@ fn drawn_height(cx: &TestAppContext, id: &str) -> f32 {
     drawn.unwrap_or_else(|| panic!("{id} draws a height of its own"))
 }
 
-fn columns_in(cx: &TestAppContext, line: usize) -> f32 {
-    let boxes = (0..2).map(|column| format!("{}-box", cell_of(2, line, column)));
-    boxes.map(|cell| drawn_width(cx, &cell)).sum()
-}
-
 #[test]
 fn a_table_leaves_room_for_the_comments_beside_it_so_its_last_column_is_whole() {
     let edges = 2. * 24. + 2.;
@@ -365,14 +360,29 @@ fn a_table_leaves_room_for_the_comments_beside_it_so_its_last_column_is_whole() 
             let heard = (comments > 0).then(|| heard(TABLE, comments));
             *view.open_page.talk.parts = Loadable::Ready(heard.into_iter().collect());
         });
-        let page = cx.update(&pages, |view, _, cx| crate::ui::blocks::page_w(view, cx));
-        let mark = drawn_width(&cx, mark) - overhang;
-        for line in 0..2 {
-            let width = columns_in(&cx, line) + gap + mark + edges;
-            assert!(
-                (width - page).abs() < 0.05,
-                "{comments} comments, line {line}: {width} in {page}"
-            );
+        let columns: f32 = columns_laid_out(&mut cx, &pages, (0, comments as usize))
+            .iter()
+            .sum();
+        let bar = f32::from(design::bar_room(false));
+        let width = columns + gap + drawn_width(&cx, mark) - overhang + edges + bar;
+        assert!((width - 600.).abs() < 0.05, "{comments} comments: {width}");
+    }
+}
+
+/// A line may have fewer cells than the others, as one written short in markdown has.
+#[test]
+fn a_column_is_as_wide_where_a_line_has_no_cell_as_where_one_holds_words() {
+    let (cx, _) = opened(table_of(&[&["When", "What", "Who"], &["Tuesday"]]));
+    let least = design::least_column(design::POINTER.body).0;
+    assert!(least > crate::ui::blocks::cell_insets());
+    for line in ["pages-table-6-7", "pages-table-6-11"] {
+        let children = cx.node(line).children();
+        let grid = children.first().expect("the line's grid").children();
+        assert!(grid.len() >= 3, "{line}");
+        for column in grid.iter().take(3) {
+            let style = &cx.styles()[column.style().expect("a width")];
+            assert_eq!(style.flex_basis, Some(view::Rems(least).into()), "{line}");
+            assert_eq!((style.flex_grow, style.flex_shrink), (Some(1.), Some(0.)));
         }
     }
 }
@@ -382,14 +392,11 @@ fn a_table_in_a_toggle_draws_each_of_its_lines_in_the_room_the_toggle_leaves() {
     let toggle = (pages::Kind::Toggle { open: true }, Some(5));
     let lines: [&[&str]; 3] = [&["When", "What"], &["Tuesday", "keys"], &["Friday", "van"]];
     let (mut cx, pages) = opened(table_after(toggle, &lines));
-    let (beside, _) = opened(table_of(&lines));
-    for line in 0..3 {
-        let (inside, whole) = (columns_in(&cx, line), columns_in(&beside, line));
-        assert!(
-            (whole - inside - 24.).abs() < 0.05,
-            "{line}: {inside} in {whole}"
-        );
-    }
+    let laid = cx.update(&pages, |view, _, _| view.doc.as_ref().map(Doc::laid));
+    assert_eq!(laid.expect("the page").tables, [(TABLE, 1)]);
+    let mut wide = |depth| -> f32 { columns_laid_out(&mut cx, &pages, (depth, 0)).iter().sum() };
+    let (inside, whole) = (wide(1), wide(0));
+    assert!((whole - inside - 24.).abs() < 0.05, "{inside} in {whole}");
     cx.simulate_focus(&cell_of(2, 2, 0));
     presses(&mut cx, "enter");
     assert_eq!(written_in(&cx), words::cell(3, 0, "When"));
@@ -434,7 +441,8 @@ fn a_table_of_many_columns_on_a_phone_leaves_each_room_to_read_and_slides_to_the
     let six_letters_and_insets = 7. * 15.;
     for line in 0..2 {
         for column in 0..8 {
-            let width = drawn_width(&cx, &format!("{}-box", cell_of(8, line, column)));
+            let style = cx.style(&format!("{}-box", cell_of(8, line, column)));
+            let width = view::testing::drawn_px(style.flex_basis).unwrap_or_default();
             assert!(
                 (width - six_letters_and_insets).abs() < 0.05,
                 "line {line}, column {column}: {width}"
@@ -475,4 +483,26 @@ fn a_pointer_slides_a_table_wider_than_its_pane_by_the_bar_under_it() {
         view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
     });
     assert!(cx.find(bar).is_none(), "two columns fit");
+}
+
+#[test]
+fn a_table_that_would_fit_but_for_the_pages_scroll_bar_is_slid() {
+    let (mut cx, pages) = paged(700., false, |view| {
+        let line = ["Monday"; 5];
+        let table = table_of(&[&line, &line]);
+        view.doc = Some(Doc::of(page(), Sync::of(1, 0, table), 100));
+    });
+    let least = cx.update(&pages, |view, _, cx| {
+        let k = crate::ui::kit(view, design::POINTER, cx);
+        let row = view.doc.as_ref().and_then(|doc| doc.row(TABLE));
+        let table = crate::ui::blocks::table_of(view, row.expect("the table"), (0, 0), &k);
+        table.columns.narrowest() + table.beside
+    });
+    let least = least * f32::from(cx.rem_size());
+    let bar = f32::from(design::bar_room(false));
+    for (pane, is_slid) in [(least + bar + 1., false), (least + 1., true)] {
+        cx.simulate_resize(pane, 1000.);
+        cx.run_until_parked();
+        assert_eq!(slides(&cx).0, is_slid, "{pane} wide");
+    }
 }

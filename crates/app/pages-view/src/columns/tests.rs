@@ -4,6 +4,10 @@
 //! its bar with it.
 use super::*;
 
+fn widths(count: usize, kept: &[u32], room: f32, least: f32) -> Vec<f32> {
+    Columns::of(count, kept, least).in_a_room(room)
+}
+
 fn close(drawn: &[f32], wanted: &[f32]) -> bool {
     let same_count = drawn.len() == wanted.len();
     let each_close =
@@ -39,6 +43,29 @@ fn a_column_without_a_kept_width_is_never_narrower_than_the_least() {
         close(&widened_past_the_page, &[13., 0.5, 0.5]),
         "{widened_past_the_page:?}"
     );
+}
+
+#[test]
+fn a_table_lays_its_lines_out_no_narrower_than_the_kept_columns_and_the_least_of_the_others() {
+    let narrowest = |kept: &[u32]| Columns::of(3, kept, 0.5).narrowest();
+    assert_eq!(narrowest(&[]), 1.5);
+    assert_eq!(narrowest(&[1000]), 11.);
+    assert_eq!(narrowest(&[1000, 200, 300]), 15.);
+    assert!(Columns::of(3, &[1000], 0.5).some_share());
+    assert!(!Columns::of(3, &[1000, 200, 300], 0.5).some_share());
+}
+
+#[test]
+fn a_table_is_slid_only_where_what_stands_beside_it_leaves_its_columns_too_little_room() {
+    let table = Table {
+        columns: Columns::of(4, &[], 5.),
+        beside: 3.,
+    };
+    let slid = |page: f32, showing| table.slid_on(page, SlidTo { rems: 2., showing }).slide;
+    assert_eq!(slid(23., None), Slide::default());
+    assert_eq!(slid(22., None), Slide { rems: 1., most: 1. });
+    assert_eq!(slid(18., None), Slide { rems: 2., most: 5. });
+    assert_eq!(slid(18., Some(3)), Slide { rems: 5., most: 5. });
 }
 
 #[test]

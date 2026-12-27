@@ -132,8 +132,16 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   taken back by a press too; under a finger the bar has it always. The only row or column is emptied
   and stays, and a table nothing is written in goes. The words show while the caret is in a cell and
   stay when a press takes it nowhere.
-- **A table's room** is the page's width without what a toggle around it and the comments beside it
-  take, in every line alike (`table_room`), so its last column is whole.
+- **A line is told how wide the pane is only where nothing else will do.** A page sends all of its
+  lines, those out of sight too, so what is worked out from the pane's width is sent again for each
+  of them at every step of an edge that is dragged. The app lays them out by a rule instead: a
+  table's column somebody sized keeps its width and the others share the rest, down to their least
+  (`columns::Width`), and a picture is as wide as it is, down to the page's width, in its own shape.
+  A table's lines leave the same room for a toggle around it and the comments beside it, so its last
+  column is whole. Two go by the width: a line with a bubble of what was just said, for where that
+  stands, and a table wider than the page, for how far it can slide. The paper asks the second once
+  for all tables (`Marks::slid`), with the room the app keeps beside the page for its scroll bar
+  taken away (`of_the_page`).
 - **What stands under a table**, its comments' box and who works on it, stands under its last line
   (`Row::foot`), so its rows stay together, and opening the box turns the page to that line.
 - **A table wider than the page** slides to the column the keys come to or that is written in

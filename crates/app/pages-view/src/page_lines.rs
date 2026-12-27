@@ -36,12 +36,13 @@ impl Line {
     }
 }
 
-/// The page's lines, the line each heading the contents list stands on, and where each block is, by
-/// its number.
+/// The page's lines, the line each heading the contents list stands on, its tables with how deep in
+/// other blocks each is, and where each block is, by its number.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Laid {
     pub(crate) lines: Vec<Line>,
     pub(crate) heads: BTreeMap<BlockId, usize>,
+    pub(crate) tables: Vec<(BlockId, usize)>,
     places: Vec<(BlockId, Place)>,
 }
 
@@ -74,8 +75,9 @@ impl Laid {
         };
         if !row.block.kind.is_table() {
             self.lines.push(Line::Block(row.id));
-            return self.hold(row, place);
+            return self.hold(row, place, 0);
         }
+        self.tables.push((row.id, 0));
         self.places.push((row.id, place));
         for line in &row.lines {
             self.lines.push(Line::Table(row.id, line.id));
@@ -90,13 +92,16 @@ impl Laid {
         }
     }
 
-    fn hold(&mut self, row: &Row, place: Place) {
+    fn hold(&mut self, row: &Row, place: Place, depth: usize) {
         self.places.push((row.id, place));
+        if row.block.kind.is_table() {
+            self.tables.push((row.id, depth));
+        }
         for line in &row.lines {
             self.hold_line(line, place);
         }
         for child in &row.children {
-            self.hold(child, place);
+            self.hold(child, place, depth + 1);
         }
     }
 
@@ -493,6 +498,7 @@ mod tests {
             ]
         );
         assert_eq!(laid.heads, [(2, 1)].into());
+        assert_eq!(laid.tables, [(3, 0)]);
     }
 
     #[test]

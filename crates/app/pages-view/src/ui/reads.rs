@@ -15,7 +15,7 @@ use working_view::Shown;
 
 use crate::block::{Kind, Shape};
 use crate::byline::Byline;
-use crate::columns::Sizing;
+use crate::columns::{Sizing, Slid, Slides};
 use crate::doc::{Doc, Row};
 use crate::find::Place;
 use crate::fresh::{Done, Edited, Said};
@@ -34,6 +34,8 @@ pub(super) struct Marks {
     pub(super) bylines: Rc<BTreeMap<BlockId, Byline>>,
     pub(super) working: BTreeMap<BlockId, Vec<Shown>>,
     pub(super) here: BTreeMap<Beside, Vec<Person>>,
+    /// The tables wider than the page, each as far as it is slid.
+    pub(super) slid: BTreeMap<BlockId, Slid>,
     pub(super) still: bool,
 }
 
@@ -45,6 +47,7 @@ impl Marks {
             bylines: Rc::clone(view.open_page.bylines.told()),
             working,
             here: view.people_here(),
+            slid: BTreeMap::new(),
             still: false,
         }
     }
@@ -62,6 +65,7 @@ impl Marks {
             bylines: Rc::new(kept(&self.bylines, blocks)),
             working: kept(&self.working, blocks),
             here: here.map(|(at, people)| (*at, people.clone())).collect(),
+            slid: kept(&self.slid, blocks),
             still: true,
         }
     }
@@ -114,8 +118,6 @@ pub(super) struct Reads {
     folding: Option<BlockId>,
     reveal: Option<(BlockId, u64)>,
     sizing: Option<Sizing>,
-    table_x: BTreeMap<BlockId, f32>,
-    table_shows: BTreeMap<BlockId, usize>,
     embeds: BTreeMap<BlockId, bool>,
     stored: Option<Rc<Stored>>,
     labels: u64,
@@ -179,8 +181,6 @@ impl Reads {
             folding: open.folding,
             reveal: open.reveal,
             sizing: open.sizing.clone(),
-            table_x: open.table_x.clone(),
-            table_shows: open.table_shows.clone(),
             embeds: embeds.map(|((_, row), open)| (*row, *open)).collect(),
             stored: view.stored.ready().cloned(),
             labels: view.labels.moved(),
@@ -297,8 +297,9 @@ impl Reads {
     }
 
     fn names_tables(&self, was: &Reads, lines: &mut Lines) {
-        lines.whole(apart(&was.table_x, &self.table_x));
-        lines.whole(apart(&was.table_shows, &self.table_shows));
+        let (stood, slid) = (&was.marks.slid, &self.marks.slid);
+        lines.whole(apart(&in_every_line(stood), &in_every_line(slid)));
+        lines.feet(apart(stood, slid));
         if was.table_in_hand != self.table_in_hand {
             let in_hand = was.table_in_hand.into_iter().chain(self.table_in_hand);
             lines.whole(in_hand.map(|(table, _)| table));
@@ -316,20 +317,17 @@ impl Reads {
             (was, now) => was.is_none() & now.is_none(),
         };
         let are_links_said_alike = is_same_rename & (was.labels == self.labels);
-        let is_as_wide = was.side_w == self.side_w;
-        let read: BTreeSet<String> = apart(&was.pictures, &self.pictures).collect();
-        if are_links_said_alike & is_as_wide & read.is_empty() {
-            return;
-        }
-        if !is_as_wide {
+        if was.side_w != self.side_w {
             lines.at(self.said.keys().copied());
         }
-        let is_read = |url: &String| read.contains(url);
+        let read: BTreeSet<String> = apart(&was.pictures, &self.pictures).collect();
+        if are_links_said_alike & read.is_empty() {
+            return;
+        }
         for row in doc.drawn() {
             match &row.block.kind {
                 Kind::Embed { .. } if !are_links_said_alike => lines.at([row.id]),
-                Kind::Image { url } if !is_as_wide | is_read(url) => lines.at([row.id]),
-                kind if kind.is_table() & !is_as_wide => lines.whole([row.id]),
+                Kind::Image { url } if read.contains(url) => lines.at([row.id]),
                 _ => {}
             }
         }
@@ -350,6 +348,15 @@ impl Reads {
 /// How many lines at the top of the page are drawn by their number: the first has room above it,
 /// and a picture right under the title gives way to the scroll.
 const FIRST: usize = 2;
+
+/// What every line of a table wider than the page draws of how far it is slid: the bar under its last
+/// line says more.
+fn in_every_line(slid: &BTreeMap<BlockId, Slid>) -> BTreeMap<BlockId, (f32, Slides)> {
+    let drawn = |slid: &Slid| (slid.slide.rems, slid.slide.slides());
+    (slid.iter())
+        .map(|(table, slid)| (*table, drawn(slid)))
+        .collect()
+}
 
 /// The keys of which `was` and `now` hold something else.
 fn apart<'a, K: Ord + Clone, V: PartialEq>(

@@ -1,7 +1,9 @@
-//! A table's column widths: those its page keeps, as kept, else an equal share of the room the
-//! kept ones leave, never less than the design's least for words to be read in; a drag; and how far
-//! a table wider than its page is slid, with the ways it still slides, so a finger's swipe the
-//! other way is the host's, and the bar that shows and moves it under a pointer.
+//! A table's columns: those its page keeps are as wide as kept, and the others share equally the room
+//! the kept ones leave, never less than the design's least for words to be read in. The app lays each
+//! line out by that rule, so a line is told no width of the pane, and only a table wider than its page
+//! is drawn anew as the pane's edge moves. A drag of a column's edge; and how far a table wider than
+//! its page is slid, with the ways it still slides, so a finger's swipe the other way is the host's,
+//! and the bar that shows and moves it under a pointer.
 use view::wire::Pans;
 
 use crate::find::Place;
@@ -9,16 +11,100 @@ use crate::pointer::Pointer;
 
 pub(crate) const KEPT_WIDTH_UNITS_PER_REM: f32 = 100.;
 
-pub(crate) fn widths(count: usize, kept: &[u32], room: f32, least: f32) -> Vec<f32> {
-    let held: Vec<Option<f32>> = (0..count)
-        .map(|column| Some(*kept.get(column)? as f32 / KEPT_WIDTH_UNITS_PER_REM))
-        .collect();
-    let taken: f32 = held.iter().flatten().sum();
-    let open = held.iter().filter(|held| held.is_none()).count();
-    let share = ((room - taken) / open as f32).max(least);
-    (held.into_iter())
-        .map(|held| held.unwrap_or(share))
-        .collect()
+/// How wide a column is, in rems.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Width {
+    Kept(f32),
+    /// An equal share of what the kept ones leave of the room, never narrower than the least.
+    Shared {
+        least: f32,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Columns(Vec<Width>);
+
+impl Columns {
+    pub(crate) fn of(count: usize, kept: &[u32], least: f32) -> Self {
+        let width = |column| match kept.get(column) {
+            Some(kept) => Width::Kept(*kept as f32 / KEPT_WIDTH_UNITS_PER_REM),
+            None => Width::Shared { least },
+        };
+        Self((0..count).map(width).collect())
+    }
+
+    pub(crate) fn all_kept(widths: Vec<f32>) -> Self {
+        Self(widths.into_iter().map(Width::Kept).collect())
+    }
+
+    pub(crate) fn widths(&self) -> &[Width] {
+        &self.0
+    }
+
+    pub(crate) fn some_share(&self) -> bool {
+        (self.0.iter()).any(|width| matches!(width, Width::Shared { .. }))
+    }
+
+    pub(crate) fn narrowest(&self) -> f32 {
+        let widths = self.0.iter().map(|width| match width {
+            Width::Kept(width) => *width,
+            Width::Shared { least } => *least,
+        });
+        widths.sum()
+    }
+
+    pub(crate) fn in_a_room(&self, room: f32) -> Vec<f32> {
+        let kept = |width: &Width| match width {
+            Width::Kept(width) => Some(*width),
+            Width::Shared { .. } => None,
+        };
+        let taken: f32 = self.0.iter().filter_map(kept).sum();
+        let sharing = self.0.iter().filter(|width| kept(width).is_none()).count();
+        let share = (room - taken) / sharing as f32;
+        let widths = self.0.iter().map(|width| match width {
+            Width::Kept(width) => *width,
+            Width::Shared { least } => share.max(*least),
+        });
+        widths.collect()
+    }
+}
+
+/// What a table is laid out by: its columns, and how much of the page's width stands beside them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Table {
+    pub(crate) columns: Columns,
+    pub(crate) beside: f32,
+}
+
+impl Table {
+    pub(crate) fn widths_on(&self, page: f32) -> Vec<f32> {
+        self.columns.in_a_room(page - self.beside)
+    }
+
+    pub(crate) fn slid_on(&self, page: f32, at: SlidTo) -> Slid {
+        let room = page - self.beside;
+        let widths = self.columns.in_a_room(room);
+        let slide = Slide::of(at.rems, &widths, room);
+        let slide = match at.showing {
+            Some(column) => slide.showing(column, &widths, room),
+            None => slide,
+        };
+        Slid { slide, room }
+    }
+}
+
+/// Where a table was slid to, and the column it is slid to show.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct SlidTo {
+    pub(crate) rems: f32,
+    pub(crate) showing: Option<usize>,
+}
+
+/// How far a table is slid on its page, and the room its columns have there.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Slid {
+    pub(crate) slide: Slide,
+    pub(crate) room: f32,
 }
 
 /// Where a table slid sideways `slid` rems lands moved `by`: never before its start nor past
@@ -27,7 +113,7 @@ pub(crate) fn slid(slid: f32, by: f32, most: f32) -> f32 {
     (slid + by).clamp(0., most)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Slide {
     pub(crate) rems: f32,
     pub(crate) most: f32,
@@ -96,6 +182,14 @@ impl Bar {
 }
 
 impl crate::Pages {
+    pub(crate) fn slid_to(&self, table: u64) -> SlidTo {
+        let page = &self.open_page;
+        SlidTo {
+            rems: page.table_x.get(&table).copied().unwrap_or_default(),
+            showing: page.table_shows.get(&table).copied(),
+        }
+    }
+
     fn column_at(&self, place: Place) -> Option<usize> {
         let Place::Cell(table, cell) = place else {
             return None;

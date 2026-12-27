@@ -1,7 +1,7 @@
 //! A page's blocks as the editor draws them, under a pointer and a finger: each block's styled
 //! field, its lead, its comments' count or card or a comment to start, who wrote, changed,
 //! commented on or works for it, who is on it now (`here.rs`), its section's editors, marks and menus.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use fence_view::{Fence, Key, Source, Stance};
@@ -18,12 +18,12 @@ use super::here;
 use super::reads::{Marks, Reads};
 use crate::block::{Kind, Shape};
 use crate::byline::Byline;
-use crate::columns::{self, Bar, Sizing, Slide, Slides};
-use crate::doc::Row;
+use crate::columns::{Bar, Columns, Sizing, Slid, Slides, Table, Width};
+use crate::doc::{Doc, Row};
 use crate::edit::Choice;
 use crate::find::Place;
 use crate::hand::field_id;
-use crate::page_lines::{Drawn, Line};
+use crate::page_lines::{Drawn, Laid, Line};
 use crate::sight::{Owed, Sight};
 use crate::slides::{self, Leaving, Spot};
 use crate::ui::light::reads_over;
@@ -56,9 +56,19 @@ pub(crate) fn column_w(view: &Pages) -> f32 {
     }
 }
 
-fn page_w(view: &Pages, cx: &App) -> f32 {
+/// What `of` makes of how wide the page is, its margins with it, in rems. The app keeps room for the
+/// scroll bar beside the list the page's lines are in.
+fn of_the_page<T: PartialEq + Clone + 'static>(
+    view: &Pages,
+    cx: &App,
+    of: impl Fn(f32) -> T + 'static,
+) -> T {
     let column = column_w(view);
-    super::measured(view, cx, move |pane| column.min(pane))
+    let drawn = f32::from(cx.rem_size()) / design::ROOT as f32;
+    let bar = f32::from(design::bar_room(cx.touch())) / drawn;
+    super::measured(view, cx, move |pane| {
+        of(rem(column.min(pane - bar).into()).0)
+    })
 }
 
 pub(crate) fn lane_beside(view: &Pages, cx: &App) -> Option<Lane> {
@@ -81,7 +91,9 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     else {
         return div().id("pages-paper");
     };
-    let marks = Rc::new(Marks::of(view, view.working_marks(cx)));
+    let mut marks = Marks::of(view, view.working_marks(cx));
+    marks.slid = tables_past_the_page(view, (doc, &laid), &marks.comments, k, cx);
+    let marks = Rc::new(marks);
     let reads = Reads::of(view, doc, (&laid, &marks), k);
     let moved = cx.processor(
         |view: &mut Pages, (was, now): (Rc<Reads>, Rc<Reads>), _, _| match &view.doc {
@@ -503,6 +515,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             let stood = Stood {
                 depth,
                 comments: count,
+                slid: marks.slid.get(&id).copied().unwrap_or_default(),
             };
             drawn_words(view, row, stood, ground, cx, k)
         }
@@ -1335,23 +1348,24 @@ fn paper_inset(ladder: &design::Ladder) -> view::Rems {
     }
 }
 
-/// Where a block stands: how deep in others, and with how many comments beside it.
+/// Where a block stands: how deep in others, with how many comments beside it, and a table wider than
+/// the page as far as it is slid.
 #[derive(Clone, Copy, Debug, Default)]
 struct Stood {
     depth: usize,
     comments: usize,
+    slid: Slid,
 }
 
-fn table_room(view: &Pages, stood: Stood, k: &Kit, cx: &App) -> f32 {
-    let page = rem(f64::from(page_w(view, cx))).0;
+fn beside_a_table(depth: usize, comments: usize, k: &Kit) -> f32 {
     let borders = rem(f64::from(TABLE_BORDERS_PX)).0;
-    let indent = rem(INDENT_PX * stood.depth as f64).0;
-    let has_a_mark = (stood.comments > 0) | !k.ladder.touch;
+    let indent = rem(INDENT_PX * depth as f64).0;
+    let has_a_mark = (comments > 0) | !k.ladder.touch;
     let mark = match has_a_mark & k.lane.is_none() {
-        true => space::SM.0 + mark_w(stood.comments, k).0,
+        true => space::SM.0 + mark_w(comments, k).0,
         false => 0.,
     };
-    page - 2. * paper_inset(&k.ladder).0 - borders - indent - mark
+    2. * paper_inset(&k.ladder).0 + borders + indent + mark
 }
 
 fn mark_w(comments: usize, k: &Kit) -> view::Rems {
@@ -1365,52 +1379,96 @@ fn cell_insets() -> f32 {
     2. * space::SM.0
 }
 
-/// A table's columns as drawn: how wide each is, and the room the page has for them.
-struct Columns {
-    widths: Vec<f32>,
-    room: f32,
-}
-
-fn columns_of(view: &Pages, row: &Row, stood: Stood, k: &Kit, cx: &App) -> Columns {
-    let room = table_room(view, stood, k, cx);
+fn table_of(view: &Pages, row: &Row, (depth, comments): (usize, usize), k: &Kit) -> Table {
     let count = (row.lines.iter()).map(|line| line.cells.len()).max();
     let count = count.unwrap_or(0);
     let dragged = (view.open_page.sizing.as_ref())
         .filter(|sizing| sizing.table == row.id)
         .filter(|sizing| sizing.from.len() == count);
-    let widths = match dragged {
-        Some(sizing) => sizing.widths(),
-        None => {
-            let least = design::least_column(k.ladder.body).0;
-            columns::widths(count, row.block.kind.kept_widths(), room, least)
-        }
-    };
-    Columns { widths, room }
-}
-
-fn column_edges(table: u64, widths: &[f32], cx: Cx, k: &Kit) -> Vec<AnyElement> {
-    let last = widths.len().saturating_sub(1);
-    let mut right = 0.;
-    let mut edges = Vec::new();
-    for (column, width) in widths.iter().enumerate() {
-        right += width;
-        let begun = Sizing::begun(table, column, widths.to_vec(), cell_insets());
-        edges.push(column_edge(begun, right, column < last, cx, k));
+    let least = design::least_column(k.ladder.body).0;
+    Table {
+        columns: match dragged {
+            Some(sizing) => Columns::all_kept(sizing.widths()),
+            None => Columns::of(count, row.block.kind.kept_widths(), least),
+        },
+        beside: beside_a_table(depth, comments, k),
     }
-    edges
 }
 
-fn column_edge(begun: Sizing, right: f32, inner: bool, cx: Cx, k: &Kit) -> AnyElement {
-    let edge = format!("pages-table-{}-edge-{}", begun.table, begun.column);
+/// The tables that reach past the page, each as far as it is slid there. The paper alone asks it, of
+/// every table at once, so that a line of one that fits is drawn once for every width of the pane.
+fn tables_past_the_page(
+    view: &Pages,
+    (doc, laid): (&Doc, &Laid),
+    comments: &BTreeMap<u64, usize>,
+    k: &Kit,
+    cx: &App,
+) -> BTreeMap<u64, Slid> {
+    let tables = laid.tables.iter().filter_map(|(id, depth)| {
+        let comments = comments.get(id).copied().unwrap_or_default();
+        let table = table_of(view, doc.row(*id)?, (*depth, comments), k);
+        Some((*id, table, view.slid_to(*id)))
+    });
+    let tables: Vec<_> = tables.collect();
+    of_the_page(view, cx, move |page| {
+        let slid = tables
+            .iter()
+            .map(|(id, table, at)| (*id, table.slid_on(page, *at)));
+        slid.filter(|(_, slid)| slid.slide.most > 0.).collect()
+    })
+}
+
+/// As wide as its column, whatever is in it: one that shares starts from its least, which its insets
+/// are part of. Started from nothing it would start from its insets, and a line that has no cell in a
+/// column has none there.
+fn as_wide<E: Styled>(drawn: E, width: Width) -> E {
+    match width {
+        Width::Kept(width) => drawn.flex_none().w(view::Rems(width)),
+        Width::Shared { least } => {
+            (drawn.flex_grow(1.).flex_shrink_0()).flex_basis(view::Rems(least))
+        }
+    }
+}
+
+/// The edges of a table's columns, each at the end of its own over the table's head.
+fn column_edges(id: u64, table: &Rc<Table>, cx: Cx, k: &Kit) -> AnyElement {
+    let widths = table.columns.widths();
+    let last = widths.len().saturating_sub(1);
+    let columns = widths.iter().enumerate().map(|(column, width)| {
+        let edge = column_edge((id, column), column < last, table, cx, k);
+        as_wide(div().relative(), *width).child(edge)
+    });
+    let columns: Vec<_> = columns.collect();
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .children(columns)
+        .into_any_element()
+}
+
+fn column_edge(
+    (id, column): (u64, usize),
+    inner: bool,
+    table: &Rc<Table>,
+    cx: Cx,
+    k: &Kit,
+) -> AnyElement {
+    let edge = format!("pages-table-{id}-edge-{column}");
     let drawn_line = div()
         .w(px(1.))
         .h_full()
         .when(inner, |drawn| drawn.bg(k.theme.border));
-    let dragging = begun.clone();
+    let table = Rc::clone(table);
+    let begun = move |view: &Pages, cx: &App| {
+        let widths = table.widths_on(of_the_page(view, cx, |page| page));
+        Sizing::begun(id, column, widths, cell_insets())
+    };
+    let begins = begun.clone();
     let dragged = cx.listener(
         move |view: &mut Pages, delta: &(Pixels, Pixels), window, cx| {
             let moved = f32::from(delta.0) / f32::from(window.rem_size());
-            view.drag_column(dragging.clone(), moved, cx)
+            view.drag_column(begins(view, cx), moved, cx)
         },
     );
     let released = cx.listener(|view: &mut Pages, _: &(), _, cx| view.release_column(cx));
@@ -1424,7 +1482,7 @@ fn column_edge(begun: Sizing, right: f32, inner: bool, cx: Cx, k: &Kit) -> AnyEl
             "right" => step,
             _ => return,
         };
-        view.step_column(begun.clone(), moved, cx)
+        view.step_column(begun(view, cx), moved, cx)
     });
     let handle = view::resize_handle(ElementId::Name(edge.into()), drawn_line)
         .on_drag(dragged)
@@ -1438,16 +1496,16 @@ fn column_edge(begun: Sizing, right: f32, inner: bool, cx: Cx, k: &Kit) -> AnyEl
         .absolute()
         .top_0()
         .bottom_0()
-        .left(view::Rems(right))
+        .left(view::relative(1.))
         .flex()
         .child(handle)
         .into_any_element()
 }
 
 fn table_head(view: &Pages, row: &Row, stood: Stood, cx: Cx, k: &Kit) -> AnyElement {
-    let columns = columns_of(view, row, stood, k, cx);
-    let edges = column_edges(row.id, &columns.widths, cx, k);
-    table_line(view, row, 0, (&columns, edges), cx, k)
+    let table = Rc::new(table_of(view, row, (stood.depth, stood.comments), k));
+    let edges = column_edges(row.id, &table, cx, k);
+    table_line(view, row, 0, (table, stood.slid, Some(edges)), cx, k)
 }
 
 fn heads(table: &Row) -> Vec<String> {
@@ -1456,21 +1514,7 @@ fn heads(table: &Row) -> Vec<String> {
     cells.map(|cell| cell.field.text()).collect()
 }
 
-fn slide_of(view: &Pages, table: u64, columns: &Columns) -> Slide {
-    let rems = view
-        .open_page
-        .table_x
-        .get(&table)
-        .copied()
-        .unwrap_or_default();
-    let slide = Slide::of(rems, &columns.widths, columns.room);
-    match view.open_page.table_shows.get(&table) {
-        Some(column) => slide.showing(*column, &columns.widths, columns.room),
-        None => slide,
-    }
-}
-
-fn table_bar(table: u64, slide: Slide, room: f32, cx: Cx, k: &Kit) -> AnyElement {
+fn table_bar(table: u64, Slid { slide, room }: Slid, cx: Cx, k: &Kit) -> AnyElement {
     let bar = Bar::of(slide, room, rem(TABLE_BAR_SHORTEST_PX).0);
     let drawn = div()
         .w(view::Rems(bar.thumb))
@@ -1522,29 +1566,42 @@ fn table_line(
     view: &Pages,
     row: &Row,
     line: usize,
-    (columns, dividers): (&Columns, Vec<AnyElement>),
+    (table, slid, edges): (Rc<Table>, Slid, Option<AnyElement>),
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
     let (id, line_id) = (row.id, row.line_id(line));
     let theme = k.theme;
     let last = line + 1 >= row.lines.len();
-    let slide = slide_of(view, id, columns);
+    let slide = slid.slide;
     let has_a_bar = last & !k.ladder.touch & (slide.slides() != Slides::Nowhere);
-    let bar = has_a_bar.then(|| table_bar(id, slide, columns.room, cx, k));
+    let bar = has_a_bar.then(|| table_bar(id, slid, cx, k));
     let line_h = k.ladder.body.line.unwrap_or(k.ladder.body.size).0;
+    let slides = Rc::clone(&table);
     let panned = cx.listener(
         move |view: &mut Pages, event: &view::ScrollEvent, window, cx| {
             let rem = f32::from(window.rem_size());
             let moved = event.delta.pixel_delta(px(line_h * rem));
+            let (table, at) = (Rc::clone(&slides), view.slid_to(id));
+            let slide = of_the_page(view, cx, move |page| table.slid_on(page, at).slide);
             view.slide_table(id, -f32::from(moved.x) / rem, slide, cx)
         },
     );
     let heads = heads(row);
-    let cells = (row.lines.get(line).into_iter())
-        .flat_map(|line| &line.cells)
+    let is_the_head = edges.is_some();
+    let cells = row.lines.get(line).map_or(&[][..], |line| &line.cells);
+    let cells = table
+        .columns
+        .widths()
+        .iter()
         .enumerate()
-        .map(|(column, cell)| {
+        .map(|(column, width)| {
+            let divided = !is_the_head & (column > 0);
+            let Some(cell) = cells.get(column) else {
+                return as_wide(div(), *width)
+                    .when(divided, |cell| divides(cell, k))
+                    .into_any_element();
+            };
             let (cell, held) = (cell.id, &cell.field);
             let at = Place::Cell(id, cell);
             let head = heads.get(column).map_or("", String::as_str);
@@ -1558,51 +1615,55 @@ fn table_line(
                     view.cell_changed(id, cell, change, cx)
                 },
             );
-            let width = columns.widths.get(column).copied().unwrap_or_default();
             let hovered = cx
                 .listener(move |view: &mut Pages, over: &bool, _, _| view.hand_on_cell(at, *over));
             let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
                 view.came_to_cell(at, *within, cx)
             });
-            div()
-                .id(words_box(cell))
+            let area = Textarea::new(
+                ElementId::Name(field_id(cell).into()),
+                held,
+                words::cell(line, column, head),
+            )
+            .quiet()
+            .caret_only()
+            .claims(anywhere)
+            .on_change(changed)
+            .on_key(keyed)
+            .found(view.found_at(at));
+            let area =
+                (edges.into_iter()).fold(area, |area, (edge, claim)| area.claim_at(edge, claim));
+            as_wide(div().id(words_box(cell)), *width)
                 .on_hover(hovered)
                 .on_focus_within(came)
-                .flex_none()
-                .w(view::Rems(width))
                 .overflow_hidden()
                 .px(space::SM)
                 .py(space::XS)
-                .child({
-                    let area = Textarea::new(
-                        ElementId::Name(field_id(cell).into()),
-                        held,
-                        words::cell(line, column, head),
-                    )
-                    .quiet()
-                    .caret_only()
-                    .claims(anywhere)
-                    .on_change(changed)
-                    .on_key(keyed)
-                    .found(view.found_at(at));
-                    (edges.into_iter()).fold(area, |area, (edge, claim)| area.claim_at(edge, claim))
-                })
+                .child(area)
+                .when(divided, |cell| divides(cell, k))
+                .into_any_element()
         });
+    let cells: Vec<_> = cells.collect();
+    let narrowest = view::Rems(table.columns.narrowest() + rem(TABLE_BORDERS_PX.into()).0);
     let grid = div()
         .relative()
         .flex_none()
+        .map(|grid| match table.columns.some_share() {
+            true => grid.w_full().min_w(narrowest),
+            false => grid.w(narrowest),
+        })
         .flex()
         .border_x_1()
         .border_t_1()
         .when(last, |grid| grid.border_b_1())
         .border_color(theme.border)
-        .when(line == 0, |head| {
+        .when(is_the_head, |head| {
             head.font_weight(FontWeight::SEMIBOLD).bg(theme.surface)
         })
         .ml(view::Rems(-slide.rems))
         .text_size(k.ladder.body.size)
         .children(cells)
-        .children(dividers);
+        .children(edges);
     let foot = last.then(|| super::tables::foot(view, id, cx, k)).flatten();
     let drawn = div()
         .id(ElementId::Name(
@@ -1625,24 +1686,10 @@ fn table_line(
     }
 }
 
-fn column_lines(widths: &[f32], k: &Kit) -> Vec<AnyElement> {
-    let inner = widths.len().saturating_sub(1);
-    (widths.iter().take(inner))
-        .scan(0_f32, |right, width| {
-            *right += width;
-            Some(*right)
-        })
-        .map(|right| {
-            div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(view::Rems(right))
-                .w(px(1.))
-                .bg(k.theme.border)
-                .into_any_element()
-        })
-        .collect()
+/// The line between a cell and the one before it.
+fn divides<E: ParentElement>(cell: E, k: &Kit) -> E {
+    let drawn = div().absolute().top_0().bottom_0().left_0().w(px(1.));
+    cell.child(drawn.bg(k.theme.border))
 }
 
 fn holds_caret(view: &Pages, block: u64) -> bool {
@@ -1673,11 +1720,8 @@ fn table_line_row(
     let count = marks.comments.get(&id).copied().unwrap_or_default();
     let people = (marks.here.get(&(id, line))).map_or(&[][..], Vec::as_slice);
     let theme = k.theme;
-    let stood = Stood {
-        depth,
-        comments: count,
-    };
-    let columns = columns_of(view, row, stood, k, cx);
+    let table = Rc::new(table_of(view, row, (depth, count), k));
+    let slid = marks.slid.get(&id).copied().unwrap_or_default();
     let pressed = presses(id, cx);
     let up = cx.listener(move |view: &mut Pages, event: &MouseUpEvent, _, cx| {
         let held = event.modifiers;
@@ -1689,8 +1733,7 @@ fn table_line_row(
             view.moved(id, event.pressed_button.is_some(), window, cx)
         },
     );
-    let dividers = column_lines(&columns.widths, k);
-    let drawn = table_line(view, row, line, (&columns, dividers), cx, k);
+    let drawn = table_line(view, row, line, (table, slid, None), cx, k);
     let has_a_mark = k.lane.is_none() & ((count > 0) | offers_comment(view, id, k));
     let room = has_a_mark.then(|| div().flex_none().w(mark_w(count, k)));
     let said = words::table_row(line, row.lines.len());
@@ -1776,10 +1819,7 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
                 .into_any_element(),
         };
     };
-    let (column, size) = (column_w(view), picture.size);
-    let (width, height) = super::measured(view, cx, move |pane| {
-        view::picture::fit(size, (column.min(pane), f32::INFINITY))
-    });
+    let (width, height) = view::picture::fit(picture.size, (column_w(view), f32::INFINITY));
     let fallback = words.clone();
     blob_img(picture.blobs)
         .id(ElementId::Name(format!("pages-image-{}", row.id).into()))
@@ -1790,8 +1830,8 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
         .resource(leads)
         .on_click(opens)
         .w(rem(f64::from(width)))
-        .h(rem(f64::from(height)))
         .max_w_full()
+        .aspect_ratio(width / height)
         .flex_none()
         .object_fit(ObjectFit::Contain)
         .with_loading(move || div().size_full().bg(theme.surface).into_any_element())
@@ -2089,6 +2129,7 @@ mod row_tests {
     use view::wire::keyboard::{Key, Named};
 
     use crate::block::Kind;
+    use crate::columns::Width;
     use crate::doc::Doc;
     use crate::find::Place;
     use crate::focus::Focus;
@@ -2360,7 +2401,14 @@ mod row_tests {
         table_after((pages::Kind::Paragraph, None), lines)
     }
 
-    fn table_after((kind, parent): (pages::Kind, Option<u64>), lines: &[&[&str]]) -> Tree {
+    fn table_after(under: (pages::Kind, Option<u64>), lines: &[&[&str]]) -> Tree {
+        Tree::of(table_blocks(under, lines))
+    }
+
+    fn table_blocks(
+        (kind, parent): (pages::Kind, Option<u64>),
+        lines: &[&[&str]],
+    ) -> Vec<pages::PageBlock> {
         let block = |id, parent, kind, text: &str, pos| pages::PageBlock {
             id,
             parent,
@@ -2391,7 +2439,7 @@ mod row_tests {
                 id += 1;
             }
         }
-        Tree::of(blocks)
+        blocks
     }
 
     fn line_of(columns: usize, line: usize) -> u64 {
@@ -2404,6 +2452,31 @@ mod row_tests {
 
     fn table() -> Tree {
         table_of(&[&["When", "What"], &["Tuesday", "the plan for tomorrow"]])
+    }
+
+    /// How wide the app lays out the columns of the table 6 where it stands so deep, with so many
+    /// comments beside it, in pixels.
+    fn columns_laid_out(
+        cx: &mut TestAppContext,
+        pages: &Entity<Pages>,
+        stood: (usize, usize),
+    ) -> Vec<f32> {
+        let rem = f32::from(cx.rem_size());
+        let widths = cx.update(pages, |view, _, cx| {
+            let k = crate::ui::kit(view, design::POINTER, cx);
+            let row = view.doc.as_ref().and_then(|doc| doc.row(6));
+            let table = super::table_of(view, row.expect("the table"), stood, &k);
+            table.widths_on(super::of_the_page(view, cx, |page| page))
+        });
+        widths.into_iter().map(|width| width * rem).collect()
+    }
+
+    /// The width a cell or a column's edge is laid out by, every part of it that says one.
+    fn width_of(style: &view::StyleRefinement) -> impl PartialEq + std::fmt::Debug + use<> {
+        (
+            (style.size.width, style.min_size.width),
+            (style.flex_grow, style.flex_shrink, style.flex_basis),
+        )
     }
 
     #[test]
@@ -2499,34 +2572,100 @@ mod row_tests {
                 cx.notify();
             });
             cx.run_until_parked();
-            let room = cx.update(&pages, |view, _, cx| {
-                let k = crate::ui::kit(view, design::POINTER, cx);
-                crate::ui::blocks::table_room(view, crate::ui::blocks::Stood::default(), &k, cx)
-            }) * f32::from(cx.rem_size());
-            let widths = |line: usize| -> Vec<f32> {
-                (0..3)
-                    .map(|column| {
-                        let style = cx.style(&format!("{}-box", cell_of(3, line, column)));
-                        let at = format!("width {width}, line {line}, column {column}");
-                        assert_eq!(style.flex_grow, Some(0.), "{at}");
-                        assert_eq!(style.flex_shrink, Some(0.), "{at}");
-                        let clipped = Some(view::wire::gpui::Overflow::Hidden);
-                        assert_eq!(style.overflow.x, clipped, "{at}");
-                        let drawn = view::testing::drawn_px(style.size.width);
-                        drawn.unwrap_or_else(|| panic!("{at} draws no width of its own"))
-                    })
-                    .collect()
-            };
-            let header = widths(0);
-            assert_eq!(widths(1), header, "width {width}");
-            assert_eq!(widths(2), header, "width {width}");
-            for drawn in &header {
-                let share = room / 3.;
-                assert!(
-                    (drawn - share).abs() < 0.05,
-                    "width {width}: {header:?} in {room}"
-                );
+            let least = design::least_column(design::POINTER.body).0;
+            for (line, column) in (0..3).flat_map(|line| [(line, 0), (line, 1), (line, 2)]) {
+                let style = cx.style(&format!("{}-box", cell_of(3, line, column)));
+                let at = format!("width {width}, line {line}, column {column}");
+                let clipped = Some(view::wire::gpui::Overflow::Hidden);
+                assert_eq!(style.overflow.x, clipped, "{at}");
+                let mut shared = super::as_wide(div(), Width::Shared { least });
+                assert_eq!(width_of(style), width_of(shared.style()), "{at}");
             }
+            let laid_out = columns_laid_out(&mut cx, &pages, (0, 0));
+            assert_eq!(laid_out, [laid_out[0]; 3], "width {width}");
+        }
+    }
+
+    /// A page of what is as wide as the page itself: a table, one with a kept column, a picture.
+    fn as_wide_as_the_page(view: &mut Pages, cx: &mut Context<Pages>) {
+        let url = "/shared/design/a.png";
+        let lines: [&[&str]; 2] = [&["When", "What"], &["Tuesday", "keys"]];
+        let mut blocks = table_blocks((pages::Kind::Paragraph, None), &lines);
+        let after = |id, parent, kind, text: &str| pages::PageBlock {
+            id,
+            parent,
+            pos: vec![id as u8],
+            kind,
+            text: text.into(),
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by: 15,
+        };
+        let sized = pages::Kind::SizedTable {
+            aligns: vec![String::new(); 2],
+            widths: vec![1000],
+        };
+        blocks.extend([
+            after(20, None, sized, ""),
+            after(21, Some(20), pages::Kind::Row, ""),
+            after(22, Some(21), pages::Kind::Cell, "Who"),
+            after(23, Some(21), pages::Kind::Cell, "Where"),
+            after(24, None, pages::Kind::Image { url: url.into() }, "a canvas"),
+        ]);
+        view.me = Some(15);
+        view.doc = Some(Doc::of(page(), Sync::of(1, 0, Tree::of(blocks)), 100));
+        let mut picture = crate::open_page::Picture::read(url.into(), url.into(), cx);
+        picture.shown = Some(crate::store::Picture {
+            blobs: vec![CHAIN.into()],
+            size: (1440, 900),
+        });
+        view.open_page.pictures.insert(url.into(), picture);
+    }
+
+    const WIDE_LINES: [&str; 4] = [
+        "pages-table-6-7",
+        "pages-table-6-10",
+        "pages-table-20-21",
+        "pages-image-24",
+    ];
+
+    /// Whether the last frame brought a cell, or the picture, anew.
+    fn brings_a_wide_line(cx: &TestAppContext) -> bool {
+        let patches = format!("{:?}", cx.last_frame().patches);
+        ["-box", "pages-image-24"]
+            .iter()
+            .any(|part| patches.contains(part))
+    }
+
+    #[test]
+    fn a_line_as_wide_as_the_page_is_drawn_once_for_every_width_of_it() {
+        let (mut cx, pages) = paged(700., false, |_| {});
+        cx.host().never::<view::methods::Query<files::Files>>();
+        cx.update(&pages, |view, _, cx| {
+            as_wide_as_the_page(view, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        for line in WIDE_LINES {
+            assert!(cx.find(line).is_some(), "{line}");
+        }
+        let renders = cx.renders();
+        for width in 500..700 {
+            cx.simulate_resize(width as f32, 1000.);
+            cx.run_until_parked();
+        }
+        assert_eq!(cx.renders(), renders);
+        cx.memo_checks(false);
+        cx.update(&pages, |view, _, cx| {
+            view.side = crate::Side::History;
+            cx.notify();
+        });
+        cx.simulate_resize(1100., 1000.);
+        cx.run_until_parked();
+        for dragged in [-10., -20., 15.] {
+            cx.simulate_drag("pages-side-resize", dragged, 0.);
+            assert!(!brings_a_wide_line(&cx), "dragged by {dragged}");
         }
     }
 
@@ -2550,19 +2689,11 @@ mod row_tests {
         });
         cx.run_until_parked();
         let rem = f32::from(cx.rem_size());
-        let room = cx.update(&pages, |view, _, cx| {
-            let k = crate::ui::kit(view, design::POINTER, cx);
-            crate::ui::blocks::table_room(view, crate::ui::blocks::Stood::default(), &k, cx)
-        }) * rem;
         let width = |cx: &TestAppContext, line: usize, column: usize| {
             let style = cx.style(&format!("{}-box", cell_of(2, line, column)));
             view::testing::drawn_px(style.size.width).expect("a cell draws its own width")
         };
-        let before = [width(&cx, 0, 0), width(&cx, 0, 1)];
-        assert!(
-            (before[0] + before[1] - room).abs() < 0.05,
-            "{before:?} in {room}"
-        );
+        let before = columns_laid_out(&mut cx, &pages, (0, 0));
         cx.simulate_drag("pages-table-6-edge-0", 40., 0.);
         cx.run_until_parked();
         for line in 0..2 {
@@ -2651,8 +2782,7 @@ mod row_tests {
             cx.notify();
         });
         cx.run_until_parked();
-        let style = cx.style(&format!("{}-box", cell_of(2, 0, 1)));
-        let second = view::testing::drawn_px(style.size.width).expect("a cell draws its own width");
+        let second = columns_laid_out(&mut cx, &pages, (0, 0))[1];
         cx.simulate_focus("pages-table-6-edge-1");
         cx.simulate_key_down("pages-table-6-edge-1", "left");
         cx.run_until_parked();
@@ -2888,10 +3018,9 @@ mod row_tests {
             query,
             files::Query::Entries { .. } | files::Query::Spans { .. }
         )));
-        assert_eq!(
-            cx.style("pages-image-5").size.width,
-            Some(super::rem(720.).into())
-        );
+        let style = cx.style("pages-image-5");
+        assert_eq!(style.size.width, Some(super::rem(720.).into()));
+        assert_eq!(style.max_size.width, Some(view::relative(1.).into()));
     }
 
     fn two_blocks() -> Tree {

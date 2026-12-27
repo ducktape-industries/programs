@@ -120,13 +120,13 @@ const MOVES: &[fn(&mut Pages)] = &[
     |view| view.open_page.reveal = Some((LAST, 1)),
     |view| view.open_page.folding = Some(TOGGLE),
     |view| view.open_page.folding = None,
+    |view| view.open_page.sizing = Some(Sizing::begun(TABLE, 0, vec![100.], 40.)),
     |view| {
         view.open_page.table_x.insert(TABLE, 40.);
     },
     |view| {
-        view.open_page.table_shows.insert(TABLE, 1);
+        view.open_page.table_shows.insert(TABLE, 0);
     },
-    |view| view.open_page.sizing = Some(Sizing::begun(TABLE, 0, vec![100.], 40.)),
     |view| view.open_page.sizing = None,
     |view| {
         view.embeds.insert((1, EMBED), true);
