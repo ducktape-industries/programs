@@ -345,6 +345,34 @@ fn a_link_unfolds_what_it_links_in_place_and_opens_it_in_a_pane() {
 }
 
 #[test]
+fn a_linked_task_opens_in_a_pane_and_unfolds_nothing() {
+    let named = ["@ducktape-industries/task", "task"];
+    let links = named.map(|program| format!("duck://{CHAIN}/{program}/1112"));
+    let linked = links.clone();
+    let mut cx = hosted(false);
+    cx.host()
+        .handle::<Asked<::task::Task>>(move |query| match query {
+            Query::KindedLinks { task: 1111, .. } => {
+                let linked = linked.iter().map(|link| (link.clone(), None));
+                Ok(Reply::KindedLinks(page(linked.collect())))
+            }
+            query => answer(query, false),
+        });
+    cx.open::<Tasks>();
+    in_session(&mut cx, false);
+    cx.simulate_resize(1600., 900.);
+    route(&mut cx, "1111");
+    details(&mut cx);
+    press(&mut cx, "task-links-others");
+    for (index, link) in links.iter().enumerate() {
+        let part = |part: &str| format!("link-{index}-{part}");
+        assert!(cx.find(&part("unfold")).is_none(), "{link}");
+        press(&mut cx, &part("open"));
+    }
+    assert_eq!(cx.host().visited(LinkPlace::Beside), links);
+}
+
+#[test]
 fn code_changes_stand_in_one_line_that_opens_onto_each() {
     let mut cx = in_a_window("1111");
     details(&mut cx);

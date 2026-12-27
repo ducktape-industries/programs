@@ -234,7 +234,8 @@ this one.
   holds one duck:// link and nothing about what it names, and `show` says how it is drawn: `Card`,
   `Picture` or `Live`, changed with `SetKind`; the pages view draws every embed, whatever its
   `show`, as one collapsible card that runs it live when unfolded: a Grida canvas starts unfolded and
-  anything else folded. An unfolded frame owns presses in its content, including Shift,
+  anything else folded. A link to another page is its card alone, since the app frames no view in one of
+  the same program. An unfolded frame owns presses in its content, including Shift,
   and keys sent to it. The row grip still starts block selection and a drag from a
   previous row can extend through the frame. For example a Sketch board opens for
   reading; choose Edit here inside it to draw, without changing the paragraph selection. An `Insert` or `SetKind` whose link does not read as one is refused. A `SizedTable { aligns, widths }` is a table whose columns were sized: each

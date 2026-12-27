@@ -88,6 +88,14 @@ pub(crate) fn may_name_a_message(chain: &str, stored: &Stored, url: &str) -> boo
     is_here && !reads_here && ends_in_a_number
 }
 
+/// Whether a message's card can show what `url` names under it: the app frames no link in a view of the very
+/// program that opens it, and this view opens conversations' own.
+pub(crate) fn unfolds(stored: &Stored, url: &str) -> bool {
+    let named = ducklink::Link::parse(url);
+    !named
+        .is_ok_and(|link| stored.current_program(&link.program) == conversations_contract::PROGRAM)
+}
+
 fn chat_target(tail: &[&str]) -> Option<(String, u64)> {
     if let Some((at, seq)) =
         conversations_contract::link::of_chat(conversations_contract::link::CHAT_AT, tail)

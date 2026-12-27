@@ -4110,7 +4110,8 @@ const EDGE: Rems = space::MD;
 
 /// What an unfolded card shows of what it links, set in from the card's sides by the card.
 pub enum LinkShows {
-    /// The view of what it links, at most this tall in a view of a size.
+    /// The view of what it links, at most this tall in a view of a size. The app frames no link in a view
+    /// of the very program that opens it, so such a link's card is `Drawn(None)`.
     Framed(fn(gpui::Size<Pixels>) -> Pixels),
     /// That view as tall as what it holds.
     Whole,

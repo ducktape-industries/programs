@@ -564,6 +564,11 @@ pub(crate) fn wants(rows: &[Row], apart: Option<&BTreeSet<BlockId>>) -> Wants {
     Wants::Words(shown.blocks)
 }
 
+pub(crate) fn names_a_page(link: &str, stored: &conversations_contract::view::Stored) -> bool {
+    let names = ducklink::Link::parse(link);
+    names.is_ok_and(|link| stored.current_program(&link.program) == ::pages_contract::PROGRAM)
+}
+
 pub(crate) fn opens_at_first(link: &str, stored: &conversations_contract::view::Stored) -> bool {
     let Ok(link) = ducklink::Link::parse(link) else {
         return false;

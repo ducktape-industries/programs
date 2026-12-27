@@ -1162,13 +1162,17 @@ fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(opened.clone(), cx));
     let place = view.labels.place(link);
     let title = view.labels.title(link);
+    let shows = match crate::blocks::names_a_page(link, &view.stored()) {
+        true => design::LinkShows::Drawn(None),
+        false => design::LinkShows::Framed(|_| px(EMBED_MAX_H)),
+    };
     let card = design::LinkCard {
         link,
         label: title.as_deref(),
         caption: Some(&place),
         standing: None,
         unfolded: view.embed_open(row, link),
-        shows: design::LinkShows::Framed(|_| px(EMBED_MAX_H)),
+        shows,
         arriving: false,
         slim: false,
     };
@@ -3333,6 +3337,21 @@ mod row_tests {
             panic!("unfolded, it runs its view live");
         };
         assert_eq!(link, task);
+    }
+
+    #[test]
+    fn a_page_embedded_in_a_page_is_its_card_alone() {
+        let page = "duck://dognet-b5b6ea90/@ducktape-industries/pages/1175";
+        let embed = pages::Kind::Embed {
+            link: page.into(),
+            show: pages::Show::Live,
+        };
+        let (cx, _) = with_blocks(vec![(7, embed, "")]);
+        assert!(cx.find("pages-embed-7-open").is_some(), "the card stands");
+        assert!(
+            cx.find("pages-embed-7-unfold").is_none(),
+            "the app frames no page in a page, so there is nothing to unfold"
+        );
     }
 
     #[test]

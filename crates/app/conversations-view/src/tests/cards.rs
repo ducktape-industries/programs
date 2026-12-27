@@ -143,25 +143,48 @@ const CARD: &str = "chat-message-m4-block-0-embed-0";
 
 #[test]
 fn a_message_card_unfolds_the_message_whole_and_says_it_once() {
-    for link in [comment_link("9"), pages_link(&["7", "9", "2"])] {
-        for touch in [false, true] {
-            let (mut cx, _view) = drawn_with_embeds(with_a_row_linking(&link));
-            cx.simulate_touch(touch);
-            cx.run_until_parked();
-            assert!(cx.has_text("ada: looks right"), "{:?}", cx.texts());
-            cx.simulate_click(&format!("{CARD}-unfold"));
-            cx.run_until_parked();
-            let view::wire::Node::Embed {
-                link: shown, flows, ..
-            } = cx.node(CARD)
-            else {
-                panic!("the card frames what it links: {:?}", cx.texts());
-            };
-            assert_eq!((shown, *flows), (&link, true), "as tall as it is");
-            let twice = cx.has_text("ada: looks right");
-            assert!(!twice, "the message itself says who wrote it and what");
-        }
+    let link = pages_link(&["7", "9", "2"]);
+    for touch in [false, true] {
+        let (mut cx, _view) = drawn_with_embeds(with_a_row_linking(&link));
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        assert!(cx.has_text("ada: looks right"), "{:?}", cx.texts());
+        cx.simulate_click(&format!("{CARD}-unfold"));
+        cx.run_until_parked();
+        let view::wire::Node::Embed {
+            link: shown, flows, ..
+        } = cx.node(CARD)
+        else {
+            panic!("the card frames what it links: {:?}", cx.texts());
+        };
+        assert_eq!((shown, *flows), (&link, true), "as tall as it is");
+        let twice = cx.has_text("ada: looks right");
+        assert!(!twice, "the message itself says who wrote it and what");
     }
+}
+
+#[test]
+fn a_link_copied_from_a_message_is_its_card_alone_even_where_it_was_left_open() {
+    let link = comment_link("9");
+    let (mut cx, view) = drawn_with_embeds(with_a_row_linking(&link));
+    let is_the_card_alone = |cx: &TestAppContext| {
+        assert!(cx.has_text("ada: looks right"), "{:?}", cx.texts());
+        assert!(
+            cx.find(&format!("{CARD}-open")).is_some(),
+            "a press opens it"
+        );
+        assert!(
+            cx.find(&format!("{CARD}-unfold")).is_none(),
+            "the app frames no conversation in a conversation, so there is nothing to unfold"
+        );
+        assert!(cx.find(CARD).is_none(), "nor is anything framed");
+    };
+    is_the_card_alone(&cx);
+    cx.update(&view, |chat, _, cx| {
+        chat.toggle_card(CARD, &link, cx);
+    });
+    cx.run_until_parked();
+    is_the_card_alone(&cx);
 }
 
 fn is_on_its_way(cx: &TestAppContext) -> bool {

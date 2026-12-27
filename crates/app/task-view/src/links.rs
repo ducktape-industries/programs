@@ -28,9 +28,7 @@ fn sorted(links: &[(String, Option<String>)]) -> Sorted {
     for (index, (link, kind)) in links.iter().enumerate() {
         let linked = (index, link.clone(), kind.clone());
         let named = ducklink::Link::parse(link).ok();
-        let program = named
-            .as_ref()
-            .and_then(|link| link.program.rsplit('/').next());
+        let program = named.as_ref().map(program);
         let is_a_change =
             (named.as_ref()).is_some_and(|link| forge_contract::change_link(&link.tail).is_some());
         match program {
@@ -40,6 +38,12 @@ fn sorted(links: &[(String, Option<String>)]) -> Sorted {
         }
     }
     sorted
+}
+
+/// A program by the last part of its name, which a link kept from before it had a namespace says alone.
+fn program(link: &ducklink::Link) -> &str {
+    let last = link.program.rsplit('/').next();
+    last.unwrap_or(&link.program)
 }
 
 fn merged(view: &Tasks, changes: &[Linked]) -> usize {
@@ -195,12 +199,20 @@ fn card(
         caption: Some(kind.as_deref().unwrap_or(&place)),
         standing: None,
         unfolded: view.open.unfolded.contains(link),
-        shows: LinkShows::Framed(frame_h),
+        shows: shows(link),
         arriving: false,
         slim: false,
     };
     let id = format!("link-{index}");
     design::link_card(&id, card, &look.ladder, &look.theme, toggle, open).into_any_element()
+}
+
+fn shows(link: &str) -> LinkShows {
+    let named = ducklink::Link::parse(link);
+    match named.is_ok_and(|link| program(&link) == "task") {
+        true => LinkShows::Drawn(None),
+        false => LinkShows::Framed(frame_h),
+    }
 }
 
 fn frame_h(size: Size<Pixels>) -> Pixels {

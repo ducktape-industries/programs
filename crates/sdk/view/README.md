@@ -348,6 +348,9 @@ runs the view that opens `link` in a seat of its own, as a pane would, and draws
 piece's box. Use `.body()` when composing the screen itself, for example its own
 conversation, never for a link placed in the content. This lets an unfolded preview show
 its body without opening another preview or returning to a program in the same body chain.
+A link that the embedding view's own program opens is never framed in its content: the host stands a
+closed card there, so `design::link_card` gives such a link `LinkShows::Drawn(None)`, a card with
+nothing to unfold.
 The hint is independent of `.flows()`, `.fits()` and `.shares_layer()`; hosts before level 83 ignore
 it. While the framed view loads, the host says so on a line, where that frame and every frame around
 it is a `.body()`. Any other is content, or stands in content, and takes no height until its view

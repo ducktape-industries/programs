@@ -55,6 +55,7 @@ struct Card {
     message: Option<MessageCard>,
     title: Option<String>,
     place: String,
+    unfolds: bool,
     unfolded: bool,
     is_known: bool,
     whole: bool,
@@ -74,10 +75,12 @@ pub(crate) fn view(
     ladder: &Ladder,
 ) -> AnyElement {
     let message = chat.message_card(&link);
+    let unfolds = crate::links::unfolds(&chat.stored, &link);
     let card = Card {
         title: chat.card_title(&link).map(Cow::into_owned),
         place: chat.link_place(&link),
-        unfolded: chat.card_open(&id, &link),
+        unfolds,
+        unfolded: unfolds && chat.card_open(&id, &link),
         is_known: !chat.reads_which_message(&link),
         whole: message.is_some() || chat.offer_stands(&link).whole,
         message,
@@ -167,10 +170,11 @@ fn drawn(
         caption,
         standing,
         unfolded: card.unfolded,
-        shows: match (card.is_known, card.whole) {
-            (false, _) => LinkShows::ToBeKnown,
-            (true, true) => LinkShows::Whole,
-            (true, false) => LinkShows::Framed(a_third_of_the_pane),
+        shows: match (card.unfolds, card.is_known, card.whole) {
+            (false, _, _) => LinkShows::Drawn(None),
+            (true, false, _) => LinkShows::ToBeKnown,
+            (true, true, true) => LinkShows::Whole,
+            (true, true, false) => LinkShows::Framed(a_third_of_the_pane),
         },
         arriving: card.under.arrives,
         slim: card.slim,
