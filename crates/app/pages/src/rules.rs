@@ -14,8 +14,8 @@ use crate::markdown::{self, Names, Node};
 use crate::reword::{self, Put};
 use crate::search::Indexed;
 use crate::state::{
-    ALONE, AUTHORS, BLOCKS, FEED, HIGHEST_BLOCK, LOG, Logged, ORDER, PAGES, PLACED, REMOVED,
-    Removed,
+    ALONE, AUTHORS, BLOCKS, FEED, HIGHEST_BLOCK, LOG, Logged, NEWEST_FIRST_NOTED, ORDER, PAGES,
+    PLACED, PLACED_NEWEST_FIRST, REMOVED, Removed,
 };
 use crate::text::{self, Misfit};
 use crate::written::Written;
@@ -171,7 +171,23 @@ pub(crate) fn create_page(
     BLOCKS.put(ctx, &(page, TITLE), &title);
     Indexed::of(&row).rewrite(ctx, TITLE, "", &title.text);
     PLACED.insert(ctx, &(place.key(), page));
+    note_newest_first(ctx, &row);
     Ok(())
+}
+
+pub(crate) fn newest_first(page: &Page) -> u64 {
+    u64::MAX - page.made
+}
+
+fn note_newest_first(ctx: &ExecCtx, page: &Page) {
+    PLACED_NEWEST_FIRST.insert(ctx, &(page.place.key(), newest_first(page), page.id));
+}
+
+pub(crate) fn note_newest_first_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    NEWEST_FIRST_NOTED.page(ctx, &PAGES, limit, |_, page| {
+        note_newest_first(ctx, &page);
+        Ok(())
+    })
 }
 
 pub(crate) fn editor(ctx: &ExecCtx, page: PageId) -> Result<(AccountNumber, Page), Error> {
@@ -1009,9 +1025,15 @@ pub(crate) fn pages(
     place: &Place,
     list: &PageRequest,
 ) -> Result<PageResponse<Listed>, Error> {
-    let listed = PLACED
-        .range_of(ctx, &place.key(), list)?
-        .try_map(|(_, id)| listed_page(ctx, id))?;
+    let placed = PLACED.range_of(ctx, &place.key(), list)?;
+    listed_pages(ctx, placed.map(|(_, id)| id))
+}
+
+fn listed_pages(
+    ctx: &QueryCtx,
+    placed: PageResponse<PageId>,
+) -> Result<PageResponse<Listed>, Error> {
+    let listed = placed.try_map(|id| listed_page(ctx, id))?;
     Ok(PageResponse {
         height: listed.height,
         items: listed.items.into_iter().flatten().collect(),
@@ -1024,7 +1046,13 @@ pub(crate) fn titles(
     place: &Place,
     list: &PageRequest,
 ) -> Result<PageRows<Titled>, Error> {
-    let listed = pages(ctx, place, list)?;
+    let listed = match NEWEST_FIRST_NOTED.whole(ctx)? {
+        true => {
+            let placed = PLACED_NEWEST_FIRST.range_of(ctx, &place.key(), list)?;
+            listed_pages(ctx, placed.map(|(_, _, id)| id))?
+        }
+        false => pages(ctx, place, list)?,
+    };
     let titled = listed.map(|listed| Titled {
         page: listed.page.id,
         title: listed.title,

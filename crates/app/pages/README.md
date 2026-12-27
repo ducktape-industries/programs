@@ -25,6 +25,10 @@ and the word index by place first).
 - `log/` — the splices that made each block revision, for carrying an older edit over them.
 - `feed/` — each op's changes as they landed, by seq, with the op's `tag`: what a follower applies.
 - `placed/` — each place's pages, listed in one paged read.
+- `placed-newest/`, `placed-newest-noted` — the same pages by the height each was made at, the newest
+  first, which is the order `Titles` lists them in; and how far the walk "pages newest first" has
+  noted the pages an earlier build made. Until it has noted them all `Titles` reads `placed/`, in id
+  order, so it leaves none out, and a cursor from then is refused `stale` once it has.
 - `tree/`, `spot/` — which pages an earlier build kept under each page, by position, and each page's
   position: let go as each is told to the workspace (the walk "pages in the workspace"). No op writes them.
 - `shape/` — block shapes by hash, each written once and shared by every run and version.
@@ -397,9 +401,9 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   still go on). `Page` answers null for a removed page.
 - `PagesOf { place, pages, list }` (the live pages given that stand in a place, in the order
   asked, each with its title; one removed, in another place or missing is left out).
-- `Titles { place, list }` (the pages of a place as `Placed` lists them, each by its number and
-  title alone): what a reader keeping a place's pages follows, since no edit under a title moves
-  it.
+- `Titles { place, list }` (the pages of a place, the one made last first, each by its number and
+  title alone; of two made in one block the lower number first): what a reader keeping a place's
+  pages follows, since no edit under a title moves it.
 - `Search { place, text, list }` (the pages of a place holding every whitespace-separated term of
   `text`: first those whose title holds them, `in_title`, then those with a block that holds them
   all, with the first such block, each part newest page first). It joins one `title-word/` or
@@ -727,31 +731,34 @@ their device as marks, never their words, under `reader/<account>/fences-settled
 ## What its view reads again
 
 The pages view (`crates/app/pages-view`) reads its side a level at a time, and only while the side
-shows. A place's top is its pages by number and title (`Titles`), a hundred at a time, less those
-the hierarchy program's `Where` puts under a page; the level under an unfolded page is that
-program's `Level`, titled by `LinkPreviews`, and `Holds` says which pages unfold. "Show more pages"
-reads the rest of a level. A page opened by its link is unfolded to by the pages `Trails` names
-above it. A page let go elsewhere in the side is filed there with that program's `FileKept`, or
-taken to the top with `UnfileKept`, so a drop never shows a page of a Personal Workspace to others:
-it goes back with the reason, or to the top of that workspace. An edit to a page's blocks leaves those answers as they were, to the byte, so nothing is
-sent or drawn for an edit of another page. On a network with no hierarchy every page is listed at
-the top. What was on the screen as a page was asked for, the side or another page, stays there until that page
-is read; one opened by its address with nothing on the screen yet stands as shapes of a title and its
-lines, under its title where that is known.
-The sidebar notifier reads the first pages of a place, as many as the widest list open
-shows, and the title of each page asked for; one the reader does not have, deleted or kept by another,
-it tells ended (`notify.endings`), so it leaves the sidebar. A `[[` menu lists the first pages of the places, then
-the ones `Search` finds by title, and an `@` menu the people identity finds by name; every other
-name drawn is asked of identity for the accounts drawn alone. Of the open page the view keeps its
-row (`Page`), which says that it moved, that it was deleted or that this account may no longer read
-it; its pictures, each on its file, so one replaced is drawn anew; the
-comment counts of its blocks (conversations `Parts`), whether anyone commented on the page itself
-(`Started`, since `Parts` lists no page's own conversation) and who works for each block
-(harness `MarksInParts`). While an agent's mark at a block runs a tool of the kind that looks, a
-soft light passes over the block: it says that the block is read, never which line. Each stands on
-the node, which answers again as a block moves the answer, wherever the answering program keeps it:
-the view names no table. A block's commenters, the first page of conversations' `Writers`, are read
-as the block nears the screen, and again when that block's comments move.
+shows. A place's top is its pages by number and title (`Titles`), the newest first, a hundred at a
+time, less those the hierarchy program's `Where` puts under a page; the level under an unfolded page
+is that program's `Level`, titled by `LinkPreviews`, and `Holds` says which pages unfold. "Show more
+pages" reads the rest of a level. A page opened by its link is unfolded to by the pages `Trails`
+names above it. A page let go elsewhere in the side is filed there with that program's `FileKept`,
+or taken to the top with `UnfileKept`, so a drop never shows a page of a Personal Workspace to
+others: it goes back with the reason, or to the top of that workspace. It stands where it was let go
+until the levels it left and joined are read again: under a page that is the place it was given, and
+at the top, which nobody orders by hand, the place its making gives it. An edit to a page's blocks
+leaves those answers as they were, to the byte, so nothing is sent or drawn for an edit of another
+page. On a network with no hierarchy every page is listed at the top. What was on the screen as a
+page was asked for, the side or another page, stays there until that page is read; one opened by its
+address with nothing on the screen yet stands as shapes of a title and its lines, under its title
+where that is known.
+The sidebar notifier reads the first pages of a place, as many as the widest list open shows, and
+the title of each page asked for; one the reader does not have, deleted or kept by another, it tells
+ended (`notify.endings`), so it leaves the sidebar. A `[[` menu lists the newest pages of the
+places, then the ones `Search` finds by title, and an `@` menu the people identity finds by name;
+every other name drawn is asked of identity for the accounts drawn alone. Of the open page the view
+keeps its row (`Page`), which says that it moved, that it was deleted or that this account may no
+longer read it; its pictures, each on its file, so one replaced is drawn anew; the comment counts of
+its blocks (conversations `Parts`), whether anyone commented on the page itself (`Started`, since
+`Parts` lists no page's own conversation) and who works for each block (harness `MarksInParts`).
+While an agent's mark at a block runs a tool of the kind that looks, a soft light passes over the
+block: it says that the block is read, never which line. Each stands on the node, which answers
+again as a block moves the answer, wherever the answering program keeps it: the view names no table.
+A block's commenters, the first page of conversations' `Writers`, are read as the block nears the
+screen, and again when that block's comments move.
 
 The History side reads the page's runs by their heads (`RunHeads`), the blocks of the run opened as
 far as it is scrolled (`RunBlocks`) and, while a version is compared with, who changed each block

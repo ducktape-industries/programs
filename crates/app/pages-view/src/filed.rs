@@ -25,10 +25,6 @@ pub(crate) struct Moved {
 
 impl Moved {
     fn spot_among(&self, rows: &[&Listed]) -> usize {
-        let is_under_a_page = matches!(self.joined, LevelAt::Under(_));
-        if !is_under_a_page {
-            return rows.partition_point(|row| row.page < self.row.page);
-        }
         let stands = |page| rows.iter().position(|row| row.page == page);
         let spot = match self.beside {
             Beside::Before(next) => stands(next),

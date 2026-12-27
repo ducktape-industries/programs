@@ -1,5 +1,6 @@
 //! The pages down the side, read a level at a time as it unfolds: a place's pages that sit under no
-//! page, in id order, and under an unfolded page the ones the workspace files there, in its order.
+//! page, the newest first, and under an unfolded page the ones the workspace files there, in its
+//! order.
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 

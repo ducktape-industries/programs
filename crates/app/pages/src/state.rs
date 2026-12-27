@@ -2,7 +2,7 @@
 //! tree, runs and versions, writers, cursors, comment threads, followers, removed pages, the words
 //! search reads and who keeps their place on a page to themselves.
 use hierarchy_contract::keeping::Keepers;
-use store::{Item, Map, Set};
+use store::{Indexed, Item, Map, Set};
 
 use crate::{
     AccountNumber, After, Before, BlockId, Event, Hash, Note, Page, PageBlock, PageId, RunState,
@@ -77,6 +77,8 @@ pub const ORDER: Map<(PageId, Option<BlockId>, Vec<u8>), BlockId> = Map::new("or
 pub const LOG: Map<(PageId, BlockId, u64), Logged> = Map::new("log/");
 pub const FEED: Map<(PageId, u64), Event> = Map::new("feed/");
 pub const PLACED: Set<(Place, PageId)> = Set::new("placed/");
+pub const PLACED_NEWEST_FIRST: Set<(Place, u64, PageId)> = Set::new("placed-newest/");
+pub const NEWEST_FIRST_NOTED: Indexed = Indexed::new("placed-newest-noted");
 pub const TREE: Map<(Place, Option<PageId>, Vec<u8>), PageId> = Map::new("tree/");
 pub const SPOT: Map<PageId, Vec<u8>> = Map::new("spot/");
 pub const SHAPES: Map<Hash, Shape> = Map::new("shape/");
@@ -122,6 +124,8 @@ pub const TABLES: &[::program::schema::Table] = &[
     LOG.table(),
     FEED.table(),
     PLACED.table(),
+    PLACED_NEWEST_FIRST.table(),
+    NEWEST_FIRST_NOTED.table(),
     TREE.table(),
     SPOT.table(),
     SHAPES.table(),

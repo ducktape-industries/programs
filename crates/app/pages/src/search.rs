@@ -7,7 +7,7 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, corrupt, invalid
 use store::{KeyCodec, PageRequest, PageResponse, starting};
 use words::{Budget, Wanted};
 
-use crate::rules::live;
+use crate::rules::{live, newest_first};
 use crate::state::{BLOCKS, PAGES, TITLE_WORDS, WORDS};
 use crate::{BlockId, Hit, Page, PageId, Place, TITLE};
 
@@ -31,7 +31,7 @@ impl Indexed {
     pub(crate) fn of(page: &Page) -> Indexed {
         Indexed {
             place: page.place.key(),
-            newest_first: u64::MAX - page.made,
+            newest_first: newest_first(page),
             page: page.id,
         }
     }

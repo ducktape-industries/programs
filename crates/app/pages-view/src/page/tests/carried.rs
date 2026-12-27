@@ -241,6 +241,18 @@ fn a_page_let_go_at_the_top_is_taken_out_with_what_is_private_kept_so() {
             addresses: vec![entry(2)]
         }]
     );
+    assert_eq!(
+        drawn(&cx),
+        ["page 1", "page 3", "page 2"],
+        "before the answer"
+    );
+    refile(&filed, Vec::new());
+    the_move_applies(&mut cx);
+    assert_eq!(
+        drawn(&cx),
+        ["page 1", "page 2", "page 3"],
+        "pages says the order of the top once it is read again"
+    );
 }
 
 #[test]

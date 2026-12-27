@@ -4,6 +4,7 @@ use ::program::{Env, Error, MockHost, Program, QueryCtx, code};
 use identity_contract::mock::{HostIdentity as _, Roster};
 use identity_contract::{Kind as Whose, Profile};
 
+use crate::state::PLACED_NEWEST_FIRST;
 use crate::text::{apply, transform};
 use crate::*;
 
@@ -527,6 +528,98 @@ fn an_edit_under_the_title_leaves_a_places_titles_as_they_were() {
     assert_eq!(before.items.len(), 1);
     run(&host, ADA, 2, edit(vec![paragraph(1, None, "x")])).unwrap();
     assert_eq!(titles(&host), before);
+}
+
+fn made_at(host: &MockHost, height: u64, page: PageId, place: Place) {
+    let made = Op::CreatePage {
+        page,
+        place,
+        parent: None,
+        title: format!("page {page}"),
+    };
+    run(host, ADA, height, made).unwrap();
+}
+
+fn titled(host: &MockHost, place: Place, list: PageRequest) -> (Vec<PageId>, Option<Vec<u8>>) {
+    let Reply::Titles(titled) = ask(host, Query::Titles { place, list }) else {
+        panic!()
+    };
+    let pages = titled.items.iter().map(|titled| titled.page).collect();
+    (pages, titled.next)
+}
+
+#[test]
+fn a_places_titles_begin_with_the_page_made_last_whatever_its_number() {
+    let host = MockHost::default();
+    moves::founded(&host.exec(env(ADA, 1)), crate::upgrade::MOVES);
+    for (height, page) in [(2, 90), (3, 10), (4, 50), (4, 40)] {
+        made_at(&host, height, page, Place::Shared);
+    }
+    made_at(&host, 5, 60, Place::Home(ADA));
+    let typed = Op::Edit {
+        page: 90,
+        tag: 0,
+        edits: vec![paragraph(1, None, "x")],
+    };
+    run(&host, ADA, 6, typed).unwrap();
+    let shared = titled(&host, Place::Shared, PageRequest::every()).0;
+    assert_eq!(shared, [40, 50, 10, 90], "an edit moves no page");
+    assert_eq!(
+        titled(&host, Place::Home(ADA), PageRequest::every()).0,
+        [60]
+    );
+
+    let (first, next) = titled(&host, Place::Shared, PageRequest::first(2));
+    assert_eq!(first, [40, 50]);
+    made_at(&host, 7, 20, Place::Shared);
+    let rest = titled(&host, Place::Shared, PageRequest::resume(next, 2)).0;
+    assert_eq!(
+        rest,
+        [10, 90],
+        "a page made since stands before what was read"
+    );
+
+    run(&host, ADA, 8, Op::RemovePage { page: 20 }).unwrap();
+    let left = titled(&host, Place::Shared, PageRequest::every()).0;
+    assert_eq!(left, [40, 50, 10, 90]);
+}
+
+#[test]
+fn titles_leave_no_page_out_while_an_upgrade_notes_when_each_was_made() {
+    let host = MockHost::default();
+    let by_number: Vec<PageId> = (1..=250).collect();
+    for page in &by_number {
+        made_at(&host, *page, *page, Place::Shared);
+    }
+    let ctx = host.exec(env(ADA, 300));
+    for key in PLACED_NEWEST_FIRST.all(&ctx).unwrap() {
+        PLACED_NEWEST_FIRST.remove(&ctx, &key);
+    }
+    drop(ctx);
+    let every = || titled(&host, Place::Shared, PageRequest::every()).0;
+    let next = titled(&host, Place::Shared, PageRequest::first(2)).1;
+    assert_eq!(every(), by_number);
+    let walk = (crate::upgrade::MOVES.iter())
+        .find(|each| each.name == "pages newest first")
+        .unwrap();
+    let after = (walk.page)(&host.exec(env(ADA, 301)), None).unwrap();
+    assert!(
+        after.is_some(),
+        "one page of the walk does not note them all"
+    );
+    assert_eq!(every(), by_number);
+    let after = (walk.page)(&host.exec(env(ADA, 302)), after).unwrap();
+    assert_eq!(after, None);
+    let newest_first: Vec<PageId> = by_number.into_iter().rev().collect();
+    assert_eq!(every(), newest_first);
+
+    let ctx: QueryCtx = host.query(MockHost::env(PROGRAM));
+    let goes_on = Query::Titles {
+        place: Place::Shared,
+        list: PageRequest::resume(next, 2),
+    };
+    let refused = Pages::query(&ctx, goes_on).unwrap_err();
+    assert_eq!(refused.code, code::STALE, "a reader starts over");
 }
 
 #[test]

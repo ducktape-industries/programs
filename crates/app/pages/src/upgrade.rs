@@ -5,8 +5,12 @@ use moves::Move;
 
 use crate::history::index_history_page;
 use crate::kept::{index_writers_page, retell_kept_page};
+use crate::rules::note_newest_first_page;
 use crate::search::index_words_until;
-use crate::state::{AUTHORS, BLOCK_RUNS, TITLE_WORDS, WORDS, WRITERS, WRITTEN_THROUGH};
+use crate::state::{
+    AUTHORS, BLOCK_RUNS, NEWEST_FIRST_NOTED, PLACED_NEWEST_FIRST, TITLE_WORDS, WORDS, WRITERS,
+    WRITTEN_THROUGH,
+};
 use crate::workspace::register_existing_page;
 use crate::{Op, PageRequest};
 
@@ -43,6 +47,13 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("comments handed to conversations", |ctx, after| {
         Ok(moves::more(crate::discussed::hand_over(ctx, after)?))
     }),
+    Move::new("pages newest first", |ctx, _| {
+        Ok(moves::more(!note_newest_first_page(ctx, 200)?))
+    })
+    .whole_at(NEWEST_FIRST_NOTED.table(), |ctx| {
+        NEWEST_FIRST_NOTED.begun(ctx)
+    })
+    .refilling(&[PLACED_NEWEST_FIRST.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
