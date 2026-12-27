@@ -101,6 +101,7 @@ pub const BROUGHT_BY: Set<(Vec<u8>, Vec<u8>)> = Set::new("spine-brought/");
 pub const PLACED_BY_TREE: Set<(Vec<u8>, u64, Vec<u8>)> = Set::new("spine-trees/");
 pub const TO_PLACE: Set<(u64, Vec<u8>)> = Set::new("spine-queue/");
 pub const PLACING: Map<u64, Vec<u8>> = Map::new("spine-path/");
+pub const PLACED_TO: Item<PlacedTo> = Item::new("spine-placed-to");
 // The collection forge's node works out off chain: refs gone, the open one, what it let go of.
 pub const UNREACHED: Item<Unreached> = Item::new("unreached");
 // Each object named while a collection was open, by the height it was named at.
@@ -179,6 +180,15 @@ pub struct OnSpine {
     pub reaches_a_root: bool,
     pub tree: BlobId,
     pub brought: Vec<BlobId>,
+}
+
+/// Where the next run goes on: nothing waits in `TO_PLACE` below that height, and `PLACING` holds that many.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize,
+)]
+pub struct PlacedTo {
+    pub queued: u64,
+    pub path: u64,
 }
 
 impl Kind for Review {

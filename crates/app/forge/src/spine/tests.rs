@@ -13,7 +13,7 @@ use crate::apart::{Apart, apart};
 use crate::made_from::ThroughSquashes;
 use crate::objects::{ObjectStore, blob_id_of, oid_of};
 use crate::placing::{children_first, has_more, let_go, page, queue};
-use crate::state::{BOUNDS, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, SPINES};
+use crate::state::{BOUNDS, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, PLACED_TO, SPINES};
 
 const WALK: usize = 1_000;
 
@@ -411,7 +411,7 @@ fn it_does_so_after_a_collection_and_a_collection_leaves_no_row_of_what_it_let_g
         drop(ctx);
         let host = drawn.placed.borrow();
         let left = host.state.keys().filter(|key| key.starts_with(b"spine"));
-        assert_eq!(left.count(), 0);
+        assert_eq!(left.collect::<Vec<_>>(), [&PLACED_TO.key()]);
     }
 }
 

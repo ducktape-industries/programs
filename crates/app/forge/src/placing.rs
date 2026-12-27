@@ -1,9 +1,11 @@
 //! Gives each commit its place on its spine, parents before children, in forge's own run a block after
 //! a ref first reaches it. A place rests on the commit's own history alone, so it never changes.
+use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
+use std::vec::IntoIter;
 
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range};
+use ::program::{BlobId, Error, ExecCtx, QueryCtx};
 use gitcore::walk::held_without_parents;
 use gitcore::{CommitLink, Error as GitError, Link, Objects, Oid};
 
@@ -13,10 +15,11 @@ use crate::objects::{ObjectStore, ROW_WRITTEN, blob_id_of, oid_of};
 use crate::ops::cap;
 use crate::spine::{Placed, Reads, Shortened};
 use crate::state::{
-    BROUGHT_BY, OnSpine, PLACED_BY_TREE, PLACING, REFS, SPINES, TO_PLACE, load_bounds, storage,
+    BROUGHT_BY, OnSpine, PLACED_BY_TREE, PLACED_TO, PLACING, PlacedTo, REFS, SPINES, TO_PLACE,
+    load_bounds, storage,
 };
 
-const REFS_A_PAGE: u64 = 1_000;
+const ROWS_A_PAGE: u64 = 100;
 
 pub(crate) fn queue(ctx: &ExecCtx, id: &Oid) -> Result<(), Error> {
     if SPINES.has(ctx, &id.as_bytes().to_vec()) {
@@ -27,7 +30,7 @@ pub(crate) fn queue(ctx: &ExecCtx, id: &Oid) -> Result<(), Error> {
 }
 
 pub(crate) fn queue_refs(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error> {
-    let page = REFS.batch(ctx, moves::row(after).as_deref(), REFS_A_PAGE)?;
+    let page = REFS.batch(ctx, moves::row(after).as_deref(), ROWS_A_PAGE)?;
     for (_, target) in page.rows {
         if !SPINES.has(ctx, &target) {
             TO_PLACE.insert(ctx, &(ctx.env().height, target));
@@ -66,19 +69,15 @@ fn bytes_of(id: &BlobId) -> Vec<u8> {
 }
 
 pub(crate) fn has_more(ctx: &QueryCtx) -> Result<bool, Error> {
-    Ok(deepest(ctx)?.is_some() || first_queued(ctx)?.is_some())
+    let came = PLACED_TO.get(ctx)?.unwrap_or_default();
+    Ok(came.path > 0 || !queued(ctx, &came, 1)?.is_empty())
 }
 
-type Waiting = (u64, Vec<u8>);
+type Queued = ((u64, Vec<u8>), ());
 
-fn deepest(ctx: &QueryCtx) -> Result<Option<Waiting>, Error> {
-    let last = Range::prefix(PLACING.prefix()).reverse().limit(1);
-    Ok(PLACING.scan(ctx, last)?.pop())
-}
-
-fn first_queued(ctx: &QueryCtx) -> Result<Option<Waiting>, Error> {
-    let first = Range::prefix(TO_PLACE.prefix()).limit(1);
-    Ok(TO_PLACE.scan(ctx, first)?.pop())
+fn queued(ctx: &QueryCtx, came: &PlacedTo, limit: u64) -> Result<Vec<Queued>, Error> {
+    let from = TO_PLACE.key(&came.queued);
+    Ok(TO_PLACE.batch(ctx, Some(&from), limit)?.rows)
 }
 
 pub(crate) fn page(ctx: &ExecCtx) -> Result<(), Error> {
@@ -87,30 +86,93 @@ pub(crate) fn page(ctx: &ExecCtx) -> Result<(), Error> {
         ctx,
         store: ObjectStore::querying(ctx, &bounds, u64::MAX),
         walk: cap(bounds.log_walk),
+        rows: Cell::new(0),
     };
-    let mut path = Vec::new();
+    let mut waits = Waits {
+        ctx,
+        came: PLACED_TO.get(ctx)?.unwrap_or_default(),
+        queued: None,
+        path: Vec::new(),
+    };
     let mut got_on = false;
-    while let Some(id) = placing.next(&mut path)? {
-        match placing.step(id, &mut path) {
+    while let Some(id) = waits.next(&placing)? {
+        match placing.step(id, &mut waits.path) {
             Ok(()) => got_on = true,
             Err(GitError::CapReached) if got_on => {
-                path.push(id);
+                waits.path.push(id);
                 break;
             }
             Err(_) => placing.start(id).map_err(crate::ops::refusal_of)?,
         }
+        if placing.fills_a_page(&waits.path) {
+            break;
+        }
     }
-    let kept = deepest(ctx)?.map_or(0, |(at, _)| at + 1);
-    for (at, id) in (kept..).zip(path) {
-        PLACING.put(ctx, &at, &id.as_bytes().to_vec());
+    waits.keep()
+}
+
+/// What waits for its place. A run takes it up where the one before stopped and never looks for it again.
+struct Waits<'a> {
+    ctx: &'a ExecCtx,
+    came: PlacedTo,
+    queued: Option<IntoIter<Queued>>,
+    path: Vec<Oid>,
+}
+
+impl Waits<'_> {
+    fn next(&mut self, placing: &Placing) -> Result<Option<Oid>, Error> {
+        if let Some(id) = self.path.pop() {
+            return Ok(Some(id));
+        }
+        let Some(waiting) = self.take()? else {
+            return Ok(None);
+        };
+        placing.store.worked(2 * ROW_WRITTEN);
+        placing.wrote(1);
+        let unread = || storage("a commit that waits for its place has no object id".to_owned());
+        oid_from(&waiting).map(Some).ok_or_else(unread)
     }
-    Ok(())
+
+    fn take(&mut self) -> Result<Option<Vec<u8>>, Error> {
+        if let Some(last) = self.came.path.checked_sub(1) {
+            let id = PLACING.get(self.ctx, &last)?;
+            PLACING.remove(self.ctx, &last);
+            self.came.path = last;
+            return Ok(id);
+        }
+        let queued = match &mut self.queued {
+            Some(queued) => queued,
+            None => {
+                let page = queued(self.ctx, &self.came, ROWS_A_PAGE)?;
+                self.queued.insert(page.into_iter())
+            }
+        };
+        let Some((first, ())) = queued.next() else {
+            return Ok(None);
+        };
+        TO_PLACE.remove(self.ctx, &first);
+        self.came.queued = first.0;
+        Ok(Some(first.1))
+    }
+
+    fn keep(mut self) -> Result<(), Error> {
+        for id in &self.path {
+            PLACING.put(self.ctx, &self.came.path, &id.as_bytes().to_vec());
+            self.came.path += 1;
+        }
+        let before = PLACED_TO.get(self.ctx)?.unwrap_or_default();
+        if self.came != before {
+            PLACED_TO.put(self.ctx, &self.came);
+        }
+        Ok(())
+    }
 }
 
 struct Placing<'a> {
     ctx: &'a ExecCtx,
     store: ObjectStore<'a>,
     walk: usize,
+    rows: Cell<u64>,
 }
 
 /// What a commit brings onto the longest history among its parents.
@@ -120,26 +182,12 @@ struct Brought {
 }
 
 impl Placing<'_> {
-    fn next(&self, path: &mut Vec<Oid>) -> Result<Option<Oid>, Error> {
-        if let Some(id) = path.pop() {
-            return Ok(Some(id));
-        }
-        let waiting = match deepest(self.ctx)? {
-            Some((at, id)) => {
-                PLACING.remove(self.ctx, &at);
-                id
-            }
-            None => {
-                let Some(first) = first_queued(self.ctx)? else {
-                    return Ok(None);
-                };
-                TO_PLACE.remove(self.ctx, &first);
-                first.1
-            }
-        };
-        self.store.worked(2 * ROW_WRITTEN);
-        let unread = || storage("a commit that waits for its place has no object id".to_owned());
-        oid_from(&waiting).map(Some).ok_or_else(unread)
+    fn wrote(&self, rows: usize) {
+        self.rows.set(self.rows.get() + rows as u64);
+    }
+
+    fn fills_a_page(&self, path: &[Oid]) -> bool {
+        self.rows.get() + path.len() as u64 >= ROWS_A_PAGE
     }
 
     fn pay_for(&self, rows: usize) -> gitcore::Result<()> {
@@ -348,6 +396,7 @@ impl Placing<'_> {
         for start in &row.brought {
             BROUGHT_BY.insert(self.ctx, &(bytes_of(start), key.clone()));
         }
+        self.wrote(2 + row.brought.len());
         self.store.now_on_spine(id, row);
     }
 }

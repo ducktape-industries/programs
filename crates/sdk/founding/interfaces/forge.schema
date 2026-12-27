@@ -6195,6 +6195,25 @@
       }
     ],
     [
+      "PlacedTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "queued",
+                "u64"
+              ],
+              [
+                "path",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Posting",
       {
         "enum": {
@@ -10590,6 +10609,10 @@
               [
                 "spine-path/",
                 "Vec<u8>"
+              ],
+              [
+                "spine-placed-to",
+                "PlacedTo"
               ],
               [
                 "unreached",

@@ -807,8 +807,12 @@ same edits may conflict.
   what waits, the new head of a branch and each commit forge makes, and `PLACING` how far down an
   unfinished run came. A push or a merge stands though the scheduler refuses that run, and what waits gets its
   place in the next one booked. A commit with no place yet is read itself, so a merge onto one that landed in the
-  same block costs one commit more. A long history pushed for the first time, or held since before
-  forge kept places, gets them over many runs and is read whole until they are there.
+  same block costs one commit more. A run ends once it wrote 100 rows, as every block commits what such a run
+  writes (`crates/sdk/moves/README.md`, rule 5); only one commit that brought much in may write more. So a long
+  history pushed for the first time, or held since before forge kept places, gets them over many blocks, some
+  25 commits in each, and is read whole until they are there. `PLACED_TO` keeps where the next run takes both up.
+  A run that looked for the first row instead would walk past every row taken out before it, which stay in the
+  store until its files are merged (the same README, rule 3).
 - **What a side holds alone is read commit by commit**: the source's commits of a merge, `ahead` of a
   `Compare`, with what they stand on in the target. `log_walk` bounds that. It bounds no merge by how
   old its branch is.

@@ -15,6 +15,8 @@ const REPO: &str = "project";
 const COMMITS: i64 = 3_000;
 const TAGS: usize = 691;
 const BRANCHES: usize = 116;
+const ROWS_A_BLOCK: u64 = 110;
+const LOOKS_A_BLOCK: u64 = 8;
 
 const BLOB_PUT: u64 = 3 * price::ROW_WRITTEN;
 
@@ -338,6 +340,9 @@ fn every_commit_gets_its_place(sandbox: &MemorySandbox, grown: &Grown) {
         within_a_default_run(sandbox, Pieces::Full, || {
             applied(sandbox.exec(height), &Op::CarryOn)
         });
+        let work = sandbox.forge.borrow().work;
+        assert!(work.sets + work.deletes <= ROWS_A_BLOCK, "{work:?}");
+        assert!(work.scans <= LOOKS_A_BLOCK, "{work:?}");
     }
 }
 
