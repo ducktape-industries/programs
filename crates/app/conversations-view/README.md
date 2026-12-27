@@ -743,7 +743,12 @@ supplies among them too (`full::inset`); the hover's actions, the arrows' cells 
 as they were:
 
 - A ground means one thing: the reader's own, their words and the field they write in. Their words stand
-  in a soft box at the right with their time at its left, under no face and no name, and what they hand
+  in a soft box at the right, under no face and no name. They take the width there is, so a line of
+  theirs wraps only where the pane ends: their time, and in debug mode their block, stand at the
+  left of the box where the line has room left for both, and on the next one, at the right, where it
+  has none. The layout says which (`full::beside_or_else_under`: a row that wraps, the words first).
+  A post on its way has that room already, as wide as the newest time and block that landed
+  (`full::room_for_the_time_it_lands_with`), so it stands still as it lands. What they hand
   over stands outside it, so no box holds another: a table and code as wide as the pane, a link's
   card, a picture and a file at the right, as wide as they are (`full::own`). Anyone else's run from edge to
   edge under one line: a face, the name and the time.
@@ -762,9 +767,10 @@ as they were:
   yet, taken for a bare one, so the first has its line before the page above lands and stays where it is.
 - An agent's post always has its name, since it is an answer of its own. A person types in bursts and a
   program tells events, so a post of theirs that is a single paragraph or notice goes on under the name
-  over another such one, as the reader's own go on under theirs. Its marks (the dots, the lock, an
-  embedder's own) then stand in the right margin, or beside the box of the reader's own, so nothing
-  below them moves.
+  over another such one, as the reader's own go on under theirs. Its marks (the lock, an embedder's own) then
+  stand in the right margin, so they take no width from the words and nothing below them moves.
+- The dots of the reader's own post on its way stand in the lower edge of its box, which has that room
+  whatever the words are; one of no words has them on the line of its time.
 - On a phone, where a post was written from, and what debug mode says of it, stand on no line of the
   message. They open with the card a press on its name opens (`post_debug::about`).
 - What a piece is says how it is set (`markup::Part`). A figure stands between two rules as wide as the

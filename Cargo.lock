@@ -11449,6 +11449,7 @@ dependencies = [
  "serde",
  "serde_json",
  "store",
+ "taffy",
  "unicode-segmentation",
  "view-derive",
  "view-gpui",
@@ -12312,9 +12313,7 @@ dependencies = [
  "programs-contract",
  "serde",
  "store",
- "taffy",
  "view",
- "view-gpui",
 ]
 
 [[package]]

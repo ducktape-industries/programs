@@ -2499,6 +2499,10 @@ for, in order, among the requests the view sent. `until(&mut cx, kind)` plays
 up to the seat's next call of `kind`, so the test makes the gesture that sends
 it; `rest` plays the remainder. The app's host replays the same files, so both
 halves of the wire are held to one transcript.
+Layout (feature `laid`): `testing::laid::laid(node, styles, width)` lays a drawn
+node out in a pane of that width by the engine gpui runs, every letter as wide
+as the next, and answers where a named box stands (`place(key)`) and which box
+each text is cut to (`said()`), for a test of what fits beside what.
 The kit in HTML for the design canvas is `web/`: `kit-tokens.css` is
 generated from the theme and design.rs (`KIT_TOKENS=write cargo test -p view
 --lib design::web_tests`, and the test fails while it is stale), `kit.css`

@@ -622,6 +622,8 @@ mod context;
 mod fake_host;
 mod felt;
 mod focus;
+#[cfg(feature = "laid")]
+pub mod laid;
 mod motion;
 mod notifier;
 mod relay;

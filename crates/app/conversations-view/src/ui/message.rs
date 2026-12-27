@@ -370,19 +370,20 @@ pub fn card(
             )
         }
         (true, true) => {
-            let beside = match message.show_author {
-                true => after_the_name(chat, &message, pane, &cells, cx, theme, ladder),
-                false => gutter.into_iter().collect(),
-            };
-            let says_a_block = message.show_author && chat.post_debug.says_blocks();
-            let aside = (full::aside(theme, ladder).children(beside)).when(says_a_block, |aside| {
-                aside.min_h(Rems(ladder.hit.0 + full::UNDER_ASIDE.0))
+            let aside = message.show_author.then(|| {
+                let held = full::room_for_the_time_it_lands_with(chat, &message, pane);
+                let beside = after_the_name(chat, &message, pane, &cells, cx, theme, ladder);
+                let aside = full::aside(theme, ladder).children(held).children(beside);
+                aside.when(chat.post_debug.says_blocks(), |aside| {
+                    aside.min_h(Rems(ladder.hit.0 + full::UNDER_ASIDE.0))
+                })
             });
-            let line = full::own(chat, &id, said, aside, theme);
+            let line = full::own(chat, &message, said, aside, (theme, ladder));
             let opens = took.then(|| taken(took, head, (FULL_OWN_TAKES, UNDER_HEAD), div()));
             let unsent = full::unsent(chat, &message, cx, theme, ladder);
             let words = words.items_end().children(opens).child(line);
-            (None, None, words.children(unsent))
+            let margin = gutter.map(|mark| full::margin(&id, mark, ladder));
+            (None, margin, words.children(unsent))
         }
     };
     let card = div()
@@ -1399,23 +1400,19 @@ fn after_the_name(
                 .map(|said| design::on_baseline(said, design::text::CAPTION, design::text::BODY))
                 .text_color(theme.muted)
                 .whitespace_nowrap()
-                .child(match block {
-                    Some(_) => format!("{clock} ·"),
-                    None => clock,
-                })
+                .child(full::time_before(clock, block.is_some()))
                 .into_any_element(),
         );
     }
-    after.extend(match full::is_own(chat, message) {
-        true => in_flight(chat, message, theme).map(IntoElement::into_any_element),
-        false => delivery(chat, message, cx, theme, ladder),
-    });
+    if !full::is_own(chat, message) {
+        after.extend(delivery(chat, message, cx, theme, ladder));
+    }
     after.extend(lock(chat, message, pane, cells, cx, theme, ladder));
     if let Some(height) = block {
         let href = crate::links::block_link(height);
         let active = cells.on(&Control::Height(href.clone()));
         let id = format!("chat-message-{}-height", message.id);
-        let label = format!("block {}", design::grouped(height));
+        let label = full::block_said(height);
         let link = design::link(id.clone(), label.clone(), href, ladder, theme)
             .aria_label(format!("Open {label} in Explorer"));
         after.push(cell(
@@ -1765,7 +1762,7 @@ pub(crate) fn in_gutter(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    if message.show_author {
+    if message.show_author | full::is_own(chat, message) {
         return None;
     }
     let mark = in_flight(chat, message, theme)?;

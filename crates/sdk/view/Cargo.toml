@@ -12,6 +12,9 @@ description = "The view half of the view wire: gpui-shaped contexts, elements an
 # `scenario`: `testing::Replay`, a view-wire scenario played for one seat over
 # `FakeHost`. Never on in a wasm build: a view enables it as a dev-dependency.
 scenario = ["view-wire/scenario"]
+# `laid`: `testing::laid`, a drawn tree laid out at a width. Never on in a wasm
+# build: a view enables it as a dev-dependency.
+laid = ["dep:taffy"]
 
 [dependencies]
 error = { path = "../error" }
@@ -44,6 +47,8 @@ unicode-segmentation = "1"
 qrcodegen = "1.8.0"
 # the in-progress mark's frames, encoded as a GIF the host plays (design::in_progress)
 words = { path = "../../lib/words" }
+# the layout engine gpui runs (testing::laid)
+taffy = { version = "0.15.0", default-features = false, features = ["std", "taffy_tree", "flexbox", "block_layout", "content_size"], optional = true }
 
 [dev-dependencies]
 

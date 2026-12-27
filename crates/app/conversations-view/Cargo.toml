@@ -78,6 +78,8 @@ scheduler = { path = "../../system/scheduler" }
 rig = { path = "../../sdk/rig" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations", features = ["document"] }
+# a message laid out as the app lays it
+view = { path = "../../sdk/view", features = ["laid"] }
 
 [package.metadata.ducktape]
 ships = true

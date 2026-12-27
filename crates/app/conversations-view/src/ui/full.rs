@@ -1,7 +1,7 @@
 //! Words at their whole width (`Given::full_width`), under a finger and a pointer alike: the reader's
-//! own words alone have a ground, at the right with their time at its left; anyone else's stand bare
-//! under a face and a name, a figure between two rules, and what opens in a line. Two that stand
-//! bare one under the other are parted by a line from edge to edge.
+//! own words alone have a ground, at the right with their time at its left, or under it where they
+//! need that room; anyone else's stand bare under a face and a name, a figure between two rules, and
+//! what opens in a line. Two that stand bare one under the other are parted by a line.
 use chat_contract::Principal;
 use fence_view::Stance;
 use view::design::{Face, Ladder, space};
@@ -13,7 +13,6 @@ use crate::markup::{Drawn, Part};
 use crate::message::{ChatMessage, Lay, Parting};
 use crate::{Conversation, Pane};
 
-pub(super) const ASIDE: Rems = design::rem(40.);
 /// Under what stands beside a box, so it ends where the last line in the box does.
 pub(crate) const UNDER_ASIDE: Rems = space::XXS;
 pub(super) const FACE: Face = Face::of(32.);
@@ -113,15 +112,48 @@ pub(super) fn edge_or(chat: &Conversation, pane: Pane, beside_faces: Rems) -> Re
 
 pub(super) fn aside(theme: &Theme, ladder: &Ladder) -> Div {
     div()
-        .min_w(ASIDE)
+        .max_w_full()
         .flex_none()
         .pb(UNDER_ASIDE)
         .flex()
+        .flex_wrap()
         .items_center()
         .justify_end()
         .gap(space::XS)
         .text_type(ladder.caption)
         .text_color(theme.muted)
+}
+
+pub(super) fn room_for_the_time_it_lands_with(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+) -> Vec<Div> {
+    let will_land = message.time.is_none() && !message.failed;
+    let messages = chat.messages(pane);
+    let landed = messages.iter().rfind(|landed| landed.time.is_some());
+    let Some(landed) = landed.filter(|_| will_land) else {
+        return Vec::new();
+    };
+    let block = chat.post_debug.block(landed.height);
+    let block = block.filter(|_| !chat.layout.ladder.touch);
+    let time = landed.time.map(design::clock);
+    let time = time.map(|time| time_before(time, block.is_some()));
+    let time = time.map(|time| div().whitespace_nowrap().child(time));
+    let block = block.map(|height| design::link_box(block_said(height), &chat.layout.ladder));
+    let held = time.into_iter().chain(block);
+    held.map(|held| held.invisible()).collect()
+}
+
+pub(super) fn time_before(time: String, a_block: bool) -> String {
+    match a_block {
+        true => format!("{time} ·"),
+        false => time,
+    }
+}
+
+pub(super) fn block_said(height: u64) -> String {
+    format!("block {}", design::grouped(height))
 }
 
 pub(super) fn unsent(
@@ -160,12 +192,11 @@ pub(super) fn unconfirmed(piece: AnyElement, theme: &Theme) -> AnyElement {
 
 pub(super) fn own(
     chat: &Conversation,
-    message: &str,
+    message: &ChatMessage,
     said: Vec<(Part, AnyElement)>,
-    aside: Div,
-    theme: &Theme,
+    mut aside: Option<Div>,
+    (theme, ladder): (&Theme, &Ladder),
 ) -> Div {
-    let narrow = chat.layout.narrow();
     let (marks, said): (Vec<_>, Vec<_>) =
         (said.into_iter()).partition(|(part, _)| *part == Part::Mark);
     let mut marks: Vec<AnyElement> = marks.into_iter().map(|(_, mark)| mark).collect();
@@ -176,29 +207,31 @@ pub(super) fn own(
             _ => runs.push((part, vec![piece])),
         }
     }
-    let words = (runs.iter_mut().rev()).find(|(part, _)| *part == Part::Words);
-    let has_words = words.is_some();
-    if let Some((_, run)) = words {
-        run.append(&mut marks);
-    }
-    let mut aside = Some(aside);
-    let over_the_things = match has_words {
-        true => None,
-        false => aside.take(),
+    let is_words = |(part, _): &(Part, Vec<AnyElement>)| *part == Part::Words;
+    let first_words = runs.iter().position(is_words);
+    let last_words = runs.iter().rposition(is_words);
+    let mut sending = message::in_flight(chat, message, theme);
+    let over_the_things = match last_words {
+        Some(at) => {
+            runs[at].1.append(&mut marks);
+            None
+        }
+        None => {
+            let line = aside.take().unwrap_or_else(|| self::aside(theme, ladder));
+            Some(line.children(sending.take()))
+        }
     };
+    let message = &message.id;
     let runs: Vec<Div> = (runs.into_iter().enumerate())
         .map(|(at, (part, run))| match part {
             Part::Words => {
-                let id = match aside.is_some() {
+                let id = match first_words == Some(at) {
                     true => format!("chat-message-{message}-own"),
                     false => format!("chat-message-{message}-own-{at}"),
                 };
-                let line = div().max_w_full().flex().items_end();
-                let words = boxed(id, run, theme);
-                match narrow {
-                    true => line.flex_col().child(words).children(aside.take()),
-                    false => (line.gap(space::SM).children(aside.take())).child(words),
-                }
+                let sending = sending.take_if(|_| last_words == Some(at));
+                let words = boxed(id, run, theme).children(sending.map(in_the_lower_edge));
+                beside_or_else_under(words, aside.take())
             }
             Part::File => {
                 let files = run.into_iter().map(|file| div().max_w_full().child(file));
@@ -221,9 +254,27 @@ pub(super) fn own(
         .children(marks)
 }
 
+fn beside_or_else_under(words: Stateful<Div>, aside: Option<Div>) -> Div {
+    div()
+        .w_full()
+        .flex()
+        .flex_row_reverse()
+        .flex_wrap()
+        .items_end()
+        .gap_x(space::SM)
+        .child(words)
+        .children(aside)
+}
+
+fn in_the_lower_edge(sending: Stateful<Div>) -> Div {
+    let edge = div().absolute().bottom(space::HAIR).right(space::LG);
+    edge.child(sending)
+}
+
 fn boxed(id: String, words: Vec<AnyElement>, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
+        .relative()
         .min_w(px(0.))
         .max_w_full()
         .flex()

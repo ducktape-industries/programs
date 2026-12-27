@@ -17,6 +17,7 @@ mod accessories;
 mod account_drafts;
 mod again;
 mod arriving;
+mod aside;
 mod attachments;
 mod away;
 mod back;

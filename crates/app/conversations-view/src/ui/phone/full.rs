@@ -1,6 +1,6 @@
 //! A phone's messages where words take the whole width (`Given::full_width`): the reader's own words
-//! in a soft box at the right with their time beside it, anyone else's from edge to edge under a face
-//! and a name. What a name no longer says opens from it.
+//! in a soft box at the right with their time beside or under it, anyone else's from edge to edge
+//! under a face and a name. What a name no longer says opens from it.
 use conversations_contract::frame::Slot;
 use view::design::{Face, Ladder, space};
 use view::prelude::*;
@@ -51,7 +51,7 @@ pub(super) fn content(
     let unsent = full::unsent(chat, message, cx, theme, ladder);
     column
         .items_end()
-        .child(full::own(chat, &message.id, said, aside, theme))
+        .child(full::own(chat, message, said, aside, (theme, ladder)))
         .children(unsent)
         .children(under)
 }
@@ -63,33 +63,34 @@ fn aside(
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Div {
-    let sending = crate::ui::message::in_flight(chat, message, theme);
-    let slot = match message.show_author {
-        true => Slot::Byline,
-        false => Slot::Gutter,
-    };
-    let time = message.time.filter(|_| message.show_author).map(|time| {
+) -> Option<Div> {
+    let saved =
+        (chat.is_saved(message.seq)).then(|| crate::saved::saved_mark(&message.id, theme, ladder));
+    let aside = full::aside(theme, ladder);
+    if !message.show_author {
+        return saved.map(|saved| aside.child(saved));
+    }
+    let time = message.time.map(|time| {
         div()
             .id(format!("chat-message-{}-time", message.id))
             .whitespace_nowrap()
             .child(design::clock(time))
     });
-    let saved =
-        (chat.is_saved(message.seq)).then(|| crate::saved::saved_mark(&message.id, theme, ladder));
-    full::aside(theme, ladder)
-        .children(sending)
+    let look = (theme, ladder);
+    let aside = aside
         .children(lock(chat, message, pane, cx, theme, ladder))
         .children(accessory::pressed(
             chat,
             message,
-            slot,
+            Slot::Byline,
             pane,
             cx,
-            (theme, ladder),
+            look,
         ))
         .children(saved)
-        .children(time)
+        .children(full::room_for_the_time_it_lands_with(chat, message, pane))
+        .children(time);
+    Some(aside)
 }
 
 pub(super) fn in_the_margin(
@@ -100,13 +101,11 @@ pub(super) fn in_the_margin(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Stateful<Div>> {
-    let stands_elsewhere = message.show_author || is_own(chat, message);
-    if stands_elsewhere {
+    if message.show_author {
         return None;
     }
     let look = (theme, ladder);
-    let mark = crate::ui::message::in_flight(chat, message, theme)
-        .map(IntoElement::into_any_element)
+    let mark = crate::ui::message::in_gutter(chat, message, theme, ladder)
         .or_else(|| lock(chat, message, pane, cx, theme, ladder))
         .or_else(|| accessory::pressed(chat, message, Slot::Gutter, pane, cx, look))?;
     Some(full::margin(&message.id, mark, ladder))

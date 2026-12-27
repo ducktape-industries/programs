@@ -4035,7 +4035,8 @@ pub fn count(
 
 /// A link: subdued text that underlines under the pointer and opens `href` through `link.visit`
 /// (one that shows an address sets the data face itself), in a box no smaller than [`Ladder::hit`]
-/// with the text centred down it. Its text is its name; a caller that
+/// with the text centred down it ([`link_box`], which alone holds a link's room before it is
+/// there). Its text is its name; a caller that
 /// says more adds `.aria_label(..)`. Its click consumes the press: a
 /// clickable card under it does not hear it.
 pub fn link(
@@ -4047,15 +4048,9 @@ pub fn link(
 ) -> Stateful<Div> {
     let theme = *theme;
     let href = href.into();
-    div()
+    link_box(label, ladder)
         .id(id)
-        .min_w(ladder.hit)
-        .min_h(ladder.hit)
-        .flex()
-        .items_center()
-        .text_type(ladder.caption)
         .text_color(theme.muted)
-        .whitespace_nowrap()
         .cursor_pointer()
         .hover(move |style| style.text_color(theme.foreground).text_decoration_1())
         .role(Role::Link)
@@ -4064,6 +4059,16 @@ pub fn link(
         .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&href))
         .consumes_click()
         .consumes_keys(["enter", "space"])
+}
+
+pub fn link_box(label: impl Into<SharedString>, ladder: &Ladder) -> Div {
+    div()
+        .min_w(ladder.hit)
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .text_type(ladder.caption)
+        .whitespace_nowrap()
         .child(label.into())
 }
 
