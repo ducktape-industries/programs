@@ -1354,10 +1354,10 @@ fn with_rows(at: u64) -> Given {
     }
 }
 
-fn asked_of_an_embedder_with(reading: &mut Reading, count: u64) -> Rc<RefCell<Vec<RowsAsk>>> {
+fn supplies(cx: &TestAppContext, count: u64) -> Rc<RefCell<Vec<RowsAsk>>> {
     let asked = Rc::new(RefCell::new(Vec::new()));
     let heard = asked.clone();
-    (reading.cx.host()).handle::<view::methods::FrameAsk>(move |asking| {
+    cx.host().handle::<view::methods::FrameAsk>(move |asking| {
         if asking.kind != ROWS {
             let below = conversations::frame::ThreadOpened::Below;
             return Ok(conversations::frame::encode(&below));
@@ -1367,6 +1367,11 @@ fn asked_of_an_embedder_with(reading: &mut Reading, count: u64) -> Rc<RefCell<Ve
         heard.borrow_mut().push(ask);
         Ok(conversations::frame::encode(&rows))
     });
+    asked
+}
+
+fn asked_of_an_embedder_with(reading: &mut Reading, count: u64) -> Rc<RefCell<Vec<RowsAsk>>> {
+    let asked = supplies(&reading.cx, count);
     given(&mut reading.cx, with_rows(1), true);
     asked
 }
@@ -1525,16 +1530,52 @@ fn told_among_notices(newest: u64, is_said: fn(u64) -> bool) -> Talk {
     talk
 }
 
+fn words_alone() -> Given {
+    Given {
+        said_alone: true,
+        ..with_rows(1)
+    }
+}
+
 fn reads_the_words_alone(talk: Talk, supplied: u64, touch: bool) -> Reading {
     let mut reading = Reading::of(talk, 44.);
     reading.cx.simulate_touch(touch);
     asked_of_an_embedder_with(&mut reading, supplied);
-    let words_alone = Given {
-        said_alone: true,
-        ..with_rows(1)
-    };
-    given(&mut reading.cx, words_alone, true);
+    given(&mut reading.cx, words_alone(), true);
     reading.settled()
+}
+
+fn opened_by_a_link(talk: &Talk, seq: u64, touch: bool, supplied: Option<Supplied>) -> Reading {
+    let mut cx = TestAppContext::new();
+    a_reader_of(&mut cx, talk);
+    cx.simulate_touch(touch);
+    let given_there = match supplied {
+        Some(Supplied::AtOnce(count)) => {
+            supplies(&cx, count);
+            words_alone()
+        }
+        Some(Supplied::Later) => {
+            cx.host().never::<view::methods::FrameAsk>();
+            words_alone()
+        }
+        None => visit(1),
+    };
+    let view = cx.open::<Conversation>();
+    cx.memo_checks(false);
+    cx.host().stream::<HostSession>().send(session());
+    cx.host().stream::<HostVisible>().send(true);
+    cx.simulate_resize(800., HEIGHT);
+    given(&mut cx, given_there, true);
+    routes(&mut cx, &room(), Some(seq));
+    let reader = Reader::at("chat-timeline", 44.);
+    Reading { cx, view, reader }.settled()
+}
+
+/// When the rows an embedder supplies come: with the messages, or after they are drawn.
+#[derive(Clone, Copy)]
+enum Supplied {
+    AtOnce(u64),
+    Later,
 }
 
 const EACH_DESIGN_WITHOUT_AND_WITH_SUPPLIED_ROWS: [(bool, u64); 4] =
@@ -1593,4 +1634,91 @@ fn a_reader_stands_again_at_the_row_they_left_though_it_is_the_oldest_one_read()
         let left = (Some(format!("m{oldest_read}")), 5.);
         reading.holds("the room opens", &left);
     }
+}
+
+const SUPPLIED_PAST_THE_NEWEST_WORDS: u64 = 360;
+
+fn newest_place(reading: &Reading) -> Option<String> {
+    keys(&reading.view, Pane::Timeline).last().cloned()
+}
+
+fn newest_supplied() -> String {
+    format!("hosted-{SUPPLIED_PAST_THE_NEWEST_WORDS}")
+}
+
+#[test]
+fn a_link_to_a_recent_message_stands_on_it_whenever_the_rows_supplied_below_it_come() {
+    let whose_foot_is_in_sight_with_and_without_notices_after_the_newest_words =
+        [(330, 330), (330, 327), (335, 330), (335, 327)];
+    for touch in [false, true] {
+        for (newest, linked) in
+            whose_foot_is_in_sight_with_and_without_notices_after_the_newest_words
+        {
+            let talk = told_among_notices(newest, |seq| (300..=330).contains(&seq));
+            let stands = (Some(format!("m{linked}")), 0.);
+            let at_once = Supplied::AtOnce(SUPPLIED_PAST_THE_NEWEST_WORDS);
+            let mut early = opened_by_a_link(&talk, linked, touch, Some(at_once));
+            early.holds("the rows came with the messages", &stands);
+            let mut late = opened_by_a_link(&talk, linked, touch, Some(Supplied::Later));
+            supplies(&late.cx, SUPPLIED_PAST_THE_NEWEST_WORDS);
+            (late.cx.host()).answer_held::<view::methods::FrameAsk>();
+            late.holds("the rows come after them", &stands);
+            for reading in [&early, &late] {
+                assert!(!reading.is_landed(), "{linked} of {newest} is at the head");
+                assert_eq!(newest_place(reading), Some(newest_supplied()));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_reader_going_down_to_the_newest_message_stays_where_they_are_as_the_rows_below_it_show() {
+    for touch in [false, true] {
+        let talk = told_among_notices(340, |seq| (LINKED..=330).contains(&seq));
+        let supplied = Supplied::AtOnce(SUPPLIED_PAST_THE_NEWEST_WORDS);
+        let mut reading = opened_by_a_link(&talk, LINKED, touch, Some(supplied));
+        for wheels in 0.. {
+            assert!(wheels < 400, "it never came to the newest message");
+            if !reading.is_landed() {
+                break;
+            }
+            reading.reader.wheel(-250.);
+            let events = reading.reader.lays(&reading.cx);
+            let read = reading.top();
+            reading.cx.tick(events);
+            reading.reader.takes(&reading.cx);
+            reading.holds("what is below lands", &read);
+        }
+        assert_eq!(newest_place(&reading), Some(newest_supplied()));
+    }
+}
+
+#[test]
+fn a_room_opened_at_a_recent_message_follows_what_is_written_next() {
+    for touch in [false, true] {
+        for linked in [100, 95] {
+            let talk = talk_of(100, 0);
+            let mut reading = opened_by_a_link(&talk, linked, touch, None);
+            assert!(reading.reader.is_following(), "every row is in sight");
+            (talk.rows.borrow_mut()).push(row(101, 8, "one more"));
+            let host = reading.cx.host();
+            host.stand::<::conversations::Conversations>().moved();
+            assert!(reading.reader.settles(&mut reading.cx, FRAMES) < FRAMES);
+            assert_eq!(newest_place(&reading).as_deref(), Some("m101"));
+            assert!(reading.reader.is_following());
+        }
+    }
+}
+
+#[test]
+fn a_reader_who_goes_to_the_newest_while_rows_are_on_their_way_is_not_taken_back() {
+    let talk = told_among_notices(330, |seq| (300..=330).contains(&seq));
+    let mut reading = opened_by_a_link(&talk, 325, false, Some(Supplied::Later));
+    (reading.cx).update(&reading.view, |chat, _, cx| chat.jump_to_newest(cx));
+    reading.reader.settles(&mut reading.cx, FRAMES);
+    supplies(&reading.cx, SUPPLIED_PAST_THE_NEWEST_WORDS);
+    (reading.cx.host()).answer_held::<view::methods::FrameAsk>();
+    assert!(reading.reader.settles(&mut reading.cx, FRAMES) < FRAMES);
+    assert_eq!(newest_place(&reading), Some(newest_supplied()));
+    assert!(reading.reader.is_following());
 }

@@ -136,6 +136,12 @@ impl Hosted {
         time.is_none_or(|time| self.whole_down_to.is_some_and(|whole| whole <= time))
     }
 
+    /// Whether a row that stands below a place of `time` may be on its way.
+    pub(crate) fn may_bring_a_row_below(&self, time: Option<u64>) -> bool {
+        let reads_on = self.rev.is_some() && !self.refused && self.read != Read::Ended;
+        reads_on && !self.has_every_row_under_a_place_of(time)
+    }
+
     fn wants(
         &self,
         times_oldest_first: &[Option<u64>],

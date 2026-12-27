@@ -284,6 +284,15 @@ pub(crate) struct ShortOfRows {
     pub(crate) rests_at: Option<view::ListOffset>,
 }
 
+impl ShortOfRows {
+    pub(crate) fn under(stands: Aim) -> Self {
+        Self {
+            stands,
+            rests_at: None,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Drawn {
     pub(crate) burst_disclosures: BTreeMap<String, bool>,
@@ -355,6 +364,14 @@ impl Drawn {
             (Some(Shape::Tagged), Shape::Tail | Shape::Landed) => {
                 let stood = self.stood_before_a_tag.take();
                 self.aim = self.aim.take().or(stood);
+            }
+            (Some(Shape::Landed), Shape::Tail) => {
+                let opened_at = self.short_of_rows_below.take().map(|short| short.stands);
+                let stands = opened_at.or_else(|| {
+                    let (row, offset) = self.row_the_reader_stands_at()?;
+                    Some(Aim::Anchor(row, offset))
+                });
+                self.aim = self.aim.take().or(stands);
             }
             _ => {}
         }

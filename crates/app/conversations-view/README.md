@@ -530,7 +530,10 @@ An older page lands above the row the reader is at, which stays at the top, so i
 one that asks for the next page, comes in out of sight and one page is read for each the reader
 scrolls to (`src/listing.rs`, `src/tests/older.rs`). So a list that opens away from its end always
 stands on a row, its first where no other is known, and a row opened at before the ones under it
-fill the screen is stood at again as they land, until the reader moves. A thread shown alone holds
+fill the screen, supplied ones too, is stood at again as they land, until the reader moves. A window
+that reaches the newest message becomes the list that follows the room's end, and stands where it
+stood (`Drawn::gives_way_to`): supplied rows may come below that message, so the end may be far from
+its reader. A thread shown alone holds
 the first reply under its root as older ones land between the two, a program's run that goes on into
 the page above is still the row read, and a tag's posts, let go, give back the row read before them.
 

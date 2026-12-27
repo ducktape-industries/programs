@@ -856,9 +856,17 @@ impl Conversation {
         }
     }
 
+    /// The room is at its head now, which moves nobody: its list goes on at the row its window
+    /// stood on ([`Drawn::gives_way_to`]), or opens at the row the room landed on.
     fn reached_head(&mut self) {
         let Some(room) = &mut self.room else { return };
+        let landed_on = room.landing().and_then(|landing| room.key_of(landing));
         room.live();
+        let mut drawn = self.timeline_drawn.borrow_mut();
+        if drawn.list.is_none() {
+            let stands = landed_on.map(|row| crate::Aim::Anchor(row, 0.));
+            drawn.aim = drawn.aim.take().or(stands);
+        }
     }
 
     /// Settled native list geometry drives paging and tail state. Wheel deltas
@@ -1378,10 +1386,7 @@ impl Conversation {
             }
             None => return false,
         };
-        let Some(key) = (rows.iter())
-            .find(|held| held.seq == row)
-            .map(|held| held.message_id.clone())
-        else {
+        let Some(key) = self.room.as_ref().and_then(|room| room.key_of(row)) else {
             return false;
         };
         let reply = thread.filter(|(_, target)| *target > 0);
@@ -1472,9 +1477,9 @@ impl Conversation {
     }
 
     /// Whether the room landed on its newest root, its window holding the
-    /// room's head as `channels` names it. The host draws the last row at
-    /// the list's foot either way, so such a room is the room at its head:
-    /// nothing newer to page to, nothing to jump to. A landing with newer
+    /// room's head as `channels` names it. Such a room is the room at its
+    /// head: nothing newer to page to, nothing to jump to but what the
+    /// embedder supplies below that root. A landing with newer
     /// roots below it stays one, since only the host knows whether they fit
     /// on the screen.
     fn landed_on_head(&self) -> bool {
@@ -1611,9 +1616,8 @@ impl Conversation {
     fn head_arrived(&mut self, head: Option<u64>, cx: &mut Context<Self>) {
         let fell_behind = self.window_fell_behind(head);
         self.head = head;
-        let landed_on_head = self.landed_on_head();
-        if let Some(room) = self.room.as_mut().filter(|_| landed_on_head) {
-            room.live();
+        if self.landed_on_head() {
+            self.reached_head();
             cx.notify();
         }
         if fell_behind {
@@ -1830,6 +1834,11 @@ impl Room {
         self.landed = false;
         self.target = 0;
         self.at_tail = true;
+    }
+
+    fn key_of(&self, seq: u64) -> Option<String> {
+        let row = self.messages.ready()?.iter().find(|row| row.seq == seq)?;
+        Some(row.message_id.clone())
     }
 
     fn seq_of(&self, key: &str) -> Option<u64> {

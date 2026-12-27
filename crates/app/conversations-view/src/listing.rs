@@ -257,7 +257,16 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     let whole = is_read && !has_newer;
     stand_on_the_first_reply_as_older_ones_land_under_the_root(chat, pane, messages, &keys);
     stand_on_the_run_that_took_the_row_read(chat, pane, messages, (&keys, &original_indices));
-    let state = list_state(chat, pane, (shape, whole), &keys, landing, cx);
+    let may_bring_a_row_below = |key: &str| {
+        let place = places.iter().find(|stands| stands.key(messages) == key);
+        let time = place.map(|stands| stands.time(messages));
+        pane == Pane::Timeline && time.is_some_and(|time| chat.hosted.may_bring_a_row_below(time))
+    };
+    let opens = Opens {
+        landing,
+        may_bring_a_row_below: &may_bring_a_row_below,
+    };
+    let state = list_state(chat, pane, (shape, whole), &keys, opens, cx);
     settle_arriving(chat, pane, (shape, whole), messages, &state);
     let unread = unread_seq(messages, chat.read_to(pane).as_ref());
     Listing {
@@ -430,12 +439,19 @@ fn stand_on_the_run_that_took_the_row_read(
     }
 }
 
+/// The row a list opens at, and whether a row that stands below one it is to stand on may be on
+/// its way.
+struct Opens<'a, L> {
+    landing: L,
+    may_bring_a_row_below: &'a dyn Fn(&str) -> bool,
+}
+
 fn list_state(
     chat: &Conversation,
     pane: Pane,
     (shape, whole): (Shape, bool),
     keys: &[String],
-    landing: impl FnOnce() -> Option<usize>,
+    opens: Opens<'_, impl FnOnce() -> Option<usize>>,
     cx: &mut Context<Conversation>,
 ) -> ListState {
     let in_page = matches!(chat.list_fit(pane), ListFit::Whole);
@@ -455,23 +471,41 @@ fn list_state(
             drawn.aim = drawn.aim.take().or(short.map(|short| short.stands));
         }
         state.set_follow_mode(shape.follow(whole));
-        aim(&mut drawn, &state, keys, in_page);
+        aim(
+            &mut drawn,
+            &state,
+            keys,
+            in_page,
+            opens.may_bring_a_row_below,
+        );
         return state;
     }
     drawn.gives_way_to(shape);
-    drawn.short_of_rows_below = None;
     drawn.first_shown_unless_at_foot = None;
     let state = ListState::new(keys.len(), shape.alignment(), px(0.));
     state.set_scroll_handler(cx.listener(move |chat, event, _window, cx| {
         chat.list_scrolled(pane, event, cx);
     }));
     state.set_follow_mode(shape.follow(whole));
-    let rests_at_its_first_row = shape == Shape::Landed && !keys.is_empty();
-    if let Some(item_ix) = landing().or(rests_at_its_first_row.then_some(0)) {
+    let is_a_window = shape == Shape::Landed;
+    let rests_at_its_first_row = is_a_window && !keys.is_empty();
+    let landing = (opens.landing)();
+    if let Some(item_ix) = landing.or(rests_at_its_first_row.then_some(0)) {
         state.scroll_to(at(item_ix));
     }
+    let landed_on = landing
+        .filter(|_| is_a_window)
+        .and_then(|row| keys.get(row));
+    drawn.short_of_rows_below =
+        landed_on.map(|row| ShortOfRows::under(Aim::Anchor(row.clone(), 0.)));
     drawn.list = Some((shape, state.clone()));
-    aim(&mut drawn, &state, keys, in_page);
+    aim(
+        &mut drawn,
+        &state,
+        keys,
+        in_page,
+        opens.may_bring_a_row_below,
+    );
     drawn.keys = keys.to_vec();
     state
 }
@@ -506,9 +540,19 @@ fn settle_arriving(
     });
 }
 
-fn aim(drawn: &mut Drawn, state: &ListState, keys: &[String], in_page: bool) {
+fn aim(
+    drawn: &mut Drawn,
+    state: &ListState,
+    keys: &[String],
+    in_page: bool,
+    may_bring_a_row_below: &dyn Fn(&str) -> bool,
+) {
     let at = |key: &str| keys.iter().position(|held| held == key);
-    match drawn.aim.take() {
+    let aim = drawn.aim.take();
+    if aim.is_some() {
+        drawn.short_of_rows_below = None;
+    }
+    match aim {
         None => {}
         Some(Aim::End | Aim::Anchor(..)) if in_page => {}
         Some(Aim::End | Aim::Posted) => state.scroll_to_end(),
@@ -523,11 +567,9 @@ fn aim(drawn: &mut Drawn, state: &ListState, keys: &[String], in_page: bool) {
                     offset_in_item: px(offset),
                 });
                 let is_a_window = matches!(drawn.list, Some((Shape::Landed, _)));
-                let short = ShortOfRows {
-                    stands: Aim::Anchor(key, offset),
-                    rests_at: None,
-                };
-                drawn.short_of_rows_below = Some(short).filter(|_| is_a_window);
+                let may_be_short = is_a_window || may_bring_a_row_below(&key);
+                let short = ShortOfRows::under(Aim::Anchor(key, offset));
+                drawn.short_of_rows_below = Some(short).filter(|_| may_be_short);
             }
             None => drawn.aim = Some(Aim::Anchor(key, offset)),
         },
