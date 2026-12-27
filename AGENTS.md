@@ -31,6 +31,23 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   "anyone". Queries are answered for anyone unless the contract says
   otherwise.
 
+## A fact is its owner's answer
+
+A value nearby that agrees on the network at hand (the height of another reading, a validator whose
+key is a person's) breaks the network where it doesn't, and nothing here turns red. The height on an
+answer is one: it is the block that answer was computed at, and a view's question is answered again only
+once a block writes what it read, so what holds now needs the chain's tip as well.
+
+- A fact another program, the host or the chain owns gets a type only the reading of its owner's
+  answer makes, with a private field, no other constructor, and what the answer is about: the tip read
+  with it (`Rules` and `InForce` in `crates/sdk/schedule-view`). What needs the fact asks for that
+  type.
+- "There is none" and "it did not say" are the owner's to answer as well, so they are inside the type:
+  never a `?` on another fact's `Option`, nor an `unwrap_or`.
+- A test's network is unlike the one at hand until the test asks for more by name: its rules began at
+  the block after its page opened, and its validator's key is on no account
+  (`Network::claims_the_validator` in `crates/sdk/rig`).
+
 ## Delivery
 
 - Forge's `main` is this repository's one branch of record, and `.forge/workflows` says what holds it

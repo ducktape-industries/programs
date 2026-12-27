@@ -13,6 +13,7 @@ fn main() {
                 name: "reviewer".into(),
             },
         )?;
+        net.claims_the_validator(net.me())?;
         net.submit(
             net.me(),
             valset::PROGRAM,

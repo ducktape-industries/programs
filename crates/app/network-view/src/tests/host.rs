@@ -14,7 +14,7 @@ use identity::Identity;
 use ownership::Ownership;
 use profile::Profile;
 use programs::{PageResponse, Programs};
-use valset::protocol::{Binary, Founding, Platform, Source, Start};
+use valset::protocol::{Activation, Adoption, Binary, Founding, Platform, Source, Start, Upgrade};
 use valset::{
     Asked, CoreUpdate, Decision, Later, Limits, Motion, NextBlockTime, NextLimits,
     NextPreparationMemory, Outcome, Part, Passed, QueryPolicy, Setting, Valset, Waiting,
@@ -445,6 +445,17 @@ fn is_older(program: &str) -> Error {
     Error::new(abi::reason::INVALID_INPUT, why)
 }
 
+fn began_just_now(protocol: u64) -> Adoption {
+    let begins = |version, from| Activation { version, from };
+    Adoption {
+        at: 1,
+        upgrade: Upgrade {
+            previous: begins(abi::began::FIRST, 0),
+            next: begins(protocol, HEIGHT),
+        },
+    }
+}
+
 fn valset_answers(net: &Net, query: &valset::Query) -> Result<valset::Reply, Error> {
     use valset::{Query as Ask, Reply};
     let older = || is_older(valset::PROGRAM);
@@ -491,9 +502,15 @@ fn valset_answers(net: &Net, query: &valset::Query) -> Result<valset::Reply, Err
         Ask::ProtocolStart => Reply::ProtocolStart(Some(Start::Created(Founding {
             genesis: [0; 32],
             epoch_length: EPOCH,
-            version: net.protocol,
+            version: abi::began::FIRST,
         }))),
-        Ask::Upgrades { .. } => Reply::Upgrades(page(Vec::new())),
+        Ask::Upgrades { .. } => {
+            let adoption = began_just_now(net.protocol);
+            Reply::Upgrades(PageResponse {
+                height: adoption.at,
+                ..page(vec![adoption])
+            })
+        }
         other => panic!("unexpected query: {other:?}"),
     })
 }
@@ -781,26 +798,16 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
             halo::PROGRAM => Ok(Some(halo::describe(&abi::decode(&op).unwrap()))),
             _ => Ok(None),
         });
-    let status = NodeStatus {
-        height: HEIGHT,
-        block_time_ms: 1000,
-        epoch_length: EPOCH,
-        ..NodeStatus::default()
-    };
-    cx.host().at_tip(status, TEN_BLOCKS_IN_AT_3_40_PM);
     let session = cx.host().stream::<HostSession>();
     let routes = cx.host().stream::<HostRoute>();
+    stands_unheard_at(&cx, HEIGHT - 1);
     cx.open::<Operations>();
+    cx.run_until_parked();
+    stands_unheard_at(&cx, HEIGHT);
     if let Some(route) = route {
         routes.send(route);
     }
-    session.send(Session {
-        connected: true,
-        chain_id: "wasabi#725bcad1".into(),
-        signer: "ab".into(),
-        account,
-        ..Session::default()
-    });
+    session.send(signs_with("ab", account));
     cx.simulate_touch(touch);
     cx.run_until_parked();
     (cx, held)
@@ -825,12 +832,41 @@ pub fn approve(cx: &mut TestAppContext, held: &Held, motion: &Motion, validators
     cx.run_until_parked();
 }
 
+fn signs_with(signer: &str, account: Option<u64>) -> Session {
+    Session {
+        connected: true,
+        chain_id: "wasabi#725bcad1".into(),
+        signer: signer.into(),
+        account,
+        ..Session::default()
+    }
+}
+
+fn on_pace(height: u64) -> u64 {
+    TEN_BLOCKS_IN_AT_3_40_PM + height * 1_000 - HEIGHT * 1_000
+}
+
+pub fn stands_unheard_at(cx: &TestAppContext, height: u64) {
+    let status = NodeStatus {
+        height,
+        block_time_ms: 1000,
+        epoch_length: EPOCH,
+        ..NodeStatus::default()
+    };
+    cx.host().at_tip(status, on_pace(height));
+}
+
+pub fn reads_again_under_another_key(cx: &mut TestAppContext) {
+    let session = cx.host().stream::<HostSession>();
+    session.send(signs_with("cd", Some(READER)));
+    cx.run_until_parked();
+}
+
 /// Block `height` comes, `late` by so many milliseconds.
 pub fn comes(cx: &mut TestAppContext, height: u64, late: u64) {
-    let on_pace = TEN_BLOCKS_IN_AT_3_40_PM + (height - HEIGHT) * 1_000;
     cx.host().stream::<ChainHeads>().send(Head {
         height,
-        time: on_pace + late,
+        time: on_pace(height) + late,
         ..Head::default()
     });
     cx.run_until_parked();

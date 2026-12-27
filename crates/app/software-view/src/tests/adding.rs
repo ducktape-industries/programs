@@ -11,7 +11,7 @@ use halo_contract::Contract as Halo;
 use programs::{Holder, NOTICE, Needs, Op, Pending, Programs, Step};
 use schedule_view::{PAGE, adds as change};
 use updating::Update;
-use valset::protocol::{Founding, Start};
+use valset::protocol::{Activation, Adoption, Founding, Start, Upgrade};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogPage, Offered};
 use view::methods::{
@@ -251,6 +251,17 @@ fn programs_answer(
     });
 }
 
+fn its_rules_began_just_now() -> Adoption {
+    let begins = |version, from| Activation { version, from };
+    Adoption {
+        at: 1,
+        upgrade: Upgrade {
+            previous: begins(abi::began::FIRST, 0),
+            next: begins(RUNNING, HEIGHT),
+        },
+    }
+}
+
 fn valset_answers(cx: &TestAppContext, votes: bool, chain: Held) {
     let held = chain.clone();
     approvals_answers(cx, move || held.borrow().asked.clone());
@@ -282,10 +293,16 @@ fn valset_answers(cx: &TestAppContext, votes: bool, chain: Held) {
                 valset::Reply::ProtocolStart(Some(Start::Created(Founding {
                     genesis: [0; 32],
                     epoch_length: 64,
-                    version: RUNNING,
+                    version: abi::began::FIRST,
                 })))
             }
-            valset::Query::Upgrades { .. } => valset::Reply::Upgrades(one_page(Vec::new())),
+            valset::Query::Upgrades { .. } => {
+                let adoption = its_rules_began_just_now();
+                valset::Reply::Upgrades(programs::PageResponse {
+                    height: adoption.at,
+                    ..one_page(vec![adoption])
+                })
+            }
             other => panic!("unexpected query: {other:?}"),
         })
     });

@@ -17,8 +17,11 @@
 //! a typed override first ([`handle`](Network::handle),
 //! [`refuse`](Network::refuse), FakeHost's signatures), else the chain.
 //!
-//! Left as constants, on purpose: one validator (the dev key), epoch 0, a
-//! zero state root, no program upgrade, and blobs put held at once
+//! Its one validator is a computer whose key is on no account, so nobody
+//! votes until a person claims it
+//! ([`claims_the_validator`](Network::claims_the_validator)). Left as
+//! constants, on purpose: that one validator, epoch 0, a zero state root,
+//! no program upgrade, and blobs put held at once
 //! (`op.put`, answered on a test's front only: the live window's node takes
 //! no blob upload).
 
@@ -73,7 +76,7 @@ struct State {
     other_keys: Vec<(AccountNumber, ed25519::PrivateKey)>,
     names: BTreeMap<String, AccountNumber>,
     me: AccountNumber,
-    validator: Vec<u8>,
+    validator: ed25519::PrivateKey,
     founded: u64,
     pinned: Option<u64>,
     blocks: Vec<methods::Block>,
@@ -123,6 +126,15 @@ fn key_from_seed(seed: u64) -> ed25519::PrivateKey {
     ed25519::PrivateKey::from_seed(seed)
 }
 
+fn key_named(parts: &[&[u8]]) -> ed25519::PrivateKey {
+    let seed = digest(parts)[..8].try_into().unwrap();
+    key_from_seed(u64::from_le_bytes(seed))
+}
+
+fn public(key: &ed25519::PrivateKey) -> Vec<u8> {
+    key.public_key().as_ref().to_vec()
+}
+
 fn verify(scheme: abi::Scheme, key: &[u8], namespace: &[u8], message: &[u8], proof: &[u8]) -> bool {
     scheme == abi::Scheme::Ed25519
         && keyscheme::KeyScheme::Ed25519.verify(key, namespace, message, proof)
@@ -133,6 +145,7 @@ impl Network {
     /// `me`, at its genesis block.
     pub fn new() -> Self {
         let founded = now_ms();
+        let validator = key_named(&[b"live-validator"]);
         let genesis = methods::Block {
             height: 1,
             id: digest(&[b"live-block", &1u64.to_le_bytes()]),
@@ -150,7 +163,7 @@ impl Network {
             other_keys: Vec::new(),
             names: BTreeMap::new(),
             me: 0,
-            validator: key_from_seed(DEV_SEED).public_key().as_ref().to_vec(),
+            validator: validator.clone(),
             founded,
             pinned: None,
             blocks: vec![genesis],
@@ -175,7 +188,6 @@ impl Network {
         net.seat::<programs::Programs>(programs::PROGRAM);
         net.seat::<blobs::Blobs>(blobs::PROGRAM);
         net.seat::<access::Access>(access::PROGRAM);
-        let dev = key_from_seed(DEV_SEED);
         net.0
             .borrow()
             .chain
@@ -183,7 +195,7 @@ impl Network {
                 valset::PROGRAM,
                 &Validators {
                     validators: vec![Member {
-                        key: dev.public_key().as_ref().to_vec(),
+                        key: public(&validator),
                         address: Some("127.0.0.1:1".into()),
                         halo: "dev.example.org:9100".into(),
                     }],
@@ -191,8 +203,8 @@ impl Network {
                     queries: valset_contract::QueryPolicy::Signed,
                 },
             )
-            .expect("valset founds with the dev validator");
-        let me = net.account(dev, "dev");
+            .expect("valset founds with its validator");
+        let me = net.account(key_from_seed(DEV_SEED), "dev");
         net.0.borrow_mut().me = me;
         net.take_changes();
         net
@@ -253,12 +265,7 @@ impl Network {
         if let Some(number) = self.0.borrow().names.get(name) {
             return *number;
         }
-        let seed = u64::from_le_bytes(
-            digest(&[b"live-person", name.as_bytes()])[..8]
-                .try_into()
-                .unwrap(),
-        );
-        self.account(key_from_seed(seed), name)
+        self.account(key_named(&[b"live-person", name.as_bytes()]), name)
     }
 
     fn account(&self, key: ed25519::PrivateKey, name: &str) -> AccountNumber {
@@ -287,6 +294,20 @@ impl Network {
         if let Some(number) = self.0.borrow().names.get(name) {
             return Ok(*number);
         }
+        self.agent_holding(manager, name, key_named(&[b"live-agent", name.as_bytes()]))
+    }
+
+    pub fn claims_the_validator(&self, owner: AccountNumber) -> Result<AccountNumber, Error> {
+        let key = self.0.borrow().validator.clone();
+        self.agent_holding(owner, "validator", key)
+    }
+
+    fn agent_holding(
+        &self,
+        manager: AccountNumber,
+        name: &str,
+        key: ed25519::PrivateKey,
+    ) -> Result<AccountNumber, Error> {
         let made = self.submit(
             manager,
             identity::PROGRAM,
@@ -295,17 +316,10 @@ impl Network {
             },
         )?;
         let number: AccountNumber = methods::decode(&made).expect("an account number");
-        let seed = u64::from_le_bytes(
-            digest(&[b"live-agent", name.as_bytes()])[..8]
-                .try_into()
-                .unwrap(),
-        );
-        let key = key_from_seed(seed);
-        let public = key.public_key().as_ref().to_vec();
         let add = identity::Op::AddKey {
             scheme: abi::Scheme::Ed25519,
             label: Some(name.to_owned()),
-            consent: self.consent(&key, public, number),
+            consent: self.consent(&key, public(&key), number),
         };
         self.submit(manager, identity::PROGRAM, &add)?;
         let mut state = self.0.borrow_mut();
@@ -405,7 +419,9 @@ impl Network {
         let put = blobs::Op::Put { blobs: vec![entry] };
         let bundle: u64 =
             methods::decode(&self.submit(me, blobs::PROGRAM, &put)?).expect("a bundle number");
-        self.submit(me, blobs::PROGRAM, &blobs::Op::Receipt { bundle })?;
+        let validator = Origin::Signed(public(&self.0.borrow().validator));
+        let receipt = methods::encode(&blobs::Op::Receipt { bundle });
+        self.applied(self.run(validator, blobs::PROGRAM.to_owned(), receipt))?;
         Ok(id)
     }
 
@@ -895,7 +911,7 @@ impl Network {
             tip: tip.id,
             root: [0; 32],
             epoch: 0,
-            identity: state.validator.clone(),
+            identity: public(&state.validator),
             contract: wire::NODE_CONTRACT,
         }
     }
@@ -1122,7 +1138,7 @@ impl Network {
                 nested: Vec::new(),
             }),
         };
-        let proposer = state.validator.clone();
+        let proposer = public(&state.validator);
         state.blocks.push(methods::Block {
             height,
             id: digest(&[b"live-block", &height.to_le_bytes()]),

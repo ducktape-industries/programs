@@ -58,6 +58,7 @@ const OLD_PAGE: &str = "ducktape-industries/apps";
 /// An app that is not here yet, whose name the reader holds.
 const OWN: &str = "ducktape-industries/own";
 const HEIGHT: u64 = NOTICE;
+const RULES_BEGAN: u64 = HEIGHT;
 /// The block at which what the validators agree to as a page opens takes effect.
 const LANDS: u64 = HEIGHT + NOTICE;
 const SEALPOND: u64 = 3;
@@ -198,13 +199,17 @@ fn offered(id: &str, title: &str, byte: u8) -> Offered {
 fn section(
     code_asked: &str,
     name: &str,
+    rules: u64,
     takes_connections: &[u8],
     does: &[Capability],
 ) -> Option<Vec<u8>> {
     let runs_the_old = code_asked == code(LIVE);
     if name == since::SECTION {
-        let needs_newer = code_asked == code(NEEDS_NEWER);
-        return needs_newer.then(|| abi::encode(&(RUNNING + 1)));
+        let since = match code_asked == code(NEEDS_NEWER) {
+            true => RUNNING + 1,
+            false => rules,
+        };
+        return (!runs_the_old).then(|| abi::encode(&since));
     }
     if name == requires::SECTION {
         let needy = code_asked == code(NEEDS_RANK);
@@ -421,6 +426,24 @@ struct Chain {
 }
 
 type Held = Rc<RefCell<Chain>>;
+
+fn took(protocol: u64) -> Vec<Adoption> {
+    let first = Activation {
+        version: abi::began::FIRST,
+        from: 0,
+    };
+    let next = Activation {
+        version: protocol,
+        from: RULES_BEGAN,
+    };
+    let upgrade = Upgrade {
+        previous: first,
+        next,
+    };
+    let took_newer = protocol > first.version;
+    let adoption = took_newer.then_some(Adoption { at: 1, upgrade });
+    adoption.into_iter().collect()
+}
 
 impl Chain {
     fn becomes(&mut self, entry: programs::Entry) {
@@ -924,11 +947,16 @@ fn valset_answers(cx: &TestAppContext, chain: Held) {
                 valset::Reply::ProtocolStart(Some(Start::Created(Founding {
                     genesis: [0; 32],
                     epoch_length: 64,
-                    version: chain.protocol,
+                    version: abi::began::FIRST,
                 })))
             }
             valset::Query::Upgrades { .. } => {
-                valset::Reply::Upgrades(one_page(chain.adopted.clone()))
+                let adopted = chain.adopted.clone();
+                let wrote_last = adopted.iter().map(|adoption| adoption.at).max();
+                valset::Reply::Upgrades(PageResponse {
+                    height: wrote_last.unwrap_or_default(),
+                    ..one_page(adopted)
+                })
             }
             other => panic!("unexpected query: {other:?}"),
         })
@@ -961,9 +989,10 @@ fn halo_answers(
     takes_connections: Vec<u8>,
     does: Vec<Capability>,
 ) {
+    let rules = chain.borrow().protocol;
     cx.host().handle::<BlobSection>(move |ask| {
         Ok(Some(Sectioned {
-            section: section(&ask.id, &ask.name, &takes_connections, &does),
+            section: section(&ask.id, &ask.name, rules, &takes_connections, &does),
         }))
     });
     cx.host().handle::<ProgramDescribe>(|(program, op)| {
@@ -1009,7 +1038,8 @@ fn seated(account: Option<u64>) -> Session {
 }
 
 /// The newest block is `at`, and the page has not heard of it.
-fn stands_at(cx: &TestAppContext, at: u64) {
+fn stands_at(cx: &TestAppContext, chain: &Held, at: u64) {
+    chain.borrow_mut().height = at;
     let status = NodeStatus {
         height: at,
         block_time_ms: 1000,
@@ -1018,14 +1048,16 @@ fn stands_at(cx: &TestAppContext, at: u64) {
     cx.host().at_tip(status, comes_at(at));
 }
 
-fn opened(cx: &mut TestAppContext, account: Option<u64>, touch: bool) {
+fn opened(cx: &mut TestAppContext, chain: &Held, account: Option<u64>, touch: bool) {
     cx.host().handle::<ChainDoor>(|_| Ok(None));
-    stands_at(cx, HEIGHT);
+    stands_at(cx, chain, RULES_BEGAN - 1);
     let session = cx.host().stream::<HostSession>();
     cx.open::<Software>();
     session.send(seated(account));
     cx.simulate_touch(touch);
     cx.run_until_parked();
+    stands_at(cx, chain, RULES_BEGAN);
+    looks_away_and_back(cx);
 }
 
 fn network(network: Network) -> TestAppContext {
@@ -1042,7 +1074,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     let mut chain = Chain {
         height: HEIGHT,
         protocol: network.protocol,
-        adopted: Vec::new(),
+        adopted: took(network.protocol),
         needed: network.needed,
         motions: network.motions,
         asked: network.asked,
@@ -1085,7 +1117,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     release_answers(&cx, chain.clone());
     takes_submits(&cx, &chain);
     (network.otherwise)(&cx);
-    opened(&mut cx, network.account, network.touch);
+    opened(&mut cx, &chain, network.account, network.touch);
     (cx, chain)
 }
 
@@ -1172,11 +1204,8 @@ fn comes_at(at: u64) -> u64 {
 
 /// Block `at` comes, with every change that takes effect by then.
 fn comes(cx: &mut TestAppContext, chain: &Held, at: u64) {
-    let mut held = chain.borrow_mut();
-    held.height = at;
-    held.lands();
-    drop(held);
-    stands_at(cx, at);
+    stands_at(cx, chain, at);
+    chain.borrow_mut().lands();
     cx.host().landed();
     hears_of(cx, at);
 }

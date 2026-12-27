@@ -3,13 +3,14 @@
 //! which changes are to come or in a vote (README).
 use std::collections::{BTreeMap, BTreeSet};
 
+use abi::version::Version;
 use futures::future::{join_all, try_join_all};
 use hosting_view::Row;
 use program::schema::judge::{self, NoWayBack, Reason, Unmet};
 use program::schema::{CALLS_SECTION, SECTION};
 use program::{answers, requires, since};
 use programs_contract::{Change, Op, Pending, Step};
-use schedule_view::{Reader, Whose, known};
+use schedule_view::{InForce, Reader, Whose, known};
 use serde::{Deserialize, Serialize};
 use valset_contract::{Motion, WebUpdate};
 use view::block_clock::BlockClock;
@@ -105,11 +106,8 @@ pub struct Pack {
     pub votes: Vec<Voted>,
     pub voting: Voting,
     pub needed: u64,
-    pub bulks: bool,
-    /// The protocol version in force.
-    pub protocol: u64,
-    /// The block the next version, decided already, begins at.
-    pub rules_begin: Option<u64>,
+    pub rules: Option<InForce>,
+    pub next_rules_begin: Option<u64>,
     /// Whether apps that need each other change in one block or not at all.
     pub land_as_one: bool,
     /// None where nothing offered is the web app.
@@ -181,8 +179,7 @@ pub struct Checked {
     pub over: BTreeMap<String, String>,
     /// The code offered for each app it says anything of.
     pub offered: BTreeMap<String, String>,
-    /// The protocol version it was judged by.
-    pub protocol: u64,
+    pub judged_by: Option<InForce>,
     pub allows: BTreeMap<String, Row>,
     pub after: BTreeMap<String, Vec<String>>,
     pub for_good: BTreeMap<String, NoWayBack>,
@@ -600,10 +597,18 @@ impl Pack {
         block > self.clock.height
     }
 
+    pub fn runs_rules(&self, version: u64) -> bool {
+        self.rules.is_some_and(|rules| rules.reaches(version))
+    }
+
+    pub fn bulks(&self) -> bool {
+        self.runs_rules(Version::Bulk as u64)
+    }
+
     /// The blocks what is decided comes in: what is read here is read again as each passes.
     pub fn blocks_to_come(&self) -> impl Iterator<Item = u64> {
         let to_come = self.all_to_come().map(|coming| coming.at);
-        let to_come = to_come.chain(self.rules_begin);
+        let to_come = to_come.chain(self.next_rules_begin);
         to_come.filter(move |at| self.is_ahead(*at))
     }
 
@@ -753,7 +758,7 @@ impl Pack {
         let stands = [
             still_wait,
             is_offered_still,
-            self.protocol == checked.protocol,
+            self.rules == checked.judged_by,
             self.beside(&checked.apps) == checked.over,
         ];
         !stands.contains(&false)
@@ -977,7 +982,7 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked, puts: Puts) -> Result
             };
         }
     }
-    let sends_one_at_a_time = pack.voting.here().is_some() && !pack.bulks;
+    let sends_one_at_a_time = pack.voting.here().is_some() && !pack.bulks();
     let is_too_many = sends_one_at_a_time && goes.len() > 1;
     if is_too_many {
         judge.needs_one_press_for_several(std::mem::take(&mut goes));
@@ -1012,7 +1017,7 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked, puts: Puts) -> Result
     Ok(Checked {
         offered: offered.collect(),
         over: pack.beside(&apps),
-        protocol: pack.protocol,
+        judged_by: pack.rules,
         asked,
         allows: nodes::lacking(host, pack.new_codes(&apps)).await?,
         apps,
@@ -1355,7 +1360,7 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
         }
         let since = codes.section(&app.code, since::SECTION).await;
         match judge::since(since, "the new code") {
-            Ok(since) if since > Some(pack.protocol) => {
+            Ok(Some(since)) if !pack.runs_rules(since) => {
                 says(None, Reason::says(BEGIN_NEWER_RULES));
                 continue;
             }
@@ -1473,8 +1478,7 @@ pub async fn read(
         brought,
         turned_back,
     } = offers;
-    let clock = BlockClock::read(host).await?;
-    let protocol = schedule_view::protocol(host).await?;
+    let rules = schedule_view::rules(host).await?;
     let mut offered = old_page::replaced(offered, &runs);
     let mut web = None;
     if let Some(at) = offered.iter().position(web_app::is) {
@@ -1530,7 +1534,7 @@ pub async fn read(
     let votes = open.votes.into_iter();
     let votes = votes.filter(|vote| !voting.waits_for_the_reader(vote));
     let mut pack = Pack {
-        clock,
+        clock: rules.clock(),
         offered,
         names_in_the_pack,
         runs,
@@ -1542,9 +1546,8 @@ pub async fn read(
         votes: votes.map(Voted::of).collect(),
         voting,
         needed: open.needed,
-        bulks: protocol.bulks(clock.height),
-        rules_begin: protocol.begins_at(clock.height),
-        protocol: protocol.in_force(clock.height).unwrap_or(abi::began::FIRST),
+        rules: Some(rules.in_force()),
+        next_rules_begin: rules.next_begin(),
         land_as_one: land_as_one.unwrap_or(false),
         web,
         brought,

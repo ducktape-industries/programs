@@ -3,8 +3,9 @@
 //! the votes that wait (README).
 use programs_contract::{Change, Holder, Why};
 use serde::{Deserialize, Serialize};
-use valset_contract::protocol::{Activation, Adoption, Start};
+use valset_contract::protocol::{Activation, Adoption, Founding, Start};
 use valset_contract::{Contract as Valset, Waiting};
+use view::block_clock::BlockClock;
 use view::methods::catalog::{CatalogAsk, Offered};
 use view::methods::{ChainCatalog, Session, Submit};
 use view::prelude::*;
@@ -247,49 +248,84 @@ async fn holds(host: &Host, reader: &Reader, holder: &Holder) -> Result<bool, Er
     })
 }
 
-/// The protocol versions a network recorded: its first, and each its validators took since.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Protocol {
-    pub start: Option<Start>,
-    pub adopted: Vec<Adoption>,
+/// The protocol versions a network recorded, its first and each its validators took since, as they
+/// stand at the tip its node gave right before.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rules {
+    clock: BlockClock,
+    start: Option<Start>,
+    adopted: Vec<Adoption>,
 }
 
-pub async fn protocol(host: &Host) -> Result<Protocol, Error> {
-    let start = host.query(valset_contract::ask::ProtocolStart).await?;
-    let adopted = host
-        .query_all(|page| valset_contract::ask::Upgrades { page })
-        .await?;
-    Ok(Protocol { start, adopted })
+/// The protocol version a network runs, which only [`Rules::in_force`] says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InForce(u64);
+
+/// The protocol version a network runs by a block to come, which only [`Rules::by`] says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ByThen(u64);
+
+pub async fn rules(host: &Host) -> Result<Rules, Error> {
+    let clock = BlockClock::read(host).await?;
+    let start = host.query(valset_contract::ask::ProtocolStart);
+    let adopted = host.query_all(|page| valset_contract::ask::Upgrades { page });
+    let (start, adopted) = futures::try_join!(start, adopted)?;
+    Ok(Rules {
+        clock,
+        start,
+        adopted,
+    })
 }
 
-impl Protocol {
+impl InForce {
+    pub fn reaches(self, version: u64) -> bool {
+        self.0 >= version
+    }
+}
+
+impl ByThen {
+    pub fn reaches(self, version: u64) -> bool {
+        self.0 >= version
+    }
+}
+
+impl Rules {
     fn begins(&self) -> impl Iterator<Item = Activation> {
         let first = self.start.as_ref().and_then(Start::first);
         let adopted = self.adopted.iter().map(|adoption| adoption.upgrade.next);
         first.into_iter().chain(adopted)
     }
 
-    /// The newest decision, begun or not.
-    pub fn latest(&self) -> Option<Activation> {
+    fn at(&self, block: u64) -> u64 {
+        self.begins()
+            .filter(|activation| activation.from <= block)
+            .max_by_key(|activation| activation.from)
+            .map_or(abi::began::FIRST, |activation| activation.version)
+    }
+
+    pub fn clock(&self) -> BlockClock {
+        self.clock
+    }
+
+    pub fn founding(&self) -> Option<&Founding> {
+        self.start.as_ref().map(Start::founding)
+    }
+
+    pub fn in_force(&self) -> InForce {
+        InForce(self.at(self.clock.height))
+    }
+
+    pub fn by(&self, block: u64) -> ByThen {
+        ByThen(self.at(block))
+    }
+
+    pub fn decided(&self) -> Option<Activation> {
         self.begins().max_by_key(|activation| activation.from)
     }
 
-    pub fn in_force(&self, height: u64) -> Option<u64> {
-        self.begins()
-            .filter(|activation| activation.from <= height)
-            .max_by_key(|activation| activation.from)
-            .map(|activation| activation.version)
-    }
-
-    /// The block the newest decision begins at, while it is still to come at `height`. No row moves as
-    /// that block passes, so whoever reads by the rules in force reads again then.
-    pub fn begins_at(&self, height: u64) -> Option<u64> {
-        let latest = self.latest()?;
-        (latest.from > height).then_some(latest.from)
-    }
-
-    pub fn bulks(&self, height: u64) -> bool {
-        self.in_force(height) >= Some(abi::version::Version::Bulk as u64)
+    pub fn next_begin(&self) -> Option<u64> {
+        let decided = self.decided()?;
+        (decided.from > self.clock.height).then_some(decided.from)
     }
 }
 

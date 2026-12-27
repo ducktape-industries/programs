@@ -26,7 +26,7 @@ fn newer_rules_begin() -> (TestAppContext, Held) {
         upgrade: Upgrade {
             previous: Activation {
                 version: RUNNING,
-                from: 0,
+                from: RULES_BEGAN,
             },
             next: Activation {
                 version: RUNNING + 1,
@@ -46,8 +46,8 @@ fn changes_both(cx: &TestAppContext) {
 
 #[test]
 fn rules_that_began_while_nobody_looked_are_those_new_code_is_judged_by() {
-    let (mut cx, _chain) = newer_rules_begin();
-    stands_at(&cx, BEGIN);
+    let (mut cx, chain) = newer_rules_begin();
+    stands_at(&cx, &chain, BEGIN);
     looks_away_and_back(&mut cx);
     press(&mut cx, ALL);
     assert!(!says(&cx, NEEDS_NEWER_RULES), "{:?}", cx.texts());
@@ -58,10 +58,10 @@ fn rules_that_began_while_nobody_looked_are_those_new_code_is_judged_by() {
 #[test]
 fn what_was_judged_by_the_rules_before_is_judged_again_once_the_next_begin() {
     for is_heard_of in [true, false] {
-        let (mut cx, _chain) = newer_rules_begin();
+        let (mut cx, chain) = newer_rules_begin();
         press(&mut cx, ALL);
         reads(&cx, &[NEEDS_NEWER_RULES]);
-        stands_at(&cx, BEGIN);
+        stands_at(&cx, &chain, BEGIN);
         match is_heard_of {
             true => hears_of(&mut cx, BEGIN),
             false => {

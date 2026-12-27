@@ -1,6 +1,7 @@
 //! The newest core this network can take: one a followed network sent, with whether its files are here
 //! yet, else the one the connected node offers (README).
 use release_contract::{Newest as Sent, State, What};
+use valset_contract::protocol::Activation;
 use view::methods::catalog::{CoreBinary, CoreOffer, CorePlatform};
 use view::prelude::*;
 
@@ -78,10 +79,13 @@ struct SentCore {
 }
 
 impl Cores {
-    pub fn newest_for(self, network_protocol: Option<u64>) -> (Newest, Option<Arrival>) {
+    pub fn newest_for(self, decided: Option<Activation>) -> (Newest, Option<Arrival>) {
         let Self { here, sent } = self;
-        let goes_back = |sent: &SentCore| network_protocol.is_some_and(|runs| sent.protocol < runs);
-        match sent.filter(|sent| !goes_back(sent)) {
+        let would_stop_as_they_begin = |sent: &SentCore| {
+            let least = decided.map(|decided| decided.version);
+            least.is_some_and(|least| sent.protocol < least)
+        };
+        match sent.filter(|sent| !would_stop_as_they_begin(sent)) {
             Some(sent) => (in_place_of(here, sent.platforms), sent.arrival),
             None => (here, None),
         }

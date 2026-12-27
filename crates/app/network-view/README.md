@@ -92,7 +92,9 @@ and what a vote would make it:
 | How it looks | Logo | profile `Entries` | profile's own ops (crates/sdk/logo-view) |
 
 A block a setting changes in is said as the time it comes, which each head corrects once it is a minute off
-(`BlockClock::heard`).
+(`BlockClock::heard`). No row moves as that block passes, so the page asks valset anew once it hears of a
+block that an answer it holds calls yet to come (`Network::blocks_to_come`), whatever the tip was when it
+read.
 
 Updates from, Web access and Logo stand only where the network runs release, egress and profile, and are
 read only while the settings are shown. A valset too old to answer `Door` gives both presses, open and

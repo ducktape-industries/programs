@@ -35,7 +35,14 @@ an app that no program fills (`roles` reads who fills each), since programs give
 whom it was published for, over whoever filled it. `lacks` says whether an app that needs another has
 to bring it: a need for an app that fills roles is met by whichever programs fill them.
 
-A network runs several ops as one, whole or not at all, from protocol `abi::version::Version::Bulk`:
-`protocol` reads the versions a network recorded from valset (`ProtocolStart`, `Upgrades`), and
-`Protocol::bulks` says it of one height. `Protocol::begins_at` names the block a decided version is still to
-begin at, since no row moves as it passes.
+`rules` reads the chain's tip, then the protocol versions a network recorded, from valset (`ProtocolStart`,
+`Upgrades`), and holds both. Which rules are in force changes as a block passes and writes nothing, so a
+height from elsewhere names the wrong ones on a network whose rules began in between. valset's own answer
+is no exception: a page asks it as a standing question, which is answered again only once a block writes
+what it read, so its height (`PageResponse::height`) is the block it was last computed at and says nothing
+of now. Read in this order the versions hold every one begun by the tip, since each was taken before it
+began. `Rules::in_force` therefore takes no height and answers an `InForce`, which nothing else can make:
+what goes by the rules of now holds one, and a height or a version read elsewhere does not fit there. A
+page that also says times takes its clock from here (`Rules::clock`), so the two cannot disagree. A block
+to come has a type of its own (`Rules::by`, `ByThen`), and `Rules::decided` is the newest decision, begun
+or not. `Rules::next_begin` names the block it is still to begin at: read them again as it passes.

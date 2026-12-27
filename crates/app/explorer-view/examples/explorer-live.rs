@@ -1,6 +1,6 @@
 //! `cargo run -p explorer-view --example explorer-live`: Explorer in the real app
 //! over a fake node whose blocks carry a few people and chat posts; the dev
-//! account, as the one validator, votes; ada has a change of chat waiting,
+//! account, which claimed the one validator, votes; ada has a change of chat waiting,
 //! beside the vote's adding trade. `READER=none` shows the same network to
 //! a reader whose key votes for no one.
 use chat::{Op, PostPolicy};
@@ -43,6 +43,7 @@ fn main() {
             )?;
         }
         let me = net.me();
+        net.claims_the_validator(me)?;
         let vote = |op: &programs::Op| {
             let motion = Motion::Role {
                 role: abi::role::PROGRAMS.into(),

@@ -405,7 +405,7 @@ fn new_rules_are_a_vote_of_their_own_once_enough_validators_execute_them() {
         press(&mut cx, "the-core");
         press(&mut cx, ASK);
         let begins = Motion::Begin(Begin {
-            previous: activation(RUNNING, 0),
+            previous: activation(RUNNING, RULES_BEGAN),
             version: RUNNING + 1,
         });
         assert_eq!(started(&cx), [(begins, String::new())]);

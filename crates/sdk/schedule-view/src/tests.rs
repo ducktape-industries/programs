@@ -68,34 +68,60 @@ fn a_role_a_network_fills_with_its_own_program_is_never_taken_and_meets_the_need
     assert!(lacks(&town, false, &both));
 }
 
-#[test]
-fn the_protocol_in_force_is_the_last_one_that_took_effect_by_now() {
-    let start = Start::Created(Founding {
+fn tip(height: u64) -> BlockClock {
+    BlockClock {
+        height,
+        ..BlockClock::default()
+    }
+}
+
+fn took_three(height: u64) -> Rules {
+    let previous = Activation {
+        version: 2,
+        from: 0,
+    };
+    let next = Activation {
+        version: 3,
+        from: 129,
+    };
+    let founding = Founding {
         genesis: [0; 32],
         epoch_length: 64,
         version: 2,
-    });
-    let to_three = Adoption {
-        at: 100,
-        upgrade: Upgrade {
-            previous: Activation {
-                version: 2,
-                from: 0,
-            },
-            next: Activation {
-                version: 3,
-                from: 129,
-            },
-        },
     };
-    let mut recorded = Protocol::default();
-    assert_eq!((recorded.latest(), recorded.in_force(500)), (None, None));
-    recorded.start = Some(start);
-    assert_eq!(recorded.in_force(500), Some(2));
-    recorded.adopted.push(to_three);
-    assert_eq!(recorded.in_force(128), Some(2));
-    assert_eq!(recorded.in_force(129), Some(3));
-    assert_eq!(recorded.begins_at(128), Some(129));
-    assert_eq!(recorded.begins_at(129), None);
-    assert_eq!(recorded.latest(), Some(to_three.upgrade.next));
+    Rules {
+        clock: tip(height),
+        start: Some(Start::Created(founding)),
+        adopted: vec![Adoption {
+            at: 100,
+            upgrade: Upgrade { previous, next },
+        }],
+    }
+}
+
+#[test]
+fn the_rules_in_force_are_the_last_that_began_by_the_tip() {
+    let (before, since) = (took_three(128), took_three(129));
+    assert_eq!(
+        (before.in_force(), since.in_force()),
+        (InForce(2), InForce(3))
+    );
+    assert_eq!((before.next_begin(), since.next_begin()), (Some(129), None));
+    assert_eq!((before.by(128), before.by(129)), (ByThen(2), ByThen(3)));
+    let decided = before.decided().map(|decided| decided.version);
+    assert_eq!((decided, since.decided()), (Some(3), before.decided()));
+}
+
+#[test]
+fn a_network_that_recorded_no_rules_runs_the_first() {
+    let unrecorded = Rules {
+        clock: tip(500),
+        start: None,
+        adopted: Vec::new(),
+    };
+    assert_eq!(unrecorded.in_force(), InForce(abi::began::FIRST));
+    assert_eq!(
+        (unrecorded.decided(), unrecorded.next_begin()),
+        (None, None)
+    );
 }

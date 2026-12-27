@@ -1,7 +1,7 @@
 //! What both screens read of the whole network at once: its validators and whom they answer to, what
 //! each setting stands at, and every vote that is open (README).
 use futures::future::try_join_all;
-use schedule_view::{Protocol, Reader, known};
+use schedule_view::{ByThen, Reader, Rules, known};
 use valset_contract::{
     Limits, Motion, NextBlockTime, NextLimits, NextPreparationMemory, QueryPolicy, ask,
 };
@@ -17,7 +17,7 @@ use crate::votes::{self, Vote};
 pub struct Network {
     pub clock: BlockClock,
     pub epoch_length: u64,
-    pub protocol: Protocol,
+    pub rules: Rules,
     pub voices: Vec<Vec<u8>>,
     pub validators: Vec<Validator>,
     pub computers: u64,
@@ -40,7 +40,7 @@ pub struct Values {
     pub door_is_open: Option<bool>,
     pub reading: QueryPolicy,
     pub most_members: Option<u32>,
-    pub block_time: Option<Moving<u64, NextBlockTime>>,
+    pub block_time: Option<Moving<Option<u64>, NextBlockTime>>,
     pub limits: Option<Moving<Option<Limits>, NextLimits>>,
     pub preparing: Option<Moving<u64, NextPreparationMemory>>,
 }
@@ -65,16 +65,9 @@ impl Network {
         self.values.reading == QueryPolicy::Closed
     }
 
-    pub fn runs(&self) -> u64 {
-        let runs = self.protocol.in_force(self.clock.height);
-        runs.unwrap_or_default()
-    }
-
-    pub fn opens_on(&self) -> u64 {
+    pub fn rules_as_the_epoch_closes(&self) -> ByThen {
         let opening = self.next_epoch().unwrap_or(self.clock.height);
-        self.protocol
-            .in_force(opening.saturating_sub(1))
-            .unwrap_or_default()
+        self.rules.by(opening.saturating_sub(1))
     }
 
     pub fn next_epoch(&self) -> Option<u64> {
@@ -89,9 +82,8 @@ impl Network {
         let limits = limits.map(|limits| limits.from);
         let preparing = self.values.preparing.and_then(|memory| memory.next);
         let preparing = preparing.map(|next| next.from);
-        let begins = self.protocol.latest().map(|latest| latest.from);
-        let coming = [next, limits, preparing, begins].into_iter().flatten();
-        coming.filter(move |at| *at > self.clock.height)
+        let begins = self.rules.next_begin();
+        [next, limits, preparing, begins].into_iter().flatten()
     }
 
     pub fn vote(&self, id: &str) -> Option<&Vote> {
@@ -140,7 +132,7 @@ async fn validators(host: &Host) -> Result<Vec<Validator>, Error> {
     Ok(validators)
 }
 
-async fn values(host: &Host, block_ms: u64) -> Result<Values, Error> {
+async fn values(host: &Host) -> Result<Values, Error> {
     let block_time = host.query(ask::BlockTime);
     let limits = host.query(ask::Limits);
     let preparing = host.query(ask::PreparationMemory);
@@ -154,25 +146,21 @@ async fn values(host: &Host, block_ms: u64) -> Result<Values, Error> {
         door_is_open: known(door.await)?.map(|(open,)| open),
         reading: reading.await?,
         most_members: known(most_members.await)?.map(|(members,)| members),
-        block_time: block_time.map(|(now, next)| Moving {
-            now: now.unwrap_or(block_ms),
-            next,
-        }),
+        block_time: block_time.map(|(now, next)| Moving { now, next }),
         limits: limits.map(|(now, next)| Moving { now, next }),
         preparing: preparing.map(|(now, next)| Moving { now, next }),
     })
 }
 
 pub async fn read(host: Host, reader: Reader, picked: Option<String>) -> Result<Network, Error> {
-    let (network, clock) =
-        futures::try_join!(host.ask::<ChainStatus>(()), BlockClock::read(&host))?;
-    let (validators, members, open, protocol, voices, values) = futures::try_join!(
+    let (network, rules, validators, members, open, voices, values) = futures::try_join!(
+        host.ask::<ChainStatus>(()),
+        schedule_view::rules(&host),
         validators(&host),
         host.query(ask::Members),
         votes::read(&host, reader.account),
-        schedule_view::protocol(&host),
         schedule_view::voices(&host, &reader),
-        values(&host, network.block_time_ms),
+        values(&host),
     )?;
     let (needed, mut votes) = open;
     votes.sort_by_key(|vote| !vote.open.waits_on(reader.account));
@@ -182,9 +170,9 @@ pub async fn read(host: Host, reader: Reader, picked: Option<String>) -> Result<
         None => None,
     };
     Ok(Network {
-        clock,
+        clock: rules.clock(),
         epoch_length: network.epoch_length,
-        protocol,
+        rules,
         voices,
         validators,
         computers: members.len() as u64,

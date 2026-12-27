@@ -64,7 +64,6 @@ fn pack() -> Pack {
             ("crosspond/messaging".into(), "x/chat".into()),
         ],
         needed: 1,
-        protocol: abi::began::FIRST,
         ..Pack::default()
     }
 }

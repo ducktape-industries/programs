@@ -161,18 +161,16 @@ impl Core {
 }
 
 pub async fn read(host: Host, reader: Reader) -> Result<Core, Error> {
-    let (clock, protocol, voices, cores) = futures::try_join!(
-        BlockClock::read(&host),
-        schedule_view::protocol(&host),
+    let (rules, voices, cores) = futures::try_join!(
+        schedule_view::rules(&host),
         schedule_view::voices(&host, &reader),
         releases::read(&host, reader.account),
     )?;
-    let network_protocol = protocol.latest().map(|latest| latest.version);
-    let (newest, arrival) = cores.newest_for(network_protocol);
+    let (newest, arrival) = cores.newest_for(rules.decided());
     let offers = newest.offer.commit.as_deref();
     let offers = offers.and_then(schedule_view::code_of);
     let (mut standing, open) = futures::try_join!(
-        standing::read(&host, clock.height, &protocol, &voices, &newest),
+        standing::read(&host, &rules, &voices, &newest),
         open::read(&host, reader.account),
     )?;
     let is_recorded = standing.stands != Stands::Unrecorded;
@@ -192,6 +190,6 @@ pub async fn read(host: Host, reader: Reader) -> Result<Core, Error> {
         offers: offers.as_ref().map(short),
         voices,
         needed: open.needed,
-        clock,
+        clock: rules.clock(),
     })
 }

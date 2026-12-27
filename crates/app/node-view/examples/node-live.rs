@@ -1,19 +1,21 @@
 //! `cargo run -p node-view --example node-live`: Nodes in the real app over a
-//! fake node whose validators are the dev key and a node key on the dev
-//! account's agent, beside a resident; the dev key votes, and the
+//! fake node whose validators are a computer the dev account claimed and one
+//! bob did, beside a resident; the dev account votes, and the
 //! resident's promotion waits.
 use valset::{Motion, Op};
 
 fn main() {
     rig::run(halo_contract::PROGRAM, |net| {
         let me = net.me();
+        net.claims_the_validator(me)?;
         net.submit(me, valset::PROGRAM, &Op::Vote(Motion::Door { open: true }))?;
         let enroll = |host: &str| Op::Enroll {
             address: Some(format!("{host}:4000")),
             halo: format!("{host}:9100"),
             invite: None,
         };
-        let vps = net.agent(me, "validator vps")?;
+        let bob = net.person("bob");
+        let vps = net.agent(bob, "validator vps")?;
         net.submit(vps, valset::PROGRAM, &enroll("10.0.0.3"))?;
         let seat = Motion::Promote {
             key: net.key_of(vps),

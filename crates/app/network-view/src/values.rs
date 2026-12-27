@@ -122,7 +122,11 @@ pub fn stands(network: &Network, setting: Setting) -> Option<String> {
         Setting::MostMembers => values
             .most_members
             .map(|most| design::grouped(u64::from(most))),
-        Setting::BlockTime => values.block_time.map(|time| seconds(time.now)),
+        Setting::BlockTime => {
+            let founded_with = network.clock.block_ms;
+            let now = values.block_time.map(|time| time.now);
+            now.map(|now| seconds(now.unwrap_or(founded_with)))
+        }
         Setting::Limits => values.limits.map(|kept| limits(kept.now)),
         Setting::Preparing => values.preparing.map(|kept| megabytes(kept.now)),
         Setting::Following | Setting::Web | Setting::Logo => None,
@@ -175,16 +179,18 @@ pub fn change(network: &Network, motion: &Motion) -> Option<Change> {
 
 pub fn votable(network: &Network, setting: Setting) -> Votable {
     let values = &network.values;
-    let opens_on = network.opens_on();
-    let (is_known, runs, needs) = match setting {
-        Setting::MostMembers => (values.most_members.is_some(), opens_on, Version::Growth),
-        Setting::BlockTime => (values.block_time.is_some(), opens_on, Version::Growth),
-        Setting::Limits => (values.limits.is_some(), opens_on, Version::Limits),
-        Setting::Preparing => (values.preparing.is_some(), opens_on, Version::Prepared),
-        Setting::Reading => (true, network.runs(), Version::Closed),
+    let by_the_close = |needs: Version| network.rules_as_the_epoch_closes().reaches(needs as u64);
+    let (is_known, has_begun) = match setting {
+        Setting::MostMembers => (values.most_members.is_some(), by_the_close(Version::Growth)),
+        Setting::BlockTime => (values.block_time.is_some(), by_the_close(Version::Growth)),
+        Setting::Limits => (values.limits.is_some(), by_the_close(Version::Limits)),
+        Setting::Preparing => (values.preparing.is_some(), by_the_close(Version::Prepared)),
+        Setting::Reading => {
+            let now = network.rules.in_force();
+            (true, now.reaches(Version::Closed as u64))
+        }
         _ => return Votable::Yes,
     };
-    let has_begun = runs >= needs as u64;
     match (is_known, has_begun) {
         (false, _) => Votable::AfterValset,
         (true, false) => Votable::AfterRules,

@@ -221,9 +221,10 @@ The set is judged as the network will run it, by the judgment release's own chec
   (`judge::stops`);
 - the network runs the protocol version the new code runs since (`ducktape.since`, `judge::since`).
   Code for newer rules waits, and its pane leads to Core, where those begin. Rules begin at a block that
-  writes nothing, so no answer moves then: the plan holds that block (`Pack::rules_begin`), is read again as
-  it passes, and takes the version in force at the block it is read at, never at the one what runs was read
-  at. A check says which version it judged by, and stands no longer than that version does.
+  writes nothing, so no answer moves then: the plan holds that block (`Pack::next_rules_begin`), is read again as
+  it passes, and holds the version in force at the tip read with it, never at the block what runs or what
+  valset recorded was answered at: nothing but schedule-view's `rules` can make one. A check says which
+  version it judged by, and stands no longer than that version does.
 
 An app that breaks one of these stays on the code it runs, and so does every app that needs it. Its pane
 says what has to come first and whether it has come (`Checked::unfit`, `judge::Reason::says`); what the two

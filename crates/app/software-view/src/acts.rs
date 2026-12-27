@@ -484,7 +484,8 @@ impl Software {
         cx.notify();
         let Some(blob) = ask.brings.pop() else {
             let pack = self.pack();
-            let here = pack.and_then(|pack| Some((pack.voting.casts(act.0)?.clone(), pack.bulks)));
+            let here =
+                pack.and_then(|pack| Some((pack.voting.casts(act.0)?.clone(), pack.bulks())));
             let asks = async move {
                 match here {
                     Some((here, bulks)) => voting::cast(&host, &here, bulks, &ask.motion).await,
@@ -545,7 +546,7 @@ async fn asks(host: &Host, ask: Ask) -> Went {
 
 /// The reader's own changes to come, taken back by them: all in one go where the network can.
 async fn cancel(host: &Host, pack: &Pack, cancels: Vec<programs_contract::Op>) -> Went {
-    let at_once = match pack.bulks {
+    let at_once = match pack.bulks() {
         true => cancels.len(),
         false => 1,
     };

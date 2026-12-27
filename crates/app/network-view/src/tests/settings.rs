@@ -161,14 +161,20 @@ fn a_value_that_waits_for_its_block_stands_on_an_open_page_as_that_block_comes()
         millis: 2000,
         from: EPOCH,
     };
-    let (mut cx, held) = settings_on_chain(Net {
-        block_time: Some((None, Some(next))),
-        ..Net::default()
-    });
-    held.borrow_mut().block_time = Some((Some(2000), None));
-    for (height, reads_as) in [(EPOCH - 1, CHANGES_AT), (EPOCH, "2 seconds")] {
-        comes(&mut cx, height, 0);
-        reads(&cx, &[reads_as]);
+    for is_read_again_before_it_hears in [false, true] {
+        let (mut cx, held) = settings_on_chain(Net {
+            block_time: Some((None, Some(next))),
+            ..Net::default()
+        });
+        held.borrow_mut().block_time = Some((Some(2000), None));
+        comes(&mut cx, EPOCH - 1, 0);
+        reads(&cx, &[CHANGES_AT]);
+        stands_unheard_at(&cx, EPOCH);
+        if is_read_again_before_it_hears {
+            reads_again_under_another_key(&mut cx);
+        }
+        comes(&mut cx, EPOCH, 0);
+        reads(&cx, &["2 seconds"]);
     }
 }
 

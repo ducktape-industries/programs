@@ -9289,6 +9289,7 @@ name = "schedule-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "futures",
  "identity-contract",
  "ownership-contract",
  "programs",

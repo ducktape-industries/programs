@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use abi::carrier::Runs;
 use abi::version::Version;
 use futures::future::try_join_all;
-use schedule_view::{Protocol, code_id, code_of, known};
+use schedule_view::{Rules, code_id, code_of, known};
 use valset_contract::protocol::{Activation, Binary, Platform, Source, Turns};
 use view::methods::catalog::{CoreBinary, CoreOffer, CorePlatform};
 use view::methods::{ChainCore, ChainCoreSource, Hosted, Method, refusal};
@@ -212,16 +212,14 @@ async fn halos(host: &Host) -> Result<Vec<halo_contract::Running>, Error> {
 
 pub async fn read(
     host: &Host,
-    height: u64,
-    protocol: &Protocol,
+    rules: &Rules,
     voices: &[Vec<u8>],
     newest: &Newest,
 ) -> Result<Standing, Error> {
-    let recorded = protocol.start.as_ref().zip(protocol.latest());
-    let Some((start, latest)) = recorded else {
+    let Some((founding, decided)) = rules.founding().zip(rules.decided()) else {
         return Ok(unrecorded());
     };
-    let version = latest.version;
+    let version = decided.version;
     let voted = async { known(host.query(valset_contract::ask::Core { version }).await) };
     let turns = async { known(host.query(valset_contract::ask::Turns).await) };
     let decisions = async { known(host.query(valset_contract::ask::Decisions).await) };
@@ -245,11 +243,11 @@ pub async fn read(
         told.runs.read()
     };
     let network = Network {
-        height,
-        latest,
-        nodes_tell: latest.version >= Version::Running as u64,
+        decided,
+        next_begin: rules.next_begin(),
+        nodes_tell: rules.in_force().reaches(Version::Running as u64),
         decisions: decisions.unwrap_or_default(),
-        epoch_length: start.founding().epoch_length,
+        epoch_length: founding.epoch_length,
         voted: voted.flatten().map(|core| named(&core.platforms)),
         validators: validators.iter().map(told).collect(),
     };
@@ -293,7 +291,7 @@ pub async fn read(
         stands,
         nodes,
         halos,
-        begins: protocol.begins_at(height),
+        begins: network.next_begin,
         turning,
         by_each,
         update: goes.map(ByVote::new),
@@ -324,8 +322,8 @@ enum Part {
 }
 
 struct Network {
-    height: u64,
-    latest: Activation,
+    decided: Activation,
+    next_begin: Option<u64>,
     /// Whether each node says on chain what it runs, so the network itself judges a new version.
     nodes_tell: bool,
     decisions: u64,
@@ -373,7 +371,7 @@ impl Network {
     }
 
     fn stands(&self, voices: &[Vec<u8>], newest: &Newest) -> (Stands, Option<Goes>) {
-        if self.latest.from > self.height {
+        if self.next_begin.is_some() {
             return (Stands::Moving, None);
         }
         if let Some(why) = &newest.unread {
@@ -405,7 +403,7 @@ impl Network {
             .collect();
         executes.sort_unstable();
         let spare = executes.len().checked_sub(1)? / 3;
-        Some(executes[spare]).filter(|next| *next > self.latest.version)
+        Some(executes[spare]).filter(|next| *next > self.decided.version)
     }
 
     async fn turning(
@@ -415,8 +413,7 @@ impl Network {
         turns: Option<Turns>,
     ) -> Result<Option<Turning>, Error> {
         let is_decided = matches!(stands, Stands::Unbegun | Stands::Moving);
-        let has_begun = self.latest.from <= self.height;
-        let is_under_way = is_decided && has_begun;
+        let is_under_way = is_decided && self.next_begin.is_none();
         if !is_under_way {
             return Ok(None);
         }
@@ -434,8 +431,8 @@ impl Network {
 
     fn begins(&self, next: u64) -> Goes {
         Goes::Version {
-            runs: self.latest.version,
-            since: self.latest.from,
+            runs: self.decided.version,
+            since: self.decided.from,
             next,
             epoch_length: self.epoch_length,
             vouched: !self.nodes_tell,
@@ -460,7 +457,7 @@ impl Network {
 
     fn first_jump(&self, voices: &[Vec<u8>], offer: &CoreOffer) -> (Stands, Option<Goes>) {
         let is_the_readers = voices.contains(&offer.node);
-        let runs_newer = offer.executes > self.latest.version;
+        let runs_newer = offer.executes > self.decided.version;
         match is_the_readers && runs_newer {
             true => (Stands::Waits, Some(self.begins(offer.executes))),
             false => (Stands::Elsewhere, None),

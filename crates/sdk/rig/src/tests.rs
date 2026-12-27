@@ -350,7 +350,7 @@ fn a_typed_handler_on_the_host_wins_over_the_chain() {
 }
 
 #[test]
-fn a_held_blob_is_put_receipted_by_the_dev_validator_and_served() {
+fn a_held_blob_is_put_receipted_by_the_validator_and_served() {
     let net = Network::new();
     let id = net.hold("pack", b"PACK").unwrap();
     let held: blobs::Reply = net
@@ -408,7 +408,7 @@ fn blob_manifest_answers_what_the_rosters_code_declares() {
 }
 
 #[test]
-fn the_dev_validator_opens_the_door_alone_and_a_person_enrolls_as_a_resident() {
+fn a_person_votes_once_they_claim_the_validator_and_another_enrolls_through_the_door_they_open() {
     let net = Network::new();
     assert_eq!(net.roles(), MockHost::roles());
     let ada = net.person("ada");
@@ -420,6 +420,9 @@ fn the_dev_validator_opens_the_door_alone_and_a_person_enrolls_as_a_resident() {
     let closed = net.submit(ada, valset::PROGRAM, &enroll).unwrap_err();
     assert_eq!(closed.code, program::code::UNAUTHORIZED);
     let open = valset::Op::Vote(valset::Motion::Door { open: true });
+    let unclaimed = net.submit(net.me(), valset::PROGRAM, &open).unwrap_err();
+    assert_eq!(unclaimed.code, program::code::UNAUTHORIZED);
+    net.claims_the_validator(net.me()).unwrap();
     let voted: valset::Voted =
         methods::decode(&net.submit(net.me(), valset::PROGRAM, &open).unwrap()).unwrap();
     assert_eq!(voted, valset::Voted::Enacted);
