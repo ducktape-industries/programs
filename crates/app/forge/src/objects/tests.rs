@@ -2,7 +2,7 @@
 
 use abi::kernel::validators::Limits;
 use gitcore::{Hash, Kind, Object, Objects, Oid, Tag, WriteObjects};
-use program::{BlobId, MockHost, code};
+use program::{BlobId, MockHost, Work, code};
 use runtime::price;
 
 use super::{
@@ -148,6 +148,42 @@ fn a_row_left_behind_does_not_stand_for_an_object_forge_let_go_of() {
     let store = ObjectStore::new(&ctx);
     assert!(!store.has(&id).expect("looked up"));
     assert!(store.link(&id).expect("looked up").is_none());
+}
+
+#[test]
+fn whether_forge_holds_an_object_is_one_row_and_a_link_read_next_is_one_more() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env("forge"));
+    let named = oid(Hash::Sha1, b"named\n");
+    let body = Tag {
+        object: named,
+        kind: Kind::Blob,
+        name: b"v1".to_vec(),
+        tagger: None,
+        message: b"v1\n".to_vec(),
+    }
+    .serialize();
+    let tag = gitcore::oid_of(Hash::Sha1, Kind::Tag, &body).expect("a tag's id");
+    let mut writer = ObjectWriter::new(&ctx, Hash::Sha1);
+    writer
+        .keep(named, Object::new(Kind::Blob, b"named\n".to_vec()))
+        .expect("kept");
+    writer
+        .keep(tag, Object::new(Kind::Tag, body))
+        .expect("kept");
+    writer.flush().expect("flushed");
+    let store = ObjectStore::new(&ctx);
+    let rows = |gets| Work {
+        gets,
+        ..Work::default()
+    };
+    host.borrow_mut().work = Work::default();
+    assert!(store.has(&named).expect("looked up"));
+    assert_eq!(host.borrow().work, rows(1));
+    assert!(store.has(&tag).expect("looked up"));
+    assert_eq!(host.borrow().work, rows(2));
+    assert!(store.link(&tag).expect("looked up").is_some());
+    assert_eq!(host.borrow().work, rows(3));
 }
 
 #[test]

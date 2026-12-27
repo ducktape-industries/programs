@@ -245,6 +245,23 @@ and dismissals are local view state, not notification records or new operations.
 Authors, reviewers and filters are accounts (`Principal`), never keys:
 an account acts through any of its keys.
 
+## What an act or a question may cost
+
+An act costs what it brings or moves and a question what it lists or compares. Neither costs more
+in a repository with a longer history or more branches, changes or folders: development grows, and
+what costs a little of the repository each time is what gives out first. `tests/costs.rs` counts the
+host work (rows read and written, ranges, blobs read) of the usual acts and questions on a small
+repository and on ones grown one way at a time, and fails where one did more. A new op or
+query gets a test there.
+
+One cost follows a folder's width: a tree names all that stands in its folder, and a push asks after
+each name it is to hold. `OBJECTS` answers that with one row a name (two for an object in a pack), and
+nothing looks at the objects themselves. And where a branch left its target is looked up by jumps
+("How a long history is read"), a row or two more where the target is twice as long.
+
+Where anything else grows, keep a row of what it looks up, as the listings below do, rather than a
+bound that stops the walk: a bound only says when the act is refused.
+
 ## What the listings read
 
 A listing reads rows forge keeps, never a repository's refs or changes to count them. Each

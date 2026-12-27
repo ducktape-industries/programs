@@ -88,13 +88,14 @@ pub(crate) type AtDepth = (u64, Vec<u8>);
 /// A row read once is kept, a missing one too.
 type Rows<T> = Rc<RefCell<BTreeMap<Oid, Option<Rc<T>>>>>;
 
-// Its clones read on the one budget it was opened with, and each link it read once is kept: what an
-// object names never changes.
+// Its clones read on the one budget it was opened with, and each link it read and each object it found
+// held is kept: what an object names never changes, and none is let go of while a store reads.
 #[derive(Clone)]
 pub struct ObjectStore<'a> {
     sandbox: &'a QueryCtx,
     left: Option<Rc<Cell<Left>>>,
     links: Rc<RefCell<BTreeMap<Oid, Link>>>,
+    known: Rc<RefCell<BTreeSet<Oid>>>,
     asked: Rc<RefCell<BTreeSet<Oid>>>,
     made: Rows<MadeFrom>,
     spines: Rows<OnSpine>,
@@ -133,6 +134,7 @@ impl<'a> ObjectStore<'a> {
             sandbox,
             left: None,
             links: Rc::default(),
+            known: Rc::default(),
             asked: Rc::default(),
             made: Rows::default(),
             spines: Rows::default(),
@@ -287,12 +289,31 @@ impl<'a> ObjectStore<'a> {
         if let Some(place) = self.place(id)? {
             return Ok(Some(Held::Packed(place)));
         }
+        Ok(self.loose_header(id)?.map(Held::Loose))
+    }
+
+    fn loose_header(&self, id: &Oid) -> gitcore::Result<Option<BlobHeader>> {
         self.spend_row()?;
         let header = self.sandbox.blob_stat(blob_id_of(id));
         if header.is_none() {
             self.spend_fuel(UNHELD)?;
         }
-        Ok(header.map(Held::Loose))
+        Ok(header)
+    }
+
+    // Whether forge's own rows say it holds `id`, loose or in a pack, asked once: a push asks after
+    // every name in each folder it writes, and a walk after each commit it then reads.
+    fn stored(&self, id: &Oid) -> gitcore::Result<bool> {
+        if self.known.borrow().contains(id) {
+            return Ok(true);
+        }
+        self.spend_row()?;
+        let loose = OBJECTS.has(self.sandbox, &id.as_bytes().to_vec());
+        let stored = loose || self.place(id)?.is_some();
+        if stored {
+            self.known.borrow_mut().insert(*id);
+        }
+        Ok(stored)
     }
 
     // Whether the question has `fuel` left for work it has yet to do, which is then counted.
@@ -365,9 +386,7 @@ impl<'a> ObjectStore<'a> {
         let Some(row) = row else {
             return Ok(None);
         };
-        self.spend_row()?;
-        let loose = OBJECTS.has(self.sandbox, &id.as_bytes().to_vec());
-        if !loose && self.place(id)?.is_none() {
+        if !self.stored(id)? {
             return Ok(None);
         }
         let link = link_of(row);
@@ -490,8 +509,10 @@ impl Objects for ObjectStore<'_> {
         }
     }
 
+    // An object stored before `OBJECTS` was kept may stand by its blob alone.
     fn has(&self, id: &Oid) -> gitcore::Result<bool> {
-        Ok(self.linked(id)?.is_some() || self.held(id)?.is_some())
+        let linked = self.links.borrow().contains_key(id);
+        Ok(linked || self.stored(id)? || self.loose_header(id)?.is_some())
     }
 
     fn link(&self, id: &Oid) -> gitcore::Result<Option<Link>> {

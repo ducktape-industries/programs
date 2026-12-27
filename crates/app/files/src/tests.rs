@@ -15,6 +15,7 @@ mod extensions;
 mod file_limit;
 mod folders;
 mod grep;
+mod growth;
 mod guards;
 mod letting_go;
 mod lines;

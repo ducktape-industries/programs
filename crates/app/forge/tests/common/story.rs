@@ -16,6 +16,7 @@ pub const HELD: [(&[u8], u64); 3] = [(TESTER, 1), (b"reviewer", 2), (b"talker", 
 pub struct Rig {
     pub sandbox: MemorySandbox,
     pub height: u64,
+    pub time: u64,
     pub actor: Vec<u8>,
 }
 
@@ -34,6 +35,7 @@ impl Rig {
         let mut rig = Rig {
             sandbox,
             height: 0,
+            time: TIME,
             actor: TESTER.to_vec(),
         };
         rig.execute(&Op::Create {
@@ -53,7 +55,7 @@ impl Rig {
 
     pub fn advance(&mut self) {
         self.height += 1;
-        self.sandbox.chain.at(self.height, TIME);
+        self.sandbox.chain.at(self.height, self.time);
     }
 
     /// The actor's op in a new block, and what it emitted run in its frame;
@@ -61,20 +63,19 @@ impl Rig {
     #[track_caller]
     pub fn execute(&mut self, op: &Op) -> Result<Vec<u8>, program::Error> {
         self.advance();
-        let (actor, height) = (self.actor.clone(), self.height);
-        self.sandbox
-            .forge
-            .attempt(|| signed_op(&self.sandbox, &actor, height, op))
+        self.sandbox.forge.attempt(|| self.signed(op))
     }
 
     /// The refusal of the actor's op, which left forge's store as it was.
     #[track_caller]
     pub fn refused(&mut self, op: &Op) -> program::Error {
         self.advance();
-        let (actor, height) = (self.actor.clone(), self.height);
-        self.sandbox
-            .forge
-            .refused(|| signed_op(&self.sandbox, &actor, height, op))
+        self.sandbox.forge.refused(|| self.signed(op))
+    }
+
+    fn signed(&self, op: &Op) -> Result<Vec<u8>, program::Error> {
+        let actor = Origin::Signed(self.actor.clone());
+        self.sandbox.frame(actor, self.height, self.time, op)
     }
 
     pub fn query(&self, query: &Query) -> Result<Vec<u8>, program::Error> {

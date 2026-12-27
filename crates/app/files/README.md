@@ -233,6 +233,13 @@ notifier also tells which asked paths have ended (`notify.endings`): those nothi
 folder that was deleted leaves the sidebar. It keeps those answers standing, so a page
 rewritten at the same path is titled anew and a commit elsewhere reads nothing.
 
+## What a commit or a question may cost
+
+A commit costs what it changes and a question what it lists, however many commits came before and
+however many files stand in other folders. `src/tests/growth.rs` counts the host work of both on a
+small tree and on ones grown each way, and fails where one did more. A new change or query joins its
+list.
+
 ## The limit on a new file
 
 `SetFileLimit { bytes }`, sent by the validators' vote or an account holding files' name (programs
