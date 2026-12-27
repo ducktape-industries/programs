@@ -143,13 +143,13 @@ fn preview(
 
 /// A glyph button over the picture (SPEC §1.1), the kit's, a finger's
 /// size: on the dark glass with a white glyph, the danger fill while
-/// `off`; over no picture (the camera off), the window's ground in a strong
-/// hairline.
+/// `off`; over no picture (the camera off or in trouble), the window's
+/// ground in a strong hairline.
 fn over_picture<F>(button: IconButton<F>, off: bool, view: &Huddle, theme: &Theme) -> IconButton<F>
 where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
-    match (off, view.camera_off) {
+    match (off, view.is_off(Device::Camera)) {
         (true, _) => button
             .bg(theme.danger)
             .text_color(theme.ink_on(theme.danger)),
@@ -167,12 +167,12 @@ fn mic_toggle(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    let muted = view.muted;
-    let glyph = design::struck_icon(MIC, muted, GLASS_GLYPH);
+    let off = view.is_off(Device::Microphone);
+    let glyph = design::struck_icon(MIC, off, GLASS_GLYPH);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx));
     let name = words::MICROPHONE;
     let button = design::icon_button("huddle-mic", glyph, name, ladder, theme, toggle);
-    over_picture(button.toggled(!muted), muted, view, theme)
+    over_picture(button.toggled(!off), off, view, theme)
 }
 
 fn camera_toggle(
@@ -181,7 +181,7 @@ fn camera_toggle(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    let off = view.camera_off;
+    let off = view.is_off(Device::Camera);
     let glyph = design::struck_icon(VIDEO, off, GLASS_GLYPH);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx));
     let name = words::CAMERA;
@@ -366,7 +366,9 @@ fn record(
 
 /// Hear myself live (SPEC §1.4): refused where the sound loops back into
 /// the microphone (the phone's speaker is a hand's width from it), and the
-/// line under it says so, or what the loop does.
+/// line under it says so, or what the loop does. Until the routes are
+/// listed the line keeps the room of the longest and is not seen: which
+/// one holds is not known yet.
 fn monitor(
     view: &Huddle,
     cx: &mut Context<Huddle>,
@@ -387,7 +389,12 @@ fn monitor(
             cx.notify();
         }),
     );
-    let tone = if loops { theme.warning } else { theme.muted };
+    let unlisted = matches!(view.audio, Loadable::Idle | Loadable::Loading(_));
+    let tone = match (unlisted, loops) {
+        (true, _) => theme.muted.opacity(0.),
+        (false, true) => theme.warning,
+        (false, false) => theme.muted,
+    };
     switch_row(
         ("huddle-monitor-row", words::HEAR_MYSELF),
         (words::hear_myself_line(route), tone),
@@ -437,8 +444,13 @@ fn switch_row(
     design::row(id, ladder, theme)
         .min_h(ladder.row_tall)
         .child(
-            design::row_words(design::row_title(title, ladder, theme))
-                .child(div().text_type(ladder.caption).text_color(tone).child(line)),
+            design::row_words(design::row_title(title, ladder, theme)).child(
+                div()
+                    .id(SharedString::from(format!("{id}-line")))
+                    .text_type(ladder.caption)
+                    .text_color(tone)
+                    .child(line),
+            ),
         )
         .child(switch)
 }

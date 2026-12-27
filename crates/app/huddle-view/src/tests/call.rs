@@ -472,6 +472,35 @@ fn a_ring_is_a_card_on_the_check_and_answer_joins_at_once() {
     assert!(!line.cx.has_text("ada is calling"));
 }
 
+/// The microphone did not start before an earlier huddle, so that one was joined muted. Answering a
+/// ring turns it on all the same: it is asked for again, and what it told then mutes nobody now.
+#[test]
+fn a_ring_answered_turns_on_a_microphone_that_did_not_start_before_the_last_huddle() {
+    let mut line = line(false);
+    let refused = mic(&line);
+    line.tell(&refused, super::status(MediaStatus::Failed));
+    for press in ["huddle-join", "huddle-leave", "huddle-check-private"] {
+        line.cx.simulate_click(press);
+        line.cx.run_until_parked();
+    }
+    assert_eq!(super::toggled(&line.cx, "huddle-mic"), Some(false));
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
+    line.cx.run_until_parked();
+    assert_ne!(mic(&line), refused, "a new piece");
+    assert_eq!(super::toggled(&line.cx, "huddle-mic"), Some(true));
+    assert_eq!(
+        line.pieces().microphone,
+        Some((track(ADAS, "mic/1".into()), false))
+    );
+}
+
 /// The words of `key` a person sees: what waits for a name is in the tree at no opacity.
 fn seen_in(cx: &TestAppContext, key: &str) -> Vec<String> {
     fn walk(cx: &TestAppContext, node: &Node, seen: &mut Vec<String>) {

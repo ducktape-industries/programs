@@ -387,8 +387,8 @@ fn preview(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<D
                 .flex()
                 .justify_center()
                 .gap(design::space::SM)
-                .child(mic_toggle(view.muted, theme.danger, cx))
-                .child(camera_toggle(off, theme.danger, cx)),
+                .child(mic_toggle(view, theme.danger, cx))
+                .child(camera_toggle(view, theme.danger, cx)),
         )
         .children(troubled.then(|| state_card(view, Device::Camera, cx, theme)))
         .child(chip(view, off, theme))
@@ -434,7 +434,8 @@ fn mic_piece(view: &Huddle, cx: &mut Context<Huddle>) -> view::Microphone {
     }
 }
 
-/// A 32 px glass toggle over the picture: danger-filled while off.
+/// A 32 px glass toggle over the picture: danger-filled while off or in
+/// trouble.
 fn glass_toggle(
     id: &'static str,
     glyph: &'static str,
@@ -462,23 +463,23 @@ fn glass_toggle(
         .child(design::struck_icon(glyph, off, design::rem(16.)))
 }
 
-fn mic_toggle(muted: bool, danger: Hsla, cx: &mut Context<Huddle>) -> Stateful<Div> {
+fn mic_toggle(view: &Huddle, danger: Hsla, cx: &mut Context<Huddle>) -> Stateful<Div> {
     glass_toggle(
         "huddle-mic",
         MIC,
         words::MICROPHONE,
-        muted,
+        view.is_off(Device::Microphone),
         danger,
         cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx)),
     )
 }
 
-fn camera_toggle(off: bool, danger: Hsla, cx: &mut Context<Huddle>) -> Stateful<Div> {
+fn camera_toggle(view: &Huddle, danger: Hsla, cx: &mut Context<Huddle>) -> Stateful<Div> {
     glass_toggle(
         "huddle-camera",
         VIDEO,
         words::CAMERA,
-        off,
+        view.is_off(Device::Camera),
         danger,
         cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx)),
     )
@@ -983,7 +984,10 @@ fn state_card(
         .gap(design::space::SM)
         .p(design::space::BLOCK)
         .text_center()
-        .child(design::icon(trouble_glyph(&state.status), design::rem(20.)).text_color(theme.muted))
+        .child(
+            design::icon(trouble_glyph(device, &state.status), design::rem(20.))
+                .text_color(theme.muted),
+        )
         .child(
             div()
                 .text_size(design::text::BODY)
@@ -1005,12 +1009,13 @@ fn state_card(
 
 /// What fixes a device's trouble: Open Settings where the host can open
 /// them, Try again, and on the check, for a missing device, joining
-/// without it.
+/// without it; in the room, keeping it off.
 fn actions(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
     let prefix = look::fixes_id(device);
     let open_settings =
         cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.open_settings(device, cx));
-    let try_again = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.retry(cx));
+    let try_again =
+        cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.retry(device, cx));
     let without = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
         view.do_without(device);
         join(view, window, cx)
@@ -1019,7 +1024,9 @@ fn actions(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Them
     let pointer = &design::POINTER;
     div()
         .flex()
+        .flex_wrap()
         .items_center()
+        .justify_center()
         .gap(design::space::SM)
         .when(view.settings_page(device).is_some(), |row| {
             let open = design::button(
@@ -1047,6 +1054,29 @@ fn actions(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Them
             );
             row.child(join.kind(design::Kind::Quiet))
         })
+        .when(view.screen == Screen::Room, |row| {
+            row.child(kept_off(device, cx, theme))
+        })
+}
+
+/// Keep it off, quiet: `device`'s trouble in the room let be.
+fn kept_off(device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoElement {
+    let id = format!("{}-off", look::fixes_id(device));
+    let keep_off = keeps_off(device, cx);
+    design::button(id, words::KEEP_OFF, &design::POINTER, theme, keep_off)
+        .named(words::keep_off(device))
+        .kind(design::Kind::Quiet)
+}
+
+/// A press that keeps a device in trouble off, the keys back in the room.
+fn keeps_off(
+    device: Device,
+    cx: &mut Context<Huddle>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<> {
+    cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
+        view.keep_off(device, cx);
+        window.focus(ROOM);
+    })
 }
 
 // ---------- the room ----------
@@ -1375,12 +1405,6 @@ fn tile(
         )
 }
 
-/// The microphone's control draws it off, slashed on the danger fill:
-/// muted, or in trouble.
-fn mic_off(view: &Huddle) -> bool {
-    view.muted || view.troubled(Device::Microphone)
-}
-
 /// The muted or the speaking mark your chip carries, named for a reader.
 fn mark(view: &Huddle, speaking: bool) -> Option<Stateful<Div>> {
     match (view.muted, speaking) {
@@ -1432,7 +1456,9 @@ fn room_chip(view: &Huddle, speaking: bool) -> Div {
 }
 
 /// The room's bar: its name and clock, the microphone and camera with
-/// their menus, Invite, Leave, and who is here.
+/// their menus, Invite, Leave, and who is here. A microphone in trouble is
+/// tried again or kept off beside its control; a bar short of words leaves
+/// out Try again, which a press of the control is too.
 fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
     let worded = view.desk.bar_fit.worded(&bar_content(view));
     let title = div()
@@ -1471,10 +1497,11 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
             false => design::space::MD,
         })
         .child(split(view, Device::Microphone, cx, theme))
-        .children(
-            view.troubled(Device::Microphone)
-                .then(|| retry(Device::Microphone, cx, theme)),
-        )
+        .when(view.troubled(Device::Microphone), |controls| {
+            controls
+                .children(worded.then(|| retry(Device::Microphone, cx, theme)))
+                .child(kept_off(Device::Microphone, cx, theme))
+        })
         .child(split(view, Device::Camera, cx, theme))
         .children(view.screen_hosted.then(|| share_toggle(view, cx, theme)))
         .child(call::invite(view, worded, cx, theme))
@@ -1734,39 +1761,38 @@ fn float_strip(
             main.into_iter()
                 .fold(named, |named, who| view.once_named(named, who)),
         );
+    let mic_off = view.is_off(Device::Microphone);
+    let camera_off = view.is_off(Device::Camera);
     let controls = div()
         .flex()
         .flex_none()
         .gap(design::space::XS)
         .child(
             small(
-                (
-                    "huddle-mic",
-                    design::struck_icon(MIC, mic_off(view), SMALL_GLYPH),
-                ),
+                ("huddle-mic", design::struck_icon(MIC, mic_off, SMALL_GLYPH)),
                 words::MICROPHONE,
                 true,
-                mic_off(view),
+                mic_off,
                 &theme_,
                 cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx)),
             )
             .aria_keyshortcuts("M")
-            .aria_toggled((!view.muted).into()),
+            .aria_toggled((!mic_off).into()),
         )
         .child(
             small(
                 (
                     "huddle-camera",
-                    design::struck_icon(VIDEO, view.camera_off, SMALL_GLYPH),
+                    design::struck_icon(VIDEO, camera_off, SMALL_GLYPH),
                 ),
                 words::CAMERA,
                 true,
-                view.camera_off,
+                camera_off,
                 &theme_,
                 cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx)),
             )
             .aria_keyshortcuts("V")
-            .aria_toggled((!view.camera_off).into()),
+            .aria_toggled((!camera_off).into()),
         )
         .children(view.screen_hosted.then(|| {
             small(
@@ -1860,12 +1886,23 @@ fn glass_line(id: &'static str) -> Stateful<Div> {
 fn trouble_line(view: &Huddle, device: Device, cx: &mut Context<Huddle>) -> Stateful<Div> {
     let state = view.state(device);
     let (title, _) = words::trouble(device, state);
-    let (line, again) = match device {
-        Device::Camera => ("huddle-camera-trouble", "huddle-camera-retry"),
-        Device::Microphone => ("huddle-microphone-trouble", "huddle-microphone-retry"),
+    let (line, again, off) = match device {
+        Device::Camera => (
+            "huddle-camera-trouble",
+            "huddle-camera-retry",
+            "huddle-camera-off",
+        ),
+        Device::Microphone => (
+            "huddle-microphone-trouble",
+            "huddle-microphone-retry",
+            "huddle-microphone-off",
+        ),
     };
     glass_line(line)
-        .child(design::icon(trouble_glyph(&state.status), LINE_GLYPH))
+        .child(design::icon(
+            trouble_glyph(device, &state.status),
+            LINE_GLYPH,
+        ))
         .child(div().flex_1().min_w(px(0.)).child(title))
         .child(
             div()
@@ -1880,18 +1917,40 @@ fn trouble_line(view: &Huddle, device: Device, cx: &mut Context<Huddle>) -> Stat
                 .role(Role::Button)
                 .aria_label(words::try_again(device))
                 .focusable()
-                .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.retry(cx)))
+                .on_click(
+                    cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| {
+                        view.retry(device, cx)
+                    }),
+                )
                 .child(words::TRY_AGAIN),
         )
+        .child(line_close(off, words::keep_off(device)).on_click(keeps_off(device, cx)))
 }
 
-/// Try again, quiet: both pieces opened again, the lists read again.
+/// The close at the end of a line over the strip.
+fn line_close(id: &'static str, name: impl Into<SharedString>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .size(px(22.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .role(Role::Button)
+        .aria_label(name)
+        .focusable()
+        .child(design::icon(CLOSE, LINE_GLYPH))
+}
+
+/// Try again, quiet: `device` opened again, the lists read again.
 fn retry(device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoElement {
     let id = match device {
         Device::Camera => "huddle-camera-retry",
         Device::Microphone => "huddle-microphone-retry",
     };
-    let try_again = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.retry(cx));
+    let try_again =
+        cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.retry(device, cx));
     design::button(id, words::TRY_AGAIN, &design::POINTER, theme, try_again)
         .named(words::try_again(device))
         .kind(design::Kind::Quiet)
@@ -1911,39 +1970,27 @@ fn no_keep_on_top_line(cx: &mut Context<Huddle>) -> Stateful<Div> {
                 .child("Wayland: no keep-on-top here."),
         )
         .child(
-            div()
-                .id("huddle-no-keep-on-top-close")
-                .size(px(22.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .role(Role::Button)
-                .aria_label("Close")
-                .focusable()
-                .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| {
+            line_close("huddle-no-keep-on-top-close", "Close").on_click(cx.listener(
+                |view: &mut Huddle, _: &ClickEvent, _, cx| {
                     view.no_keep_on_top_line = false;
                     cx.notify();
-                }))
-                .child(design::icon(CLOSE, design::rem(12.))),
+                },
+            )),
         )
 }
 
 /// A device's split control in the room's bar: its toggle, and the caret
 /// that opens its menu upward (the microphone's lists the speakers too).
-/// The toggle is danger-filled while off; the microphone's while in trouble
-/// too, its trouble told to assistive technology (the camera's trouble is
-/// its tile's card).
+/// The toggle is danger-filled while off or in trouble, the trouble told to
+/// assistive technology.
 fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
     let theme = *theme;
-    let (id, name, key, off, alarm, which, caret_id, caret_name) = match device {
+    let off = view.is_off(device);
+    let (id, name, key, which, caret_id, caret_name) = match device {
         Device::Microphone => (
             "huddle-mic",
             words::MICROPHONE,
             "M",
-            view.muted,
-            mic_off(view),
             Which::Sound,
             "huddle-mic-menu",
             "Choose microphone and speaker",
@@ -1952,8 +1999,6 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
             "huddle-camera",
             words::CAMERA,
             "V",
-            view.camera_off,
-            view.camera_off,
             Which::Kind(Kind::Camera),
             "huddle-camera-menu",
             "Choose camera",
@@ -1963,8 +2008,9 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
         Device::Microphone => MIC,
         Device::Camera => VIDEO,
     };
-    let trouble = (device == Device::Microphone && view.troubled(device))
-        .then(|| words::trouble(device, &view.mic_state).0);
+    let trouble = view
+        .troubled(device)
+        .then(|| words::trouble(device, view.state(device)).0);
     let expanded = view.menu.is_some_and(|menu| menu.which == which);
     let drawn = div()
         .w(CARET_WIDTH)
@@ -2016,7 +2062,7 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .map(|main| match alarm {
+                .map(|main| match off {
                     true => main.bg(theme.danger).text_color(theme.ink_on(theme.danger)),
                     false => main
                         .text_color(theme.foreground)
@@ -2035,7 +2081,7 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
                     },
                 ))
                 .motion(design::eases(design::CHANGE))
-                .child(design::struck_icon(glyph, alarm, design::rem(16.))),
+                .child(design::struck_icon(glyph, off, design::rem(16.))),
         )
         .child(caret);
     anchor(caret_id, split, cx)

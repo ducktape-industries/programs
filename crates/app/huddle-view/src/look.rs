@@ -1,7 +1,7 @@
 //! What both designs draw alike, once. Over the camera's picture the
 //! picture is the ground, so what sits on it is dark glass with white
 //! words, not the theme's; the glyphs both trees draw for the same thing;
-//! the glyph a camera's trouble shows; and your face while the camera is
+//! the glyph a device's trouble shows; and your face while the camera is
 //! off. The desktop's tree (`ui`) and the phone's (`ui::phone`) both read
 //! these; neither draws them its own way.
 use view::prelude::*;
@@ -95,11 +95,14 @@ pub(crate) fn fixes_id(device: Device) -> &'static str {
     }
 }
 
-/// The glyph a camera's trouble shows.
-pub(crate) fn trouble_glyph(status: &MediaStatus) -> &'static str {
-    match status {
-        MediaStatus::NoDevice | MediaStatus::Gone => CAMERA_OFF,
-        MediaStatus::Busy => VIDEO_OFF,
+/// The glyph `device`'s trouble shows.
+pub(crate) fn trouble_glyph(device: Device, status: &MediaStatus) -> &'static str {
+    match (status, device) {
+        (MediaStatus::NoDevice | MediaStatus::Gone, Device::Camera) => CAMERA_OFF,
+        (MediaStatus::Busy, Device::Camera) => VIDEO_OFF,
+        (MediaStatus::NoDevice | MediaStatus::Gone | MediaStatus::Busy, Device::Microphone) => {
+            MIC_OFF
+        }
         _ => ALERT,
     }
 }

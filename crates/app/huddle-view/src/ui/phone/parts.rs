@@ -204,9 +204,7 @@ fn opening(ladder: &Ladder) -> Stateful<Div> {
 }
 
 /// A camera in trouble: the kit's empty state on the raised ground behind
-/// it (its glyph, title and line), and what fixes it under them. In the
-/// room the person has joined already: a missing camera says no word of
-/// joining.
+/// it (its glyph, title and line), and what fixes it under them.
 fn trouble(
     view: &Huddle,
     cx: &mut Context<Huddle>,
@@ -215,11 +213,7 @@ fn trouble(
 ) -> Stateful<Div> {
     let state = &view.camera_state;
     let (title, text) = words::phone_trouble(Device::Camera, state);
-    let text = match (&state.status, view.screen) {
-        (MediaStatus::NoDevice, Screen::Room) => String::new(),
-        _ => text,
-    };
-    let glyph = look::trouble_glyph(&state.status);
+    let glyph = look::trouble_glyph(Device::Camera, &state.status);
     design::empty_state("huddle-camera-trouble", glyph, title, text, ladder, theme).child(
         fixes(view, Device::Camera, cx, ladder, theme)
             .mt(design::space::SM)
@@ -230,7 +224,8 @@ fn trouble(
 /// What fixes `device`'s trouble, in a row that wraps: Open Settings where
 /// the host says its settings can (a refused device), Try again (a grant in
 /// Settings does not reopen a piece let go), and on the check, for a phone
-/// without the device, joining without it. The caller places the row.
+/// without the device, joining without it; in the room, keeping it off. The
+/// caller places the row.
 pub(super) fn fixes(
     view: &Huddle,
     device: Device,
@@ -242,7 +237,10 @@ pub(super) fn fixes(
     let id = |what: &str| format!("{prefix}-{what}");
     let open_settings =
         cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.open_settings(device, cx));
-    let try_again = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.retry(cx));
+    let try_again =
+        cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.retry(device, cx));
+    let keep_off =
+        cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.keep_off(device, cx));
     let without = cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| {
         view.do_without(device);
         view.enter_room(cx)
@@ -275,5 +273,13 @@ pub(super) fn fixes(
                 without,
             );
             row.child(join.small().kind(ButtonKind::Quiet))
+        })
+        .when(view.screen == Screen::Room, |row| {
+            let off = design::button(id("off"), words::KEEP_OFF, ladder, theme, keep_off);
+            row.child(
+                off.named(words::keep_off(device))
+                    .small()
+                    .kind(ButtonKind::Quiet),
+            )
         })
 }

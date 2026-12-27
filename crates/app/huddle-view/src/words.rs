@@ -139,6 +139,12 @@ pub(crate) fn try_again(device: Device) -> String {
     format!("{TRY_AGAIN} with the {}", named(device))
 }
 
+/// What lets a device's trouble in the room be: the device stays off.
+pub(crate) const KEEP_OFF: &str = "Keep it off";
+pub(crate) fn keep_off(device: Device) -> String {
+    format!("Keep the {} off", named(device))
+}
+
 fn named(device: Device) -> &'static str {
     match device {
         Device::Camera => "camera",
@@ -585,10 +591,7 @@ pub(crate) fn trouble(device: Device, state: &MediaState) -> (&'static str, Stri
             } else {
                 "No microphone found"
             },
-            match camera {
-                true => "Plug one in, or join with your microphone only.".into(),
-                false => "Plug one in, or join with your camera only.".into(),
-            },
+            "Plug one in, then try again.".into(),
         ),
         MediaStatus::Gone => (
             if camera {
@@ -655,7 +658,7 @@ pub(crate) fn phone_trouble(device: Device, state: &MediaState) -> (&'static str
         ),
         MediaStatus::NoDevice => (
             either("No camera on this device", "No microphone on this device"),
-            either("Join with your microphone only.", "").into(),
+            String::new(),
         ),
         MediaStatus::Failed | MediaStatus::Unsupported => {
             (called(device, &state.status), detail_or(state, ""))

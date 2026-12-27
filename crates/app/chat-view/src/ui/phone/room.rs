@@ -90,13 +90,13 @@ pub(super) fn screen(
             None => page,
         },
     };
-    let live = chat.huddles.room.as_ref().map(|placed| {
+    let live = chat.huddles.room.as_ref().map(|live| {
         div()
             .id("chat-room-huddle-live")
             .px(design::space::BLOCK)
             .text_size(design::text::SECONDARY)
             .text_color(theme.success)
-            .child(words::huddle_live(placed.joined))
+            .child(crate::huddles::line(live))
             .into_any_element()
     });
     let line = crate::ui::widget::line(chat, cx, theme, ladder).map(|line| {
@@ -156,7 +156,7 @@ fn info(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> 
     .into_any_element()
 }
 
-/// The room's huddle: start one, or join the one live, in huddle's view.
+/// The room's huddle: start one, join the one live, or go back to it, in huddle's view.
 fn huddle(
     chat: &Chat,
     cx: &mut Context<Chat>,

@@ -318,12 +318,12 @@ fn header(
                 .child(line)
         });
     let seal_line = seal_line(chat, theme);
-    let huddle_line = chat.huddles.room.as_ref().map(|placed| {
+    let huddle_line = chat.huddles.room.as_ref().map(|live| {
         div()
             .id("chat-room-huddle-live")
             .text_size(design::text::SECONDARY)
             .text_color(theme.success)
-            .child(words::huddle_live(placed.joined))
+            .child(crate::huddles::line(live))
     });
     let named = div()
         .flex_1()

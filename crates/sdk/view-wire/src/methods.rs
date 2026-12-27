@@ -4005,8 +4005,8 @@ impl Capability {
                 "카메라 화면을 보여 줍니다. 그리는 것은 앱이고, 뷰는 보지 못합니다",
             ),
             Self::Microphone => (
-                "uses your microphone and speakers: the app records and plays, and no sound reaches the view but a recording it says it keeps",
-                "마이크와 스피커를 씁니다. 녹음과 재생은 앱이 하고, 녹음을 가진다고 밝힌 뷰만 그 녹음을 받습니다",
+                "uses your microphone and speakers: the app records and plays, and the view gets no sound unless another line here says it keeps recordings",
+                "마이크와 스피커를 씁니다. 녹음과 재생은 앱이 하고, 녹음을 가진다는 줄이 여기 따로 없으면 뷰는 소리를 받지 못합니다",
             ),
             Self::Recording => (
                 "records your voice when you press to, and keeps the recording to send",
@@ -4029,8 +4029,8 @@ impl Capability {
                 "누르면 작업과 별개로 내 이름으로 메시지에 서명하고, 이 기기의 키로 그 프로그램의 암호화된 그룹을 열고 잠급니다",
             ),
             Self::Voice => (
-                "makes voice calls with your microphone and speakers: the app records and plays, the view never hears it",
-                "마이크와 스피커로 음성 통화를 합니다. 녹음과 재생은 앱이 하고, 뷰는 듣지 못합니다",
+                "makes voice calls with your microphone and speakers: the app records and plays, and the view never hears the call",
+                "마이크와 스피커로 음성 통화를 합니다. 녹음과 재생은 앱이 하고, 뷰는 통화를 듣지 못합니다",
             ),
             Self::Sound => (
                 "plays sound files on your speakers",

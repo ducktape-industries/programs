@@ -171,12 +171,7 @@ fn active(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Them
 }
 
 fn public(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Div {
-    let refresh = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.refresh_public(cx));
-    let head = design::section_head("huddle-public-head", "Public huddles", ladder, theme).child(
-        design::button("huddle-public-refresh", "Refresh", ladder, theme, refresh)
-            .kind(Kind::Quiet)
-            .small(),
-    );
+    let head = design::section_head("huddle-public-head", "Public huddles", ladder, theme);
     let rows: Vec<_> = (view.entry.rooms.iter().flat_map(Paged::rows))
         .map(|room| room_row(view, room, cx, ladder, theme))
         .collect();

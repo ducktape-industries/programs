@@ -534,12 +534,12 @@ fn mic_toggle(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    let off = view.muted || view.troubled(Device::Microphone);
+    let off = view.is_off(Device::Microphone);
     let glyph = design::struck_icon(MIC, off, ladder.icon);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx));
     let name = words::MICROPHONE;
     let button = design::icon_button("huddle-mic", glyph, name, ladder, theme, toggle);
-    square(button.toggled(!view.muted), off, ladder, theme)
+    square(button.toggled(!off), off, ladder, theme)
 }
 
 fn camera_toggle(
@@ -548,7 +548,7 @@ fn camera_toggle(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    let off = view.camera_off;
+    let off = view.is_off(Device::Camera);
     let glyph = design::struck_icon(VIDEO, off, ladder.icon);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx));
     let name = words::CAMERA;

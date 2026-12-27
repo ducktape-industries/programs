@@ -162,11 +162,6 @@ impl Huddle {
         );
     }
 
-    pub(crate) fn refresh_public(&mut self, cx: &mut Context<Self>) {
-        self.follow_entry(cx);
-        cx.notify();
-    }
-
     pub(crate) fn more_public(&mut self, cx: &mut Context<Self>) {
         if let Some(rooms) = &mut self.entry.rooms {
             rooms.more(cx);

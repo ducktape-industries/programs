@@ -826,6 +826,64 @@ fn trouble_is_said_and_retried() {
     assert!(camera_piece(&cx).is_none(), "joined without the camera");
 }
 
+/// The person said no to both devices: each control is drawn off, and a
+/// press starts that device again and leaves the other be, on the check, in
+/// the room and in the small window.
+#[test]
+fn a_device_that_did_not_start_is_drawn_off_and_a_press_starts_it_alone() {
+    let in_the_room = || {
+        let (mut cx, ..) = opened();
+        cx.simulate_click("huddle-join");
+        cx.run_until_parked();
+        cx
+    };
+    for mut cx in [opened().0, in_the_room(), in_a_small_window()] {
+        let (camera, ..) = camera_piece(&cx).unwrap();
+        let microphone = mic_key(&cx);
+        for piece in [camera.clone(), microphone.clone()] {
+            cx.simulate_media_state(piece, status(MediaStatus::Failed));
+        }
+        for control in ["huddle-mic", "huddle-camera"] {
+            assert_eq!(struck(&cx, control), [true], "{control}");
+            assert_eq!(toggled(&cx, control), Some(false), "{control}");
+        }
+        cx.simulate_click("huddle-camera");
+        cx.run_until_parked();
+        assert_ne!(camera_piece(&cx).unwrap().0, camera, "a new piece");
+        assert!(mic_piece(&cx).is_none(), "the microphone is not asked for");
+        assert_eq!(toggled(&cx, "huddle-camera"), Some(true));
+        cx.simulate_click("huddle-mic");
+        cx.run_until_parked();
+        assert_ne!(mic_key(&cx), microphone, "a new piece");
+        assert_eq!(toggled(&cx, "huddle-mic"), Some(true));
+    }
+}
+
+/// What the person said no to on the check is off in the room, where its
+/// trouble is not said again and nothing asks for it until its press.
+#[test]
+fn a_device_that_did_not_start_on_the_check_is_off_in_the_room() {
+    let (mut cx, ..) = opened();
+    let (camera, ..) = camera_piece(&cx).unwrap();
+    let microphone = mic_key(&cx);
+    for piece in [camera, microphone] {
+        cx.simulate_media_state(piece, status(MediaStatus::Failed));
+    }
+    cx.simulate_click("huddle-join");
+    cx.run_until_parked();
+    assert!(camera_piece(&cx).is_none());
+    assert!(mic_piece(&cx).is_none());
+    assert!(!cx.has_text("The camera did not start"));
+    assert!(cx.find("huddle-microphone-retry").is_none());
+    for control in ["huddle-mic", "huddle-camera"] {
+        assert_eq!(toggled(&cx, control), Some(false), "{control}");
+        cx.simulate_click(control);
+        cx.run_until_parked();
+        assert_eq!(toggled(&cx, control), Some(true), "{control}");
+    }
+    assert!(camera_piece(&cx).is_some() && mic_piece(&cx).is_some());
+}
+
 /// In the room a camera that is not found says so, with Try again, and
 /// offers no "Join without camera": the person has joined already.
 #[test]
@@ -986,6 +1044,26 @@ fn a_microphone_in_trouble_in_the_room_says_so() {
         Some("The microphone went away")
     );
     cx.simulate_click("huddle-microphone-retry");
+    cx.run_until_parked();
+    assert_ne!(mic_key(&cx), key, "a new piece");
+
+    let key = mic_key(&cx);
+    cx.simulate_media_state(key.clone(), status(MediaStatus::Gone));
+    cx.simulate_bounds("huddle-bar-title-at", (0., 452.), (110., 48.));
+    cx.simulate_bounds("huddle-bar-controls-at", (110., 452.), (560., 48.));
+    cx.simulate_bounds("huddle-bar-at", (0., 452.), (560., 48.));
+    cx.run_until_parked();
+    assert!(
+        cx.find("huddle-microphone-retry").is_none(),
+        "short of room"
+    );
+    cx.simulate_click("huddle-microphone-off");
+    cx.run_until_parked();
+    assert!(cx.find("huddle-microphone-off").is_none());
+    assert_eq!(cx.interactivity("huddle-mic").aria.description, None);
+    assert_eq!(toggled(&cx, "huddle-mic"), Some(false));
+    assert!(mic_piece(&cx).is_none(), "kept off");
+    cx.simulate_click("huddle-mic");
     cx.run_until_parked();
     assert_ne!(mic_key(&cx), key, "a new piece");
 
@@ -1518,6 +1596,25 @@ fn what_the_small_window_says_stands_line_under_line() {
         assert_eq!(style.position, None, "{line} takes its room of the others");
         assert_eq!(style.inset.bottom, None, "{line}");
     }
+}
+
+/// The trouble a small window says stands over the picture: it closes, the
+/// device kept off, and its control starts it again.
+#[test]
+fn a_device_in_trouble_in_the_small_window_can_be_kept_off() {
+    let mut cx = in_a_small_window();
+    let microphone = mic_key(&cx);
+    cx.simulate_media_state(microphone.clone(), status(MediaStatus::NoDevice));
+    let line = format!("{:?}", cx.find("huddle-microphone-trouble"));
+    assert!(line.contains("icons/mic-off.svg"), "{line}");
+    cx.simulate_click("huddle-microphone-off");
+    cx.run_until_parked();
+    assert!(cx.find("huddle-microphone-trouble").is_none());
+    assert_eq!(toggled(&cx, "huddle-mic"), Some(false));
+    assert!(mic_piece(&cx).is_none());
+    cx.simulate_click("huddle-mic");
+    cx.run_until_parked();
+    assert_ne!(mic_key(&cx), microphone, "a new piece");
 }
 
 #[test]

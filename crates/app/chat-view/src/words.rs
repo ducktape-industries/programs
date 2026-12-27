@@ -160,8 +160,12 @@ pub(crate) const HUDDLE: &str = "Huddle";
 pub(crate) fn join_huddle(joined: u64) -> String {
     format!("Join huddle \u{b7} {joined}")
 }
+pub(crate) const RETURN_TO_HUDDLE: &str = "Return to huddle";
 pub(crate) fn huddle_live(joined: u64) -> String {
     format!("A huddle is live \u{b7} {joined} in it")
+}
+pub(crate) fn in_this_huddle(joined: u64) -> String {
+    format!("You're in this huddle \u{b7} {joined} in it")
 }
 pub(crate) fn in_this_thread(verb: &str) -> String {
     format!("{verb} in this thread")

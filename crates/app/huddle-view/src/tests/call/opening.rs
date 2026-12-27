@@ -155,9 +155,12 @@ fn calling_an_agent_stands_in_its_place_before_the_call_has_started() {
     assert!(!disabled(&line.cx, "huddle-call-agent"));
 }
 
+/// Nobody presses anything for it: the list is the one that stands.
 #[test]
-fn a_refresh_keeps_the_public_huddles_on_screen_while_they_are_read() {
+fn the_public_huddles_follow_what_starts_and_ends() {
     let mut line = line(false);
+    browsing(&mut line);
+    assert!(line.cx.has_text("No public huddles right now."));
     line.block(
         ADA,
         Op::StartPublic {
@@ -165,13 +168,31 @@ fn a_refresh_keeps_the_public_huddles_on_screen_while_they_are_read() {
             title: None,
         },
     );
-    browsing(&mut line);
     let row = format!("huddle-public-join-{ADAS}");
-    assert!(line.cx.find(&row).is_some());
-    line.cx.host().never::<Ask<Calls>>();
-    line.cx.simulate_click("huddle-public-refresh");
-    line.cx.run_until_parked();
     assert!(line.cx.find(&row).is_some(), "{:?}", line.cx.texts());
+    line.block(ADA, Op::End { call: ADAS.into() });
+    assert!(line.cx.find(&row).is_none(), "{:?}", line.cx.texts());
+}
+
+/// Others count who is in the room by their microphones' tracks, so one
+/// refused on the check is up in the call, muted.
+#[test]
+fn whoever_joins_without_a_microphone_is_there_muted() {
+    let mut line = line(false);
+    line.route.send("place/lobby".into());
+    line.cx.run_until_parked();
+    let refused = mic(&line);
+    let failed = super::super::status(MediaStatus::Failed);
+    line.tell(&refused, failed);
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    let microphone = line.pieces().microphone;
+    assert_eq!(
+        microphone,
+        Some((track(MINTED, "mic/1".into()), true)),
+        "{:?}",
+        line.cx.texts()
+    );
 }
 
 fn says_what_a_press_does(line: &mut Line, words: &str) {

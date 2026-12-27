@@ -125,6 +125,17 @@ resized or your phone turned: what is kept is how large the picture is drawn
 and never how its pixels are scaled. One whose size the app does not say is
 drawn whole.
 
+## A device that did not start
+
+A camera or a microphone that was refused, is missing, is in use or went away
+is off, and its control draws it so, until a press of it, which starts that
+device and asks nothing of the other. One that did not start on the check is
+off as you join, so what a person said no to is not asked again by itself; in
+the room its trouble can be let be, the device kept off. Answering a ring turns
+on a microphone an earlier call left off, and asks for it again. In a call your
+microphone's track is up all the same, muted: others count you in the room by
+it.
+
 ## Through which node
 
 A person's app is connected to one node, which carries their voice to the

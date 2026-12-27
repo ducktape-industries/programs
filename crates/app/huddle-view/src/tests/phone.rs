@@ -505,6 +505,22 @@ fn hear_myself_is_refused_through_the_speaker() {
     assert!(mic_piece(&cx).unwrap().3, "looping through the AirPods");
 }
 
+/// Which route plays is not known until the phone lists them: the line under
+/// the loop keeps its room unseen, so no warning shows and goes and nothing
+/// under it moves.
+#[test]
+fn the_line_under_hear_myself_is_unseen_until_the_routes_are_listed() {
+    let host = phone_host();
+    host.0.host().never::<MicrophoneDevices>();
+    let (cx, _ticks) = opened_on_phone(host);
+    let line = "huddle-monitor-row-line";
+    let seen = |cx: &TestAppContext| cx.style(line).text.color.map(|color| color.a);
+    assert_eq!(seen(&cx), Some(0.));
+    assert!(disabled(&cx, "huddle-monitor"));
+    let (cx, _ticks) = phone();
+    assert_eq!(seen(&cx), Some(1.));
+}
+
 /// A route picked mid-loop ends the loop, as muting does: the new route
 /// could be the loudspeaker.
 #[test]
@@ -702,7 +718,7 @@ fn a_refused_camera_offers_settings_where_the_host_can() {
 }
 
 /// A camera taken over says what the host wrote, else the phone's own
-/// line; a phone with no camera offers joining with the microphone alone.
+/// line; a phone with no camera offers joining without it.
 #[test]
 fn a_camera_taken_or_missing_says_so() {
     let (mut cx, _ticks) = phone();
@@ -731,13 +747,7 @@ fn a_camera_taken_or_missing_says_so() {
     cx.run_until_parked();
     let (key, ..) = camera_piece(&cx).unwrap();
     cx.simulate_media_state(key.clone(), status(MediaStatus::NoDevice));
-    has_all(
-        &cx,
-        &[
-            "No camera on this device",
-            "Join with your microphone only.",
-        ],
-    );
+    has_all(&cx, &["No camera on this device", "Join without camera"]);
     cx.simulate_click("huddle-camera-without");
     assert!(cx.find("huddle-bar").is_some(), "in the room");
     assert!(camera_piece(&cx).is_none(), "joined without the camera");
@@ -754,7 +764,11 @@ fn a_missing_camera_in_the_room_offers_no_join() {
     assert!(cx.has_text("No camera on this device"));
     assert!(cx.find("huddle-camera-retry").is_some());
     assert!(cx.find("huddle-camera-without").is_none());
-    assert!(!cx.has_text("Join with your microphone only."));
+    assert!(!cx.has_text("Join without camera"));
+    cx.simulate_click("huddle-camera-off");
+    cx.run_until_parked();
+    assert!(cx.find("huddle-camera-trouble").is_none());
+    assert_eq!(toggled(&cx, "huddle-camera"), Some(false));
 }
 
 /// A microphone in trouble on the check is the Sound row's one line, told
@@ -794,7 +808,8 @@ fn a_microphone_in_trouble_is_one_line_with_try_again() {
 /// A refused microphone offers Open Settings where the host says its
 /// settings can help, and opens exactly the microphone's page; Try again
 /// stays beside it (a grant there does not reopen the piece). On the
-/// check under the Sound row, in the room over the stage.
+/// check under the Sound row; in the room, where it is off, over the stage
+/// once a press of its control is refused too.
 #[test]
 fn a_refused_microphone_offers_settings_where_the_host_can() {
     let (mut cx, _ticks) = phone();
@@ -819,8 +834,20 @@ fn a_refused_microphone_offers_settings_where_the_host_can() {
         [Place::MicrophoneSettings]
     );
 
-    // still refused in the room: said over the stage, with the same fixes
     cx.simulate_click("huddle-join");
+    assert!(cx.find("huddle-mic-trouble").is_none(), "said on the check");
+    assert_eq!(toggled(&cx, "huddle-mic"), Some(false));
+    cx.simulate_click("huddle-mic");
+    cx.run_until_parked();
+    let key = mic_key(&cx);
+    cx.simulate_media_state(
+        key.clone(),
+        MediaState {
+            status: MediaStatus::Denied,
+            opens_settings: true,
+            ..Default::default()
+        },
+    );
     assert!(cx.find("huddle-microphone-retry").is_some());
     cx.simulate_click("huddle-microphone-settings");
     assert_eq!(

@@ -4,17 +4,24 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use huddle_contract::{Place, Placed};
+use huddle_contract::Place;
 use view::Running;
 use view::methods::{LinkPlace, LinkVisit, Visit};
 use view::prelude::*;
 
 use crate::{Chat, words};
 
+/// The huddle live at a place: how many are in it, and whether the reader is one of them.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Here {
+    pub(crate) joined: u64,
+    pub(crate) has_reader: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct Huddles {
-    pub(crate) room: Option<Placed>,
-    pub(crate) threads: BTreeMap<u64, Placed>,
+    pub(crate) room: Option<Here>,
+    pub(crate) threads: BTreeMap<u64, Here>,
     pub(crate) live: BTreeSet<String>,
     program: Running,
     asked: Option<Asked>,
@@ -32,15 +39,17 @@ impl Huddles {
 impl Chat {
     /// Whether a place with the huddle `live` in it offers one: huddle starts a call only where the
     /// reader may post, one live there already is still offered, and nobody joins without an account.
-    pub(crate) fn offers_huddle(&self, live: Option<&Placed>) -> bool {
+    pub(crate) fn offers_huddle(&self, live: Option<&Here>) -> bool {
         let is_open = live.is_some() | self.may_post();
         self.huddles.runs() & self.holds_account() & is_open
     }
 }
 
-/// The places last asked of huddle: the open room, its open threads' roots and the list's rooms.
+/// The places last asked of huddle, and for whom: the open room, its open threads' roots and the
+/// list's rooms.
 #[derive(Clone, PartialEq)]
 struct Asked {
+    reader: Option<u64>,
     room: Option<String>,
     threads: Vec<u64>,
     channels: Rc<Vec<String>>,
@@ -49,9 +58,23 @@ struct Asked {
 /// The huddles live in the places asked.
 #[derive(Clone, PartialEq)]
 struct Live {
-    room: Option<Placed>,
-    threads: BTreeMap<u64, Placed>,
+    room: Option<Here>,
+    threads: BTreeMap<u64, Here>,
     channels: BTreeSet<String>,
+}
+
+async fn live_at(host: &Host, place: Place, reader: Option<u64>) -> Result<Option<Here>, Error> {
+    let placed = host.query(huddle_contract::ask::InPlace { place }).await?;
+    let Some(placed) = placed else {
+        return Ok(None);
+    };
+    let id = placed.call;
+    let call = host.query(huddle_contract::ask::Call { id }).await?;
+    let has_reader = (reader.zip(call)).is_some_and(|(reader, call)| call.joined.contains(&reader));
+    Ok(Some(Here {
+        joined: placed.joined,
+        has_reader,
+    }))
 }
 
 async fn live_in(host: Host, asked: Asked) -> Result<Live, Error> {
@@ -62,19 +85,14 @@ async fn live_in(host: Host, asked: Asked) -> Result<Live, Error> {
             channel: channel.clone(),
             thread: None,
         };
-        room = host
-            .query(huddle_contract::ask::InPlace { place: here })
-            .await?;
+        room = live_at(&host, here, asked.reader).await?;
         for root in asked.threads {
             let there = Place {
                 channel: channel.clone(),
                 thread: Some(root),
             };
-            if let Some(placed) = host
-                .query(huddle_contract::ask::InPlace { place: there })
-                .await?
-            {
-                threads.insert(root, placed);
+            if let Some(live) = live_at(&host, there, asked.reader).await? {
+                threads.insert(root, live);
             }
         }
     }
@@ -93,11 +111,21 @@ async fn live_in(host: Host, asked: Asked) -> Result<Live, Error> {
     })
 }
 
-/// The control that opens a place's huddle: start one, or join the one live.
-pub(crate) fn label(placed: Option<&Placed>) -> String {
-    match placed {
-        Some(placed) => words::join_huddle(placed.joined),
+/// The control that opens a place's huddle: start one, join the one live, or go back to the one
+/// the reader is in.
+pub(crate) fn label(live: Option<&Here>) -> String {
+    match live {
+        Some(live) if live.has_reader => words::RETURN_TO_HUDDLE.to_owned(),
+        Some(live) => words::join_huddle(live.joined),
         None => words::HUDDLE.to_owned(),
+    }
+}
+
+/// The line under a room's name while a huddle is live in it.
+pub(crate) fn line(live: &Here) -> String {
+    match live.has_reader {
+        true => words::in_this_huddle(live.joined),
+        false => words::huddle_live(live.joined),
     }
 }
 
@@ -131,6 +159,7 @@ impl Chat {
         let room = self.room.as_ref().map(|room| room.id.clone());
         let threads: Vec<u64> = self.room.iter().filter_map(|room| room.thread).collect();
         let asked = Asked {
+            reader: self.my_account(),
             room,
             threads,
             channels: self.laid.channels(),

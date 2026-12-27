@@ -166,10 +166,12 @@ pub struct Huddle {
     pub(crate) shared: bool,
     #[serde(skip)]
     pub(crate) sharing_trouble: Option<String>,
-    /// Bumped by a retry: a piece under a new id is a new one, so the host
-    /// opens its device again.
+    /// Which try at its device each piece is: one under a new id is a new
+    /// one, so the host opens that device again, and that one alone.
     #[serde(skip)]
-    attempt: u32,
+    camera_attempt: u32,
+    #[serde(skip)]
+    mic_attempt: u32,
     #[serde(skip)]
     pub(crate) recorder: MicHandle,
     /// The speaker test asked, until the host answers that it sounded.
@@ -406,16 +408,28 @@ impl Huddle {
         }
     }
 
-    /// Both devices opened again, the lists read again: after a device
-    /// went away, was refused or was busy. A pick the lists land without
-    /// is let go then.
-    pub(crate) fn retry(&mut self, cx: &mut Context<Self>) {
-        self.attempt += 1;
-        self.camera_state = MediaState::default();
-        self.mic_state = MediaState::default();
-        self.recording_since = None;
+    /// `device` opened again and the lists read again: after it went away,
+    /// was refused or was busy. A pick the lists land without is let go
+    /// then. The other device goes on as it was, so nothing asks for it.
+    pub(crate) fn retry(&mut self, device: Device, cx: &mut Context<Self>) {
+        self.starts_anew(device);
         self.list(cx);
         cx.notify();
+    }
+
+    /// `device`'s piece a new one, what the last one told gone with it.
+    pub(crate) fn starts_anew(&mut self, device: Device) {
+        match device {
+            Device::Camera => {
+                self.camera_attempt += 1;
+                self.camera_state = MediaState::default();
+            }
+            Device::Microphone => {
+                self.mic_attempt += 1;
+                self.mic_state = MediaState::default();
+                self.recording_since = None;
+            }
+        }
     }
 
     pub(crate) fn no_support(&self) -> bool {
@@ -428,13 +442,13 @@ impl Huddle {
             || captures_nothing(&self.mic_state)
     }
 
-    /// The piece ids: a retry makes new ones.
+    /// The piece ids: a retry of a device makes its a new one.
     pub(crate) fn camera_key(&self) -> SharedString {
-        format!("huddle-camera-{}", self.attempt).into()
+        format!("huddle-camera-{}", self.camera_attempt).into()
     }
 
     pub(crate) fn mic_key(&self) -> SharedString {
-        format!("huddle-microphone-{}", self.attempt).into()
+        format!("huddle-microphone-{}", self.mic_attempt).into()
     }
 
     /// Whether the camera piece is placed: on, and not in trouble (a
@@ -484,6 +498,16 @@ impl Huddle {
         }
     }
 
+    /// Whether `device`'s control draws it off: switched off, or in
+    /// trouble, when it sends nothing either.
+    pub(crate) fn is_off(&self, device: Device) -> bool {
+        let switched_off = match device {
+            Device::Camera => self.camera_off,
+            Device::Microphone => self.muted,
+        };
+        switched_off || self.troubled(device)
+    }
+
     /// What `device`'s piece last told.
     pub(crate) fn state(&self, device: Device) -> &MediaState {
         match device {
@@ -517,13 +541,25 @@ impl Huddle {
         self.state(device).status == MediaStatus::NoDevice && self.screen == Screen::Check
     }
 
-    /// `device` switched off, to join without it: the camera off, or the
-    /// microphone muted. Each design then joins its own way.
+    /// `device` switched off, the camera off or the microphone muted: its
+    /// trouble is said no more, and its control starts it anew.
     pub(crate) fn do_without(&mut self, device: Device) {
         match device {
             Device::Camera => self.camera_off = true,
             Device::Microphone => self.muted = true,
         }
+    }
+
+    /// A device in trouble in the room kept off, until its control is
+    /// pressed.
+    pub(crate) fn keep_off(&mut self, device: Device, cx: &mut Context<Self>) {
+        self.acted();
+        self.do_without(device);
+        self.telling.results.say(match device {
+            Device::Camera => words::camera_now(true),
+            Device::Microphone => words::muted_now(true),
+        });
+        cx.notify();
     }
 
     pub(crate) fn mic_live(&self) -> bool {
@@ -663,12 +699,17 @@ impl Huddle {
         cx.notify();
     }
 
+    /// The microphone switched over from how its control draws it: one that
+    /// did not start is off, so a press starts it anew.
     pub(crate) fn toggle_mute(&mut self, cx: &mut Context<Self>) {
         self.acted();
-        self.muted = !self.muted;
+        self.muted = !self.is_off(Device::Microphone);
         self.monitor = false;
         self.recording_since = None;
         self.telling.results.say(words::muted_now(self.muted));
+        if trouble(&self.mic_state) {
+            return self.retry(Device::Microphone, cx);
+        }
         // in a call the piece stays, muted: what it tells still holds
         if self.call.is_none() {
             self.mic_state = MediaState::default();
@@ -676,10 +717,15 @@ impl Huddle {
         cx.notify();
     }
 
+    /// The camera switched over from how its control draws it: one that did
+    /// not start is off, so a press starts it anew.
     pub(crate) fn toggle_camera(&mut self, cx: &mut Context<Self>) {
         self.acted();
-        self.camera_off = !self.camera_off;
+        self.camera_off = !self.is_off(Device::Camera);
         self.telling.results.say(words::camera_now(self.camera_off));
+        if trouble(&self.camera_state) {
+            return self.retry(Device::Camera, cx);
+        }
         self.camera_state = MediaState::default();
         cx.notify();
     }
@@ -756,8 +802,17 @@ impl Huddle {
     }
 
     /// Into the room where the view is: the room's clock starts, the live
-    /// loop ends. The phone's Join: a phone keeps one window.
+    /// loop ends. A device that did not start on the check is off in the
+    /// room until its control is pressed there: the person saw why, and is
+    /// not asked for it again. The phone's Join: a phone keeps one window.
     pub(crate) fn enter_room(&mut self, cx: &mut Context<Self>) {
+        if self.screen == Screen::Check {
+            for device in [Device::Camera, Device::Microphone] {
+                if self.troubled(device) {
+                    self.do_without(device);
+                }
+            }
+        }
         self.screen = Screen::Room;
         self.follow_entry(cx);
         self.sharing = false;

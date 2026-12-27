@@ -16,7 +16,8 @@ use view::{Ended, Paged};
 use crate::closer::Watched;
 use crate::entry::{Held, Intent};
 use crate::pointing::Pointing;
-use crate::{DoorStage, Huddle, Screen, said, words};
+use crate::words::{self, Device};
+use crate::{DoorStage, Huddle, Screen, said};
 
 #[derive(Clone)]
 pub(crate) struct StartRequest {
@@ -1182,7 +1183,9 @@ impl Huddle {
 
     /// Answers call `id`: in the room at once (on a phone, `touch`, where
     /// the view is; else floated), the microphone on (a phone that rang
-    /// wants the call, not a settings page), the Join on its way.
+    /// wants the call, not a settings page), the Join on its way. One that
+    /// was muted starts anew: trouble an earlier call left it in says nothing
+    /// of this one.
     pub(crate) fn answer(&mut self, id: String, touch: bool, cx: &mut Context<Self>) {
         if self.call.as_ref().is_some_and(|call| call.id == id) {
             return;
@@ -1199,7 +1202,9 @@ impl Huddle {
         }
         self.door = None;
         self.call_note = None;
-        self.muted = false;
+        if std::mem::take(&mut self.muted) {
+            self.starts_anew(Device::Microphone);
+        }
         self.enter_call(id, None, cx);
         self.join_row(cx);
         match self.screen {
