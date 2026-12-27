@@ -26,7 +26,7 @@ impl ThreadsOpening {
 }
 
 impl Chat {
-    fn flip_threads_open(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn flip_threads_open(&mut self, cx: &mut Context<Self>) {
         self.threads_open.open = match self.threads_open.open {
             ThreadsOpen::BelowTheirMessage => ThreadsOpen::BesideTheRoom,
             ThreadsOpen::BesideTheRoom => ThreadsOpen::BelowTheirMessage,

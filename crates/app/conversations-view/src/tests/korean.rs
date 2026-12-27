@@ -5,7 +5,7 @@ use super::reports::{operating, reported, settled};
 use super::*;
 use conversations::Posting;
 
-const GIVEN: [&str; 9] = [
+const GIVEN: [&str; 11] = [
     "hello",
     "hi there",
     "a third",
@@ -13,16 +13,18 @@ const GIVEN: [&str; 9] = [
     "Threatens me",
     "eddy",
     "ada",
+    "bo",
+    "on it",
     "testnet",
     "Enter",
 ];
 
-fn read_in(cx: &mut TestAppContext, language: &str) {
+pub(super) fn read_in(cx: &mut TestAppContext, language: &str) {
     cx.simulate_locale(&[language]);
     cx.run_until_parked();
 }
 
-fn is_korean(cx: &TestAppContext) {
+pub(super) fn is_korean(cx: &TestAppContext) {
     assert_eq!(cx.left_in_english(&GIVEN), [""; 0]);
 }
 

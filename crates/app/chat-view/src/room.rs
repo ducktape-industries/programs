@@ -45,6 +45,7 @@ impl Chat {
             room.landing = None;
             room.landing_untaken = None;
             room.puts_beside(thread, None);
+            room.stands_whole = false;
         }
         self.details = None;
     }
@@ -98,12 +99,15 @@ impl Chat {
         root_row: Vec<u8>,
         cx: &mut Context<Self>,
     ) {
+        let stands_with_the_details = self.lists_topics(cx);
         let Some(room) = self.room.as_mut().filter(|room| room.id == id) else {
             return;
         };
         room.puts_beside(Some(root), landing);
         room.thread_root = root_row;
-        self.details = None;
+        if !stands_with_the_details {
+            self.details = None;
+        }
         cx.notify();
     }
 
@@ -294,6 +298,7 @@ impl Room {
     fn puts_beside(&mut self, thread: Option<u64>, landing: Option<u64>) {
         self.thread_followed &= self.thread == thread;
         self.thread = thread;
+        self.stands_whole &= thread.is_none();
         self.thread_root = Vec::new();
         self.thread_landing_untaken = landing;
         self.to_write = None;

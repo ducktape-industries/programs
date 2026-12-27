@@ -45,6 +45,9 @@ pub(crate) fn controls(chat: &Conversation, message: &ChatMessage, pane: Pane) -
         let pressed = crate::ui::accessory::pressable(chat, message, slot);
         pressed.then(|| crate::ui::accessory::control(message, slot))
     };
+    if chat.draws_topics(pane) {
+        return accessory(Slot::Under).into_iter().collect();
+    }
     let lock = crate::ui::proof::lock(chat, message);
     let mut controls = Vec::new();
     match message.show_author {

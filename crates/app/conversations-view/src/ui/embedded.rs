@@ -183,8 +183,9 @@ fn drawn(
         true => super::full::COLUMN,
         false => design::widths::DETAIL,
     };
+    let at_the_right = card.under.is_own && super::full::own_at_the_right(&card.ladder);
     design::link_card(id, linked, &card.ladder, theme, toggle, open)
         .max_w(widest)
-        .when(card.under.is_own, Styled::ml_auto)
+        .when(at_the_right, Styled::ml_auto)
         .bg(theme.background)
 }

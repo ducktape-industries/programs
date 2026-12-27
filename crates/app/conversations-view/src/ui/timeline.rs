@@ -111,10 +111,10 @@ fn drawn(
         })
         .when(selecting, |el| {
             let bar = selection_bar(chat, cx, theme, ladder).into_any_element();
-            el.child(full::in_column(chat, bar))
+            el.child(in_their_column(chat, pane, bar, ladder))
         })
         .when(!edits_in_its_box, |el| {
-            el.child(edited(chat, pane, inset, cx, theme))
+            el.child(edited(chat, pane, inset, cx, theme, ladder))
         })
 }
 
@@ -126,8 +126,10 @@ pub(super) fn edited(
     inset: Rems,
     cx: &mut Context<Conversation>,
     theme: &Theme,
+    ladder: &Ladder,
 ) -> Stateful<Div> {
-    let editing = super::menu::editing(chat, pane, cx).map(|field| full::in_column(chat, field));
+    let editing = super::menu::editing(chat, pane, cx);
+    let editing = editing.map(|field| in_their_column(chat, pane, field, ladder));
     let drawn = chat.drawn(pane);
     let goes_up_with_it = (drawn.borrow().listing.as_ref()).is_none_or(Listing::rests_at_its_end);
     let edited = match goes_up_with_it {
@@ -136,7 +138,12 @@ pub(super) fn edited(
     };
     (edited.flex_none().relative())
         .bottom(inset)
-        .bg(theme.background)
+        .bg(chat.grounds(pane, theme).0)
+}
+
+/// What stands under the rows of `pane`, in the column their words run down.
+fn in_their_column(chat: &Conversation, pane: Pane, drawn: AnyElement, ladder: &Ladder) -> Div {
+    full::beside_the_bar(chat, pane, ladder).child(full::in_column(chat, drawn))
 }
 
 fn nothing_yet(
@@ -181,7 +188,7 @@ fn nothing_yet(
         return Some(refused.into_any_element());
     }
     match pane {
-        Pane::Thread(_) => Some(no_replies(theme).into_any_element()),
+        Pane::Thread(_) => Some(no_replies(chat, pane, theme).into_any_element()),
         Pane::Timeline if is_a_card => Some(gone(theme).into_any_element()),
         Pane::Timeline => super::unspoken::scene(chat, pane, theme, ladder),
     }
@@ -206,7 +213,7 @@ fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {
     let label = div()
         .id("chat-load-older")
         .px(design::space::SM)
-        .bg(theme.background)
+        .bg(chat.grounds(Pane::Timeline, theme).0)
         .text_color(theme.muted)
         .flex()
         .items_center()
@@ -308,13 +315,17 @@ pub(super) fn grid(
         };
         cx.notify();
         match control {
-            None => chat.press_message(pane, seq, &press.click),
+            None => chat.press_row(pane, seq, &press.click, cx),
             Some(Some(control)) => chat.act((pane, seq), control, from, window, cx),
             Some(None) => {}
         }
     }));
     let items = composite.items();
-    let grid = (composite.build()).aria_description(words::SHOWS_ITS_ACTIONS);
+    let enter = match chat.draws_topics(pane) {
+        true => words::OPENS_ITS_TOPIC,
+        false => words::SHOWS_ITS_ACTIONS,
+    };
+    let grid = (composite.build()).aria_description(enter);
     let grid = chat.holding(pane, messages.len(), grid);
     let asked = messages
         .get(at)
@@ -441,7 +452,7 @@ fn rows(
         let Some(message) = messages.get(at).cloned() else {
             let after = at - messages.len();
             if bare && after == 0 {
-                return no_replies(&theme).into_any_element();
+                return no_replies(chat, pane, &theme).into_any_element();
             }
             let activity_at = activity.then_some(answering.len());
             return match answering.get(after - usize::from(bare)) {
@@ -494,7 +505,8 @@ fn rows(
             false => day_marker(&message.id, day, edge, &theme).into_any_element(),
         });
         let marks = marks(&message, day, unread, edge, &theme);
-        let over = match marks.is_empty() {
+        let parts = marks.is_empty() && !chat.draws_topics(pane);
+        let over = match parts {
             true => full::parting(chat, &message, pane, &theme)
                 .into_iter()
                 .collect(),
@@ -539,12 +551,23 @@ fn rows(
         };
         let id = message.id.clone();
         let shown = message.clone();
-        let row = format!("chat-message-{id}-drawn");
-        let body = cx.memo(row, deps, move |chat, _, cx| {
-            let worn = crate::worn::worn(chat, pane, &message, cx);
-            let of = (active, worn, heard.clone());
-            message::card(chat, message.clone(), pane, of, cx, &theme, &ladder)
-        });
+        let body = match chat.topic(pane, &message) {
+            Some(topic) => {
+                let row = format!("chat-message-{id}-topic");
+                cx.memo(row, (deps, topic.clone()), move |chat, _, cx| {
+                    let of = (active, heard.clone());
+                    message::topic::card(chat, &message, topic.clone(), of, cx, &theme, &ladder)
+                })
+            }
+            None => {
+                let row = format!("chat-message-{id}-drawn");
+                cx.memo(row, deps, move |chat, _, cx| {
+                    let worn = crate::worn::worn(chat, pane, &message, cx);
+                    let of = (active, worn, heard.clone());
+                    message::card(chat, message.clone(), pane, of, cx, &theme, &ladder)
+                })
+            }
+        };
         let body = body.by_deps_of(chat.files_held()).into_any_element();
         let row = message::row(chat, &shown, pane, at, body, cx);
         let seq = shown.seq;
@@ -744,10 +767,10 @@ fn gone(theme: &Theme) -> impl IntoElement {
         .p(design::space::LG)
 }
 
-fn no_replies(theme: &Theme) -> impl IntoElement {
+fn no_replies(chat: &Conversation, pane: Pane, theme: &Theme) -> impl IntoElement {
     div()
         .id("chat-thread-no-replies")
-        .px(design::space::LG)
+        .px(full::edge_or(chat, pane, design::space::LG))
         .py(design::space::MD)
         .text_size(design::text::SECONDARY)
         .text_color(theme.muted)

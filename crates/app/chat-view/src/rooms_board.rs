@@ -40,10 +40,27 @@ impl Shelved {
     }
 }
 
+/// What a shelf goes by. A board stands as its reader changes the language, so of the view's own words it
+/// keeps which they are, and they are said as they are drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ShelfName {
+    Folders(String),
+    Own(Words),
+}
+
+impl ShelfName {
+    pub(crate) fn said(&self) -> String {
+        match self {
+            ShelfName::Folders(name) => name.clone(),
+            ShelfName::Own(words) => words.said().to_owned(),
+        }
+    }
+}
+
 /// The rooms of one workspace folder under its name and those of the folders over it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Shelf {
-    pub(crate) name: String,
+    pub(crate) name: ShelfName,
     pub(crate) rooms: Vec<Shelved>,
 }
 
@@ -295,7 +312,7 @@ impl Chat {
                     let (places, names): (Vec<_>, Vec<_>) =
                         within.unwrap_or_default().into_iter().unzip();
                     let shelf = Shelf {
-                        name: names.join(" / "),
+                        name: ShelfName::Folders(names.join(" / ")),
                         rooms: rooms.into_iter().map(|info| shelved(info, None)).collect(),
                     };
                     filed.push((places, shelf));
@@ -316,7 +333,7 @@ impl Chat {
             (beside_folders, unfiled),
             (words::DIRECT_MESSAGES, directs.collect()),
         ] {
-            let name = name.to_owned();
+            let name = ShelfName::Own(name);
             shelves.extend((!rooms.is_empty()).then_some(Shelf { name, rooms }));
         }
         Shelves(shelves)

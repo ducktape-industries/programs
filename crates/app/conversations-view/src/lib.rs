@@ -71,6 +71,7 @@ mod tagged;
 mod threads;
 mod threads_open;
 mod titles;
+mod topics;
 mod trust;
 mod typing;
 mod ui;
@@ -216,6 +217,7 @@ impl Conversation {
         self.settle_picture_up();
         self.settle_lifted(window.touch(), cx);
         self.settle_card(cx);
+        self.settle_topics(cx);
         self.lay_panes(cx);
         self.settle_rows(cx);
     }

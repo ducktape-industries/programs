@@ -181,6 +181,9 @@ pub struct Room {
     pub(crate) thread_root: Vec<u8>,
     #[serde(default)]
     pub(crate) thread_followed: bool,
+    /// Its reader closed the thread that stood beside its topics (`topics.rs`).
+    #[serde(default)]
+    pub(crate) stands_whole: bool,
     /// the message a link opened the room on: conversations-view lands on it
     #[serde(default)]
     pub(crate) landing: Option<u64>,
@@ -314,7 +317,7 @@ impl Chat {
         }
         match self.pages().top() {
             Page::Details => self.details = None,
-            Page::Thread => self.close_thread_beside(cx),
+            Page::Thread => self.shut_thread(cx),
             Page::Room => self.close_room(),
             Page::Search => self.search_clear(),
             Page::Inbox => self.close_inbox(),
@@ -496,9 +499,11 @@ pub enum DetailsSheet {
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(default)]
 pub struct Layout {
     pub(crate) details: f32,
     pub(crate) thread: f32,
+    pub(crate) topics: f32,
     /// where the pointer last pressed: a menu opens there
     pub(crate) press: (f32, f32),
 }
@@ -508,6 +513,7 @@ impl Default for Layout {
         Self {
             details: 320.,
             thread: 330.,
+            topics: crate::topics::LIST_W,
             press: (0., 0.),
         }
     }
@@ -520,9 +526,13 @@ const THREAD_MIN_W: f32 = 280.;
 const ROOM_KEEPS_W: f32 = 320. + 20.;
 
 impl Layout {
-    pub(crate) fn details_pane(&self) -> SidePane {
+    pub(crate) fn details_pane(&self, lists_topics: bool) -> SidePane {
         let (least, most) = DETAILS_W;
-        SidePane::after(least, ROOM_KEEPS_W)
+        let keeps = match lists_topics {
+            true => crate::topics::BOTH_KEEP_W,
+            false => ROOM_KEEPS_W,
+        };
+        SidePane::after(least, keeps)
             .at_most(most)
             .wants(self.details)
     }

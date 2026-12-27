@@ -53,6 +53,7 @@ mod rules;
 mod seals;
 mod search;
 mod seen;
+mod topics;
 mod two_writers;
 mod widgets;
 

@@ -47,6 +47,7 @@ mod settle;
 mod state;
 mod threads_open;
 mod titles;
+mod topics;
 mod ui;
 mod unsaved;
 mod waiting;

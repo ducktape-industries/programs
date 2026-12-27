@@ -20,6 +20,7 @@ use view::accounts::Names;
 mod cells;
 mod controls;
 pub(crate) mod rich;
+pub(crate) mod topic;
 use crate::copy_picture::Holder;
 use crate::fences::message_key;
 use crate::find::Found;
@@ -303,7 +304,7 @@ pub fn card(
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || is_current_find;
     let rests = !accented && !raised;
-    let (rest, lit) = (theme.background, theme.surface_raised);
+    let (rest, lit) = chat.grounds(pane, theme);
     let on_the_row = theme.on_any_ground();
     let theme = &on_the_row;
     let row_group = format!("chat-message-{id}-row");
@@ -383,7 +384,8 @@ pub fn card(
             let line = full::own(chat, &message, said, aside, (theme, ladder));
             let opens = took.then(|| taken(took, head, (FULL_OWN_TAKES, UNDER_HEAD), div()));
             let unsent = full::unsent(chat, &message, cx, theme, ladder);
-            let words = words.items_end().children(opens).child(line);
+            let words = full::at_their_edge(words, ladder);
+            let words = words.children(opens).child(line);
             let margin = gutter.map(|mark| full::margin(&id, mark, ladder));
             (None, margin, words.children(unsent))
         }
@@ -536,7 +538,7 @@ fn press(
 ) -> impl Fn(&ClickEvent, &mut Window, &mut view::App) + 'static {
     cx.listener(move |chat, event: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.press_message(pane, seq, event);
+        chat.press_row(pane, seq, event, cx);
     })
 }
 

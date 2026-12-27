@@ -23,9 +23,10 @@ pub(super) enum Beside {
 }
 
 impl Beside {
-    pub(super) fn of(chat: &Chat) -> Option<Self> {
+    /// The pane beside the room, and past its thread where that stands beside the room's topics.
+    pub(super) fn of(chat: &Chat, cx: &App) -> Option<Self> {
         let details = chat.details.is_some() && chat.room.is_some();
-        let thread = chat.thread_beside().is_some();
+        let thread = chat.thread_beside().is_some() && !chat.lists_topics(cx);
         match (details, thread, chat.widget_side_shown()) {
             (true, _, _) => Some(Self::Details),
             (false, true, _) => Some(Self::Thread),
@@ -45,7 +46,7 @@ impl Chat {
                 window.focus(room::DETAILS);
             }
             Beside::Thread => {
-                self.close_thread_beside(cx);
+                self.shut_thread(cx);
                 self.write_at(None);
             }
             Beside::Widget => {
@@ -114,6 +115,10 @@ pub fn thread(
             Some(root),
             cx,
         )),
+        None if chat.lists_topics(cx) => {
+            let kept = chat.thread_frame_kept(cx);
+            pane.children(kept.map(|frame| div().hidden().child(frame)))
+        }
         None => pane.child(empty_state(
             "chat-thread-empty",
             "messages-square",

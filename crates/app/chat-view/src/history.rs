@@ -1,6 +1,6 @@
 //! Chat's part in its window's history, which the host keeps: the place chat names (the open room,
-//! the thread beside it and which visit it is, or the Inbox; none is its root, the room list), a link
-//! followed, and the place the host returns it to.
+//! the thread beside it or that its reader shut the one beside its topics, and which visit it is, or the
+//! Inbox; none is its root, the room list), a link followed, and the place the host returns it to.
 use borsh::{BorshDeserialize, BorshSerialize};
 use view::prelude::*;
 
@@ -12,6 +12,13 @@ const INBOX: &[u8] = b"inbox";
 struct Place {
     room: String,
     thread: Option<u64>,
+    visit: u64,
+}
+
+/// The room at its whole width, whose reader shut the thread beside its topics (`topics.rs`).
+#[derive(BorshSerialize, BorshDeserialize)]
+struct WholeRoom {
+    room: String,
     visit: u64,
 }
 
@@ -51,6 +58,14 @@ pub(crate) fn place_of(room: &str, thread: Option<u64>, visit: u64) -> Vec<u8> {
     borsh::to_vec(&place).unwrap_or_default()
 }
 
+pub(crate) fn whole_place_of(room: &str, visit: u64) -> Vec<u8> {
+    let place = WholeRoom {
+        room: room.to_owned(),
+        visit,
+    };
+    borsh::to_vec(&place).unwrap_or_default()
+}
+
 impl Chat {
     pub(crate) fn follow_route(&mut self, channel: String, seq: u64, cx: &mut Context<Self>) {
         self.visits.routed();
@@ -64,13 +79,19 @@ impl Chat {
 
     pub(crate) fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
         self.visits.returned();
-        match Place::read(&place) {
-            Some(place) => {
+        let whole = borsh::from_slice::<WholeRoom>(&place).ok();
+        match (whole, Place::read(&place)) {
+            (Some(whole), _) => {
+                self.visit.returned(whole.visit);
+                self.stand_at(whole.room, None, cx);
+                self.stand_whole();
+            }
+            (None, Some(place)) => {
                 self.visit.returned(place.visit);
                 self.stand_at(place.room, place.thread, cx);
             }
-            None if place == INBOX => self.open_inbox(cx),
-            None => {
+            (None, None) if place == INBOX => self.open_inbox(cx),
+            (None, None) => {
                 self.close_room();
                 self.close_inbox();
             }
@@ -80,6 +101,7 @@ impl Chat {
 
     pub(crate) fn settle_visit(&mut self, cx: &mut Context<Self>) {
         let place = match &self.room {
+            Some(room) if room.stands_whole => whole_place_of(&room.id, self.visit.shown()),
             Some(room) => place_of(&room.id, room.thread, self.visit.shown()),
             None if self.inbox_open => INBOX.to_vec(),
             None => Vec::new(),

@@ -86,7 +86,16 @@ fn opens(root: u64) -> ThreadOpen {
         landing: false,
         reply: false,
         root_row: Vec::new(),
+        unasked: false,
     }
+}
+
+pub(super) fn topic_offered(cx: &mut TestAppContext, root: u64) {
+    let unasked = ThreadOpen {
+        unasked: true,
+        ..opens(root)
+    };
+    ask_thread(cx, unasked);
 }
 
 fn ask_thread(cx: &mut TestAppContext, open: ThreadOpen) {
@@ -285,7 +294,7 @@ fn the_room_is_told_which_thread_its_reader_follows_beside_it_until_they_close_i
     assert_eq!(given(&cx).followed_beside, None);
 }
 
-fn holds_the_keys(cx: &TestAppContext) -> Option<&str> {
+pub(super) fn holds_the_keys(cx: &TestAppContext) -> Option<&str> {
     cx.focused().and_then(wire::Node::key)
 }
 

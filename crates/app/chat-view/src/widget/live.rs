@@ -111,7 +111,10 @@ impl Chat {
         self.widgets.side = !self.widgets.side;
         if self.widgets.side {
             self.details = None;
-            self.close_thread_beside(cx);
+            let stands_with_the_thread = self.lists_topics(cx);
+            if !stands_with_the_thread {
+                self.close_thread_beside(cx);
+            }
         }
         cx.notify();
     }

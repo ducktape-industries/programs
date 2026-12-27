@@ -314,6 +314,15 @@ pub(crate) fn who_is_beside(
     })
 }
 
+/// Whether an agent is at work on a message, or in its thread.
+pub(crate) fn answers(chat: &Conversation, message: &ChatMessage) -> bool {
+    let seq = message.seq;
+    chat.work().tells(move |work| {
+        let mut marks = work.marks().iter();
+        marks.any(|mark| is_under_way(mark) && stands_beside(mark, seq))
+    })
+}
+
 /// One mark as a message's row draws it: the message it is under and the control the arrows are on.
 pub(crate) struct Under<'a> {
     pub(crate) id: String,

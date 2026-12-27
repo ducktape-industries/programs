@@ -7,13 +7,14 @@ use view::motion::Motion;
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Stateful};
 
-use super::side::Beside;
 use super::{With, sidebar};
 use crate::rooms_board::{Board, LIST, Shelf, Shelved, Shelves, across};
 use crate::{Chat, links, words};
 
 /// What the open room's own name and the buttons across from it leave no room beside.
 const HEADER_WITHOUT_ROOMS: f32 = 380.;
+/// The same over a room's topics, where those buttons are icons.
+const TOPICS_WITHOUT_ROOMS: f32 = 210.;
 const ROOM_IN_THE_HEADER: f32 = 130.;
 const COLUMN_AT_LEAST: f32 = 190.;
 const COLUMN_AT_MOST: Pixels = px(280.);
@@ -60,11 +61,14 @@ pub(super) fn unread(
     if rooms.is_empty() {
         return None;
     }
-    let side = Beside::of(chat).map(|beside| super::side_pane(chat, beside));
+    let (docked, layout) = (super::docked(chat, cx), chat.layout);
+    let lists_topics = chat.lists_topics(cx);
     let fit = cx.measure(move |view| {
-        let docked = side.filter(|side| side.docks(view.width));
         let beside = docked.map_or(0., |side| side.width(view.width));
-        let left = f32::from(view.width) - beside - HEADER_WITHOUT_ROOMS;
+        let left = match lists_topics {
+            true => layout.topics_pane(beside).width(view.width) - TOPICS_WITHOUT_ROOMS,
+            false => f32::from(view.width) - beside - HEADER_WITHOUT_ROOMS,
+        };
         ((left / ROOM_IN_THE_HEADER) as usize).max(1)
     });
     let more = rooms.len().saturating_sub(fit);
@@ -195,10 +199,17 @@ fn board(
             true => Some(board.every.clone()),
             false => board.first.clone(),
         });
+    let wide = match (chat.lists_topics(cx), super::docked(chat, cx)) {
+        (false, _) => header.size.width,
+        (true, docked) => cx.measure(move |view| {
+            let beside = docked.map_or(0., |side| side.width(view.width));
+            view.width - px(beside)
+        }),
+    };
     let comes = shown.is_none() & refused.is_none();
     let comes = comes.then(|| super::placeholders::sidebar_rooms(theme).into_any_element());
     let shelves = shown.unwrap_or_else(|| Rc::new(Shelves(Vec::new())));
-    let most = (f32::from(header.size.width) / COLUMN_AT_LEAST) as usize;
+    let most = (f32::from(wide) / COLUMN_AT_LEAST) as usize;
     let rooms = columns(chat, shelves, most.max(1), comes, cx, theme, ladder);
     let body = div()
         .id("chat-rooms-board-body")
@@ -216,7 +227,7 @@ fn board(
     let card = div()
         .id("chat-rooms-board")
         .motion(motion)
-        .w(header.size.width)
+        .w(wide)
         .flex()
         .flex_col()
         .border_y_1()
@@ -286,7 +297,7 @@ fn columns(
                     stretch.shelf, stretch.rooms.start
                 ))
                 .role(Role::Group)
-                .aria_label(shelf.name.clone())
+                .aria_label(shelf.name.said())
                 .flex()
                 .flex_col()
                 .children(is_its_start.then(|| shelf_name(shelf, ladder, theme)))
@@ -326,7 +337,7 @@ fn columns(
 }
 
 fn shelf_name(shelf: &Shelf, ladder: &Ladder, theme: &Theme) -> Div {
-    let name = design::sidebar_caption(shelf.name.clone(), ladder, theme);
+    let name = design::sidebar_caption(shelf.name.said(), ladder, theme);
     div()
         .min_h(ladder.row)
         .px(design::space::SM)

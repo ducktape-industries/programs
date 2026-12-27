@@ -124,9 +124,13 @@ impl Chat {
         pane: &'static str,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
+        Some(div().id(pane).child(self.thread_frame_kept(cx)?))
+    }
+
+    /// The frame the last thread stood in, kept for the next one.
+    pub(crate) fn thread_frame_kept(&self, cx: &mut Context<Self>) -> Option<view::Embed> {
         let (id, root) = self.frames.thread_stood.as_ref()?;
-        let frame = self.frame_hidden("chat-thread-frame", id, Some(*root), cx)?;
-        Some(div().id(pane).child(frame))
+        self.frame_hidden("chat-thread-frame", id, Some(*root), cx)
     }
 
     pub(crate) fn frame_link(
@@ -180,6 +184,7 @@ impl Chat {
             in_a_card: self.inline,
             followed_beside: (room.filter(|room| root.is_none() && room.thread_followed))
                 .and_then(|_| self.thread_beside()),
+            topics: (root.is_none()).then(|| self.topics(cx)).flatten(),
         }
     }
 
@@ -359,6 +364,10 @@ impl Chat {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Vec<u8>> {
+        if open.unasked {
+            self.topic_offered(open, cx);
+            return Some(frame::encode(&ThreadOpened::Opened));
+        }
         let opened = match self.threads_below() || open.at.thread().is_some() {
             true => {
                 if open.seq.is_some() {

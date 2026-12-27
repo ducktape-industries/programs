@@ -132,6 +132,18 @@ did not open (`words::SEALED_UNOPENED`), which `conversations-sealed` knows agai
   `full-width-on-desktops`: each kind of screen offers and hands on its own. A room a window opens
   with waits until these are read here, or cannot be (`Chat::choices_are_out`), so it is never drawn
   as they are by default first.
+- While Full-width messages is on, a desktop's room is its topics beside the open one's thread wherever
+  both fit (`topics.rs`, `Chat::lists_topics`): the room's frame draws the list (`Given::topics`) and the
+  thread's frame has what is left, so a channel is scanned and a thread read on one screen. The list is
+  as wide as its divider was dragged (`Layout::topics`). With no thread beside, the room's frame asks for
+  one of its own accord (`Chat::topic_offered`), which comes with the room as one visit and takes no keys.
+  Closing the thread gives the room its whole width back (`Room::stands_whole`) until its reader opens
+  another or leaves the room, and the window's history keeps that place as one of its own (`WholeRoom`), so
+  Back to it finds it so. A room with no thread for any other reason lists its topics. Escape closes nothing there,
+  since the thread is half of the screen and not a pane over it. Details and the widget dock past the
+  thread, which stays open, and lie over both where three do not fit; the board of rooms is as wide as
+  the view. A direct room is one talk with no topics, and a reader whose threads open below their
+  message has none either.
 - On the phone a page over the room (its thread, its details) covers the room's page rather than
   replacing it (`ui/phone/mod.rs`): the room and its thread stay drawn, hidden, under the pages
   above them, so each frame keeps its one seat for as long as its page is in the stack, and Back
@@ -200,7 +212,8 @@ did not open (`words::SEALED_UNOPENED`), which `conversations-sealed` knows agai
   So does a thread a press opens (`Chat::thread_takes_the_keys`): its pane at once and, where the
   press asked to write, its reply field as the frame draws it. As it closes the room's composer has it.
 - Escape closes the pane that has the keyboard, beside the room (`ui::connected`) as over it, unless
-  something in it takes that key first: a menu, a find bar, picked messages. A draft stays.
+  something in it takes that key first: a menu, a find bar, picked messages. A draft stays. The thread
+  beside a room's topics is no such pane and closes by its button.
 - Both designs draw at the pane's own ladder (`window.ladder()`). Where it is `narrow` a name takes the
   lines it needs, a row's parts go under each other, and on a phone what stands over the messages and
   under them scrolls in its own share of the page (`ui/phone/parts.rs`, `band`), so names that were not
@@ -217,7 +230,8 @@ whose threads are read with it at its foot, `followed_beside`, the thread beside
 reader follows it there, and `rooms`, which moves as the list lands with rooms
 other than the frame was told of (`Chat::settle_rooms_named`). A post in a room or a folder renamed
 moves nothing: what a `#` offers is asked for as a person starts one (`ROOMS_OFFERED`). It hands
-`full_width` too, as the reader set it for this kind of screen. It answers each ask the
+`full_width` too, as the reader set it for this kind of screen, and `topics` where the room stands as the
+list of them, with the root of the thread beside. It answers each ask the
 frame sends:
 - `THREAD_OPEN`: `Below`, or `Opened` after opening the pane beside the room, its frame's address
   naming the reply the ask names; asked with `reply`, chat hands the thread's frame a new
@@ -226,7 +240,9 @@ frame sends:
   (`Room::thread_root`), and goes to that thread's frame alone (`Given { root_row }`).
   With `landing` no press asked: the message a link named stands in that thread, and chat opens it
   only while that link is the one it still lands on. `Below` on a reply lets the picked tag go, as a
-  link to a message does: the thread opens under its root, which may not carry that tag.
+  link to a message does: the thread opens under its root, which may not carry that tag. One that is
+  `unasked` opens only beside the topics of the open room, and is `Opened` whatever came of it, so no
+  list draws a thread under its row.
   Until either answer a phone's room page has no depth (`Nav::arriving`), so the thread takes its place
   and is not a second page slid over it.
 - `LANDED` (told, never answered): the frame shows the landing its address named, or could not read

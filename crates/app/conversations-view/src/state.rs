@@ -50,6 +50,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) asked_full_width: bool,
     #[serde(skip)]
+    pub(crate) topics: crate::topics::Listed,
+    #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
     #[serde(skip)]
     pub(crate) proposals: crate::proposals::Proposals,

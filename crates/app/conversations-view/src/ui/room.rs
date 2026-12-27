@@ -36,7 +36,7 @@ pub fn render(
         .min_w(px(0.))
         .flex()
         .flex_col()
-        .bg(theme.background)
+        .bg(chat.grounds(Pane::Timeline, theme).0)
         .text_color(theme.foreground);
     if chat.inline_post().is_some() {
         let post = timeline::list(Pane::Timeline, Rems(0.), cx, theme, ladder);
@@ -57,7 +57,7 @@ pub fn render(
         false => Rems(0.),
     };
     let body = timeline::list(Pane::Timeline, beneath, cx, theme, ladder);
-    let foot = div()
+    let foot = super::full::beside_the_bar(chat, Pane::Timeline, ladder)
         .id("chat-room-composer")
         .flex_none()
         .scrolls(chat.list_of(Pane::Timeline))
@@ -191,7 +191,7 @@ fn foot(
     let foot = div().id("chat-room-foot");
     let foot = match under_way {
         Some(under_way) => {
-            let foot = foot.bg(theme.background);
+            let foot = foot.bg(chat.grounds(Pane::Timeline, theme).0);
             keeps_the_pointer(chat, foot, Pane::Timeline, cx).child(under_way)
         }
         None => foot,

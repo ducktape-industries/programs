@@ -323,6 +323,7 @@ fn a_hearing_embedder_is_asked_to_open_a_thread_and_one_it_opens_stays_shut_belo
             landing: false,
             reply: false,
             root_row: Vec::new(),
+            unasked: false,
         };
         assert_eq!(places_of(&asked), [by_its_root]);
         let handed = asked.borrow()[0].root_row.clone();
@@ -1442,6 +1443,7 @@ fn a_link_to_a_message_in_a_thread_asks_for_it_as_a_landing_and_tells_the_landin
                 landing: true,
                 reply: false,
                 root_row: Vec::new(),
+                unasked: false,
             };
             assert_eq!(places_of(&asked), [landing], "asked once, and by no press");
             let landed: Vec<Landed> = told.borrow().iter().filter_map(landed_told).collect();

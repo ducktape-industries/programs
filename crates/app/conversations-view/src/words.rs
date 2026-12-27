@@ -34,6 +34,11 @@ pub(crate) const SHOWS_ITS_ACTIONS: Words = Words::new(
     "Enter shows a message’s actions",
     "Enter를 누르면 메시지 메뉴가 열립니다",
 );
+pub(crate) const NEW_TOPIC: Words = Words::new("New", "새 글");
+pub(crate) const OPENS_ITS_TOPIC: Words = Words::new(
+    "Enter opens a topic beside the list",
+    "Enter를 누르면 주제가 목록 옆에 열립니다",
+);
 pub(crate) const SENT: Words = Words::new("Sent", "보냈습니다");
 const AGENT: Words = Words::new("agent", "에이전트");
 
@@ -1058,6 +1063,7 @@ pub(crate) fn what_the_delete_does(network: &str, name: &str) -> String {
 }
 
 pub(crate) const WRITING: Words = Words::new("Writing", "쓰는 중");
+pub(crate) const WORKING: Words = Words::new("Working", "작업 중");
 pub(crate) const WAITING: Words = Words::new("Waiting", "기다리는 중");
 pub(crate) const STOPPED: Words = Words::new("Stopped", "멈춤");
 pub(crate) const MODEL_DID_NOT_ANSWER: Words =

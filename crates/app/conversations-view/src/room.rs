@@ -378,6 +378,11 @@ impl Conversation {
         self.tell_landing(cx);
     }
 
+    /// The view was routed to a message and has not told its embedder yet that it shows it.
+    pub(crate) fn is_landing(&self) -> bool {
+        (self.route_landing.as_ref()).is_some_and(|landing| !landing.told)
+    }
+
     pub(crate) fn tell_landing(&mut self, cx: &mut Context<Self>) {
         let hears = self.reads.hears;
         let untold = (self.route_landing.as_mut()).filter(|landing| landing.shown && !landing.told);
@@ -1002,6 +1007,16 @@ impl Conversation {
         });
     }
 
+    /// A topic of the room's list opens beside it for no press of the reader's (`topics.rs`).
+    pub(crate) fn open_unasked(
+        &mut self,
+        InThread { root, reply }: InThread,
+        cx: &mut Context<Self>,
+    ) {
+        let target = reply.unwrap_or_default();
+        self.unless_opened_beside(root, target, Opening::Unasked, cx, |_, _| {});
+    }
+
     fn load_thread(&mut self, root: u64, target: u64, routed: bool, cx: &mut Context<Self>) {
         let opening = match routed {
             true => Opening::Landing,
@@ -1020,8 +1035,12 @@ impl Conversation {
         cx: &mut Context<Self>,
         opens: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
-        self.menu = None;
-        self.copy = None;
+        let unasked = opening == Opening::Unasked;
+        if !unasked {
+            self.menu = None;
+            self.copy = None;
+            self.goes_to_a_topic();
+        }
         let landing = opening == Opening::Landing;
         let landed = landing.then_some(if target > 0 { target } else { root });
         let may_stand_beside = self.alone() != Some(root) && self.inline_post().is_none();
@@ -1045,6 +1064,7 @@ impl Conversation {
             landing,
             reply: opening == Opening::Pressed { to_write: true },
             root_row,
+            unasked,
         };
         let Ok(body) = borsh::to_vec(&open) else {
             return;
@@ -2192,12 +2212,13 @@ struct BackAt {
     landed: bool,
 }
 
-/// What opens a thread: the message the frame's own route named stands in it, or a press, which may
-/// ask to write a reply there.
+/// What opens a thread: the message the frame's own route named stands in it, a press, which may ask to
+/// write a reply there, or the room's list of topics by itself.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Opening {
     Landing,
     Pressed { to_write: bool },
+    Unasked,
 }
 
 pub(crate) enum Landing {

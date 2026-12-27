@@ -335,9 +335,9 @@ fn body(
     let list = super::timeline::list(pane, Rems(0.), cx, theme, ladder);
     let mut body = vec![list.into_any_element()];
     if chat.hangs(pane) {
-        let theme = *theme;
+        let (theme, ladder) = (*theme, *ladder);
         let edited = cx.part("edited", move |chat, _, cx| {
-            super::timeline::edited(chat, pane, Rems(0.), cx, &theme)
+            super::timeline::edited(chat, pane, Rems(0.), cx, &theme, &ladder)
         });
         body.push(edited.into_any_element());
     }
@@ -393,7 +393,7 @@ fn body(
         body.push(field);
         return body;
     }
-    let under = div()
+    let under = full::beside_the_bar(chat, pane, ladder)
         .flex_none()
         .scrolls(chat.list_of(pane))
         .children(foot)

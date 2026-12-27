@@ -2,6 +2,7 @@
 //! press from here, the ones last spoken in first, and those with new messages beside the name.
 use super::archived::answer;
 use super::folders::folder;
+use super::korean::read_in;
 use super::*;
 use crate::rooms_board::LIST;
 use hierarchy::{Folder, Hierarchy, Step};
@@ -232,6 +233,19 @@ fn the_name_drops_every_room_by_folder_and_an_outside_press_folds_it() {
 }
 
 #[test]
+fn a_board_that_stands_says_its_own_words_in_the_language_read_now() {
+    let (mut cx, _view) = in_general_at_full_width();
+    press(&mut cx, NAME);
+    let english = cx.texts();
+    read_in(&mut cx, "ko-KR");
+    for name in ["tf / calls", "폴더 없음", "다이렉트 메시지"] {
+        assert!(cx.has_text(name), "{name}: {:?}", cx.texts());
+    }
+    read_in(&mut cx, "en-GB");
+    assert_eq!(cx.texts(), english);
+}
+
+#[test]
 fn of_two_hundred_rooms_the_board_opens_with_the_two_dozen_last_spoken_in() {
     let (mut cx, _view, _) = among_two_hundred();
     press(&mut cx, NAME);
@@ -410,6 +424,19 @@ fn a_header_with_no_room_for_every_name_counts_the_rest_and_drops_them() {
     assert!(cx.has_text("+1"));
     press(&mut cx, "chat-room-unread-more");
     assert!(cx.find(BOARD).is_some());
+}
+
+#[test]
+fn over_a_rooms_topics_the_board_is_as_wide_as_the_view_and_one_unread_room_is_named() {
+    let (mut cx, _view) = in_general_at_full_width();
+    cx.simulate_resize(1388., 900.);
+    cx.simulate_bounds("chat-room-header-place", (0., 0.), (360., 56.));
+    unread(&mut cx, &["infra", "qa"]);
+    assert!(cx.find("chat-room-unread-infra").is_some());
+    assert!(cx.has_text("+1"), "{:?}", cx.texts());
+    press(&mut cx, NAME);
+    let wide = view::testing::drawn_px(cx.style(BOARD).size.width);
+    assert_eq!(wide, Some(1388.));
 }
 
 #[test]

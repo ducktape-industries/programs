@@ -71,6 +71,15 @@ pub struct Given {
     pub root_row: Vec<u8>,
     pub in_a_card: bool,
     pub followed_beside: Option<u64>,
+    pub topics: Option<Topics>,
+}
+
+/// A room laid out as the list of its topics, with room for the one its reader reads beside it: each message
+/// says in a row what it is about, what was answered last and how what links it stands. `open` is the message
+/// whose thread stands beside; without one the frame asks for one of its own accord (`ThreadOpen::unasked`).
+#[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Topics {
+    pub open: Option<u64>,
 }
 
 impl Given {
@@ -115,6 +124,7 @@ impl BorshDeserialize for Given {
         let root_row = Vec::<u8>::deserialize(&mut rest).unwrap_or_default();
         let in_a_card = bool::deserialize(&mut rest).unwrap_or_default();
         let followed_beside = Option::<u64>::deserialize(&mut rest).ok().flatten();
+        let topics = Option::<Topics>::deserialize(&mut rest).ok().flatten();
         Ok(Given {
             entry,
             rows,
@@ -140,6 +150,7 @@ impl BorshDeserialize for Given {
             root_row,
             in_a_card,
             followed_beside,
+            topics,
         })
     }
 }
@@ -312,7 +323,8 @@ pub enum Posted {
 /// The thread a press opens, or a route's message stands in (`landing`), the reply it lands on,
 /// whether the press asked to write one (`reply`), and the message the thread stands under as the
 /// asker shows it (`root_row`): bytes of conversations' own, which the embedder reads nothing of and
-/// hands to that thread's frame as they are (`Given::root_row`), empty where the asker shows none.
+/// hands to that thread's frame as they are (`Given::root_row`), empty where the asker shows none. One
+/// `unasked` follows no press, so it takes no keys.
 #[derive(BorshSerialize, Clone, Debug, PartialEq, Eq)]
 pub struct ThreadOpen {
     pub at: Address,
@@ -321,6 +333,7 @@ pub struct ThreadOpen {
     pub landing: bool,
     pub reply: bool,
     pub root_row: Vec<u8>,
+    pub unasked: bool,
 }
 
 impl BorshDeserialize for ThreadOpen {
@@ -334,6 +347,7 @@ impl BorshDeserialize for ThreadOpen {
         let landing = bool::deserialize(&mut rest).unwrap_or_default();
         let reply = bool::deserialize(&mut rest).unwrap_or_default();
         let root_row = Vec::<u8>::deserialize(&mut rest).unwrap_or_default();
+        let unasked = bool::deserialize(&mut rest).unwrap_or_default();
         Ok(ThreadOpen {
             at,
             root,
@@ -341,6 +355,7 @@ impl BorshDeserialize for ThreadOpen {
             landing,
             reply,
             root_row,
+            unasked,
         })
     }
 }
@@ -541,15 +556,19 @@ mod tests {
             root_row: Vec::new(),
             in_a_card: false,
             followed_beside: None,
+            topics: None,
         };
         let handed = Given {
             root_row: vec![1, 2, 3],
             in_a_card: true,
             followed_beside: Some(2),
+            topics: Some(Topics { open: Some(9) }),
             ..now.clone()
         };
         assert_eq!(decode::<Given>(&encode(&handed)), Some(handed));
         let mut previous = encode(&now);
+        previous.pop();
+        assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         previous.pop();
         assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         previous.pop();
@@ -647,6 +666,7 @@ mod tests {
             root_row: vec![1, 2, 3],
             in_a_card: true,
             followed_beside: Some(2),
+            topics: Some(Topics { open: None }),
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }
@@ -832,15 +852,23 @@ mod tests {
             landing: true,
             reply: true,
             root_row: vec![1, 2, 3],
+            unasked: true,
         };
         let whole = encode(&on_a_reply);
         let read_before = decode::<(Address, u64, Option<u64>)>(&whole);
         assert_eq!(read_before, Some((at.clone(), 2, Some(6))));
         assert_eq!(decode::<ThreadOpen>(&whole), Some(on_a_reply.clone()));
+        let with_its_row = encode(&(at.clone(), 2u64, Some(6u64), true, true, vec![1u8, 2, 3]));
+        let by_a_press_alone = ThreadOpen {
+            unasked: false,
+            ..on_a_reply
+        };
+        let read = decode::<ThreadOpen>(&with_its_row);
+        assert_eq!(read, Some(by_a_press_alone.clone()));
         let written_before = encode(&(at.clone(), 2u64, Some(6u64), true, true));
         let without_its_row = ThreadOpen {
             root_row: Vec::new(),
-            ..on_a_reply
+            ..by_a_press_alone
         };
         let read = decode::<ThreadOpen>(&written_before);
         assert_eq!(read, Some(without_its_row.clone()));

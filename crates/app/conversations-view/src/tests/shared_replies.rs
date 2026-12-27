@@ -182,6 +182,7 @@ fn an_embedder_is_asked_for_the_thread_on_the_reply_and_opens_it_beside_or_leave
                 landing: false,
                 reply: false,
                 root_row: Vec::new(),
+                unasked: false,
             };
             assert_eq!(places_of(&asked), [on_the_reply], "asked once");
             match opened {

@@ -239,6 +239,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   counts as open leaves this false, and the conversation stays live under the cover.
 - `Given { full_width: true, .. }`: the embedder gives words the whole width (Words at their whole
   width, below), on a phone or on a desktop.
+- `Given { topics: Some(Topics { open }), .. }`: the embedder shows the thread under `open` beside this room, which
+  draws as the list of its topics (A room as the list of its topics, below).
 - `Given { story: true, .. }`: the embedder's conversation is an agent's own work told to one reader
   (a quickchat), so its part is drawn as a story (`story.rs`). An agent at work stands at the
   timeline's end as the message it is about to write: its face with a ring round it, since when it
@@ -769,14 +771,16 @@ supplies among them too (`full::inset`); the hover's actions, the arrows' cells 
 as they were:
 
 - A ground means one thing: the reader's own, their words and the field they write in. Their words stand
-  in a soft box at the right, under no face and no name. They take the width there is, so a line of
-  theirs wraps only where the pane ends: their time, and in debug mode their block, stand at the
-  left of the box where the line has room left for both, and on the next one, at the right, where it
+  in a soft box under no face and no name, on a phone at the right. On a desktop they begin where everyone
+  else's do (`full::own_at_the_right`): a question and its answer are read down one edge, not across a pane
+  from one side to the other. They take the width there is, so a line of
+  theirs wraps only where the pane ends: their time, and in debug mode their block, stand past the box
+  where the line has room left for both, and on the next one, at the box's edge, where it
   has none. The layout says which (`full::beside_or_else_under`: a row that wraps, the words first).
   A post on its way has that room already, as wide as the newest time and block that landed
   (`full::room_for_the_time_it_lands_with`), so it stands still as it lands. What they hand
   over stands outside it, so no box holds another: a table and code as wide as the pane, a link's
-  card, a picture and a file at the right, as wide as they are (`full::own`). Anyone else's run from edge to
+  card, a picture and a file at the box's edge, as wide as they are (`full::own`). Anyone else's run from edge to
   edge under one line: a face, the name and the time.
 - That line is where the eye finds the next message, so its face is taller than a line of words and
   its name larger than they are, on a phone (`FACE` of `ui/phone/full.rs`, `Ladder::title`) and on a
@@ -825,6 +829,33 @@ as they were:
 - The field is one line on a soft ground, a plus at its left and the microphone or Send at its right
   (`ui/phone/field.rs`). It grows with its words. A thread's offers its share to the channel once it
   holds the keyboard or something to send.
+
+## A room as the list of its topics
+
+`Given::topics` lays the timeline out as a list to scan, a row for each message, while the embedder shows
+the thread of the one that is open beside it (`topics.rs`, `ui/message/topic.rs`). The messages, their
+order, the pages, the days, the unread line and the folded runs are the timeline's own; only what a row
+draws and what a press on it does are the list's.
+
+- A row says whose the topic is and when it began, its first words in at most two lines, and its newest
+  answer in one, by whom and without whom it is addressed to, with how many there are at its end. The
+  newest answer is read as a quote is (`quotes`), so one the reader may not read, or a deleted one, leaves
+  the count in words.
+- At its top right stands how what links the topic stands, in one word (`linked::Together`): `Working`
+  while an agent answers in it or is at work on a thing it links, else the word of the unfinished thing
+  that moved last, else the last one's that ended.
+- `New` stands where the count does, or at the top right of a topic nobody answered, while a notice is
+  unread in its thread or the topic itself came since the reader's place in the room. The one that is open
+  is read beside the list, so it never says it.
+- The whole row is one press, which opens its thread (`Conversation::press_row`); what else can be done with
+  a message stands in that thread and in the row's menu. Shift and a press still pick a range to copy.
+- With none open the room asks for one of its own accord (`Conversation::settle_topics`): the message its
+  route named, else the newest said in it, once until the embedder says one is open. What comes later
+  opens nothing, so the reader stays where they read. Their own post is the exception: its thread opens as
+  the network lists it, since that is where its answer comes, unless they went to another topic since.
+- A reply said in the room too is a row for the thread it is in: that thread is what a press opens, and
+  whether the row is the open one or `New` is asked of it.
+- A frame told it is hidden keeps the list it last drew.
 
 ## By ear and by the keys
 
