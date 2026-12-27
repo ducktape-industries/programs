@@ -155,7 +155,8 @@ impl Pulse {
             )
             .on_press_cancel(cx.listener(|v: &mut Pulse, _, w, cx| v.release(w, cx)));
         if let Some((game, me)) = self.ui.stage.court() {
-            target = target.children(field.paint(game, me, self.ui.accounts.names(), theme));
+            let names = self.ui.accounts.names();
+            target = target.children(field.paint(game, me, names, cx.rem_size(), theme));
         }
         sensor("court-size", target)
             .absolute()

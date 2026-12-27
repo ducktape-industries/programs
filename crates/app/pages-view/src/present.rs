@@ -41,6 +41,15 @@ struct Other {
     _hearing: Task<()>,
 }
 
+/// How far a press that hides or shows one's place has come.
+#[derive(Default, PartialEq)]
+enum Turning {
+    #[default]
+    No,
+    Sent,
+    Landed,
+}
+
 #[derive(Default)]
 pub(crate) struct Present {
     room: Reread<Option<Presence>>,
@@ -50,11 +59,13 @@ pub(crate) struct Present {
     watch: Option<(String, Task<()>)>,
     others: BTreeMap<(u64, String), Other>,
     turns: u64,
+    turning: Turning,
 }
 
 impl Present {
     fn leaves_room(&mut self) {
         self.room = Reread::default();
+        self.turning = Turning::No;
         self.said = None;
         self.watch = None;
         self.others.clear();
@@ -107,8 +118,17 @@ impl Pages {
             |view| &mut view.open_page.present.room,
             |view, reading| read(reading.host(), view.shown_page(), view.me),
             Self::read_presence,
-            Self::settle_here,
+            Self::presence_is_read,
         );
+    }
+
+    fn presence_is_read(&mut self, cx: &mut Context<Self>) {
+        let turning = &mut self.open_page.present.turning;
+        if *turning == Turning::Landed {
+            *turning = Turning::No;
+            cx.notify();
+        }
+        self.settle_here(cx);
     }
 
     pub(crate) fn seen_on_screen(&mut self, is_on_screen: bool, cx: &mut Context<Self>) {
@@ -126,6 +146,8 @@ impl Pages {
         let Some(shown) = self.shows_my_place() else {
             return;
         };
+        self.open_page.present.turning = Turning::Sent;
+        cx.notify();
         let op = pages_contract::Op::ShowPlace { shown: !shown };
         let host = cx.host();
         let sent = async move {
@@ -134,11 +156,21 @@ impl Pages {
         };
         cx.hear(sent, |view, ended, cx| {
             if let Some(said) = design::ended(&ended) {
+                view.open_page.present.turning = Turning::No;
                 view.note = Some(said);
                 cx.notify();
+                return;
             }
+            let present = &mut view.open_page.present;
+            present.turning = Turning::Landed;
+            present.room = present.room.set_aside();
+            view.read_presence(cx);
         })
         .detach();
+    }
+
+    pub(crate) fn is_turning_my_place(&self) -> bool {
+        self.open_page.present.turning != Turning::No
     }
 
     fn my_place(&self) -> Option<Here> {

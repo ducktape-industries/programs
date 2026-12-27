@@ -183,7 +183,9 @@ pub use ring::{Arc, ROUND, Ring, arc, done_ring, shares};
 pub use rolling::{COUNT, rolling, rolling_up};
 pub use rolls::{ROLL, rolls};
 pub use rows::{Kept, Presses, Rows, Stand, columns, options, partly, rows};
-pub use ruled::{column_shares, least_column, least_table, ruled, scrolled_table, shared_columns};
+pub use ruled::{
+    at_most_wide, column_shares, least_column, least_table, ruled, scrolled_table, shared_columns,
+};
 pub use side_pane::SidePane;
 pub use slide_to::{Says, Slid, slide_to, slide_verbs};
 pub use slides::slid_marks;

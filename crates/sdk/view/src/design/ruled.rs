@@ -60,6 +60,10 @@ fn letters(said: &str) -> usize {
         .sum()
 }
 
+pub fn at_most_wide(said: &str) -> f32 {
+    LETTER.1 * letters(said) as f32
+}
+
 /// The least a table's column takes, its insets included, where nobody sized it: a table with more
 /// columns than fit at this slides sideways.
 pub fn least_column(words: Type) -> Rems {

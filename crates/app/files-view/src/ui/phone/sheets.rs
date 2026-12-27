@@ -6,7 +6,7 @@ use view::design::space;
 use super::*;
 use crate::state::file_glyph;
 use crate::upload;
-use crate::write::{Form, ListChoice, Write};
+use crate::write::{Form, ListChoice, NAME_FIELD, Write};
 
 const DETENTS: [f32; 2] = [0.5, 1.0];
 
@@ -106,11 +106,11 @@ pub(super) fn form(form: &Form, cx: Cx, k: &Kit) -> AnyElement {
 fn naming(form: &Form, cx: Cx, k: &Kit) -> Option<impl IntoElement> {
     let naming = form.write.naming()?;
     let label = words::naming(naming);
-    let input = Input::new("files/write/name", &form.name, label).w_full();
+    let input = Input::new(NAME_FIELD, &form.name, label).w_full();
     let input = match form.write.takes_text() {
         true => input,
         false => input.on_submit(
-            cx.listener(|view: &mut Files, _: &(), _, cx| view.with_form(Form::submit, cx)),
+            cx.listener(|view: &mut Files, _: &(), window, cx| view.send_form(window, cx)),
         ),
     };
     Some(
@@ -197,7 +197,7 @@ fn picked(form: &Form, k: &Kit) -> Option<Div> {
 }
 
 fn message(form: &Form, cx: Cx, k: &Kit) -> impl IntoElement {
-    let submit = cx.listener(|view: &mut Files, _: &(), _, cx| view.with_form(Form::submit, cx));
+    let submit = cx.listener(|view: &mut Files, _: &(), window, cx| view.send_form(window, cx));
     let input = Input::new("files/write/message", &form.message, words::MESSAGE)
         .w_full()
         .placeholder(form.placeholder())
@@ -208,7 +208,7 @@ fn message(form: &Form, cx: Cx, k: &Kit) -> impl IntoElement {
 fn verbs(form: &Form, cx: Cx, k: &Kit) -> Div {
     let cancel = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.close_sheet(cx));
     let commit =
-        cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.with_form(Form::submit, cx));
+        cx.listener(|view: &mut Files, _: &ClickEvent, window, cx| view.send_form(window, cx));
     let verb = words::commit(&form.write, form.sending, form.progress());
     design::form_verbs(
         design::button(

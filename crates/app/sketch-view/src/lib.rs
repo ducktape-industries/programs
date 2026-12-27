@@ -93,6 +93,10 @@ impl Panel {
             _ => None,
         }
     }
+    fn name(&self) -> Option<&Typing> {
+        self.typing()
+            .filter(|typing| matches!(typing.label, Label::Title))
+    }
     fn typing_mut(&mut self) -> Option<&mut Typing> {
         match self {
             Panel::Text(typing) => Some(typing),
@@ -442,9 +446,10 @@ impl Sketches {
         cx.notify();
     }
     fn drawn(&mut self, place: Place, rows: Vec<Snapshot>, cx: &mut Context<Self>) {
+        let is_embedded = self.session.inline;
         if let Some(e) = self.at(place) {
             e.paper.scene.apply(rows);
-            e.fit_to(None);
+            e.opens(is_embedded);
             cx.notify();
         }
     }
@@ -454,6 +459,7 @@ impl Sketches {
         result: Result<Option<read::Refresh>, Error>,
         cx: &mut Context<Self>,
     ) {
+        let is_embedded = self.session.inline;
         let Some(e) = self.at(place) else {
             return;
         };
@@ -466,7 +472,7 @@ impl Sketches {
                 let held = e.number();
                 e.install(held, read.packets);
                 if read.opened {
-                    e.fit_to(None);
+                    e.opens(is_embedded);
                 }
                 e.head = Some(read.head);
                 if !again {
@@ -541,6 +547,12 @@ fn title(board: &Board) -> String {
     }
 }
 impl Editor {
+    fn opens(&mut self, is_embedded: bool) {
+        match is_embedded {
+            true => self.fit_to(None),
+            false => self.lens.open(&self.paper.scene),
+        }
+    }
     fn fit_to(&mut self, area: Option<sketch_contract::Area>) {
         self.lens.fit(area, &self.paper.scene);
     }

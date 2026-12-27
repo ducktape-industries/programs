@@ -1,7 +1,7 @@
 //! What floats over the paper is pressed as a hand presses it, with the paper under the pointer too:
 //! the press is the control's alone. And what was left behind stands as it is by then.
 use super::by_keys::{boards, on_the_boards_of};
-use super::kept::{Held, go};
+use super::kept::{Held, go, on_board};
 use super::large::{at_the_start_of, beside, boxes, moves_to, presses_at};
 use super::two_writers::{actions, drawn, key, opened, press_the_paper, words};
 use super::*;
@@ -15,6 +15,22 @@ fn named(title: &str) -> Held {
     let held = Held::default();
     held.borrow_mut().title = Some(title.into());
     held
+}
+
+#[test]
+fn the_name_typed_on_a_phone_has_the_top_of_the_paper_to_itself() {
+    let mut cx = on_board(&named("Delivery"));
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    assert!(cx.find("control-link").is_some());
+    cx.simulate_click("title");
+    cx.run_until_parked();
+    assert_eq!(cx.field_text("label").as_deref(), Some("Delivery"));
+    assert!(cx.find("control-link").is_none(), "it lay over the field");
+    cx.simulate_submit("label");
+    cx.run_until_parked();
+    assert!(cx.find("control-link").is_some());
 }
 
 #[test]

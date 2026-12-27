@@ -807,6 +807,7 @@ fn a_name_files_would_refuse_is_said_on_its_field() {
     commit_form(&mut cx);
     assert!(cx.has_text(words::ONE_NAME), "{:?}", cx.texts());
     assert!(cx.find("files/write").is_some(), "the form stays open");
+    assert_eq!(focused(&cx), Some("files/write/name"));
 }
 
 #[test]

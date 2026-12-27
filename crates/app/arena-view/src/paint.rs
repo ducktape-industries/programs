@@ -15,12 +15,88 @@ use view::wire::{
 type XY = [f32; 2];
 const W: f32 = (WIDTH / UNIT) as f32;
 const H: f32 = (HEIGHT / UNIT) as f32;
+const RIM_FOR_A_WHOLE_SHIP: f32 = 32.;
+const HEALTH_FROM_ITS_SHIP: f32 = 34.;
+const LINE_TO_LETTERS: f32 = 1.3;
 
 #[derive(Clone, Copy, Default, PartialEq)]
 pub(super) struct Field {
     origin: XY,
     inset: XY,
+    pane: XY,
     scale: f32,
+}
+
+/// Words over or under a thing on the court, clear of it by so much on either side.
+pub(super) struct Label {
+    words: String,
+    ink: Hsla,
+    at: XY,
+    over: f32,
+    under: f32,
+    stands_over: bool,
+}
+
+/// Where a label stands in the pane.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Patch {
+    pub at: XY,
+    pub size: XY,
+}
+
+impl Patch {
+    fn meets(&self, other: &Patch) -> bool {
+        let across = |i: usize| {
+            let (end, other_end) = (self.at[i] + self.size[i], other.at[i] + other.size[i]);
+            self.at[i] < other_end && other.at[i] < end
+        };
+        across(0) && across(1)
+    }
+}
+
+impl Label {
+    fn placed(&self, field: Field, letters: f32, taken: &[Patch]) -> Patch {
+        let [x, y] = field.screen(self.at);
+        let [across, down] = field.pane;
+        let line = LINE_TO_LETTERS * letters;
+        let wide = (design::at_most_wide(&self.words) + 1.) * letters;
+        let left = (x - wide / 2.).clamp(0., (across - wide).max(0.));
+        let over = y - self.over * field.scale - line;
+        let under = y + self.under * field.scale;
+        let tops = match self.stands_over {
+            true => [over, under],
+            false => [under, over],
+        };
+        let patches = tops.map(|top| Patch {
+            at: [left, top],
+            size: [wide, line],
+        });
+        let is_seen = |patch: &&Patch| patch.at[1] >= 0. && patch.at[1] + line <= down;
+        let is_free = |patch: &&Patch| !taken.iter().any(|other| patch.meets(other));
+        let seen = || patches.iter().filter(is_seen);
+        *(seen().find(is_free))
+            .or(seen().next())
+            .unwrap_or(&patches[0])
+    }
+
+    fn drawn(self, patch: Patch, t: &Theme) -> AnyElement {
+        let mut behind = t.surface;
+        behind.a = 0.8;
+        div()
+            .absolute()
+            .left(px(patch.at[0]))
+            .top(px(patch.at[1]))
+            .w(px(patch.size[0]))
+            .h(px(patch.size[1]))
+            .bg(behind)
+            .whitespace_nowrap()
+            .text_center()
+            .text_color(self.ink)
+            .text_size(design::text::CAPTION)
+            .line_height(px(patch.size[1]))
+            .child(self.words)
+            .into_any_element()
+    }
 }
 
 fn xy(point: Point) -> XY {
@@ -58,10 +134,12 @@ impl Field {
     pub fn fit(bounds: &Bounds<Pixels>) -> Self {
         let width = f32::from(bounds.size.width);
         let height = f32::from(bounds.size.height);
-        let scale = (width / W).min(height / H);
+        let scale =
+            (width / (W + 2. * RIM_FOR_A_WHOLE_SHIP)).min(height / (H + 2. * RIM_FOR_A_WHOLE_SHIP));
         Self {
             origin: [bounds.origin.x.into(), bounds.origin.y.into()],
             inset: [(width - W * scale) / 2., (height - H * scale) / 2.],
+            pane: [width, height],
             scale,
         }
     }
@@ -81,20 +159,34 @@ impl Field {
         inside.then_some(target)
     }
 
-    fn screen(self, [x, y]: XY) -> XY {
+    pub fn screen(self, [x, y]: XY) -> XY {
         [
             self.inset[0] + x * self.scale,
             self.inset[1] + y * self.scale,
         ]
     }
 
-    pub fn paint(self, round: &Round, me: u64, names: &Names, t: &Theme) -> Vec<AnyElement> {
+    pub fn set_down(self, labels: &[Label], letters: f32) -> Vec<Patch> {
+        let mut taken = Vec::new();
+        for label in labels {
+            taken.push(label.placed(self, letters, &taken));
+        }
+        taken
+    }
+
+    pub fn paint(
+        self,
+        round: &Round,
+        me: u64,
+        names: &Names,
+        rem: Pixels,
+        t: &Theme,
+    ) -> Vec<AnyElement> {
         if self.scale <= 0. {
             return Vec::new();
         }
         let mut art = Art::new(self);
         art.court(t);
-        let mut labels = Vec::new();
         let game = &round.game;
         let rush = &round.rush;
         let open = round.relays.rail == Some(me);
@@ -103,43 +195,9 @@ impl Field {
         }
         for (site, power, owner) in round.relays.stations() {
             let at = xy(site);
-            let ink = match owner {
-                Some(id) if id == me => t.success,
-                Some(_) => t.danger,
-                None => t.muted,
-            };
-            art.relay(at, power, ink);
-            let [x, y] = self.screen(at);
-            let name = screen::power_name(power);
-            let label = match owner {
-                Some(id) => format!("{name} · {}", pilot_name(id, me, names)),
-                None => name.to_owned(),
-            };
-            labels.push(
-                div()
-                    .absolute()
-                    .left(px(x - 28.))
-                    .top(px(y - 40. * self.scale - 16.))
-                    .text_color(ink)
-                    .text_size(design::text::CAPTION)
-                    .child(label)
-                    .into_any_element(),
-            );
+            art.relay(at, power, relay_ink(owner, me, t));
         }
         art.core(xy(rush.core), rush.armor, t);
-        if rush.armor == 0 {
-            let [x, y] = self.screen(xy(rush.core));
-            labels.push(
-                div()
-                    .absolute()
-                    .left(px(x - 24.))
-                    .top(px(y + 44. * self.scale))
-                    .text_color(t.warning)
-                    .text_size(design::text::CAPTION)
-                    .child(format!("TAKE +{VALUE}"))
-                    .into_any_element(),
-            );
-        }
         if let Some((step, from, to, owner)) = rush.trail {
             let fade = age(game.step, step) / 2.;
             if fade < 1. {
@@ -175,10 +233,10 @@ impl Field {
                 }
             }
             art.ship(at, angle, ink, kick, t);
-            let side = if at[1] < 40. { 1. } else { -1. };
+            let side = if has_its_health_under(at) { 1. } else { -1. };
             for i in 0..HEALTH {
                 let x = at[0].clamp(26., W - 26.) + (f32::from(i) - 2.) * 10.;
-                let y = at[1] + side * 34.;
+                let y = at[1] + side * HEALTH_FROM_ITS_SHIP;
                 let c = if i < ship.health {
                     ink
                 } else {
@@ -192,24 +250,6 @@ impl Field {
             if let Some((step, pos)) = ship.knockout {
                 art.sparks(xy(pos), age(game.step, step) / 3., ink, 86.);
             }
-            let [x, y] = self.screen(at);
-            let name = pilot_name(id, me, names);
-            let points = rush.points(id, ship);
-            let below = at[1] < H - 72.;
-            let offset = if below { 28. } else { -64. };
-            labels.push(
-                div()
-                    .absolute()
-                    .left(px((x - 24.).clamp(
-                        self.inset[0],
-                        self.inset[0] + (W * self.scale - 56.).max(0.),
-                    )))
-                    .top(px(y + offset * self.scale))
-                    .text_color(ink)
-                    .text_size(design::text::CAPTION)
-                    .child(format!("{name}  {points}"))
-                    .into_any_element(),
-            );
         }
         for shot in &game.shots {
             let at = xy(shot.pos);
@@ -232,9 +272,74 @@ impl Field {
             .top_0()
             .size_full()
             .draw(art.draw);
-        labels.insert(0, layer.into_any_element());
-        labels
+        let labels = labels(round, me, names, t);
+        let patches = self.set_down(&labels, design::text::CAPTION.0 * f32::from(rem));
+        let labels = labels.into_iter().zip(patches);
+        let labels = labels.map(|(label, patch)| label.drawn(patch, t));
+        std::iter::once(layer.into_any_element())
+            .chain(labels)
+            .collect()
     }
+}
+
+pub(super) fn labels(round: &Round, me: u64, names: &Names, t: &Theme) -> Vec<Label> {
+    let mut labels = Vec::new();
+    for (site, power, owner) in round.relays.stations() {
+        let name = screen::power_name(power);
+        labels.push(Label {
+            words: match owner {
+                Some(id) => format!("{name} · {}", pilot_name(id, me, names)),
+                None => name.to_owned(),
+            },
+            ink: relay_ink(owner, me, t),
+            at: xy(site),
+            over: 40.,
+            under: 40.,
+            stands_over: true,
+        });
+    }
+    if round.rush.armor == 0 {
+        labels.push(Label {
+            words: format!("TAKE +{VALUE}"),
+            ink: t.warning,
+            at: xy(round.rush.core),
+            over: 44.,
+            under: 44.,
+            stands_over: false,
+        });
+    }
+    let pilots = &round.game.pilots;
+    let own = pilots.get_key_value(&me).into_iter();
+    for (&id, ship) in own.chain(pilots.iter().filter(|(id, _)| **id != me)) {
+        let at = xy(ship.pos);
+        let points = round.rush.points(id, ship);
+        let past_the_dashes = HEALTH_FROM_ITS_SHIP + 6.;
+        let (over, under) = match has_its_health_under(at) {
+            true => (RIM_FOR_A_WHOLE_SHIP, past_the_dashes),
+            false => (past_the_dashes, RIM_FOR_A_WHOLE_SHIP),
+        };
+        labels.push(Label {
+            words: format!("{}  {points}", pilot_name(id, me, names)),
+            ink: if id == me { t.success } else { t.danger },
+            at,
+            over,
+            under,
+            stands_over: false,
+        });
+    }
+    labels
+}
+
+fn relay_ink(owner: Option<u64>, me: u64, t: &Theme) -> Hsla {
+    match owner {
+        Some(id) if id == me => t.success,
+        Some(_) => t.danger,
+        None => t.muted,
+    }
+}
+
+fn has_its_health_under(at: XY) -> bool {
+    at[1] < 40.
 }
 
 pub(super) fn crest(t: &Theme) -> impl IntoElement {

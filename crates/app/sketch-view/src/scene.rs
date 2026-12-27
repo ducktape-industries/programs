@@ -8,8 +8,11 @@ use grid::Grid;
 use laid::Laid;
 use sketch_contract::{Area, End, Kind, Object, Point, Side, Snapshot};
 use std::collections::{BTreeMap, BTreeSet};
+use view::design;
 
 pub type Selection = BTreeSet<u64>;
+
+const LEAST_SCALE_THAT_READS: f32 = (design::type_scale::CAPTION / design::ink::TEXT[0]) as f32;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
@@ -61,6 +64,27 @@ impl Camera {
                 size[1] / 2. - center.y as f32 * scale,
             ],
             scale,
+        }
+    }
+    pub fn open(area: Area, first: Area, size: [f32; 2], margin: f32) -> Self {
+        let whole = Self::fit(area, size, margin);
+        if whole.scale >= LEAST_SCALE_THAT_READS {
+            return whole;
+        }
+        let [lo, hi, from, to] = [area.origin, area.corner(), first.origin, first.corner()]
+            .map(|p| [p.x as f32, p.y as f32]);
+        let pan = std::array::from_fn(|i| {
+            let room = (size[i] - margin * 2.) / LEAST_SCALE_THAT_READS;
+            let spare = room - (hi[i] - lo[i]);
+            let start = match spare > 0. {
+                true => lo[i] - spare / 2.,
+                false => lo[i].max(to[i] - room).min(from[i]),
+            };
+            margin - start * LEAST_SCALE_THAT_READS
+        });
+        Self {
+            pan,
+            scale: LEAST_SCALE_THAT_READS,
         }
     }
 }
@@ -266,6 +290,12 @@ impl Scene {
                 y: self.bottom.last()?.0,
             },
         ))
+    }
+    pub fn first(&self) -> Option<Area> {
+        let begins = self.whole()?.origin;
+        let off = |area: &Area| d2(area.origin, begins);
+        let areas = self.reach.values().copied();
+        areas.min_by(|a, b| off(a).total_cmp(&off(b)))
     }
     pub fn group(&self, id: u64) -> Selection {
         self.objects

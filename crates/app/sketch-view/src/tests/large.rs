@@ -64,6 +64,12 @@ pub(super) fn beside(objects: Vec<Snapshot>) -> (TestAppContext, Entity<Sketches
     (cx, entity)
 }
 
+fn sees_it_whole(cx: &mut TestAppContext) {
+    kept::go(cx, "7");
+    cx.simulate_click("control-maximize");
+    cx.run_until_parked();
+}
+
 fn sent(cx: &TestAppContext) -> usize {
     cx.reports().iter().map(|tick| tick.bytes).sum()
 }
@@ -134,7 +140,7 @@ fn a_hand_over_a_large_board_sends_what_it_touches() {
     let works = |count| {
         let (mut cx, view) = beside(boxes(count));
         cx.memo_checks(false);
-        kept::go(&mut cx, "7");
+        sees_it_whole(&mut cx);
         let held = at_the_start_of(&mut cx, &view, 221);
         moves_to(&mut cx, held);
         let passes = sent(&cx);
@@ -184,7 +190,7 @@ fn a_drag_draws_anew_the_runs_it_bends_and_a_pan_none() {
     ];
     objects[39] = painted(40, Kind::Arrow, ends, vec![]);
     let (mut cx, view) = beside(objects);
-    kept::go(&mut cx, "7");
+    sees_it_whole(&mut cx);
     let start = on_the_paper(&mut cx, &view, Point { x: 20, y: 110 });
     presses_at(&mut cx, start);
     let there = on_the_paper(&mut cx, &view, Point { x: 20, y: 250 });
@@ -220,7 +226,7 @@ fn words_too_small_to_read_are_marks_until_the_paper_comes_closer() {
     for (count, is_said) in [(3_200, true), (6_400, false)] {
         let (mut cx, _) = beside(boxes(count));
         cx.memo_checks(false);
-        kept::go(&mut cx, "7");
+        sees_it_whole(&mut cx);
         assert_eq!(says(&cx), is_said, "{count}");
         cx.simulate_click("scale");
         cx.run_until_parked();
@@ -231,7 +237,7 @@ fn words_too_small_to_read_are_marks_until_the_paper_comes_closer() {
 #[test]
 fn the_open_list_of_objects_stands_as_a_hand_passes_over_the_paper() {
     let (mut cx, view) = beside(boxes(400));
-    kept::go(&mut cx, "7");
+    sees_it_whole(&mut cx);
     cx.simulate_enter("paper");
     cx.run_until_parked();
     cx.simulate_viewport(10);

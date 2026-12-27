@@ -319,11 +319,65 @@ fn a_failed_court_says_why_and_try_again_opens_it_once_more() {
         let says = |line: &str| shown.iter().any(|text| text == line);
         assert!(says("The court could not open"));
         assert!(says("This network no longer holds the game's code"));
-        assert!(!says("Waiting for a host"));
+        assert!(!says("Waiting for a computer to host the court"));
         cx.simulate_click("Try again");
         cx.run_until_parked();
         assert_eq!(cx.host().requests::<Submit<Arena>>().len(), 1);
         assert!(cx.host().requests::<SessionWatch>().is_empty());
+    }
+}
+
+#[test]
+fn a_court_no_computer_hosts_says_what_it_waits_for_and_what_to_do_meanwhile() {
+    let mut cx = at_the_court(Court::Opening);
+    assert!(says(&cx, "Waiting for a computer to host the court"));
+    assert!(says(&cx, "It opens here by itself."), "{:?}", cx.texts());
+    cx.simulate_click("Play solo");
+    cx.run_until_parked();
+    assert!(cx.find("leave").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn on_a_phone_a_ship_at_the_edge_and_every_name_are_in_sight_and_no_name_lies_on_another() {
+    use arena::game::{HEIGHT, Point, WIDTH};
+    const PANE: [f32; 2] = [354., 300.];
+    let pane = Bounds {
+        origin: view::Point::default(),
+        size: Size {
+            width: px(PANE[0]),
+            height: px(PANE[1]),
+        },
+    };
+    let field = paint::Field::fit(&pane);
+    let mut round = Round::default();
+    let me = practice::PLAYER;
+    for (id, x, y) in [
+        (me, 0, 0),
+        (1, WIDTH, HEIGHT),
+        (2, WIDTH / 2, HEIGHT / 4),
+        (3, WIDTH / 2, HEIGHT / 4 + HEIGHT / 32),
+    ] {
+        round.game.join(id);
+        round.game.pilots.get_mut(&id).unwrap().pos = Point { x, y };
+    }
+    let ([left, top], [right, _]) = (field.screen([0., 0.]), field.screen([1., 0.]));
+    let ring = 31. * (right - left);
+    assert!(left >= ring && top >= ring, "{left} {top} for {ring}");
+
+    let accounts = Accounts::default();
+    let labels = paint::labels(&round, me, accounts.names(), &Theme::light());
+    let patches = field.set_down(&labels, 11.);
+    assert_eq!(patches.len(), 7, "three powers and four pilots");
+    let ends = |patch: &paint::Patch, i: usize| patch.at[i] + patch.size[i];
+    for (n, patch) in patches.iter().enumerate() {
+        for i in [0, 1] {
+            let is_seen = patch.at[i] >= 0. && ends(patch, i) <= PANE[i];
+            assert!(is_seen, "{n}: {patch:?}");
+        }
+        for other in &patches[n + 1..] {
+            let apart = |i| ends(patch, i) <= other.at[i] || ends(other, i) <= patch.at[i];
+            assert!(apart(0) || apart(1), "{patch:?} on {other:?}");
+        }
     }
 }
 

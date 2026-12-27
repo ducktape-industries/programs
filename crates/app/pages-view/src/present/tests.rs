@@ -7,7 +7,7 @@ use pages::{Change, Event, Op, PageResponse, Query, Reply, Since};
 use view::Modifiers;
 use view::methods::{HostRandom, HostSession, HostVisible, Submit, Submitted};
 use view::prelude::*;
-use view::testing::{Relay, Standings, StreamSender, TestAppContext};
+use view::testing::{FakeHost, Relay, Standings, StreamSender, TestAppContext};
 use view::wire::Node;
 
 use super::latest;
@@ -54,6 +54,14 @@ struct Says {
     edits: Rc<RefCell<Vec<Event>>>,
 }
 
+fn applied() -> Result<Submitted, Error> {
+    Ok(Submitted::Applied {
+        frame: [9; 32],
+        until: 50,
+        output: Vec::new(),
+    })
+}
+
 fn block(id: u64, pos: u8, kind: pages::Kind) -> pages::PageBlock {
     pages::PageBlock {
         id,
@@ -76,6 +84,46 @@ fn answered<T>(items: Vec<T>) -> PageResponse<T> {
     }
 }
 
+fn answers(says: &Says, query: Query) -> Result<Reply, Error> {
+    Ok(match query {
+        Query::Page { page } => Reply::Page(Some(pages::Page {
+            id: page,
+            place: pages::Place::Shared,
+            parent: None,
+            by: ADA,
+            made: 3,
+            seq: says.edits.borrow().len() as u64,
+        })),
+        Query::Since { after, .. } => {
+            let edits = says.edits.borrow();
+            Reply::Since(Since::Events {
+                events: edits.iter().skip(after as usize).cloned().collect(),
+                more: false,
+            })
+        }
+        Query::Blocks { .. } => {
+            let title = block(pages::TITLE, 1, pages::Kind::Title);
+            let rest = (5..15).map(|id| block(id, id as u8, pages::Kind::Paragraph));
+            Reply::Blocks(answered(std::iter::once(title).chain(rest).collect()))
+        }
+        Query::Titles { .. } => Reply::Titles(answered(Vec::new()).into()),
+        Query::Presence { page: OPEN, .. } => {
+            let there = pages::Presence {
+                room: ROOM.into(),
+                shown: !says.hides.get(),
+            };
+            let is_told = !says.keeps.get();
+            Reply::Presence(is_told.then(|| abi::open::Open::of(&there)))
+        }
+        _ => return Err(view::host::malformed("not asked in this test".to_owned())),
+    })
+}
+
+fn reads_answer(host: &FakeHost, says: &Says) {
+    let says = says.clone();
+    host.handle::<view::methods::Query<pages::Pages>>(move |query| answers(&says, query));
+}
+
 fn seat(me: u64, relay: &Relay, says: &Says) -> Seat {
     let mut cx = TestAppContext::new();
     relay.link(&cx);
@@ -86,48 +134,8 @@ fn seat(me: u64, relay: &Relay, says: &Says) -> Seat {
     host.never::<view::methods::Query<harness::Harness>>();
     host.never::<view::methods::Query<hierarchy::Hierarchy>>();
     host.handle::<HostRandom>(|n| Ok(vec![7; n as usize]));
-    host.handle::<Submit<pages::Pages>>(|_| {
-        Ok(Submitted::Applied {
-            frame: [9; 32],
-            until: 50,
-            output: Vec::new(),
-        })
-    });
-    let says = says.clone();
-    host.handle::<view::methods::Query<pages::Pages>>(move |query| {
-        Ok(match query {
-            Query::Page { page } => Reply::Page(Some(pages::Page {
-                id: page,
-                place: pages::Place::Shared,
-                parent: None,
-                by: ADA,
-                made: 3,
-                seq: says.edits.borrow().len() as u64,
-            })),
-            Query::Since { after, .. } => {
-                let edits = says.edits.borrow();
-                Reply::Since(Since::Events {
-                    events: edits.iter().skip(after as usize).cloned().collect(),
-                    more: false,
-                })
-            }
-            Query::Blocks { .. } => {
-                let title = block(pages::TITLE, 1, pages::Kind::Title);
-                let rest = (5..15).map(|id| block(id, id as u8, pages::Kind::Paragraph));
-                Reply::Blocks(answered(std::iter::once(title).chain(rest).collect()))
-            }
-            Query::Titles { .. } => Reply::Titles(answered(Vec::new()).into()),
-            Query::Presence { page: OPEN, .. } => {
-                let there = pages::Presence {
-                    room: ROOM.into(),
-                    shown: !says.hides.get(),
-                };
-                let is_told = !says.keeps.get();
-                Reply::Presence(is_told.then(|| abi::open::Open::of(&there)))
-            }
-            _ => return Err(view::host::malformed("not asked in this test".to_owned())),
-        })
-    });
+    host.handle::<Submit<pages::Pages>>(|_| applied());
+    reads_answer(&host, says);
     let node = host.stand::<pages::Pages>();
     let session = host.stream::<HostSession>();
     let visible = host.stream::<HostVisible>();
@@ -423,6 +431,70 @@ fn whoever_hides_their_place_is_seen_by_nobody_and_still_sees_the_others() {
     settle(&mut [&mut ada, &mut bea]);
     assert_eq!(bea.sees(ADA), None);
     assert!(ada.sees(BEA).is_some());
+}
+
+fn menu_on_a_phone(relay: &Relay, says: &Says) -> Seat {
+    opened(relay);
+    let mut ada = seat(ADA, relay, says);
+    ada.cx.simulate_touch(true);
+    ada.cx.simulate_resize(390., 844.);
+    ada.cx.simulate_click("pages-page-open");
+    ada.cx.run_until_parked();
+    ada
+}
+
+fn is_turning(ada: &Seat) -> bool {
+    let row = ada.cx.interactivity(crate::more::PLACE_ITEM);
+    row.aria.busy
+}
+
+#[test]
+fn hiding_ones_place_on_a_phone_is_under_way_until_it_is_hidden() {
+    let (relay, says) = (Relay::new(), Says::default());
+    let mut ada = menu_on_a_phone(&relay, &says);
+    assert!(!is_turning(&ada));
+    let host = ada.cx.host();
+    host.never::<Submit<pages::Pages>>();
+    ada.cx.simulate_click(crate::more::PLACE_ITEM);
+    ada.cx.run_until_parked();
+    assert!(is_turning(&ada));
+    assert!(ada.cx.has_text(crate::words::HIDE_MY_PLACE));
+    says.hides.set(true);
+    host.handle::<Submit<pages::Pages>>(|_| applied());
+    host.answer_held::<Submit<pages::Pages>>();
+    ada.cx.run_until_parked();
+    assert!(!is_turning(&ada));
+    assert!(ada.cx.has_text(crate::words::SHOW_MY_PLACE));
+}
+
+#[test]
+fn a_read_out_since_before_ones_place_was_hidden_says_nothing_of_it() {
+    let (relay, says) = (Relay::new(), Says::default());
+    let mut ada = menu_on_a_phone(&relay, &says);
+    let host = ada.cx.host();
+    host.never::<Submit<pages::Pages>>();
+    ada.cx.simulate_click(crate::more::PLACE_ITEM);
+    host.never::<view::methods::Query<pages::Pages>>();
+    let pages = ada.pages.clone();
+    (ada.cx).update(&pages, |view, _, cx| view.read_presence(cx));
+    ada.cx.run_until_parked();
+    let places_asked = || {
+        let asked = host.requests::<view::methods::Query<pages::Pages>>();
+        let is_of_a_place = |query: &&Query| matches!(query, Query::Presence { .. });
+        asked.iter().filter(is_of_a_place).count()
+    };
+    let before = places_asked();
+    host.handle::<Submit<pages::Pages>>(|_| applied());
+    host.answer_held::<Submit<pages::Pages>>();
+    ada.cx.run_until_parked();
+    assert_eq!(places_asked(), before + 1, "the one out is not waited for");
+    assert!(is_turning(&ada));
+    says.hides.set(true);
+    reads_answer(&host, &says);
+    host.answer_held::<view::methods::Query<pages::Pages>>();
+    ada.cx.run_until_parked();
+    assert!(!is_turning(&ada));
+    assert!(ada.cx.has_text(crate::words::SHOW_MY_PLACE));
 }
 
 #[test]

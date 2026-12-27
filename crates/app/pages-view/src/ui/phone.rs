@@ -94,7 +94,7 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         let turn: Press =
             Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.turn_my_place(cx)));
         let (label, glyph) = super::my_place(shown);
-        row(more::PLACE_ITEM, label, glyph, turn)
+        row(more::PLACE_ITEM, label, glyph, turn).busy(view.is_turning_my_place())
     });
     let remove = view.may_remove().then(|| {
         let asks: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {

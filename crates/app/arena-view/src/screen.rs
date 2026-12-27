@@ -14,7 +14,7 @@ impl Pulse {
     fn prompt(&self) -> Prompt {
         let ui = &self.ui;
         let Some(seat) = &ui.seat else {
-            return Prompt::Waits(CHECKING);
+            return Prompt::Waits(CHECKING, None);
         };
         if !seat.connected {
             return Prompt::Says("Offline", None);
@@ -26,11 +26,11 @@ impl Pulse {
             return Prompt::Says("Court unavailable", Some("Check court"));
         }
         let Some(lobby) = ui.lobby.ready() else {
-            return Prompt::Waits(CHECKING);
+            return Prompt::Waits(CHECKING, None);
         };
         let is_opening = ui.opening.is_some() && lobby.court != Court::Ready;
         if is_opening {
-            return Prompt::Waits("Opening the court");
+            return Prompt::Waits("Opening the court", None);
         }
         if let Some(failure) = &lobby.failure {
             return Prompt::Fails(cause(failure));
@@ -39,8 +39,11 @@ impl Pulse {
             Court::Closed => {
                 Prompt::Says("Open a public court for this network", Some("Open court"))
             }
-            Court::Opening => Prompt::Waits("Waiting for a host"),
-            Court::Recovering => Prompt::Waits("Replaying the court before play resumes"),
+            Court::Opening => Prompt::Waits(
+                "Waiting for a computer to host the court",
+                Some("It opens here by itself. Play solo meanwhile."),
+            ),
+            Court::Recovering => Prompt::Waits("Replaying the court before play resumes", None),
             Court::Ready => Prompt::Says("Public court open", Some("Join public")),
         }
     }
@@ -142,9 +145,18 @@ const NAMED: &str = "Pulse Arena, a shooter played by eye. The score and who won
 
 const STAGE: view::Rems = design::rem(200.);
 
+fn noted() -> Stateful<Div> {
+    div()
+        .id("prompt")
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(space::XS)
+}
+
 enum Prompt {
     Says(&'static str, Option<&'static str>),
-    Waits(&'static str),
+    Waits(&'static str, Option<&'static str>),
     Fails(String),
 }
 
@@ -320,17 +332,18 @@ impl Pulse {
         } else {
             let (title, action) = match self.prompt() {
                 Prompt::Says(title, action) => (div().id("prompt").child(title), action),
-                Prompt::Waits(title) => (
+                Prompt::Waits(title, None) => (
                     design::spinner_after(div().id("prompt").child(title), t),
                     None,
                 ),
+                Prompt::Waits(title, Some(note)) => (
+                    noted()
+                        .child(design::spinner_after(div().id("waits").child(title), t))
+                        .child(design::quiet(note, t)),
+                    None,
+                ),
                 Prompt::Fails(cause) => (
-                    div()
-                        .id("prompt")
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap(space::XS)
+                    noted()
                         .child("The court could not open")
                         .child(design::quiet(cause, t)),
                     Some("Try again"),

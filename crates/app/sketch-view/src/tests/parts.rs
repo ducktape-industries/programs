@@ -226,6 +226,48 @@ fn what_is_to_be_seen_waits_for_the_papers_size_and_then_leaves_the_camera_alone
     assert_eq!(lens.camera.scale, fitted * 2.);
 }
 
+fn opened(objects: Vec<Snapshot>, size: [f32; 2]) -> (scene::Scene, Lens) {
+    let mut scene = scene::Scene::default();
+    scene.apply(objects);
+    let mut lens = Lens::default();
+    let paper = view::Bounds {
+        origin: view::Point::default(),
+        size: Size {
+            width: px(size[0]),
+            height: px(size[1]),
+        },
+    };
+    lens.placed(Sheet::of(&paper), &scene);
+    lens.open(&scene);
+    (scene, lens)
+}
+
+#[test]
+fn a_board_whose_words_a_phone_cannot_show_whole_opens_where_it_begins() {
+    const PHONE: [f32; 2] = [390., 700.];
+    let boxed = |id, x, y| painted(id, Kind::Rectangle, vec![at(x, y, 200, 120)], vec![]);
+    let row: Vec<_> = (0..12).map(|n| boxed(n + 1, n as i32 * 320, 40)).collect();
+    let (scene, mut lens) = opened(row, PHONE);
+    let words = design::ink::TEXT[0] as f32 * lens.camera.scale;
+    assert!(words >= 10., "{words}");
+    assert!(lens.shows(scene.area(1).unwrap()), "it begins in sight");
+    let [_, middle] = lens.camera.screen(Point { x: 0, y: 100 });
+    assert!((middle - PHONE[1] / 2.).abs() < 1., "{middle}");
+    lens.fit(None, &scene);
+    assert!(lens.shows(scene.whole().unwrap()), "zoomed to fit");
+
+    let apart = vec![
+        boxed(1, 0, 4_000),
+        boxed(2, 3_000, 0),
+        boxed(3, 5_000, 5_000),
+    ];
+    let (scene, lens) = opened(apart, PHONE);
+    assert!(lens.shows(scene.area(2).unwrap()), "no empty paper");
+
+    let (scene, lens) = opened(drawing(), [1100., 760.]);
+    assert!(lens.shows(scene.whole().unwrap()), "what reads whole is");
+}
+
 #[test]
 fn a_drawing_moved_out_of_sight_on_a_phone_is_found_again_from_more() {
     let (mut cx, editor) = open(false, true);

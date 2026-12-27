@@ -443,6 +443,7 @@ struct Opens {
     says: SharedString,
     press: EventListener<ClickEvent>,
     menu: Option<bool>,
+    name: Option<String>,
 }
 
 pub const BACK: Words = Words::new("Back", "뒤로");
@@ -500,6 +501,7 @@ impl Page {
         self.opens = Some(Opens {
             says: says.into(),
             press: Box::new(press),
+            name: None,
             menu: None,
         });
         self
@@ -513,6 +515,7 @@ impl Page {
         self.opens = Some(Opens {
             says: says.into(),
             press: Box::new(press),
+            name: None,
             menu: Some(is_open),
         });
         self
@@ -596,7 +599,14 @@ impl IntoElement for Page {
                     true => ladder.big_title,
                     false => ladder.title,
                 };
-                let heading = titled(&id, self.title, self.opens, &ladder, &theme)
+                let (opens, name) = match self.opens {
+                    Some(opens) => {
+                        let name = self.goes_on;
+                        (Some(Opens { name, ..opens }), None)
+                    }
+                    None => (None, self.goes_on),
+                };
+                let heading = titled(&id, self.title, opens, &ladder, &theme)
                     .text_type(title)
                     .font_weight(FontWeight::MEDIUM);
                 let heading = match self.still_read {
@@ -608,7 +618,7 @@ impl IntoElement for Page {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(match self.goes_on {
+                    .child(match name {
                         Some(name) => marked(super::goes_on(name, heading), self.mark),
                         None => marked(heading, self.mark),
                     })
@@ -683,12 +693,22 @@ fn titled(
     theme: &Theme,
 ) -> Stateful<Div> {
     let key = page_part_key(id, "heading");
-    let Some(Opens { says, press, menu }) = opens else {
+    let Some(Opens {
+        says,
+        press,
+        menu,
+        name,
+    }) = opens
+    else {
         let heading = heading(key, title, 1, theme);
         return super::one_line(heading.min_w_0(), ladder);
     };
     let raised = theme.surface_raised;
     let words = super::one_line(div().min_w_0(), ladder).child(title.clone());
+    let words = match name {
+        Some(name) => super::goes_on(name, words),
+        None => words,
+    };
     let drops =
         menu.map(|is_open| super::drop_mark(is_open, ladder.icon_row).text_color(theme.muted));
     let button = div()
@@ -1035,6 +1055,25 @@ mod tests {
             assert_eq!(target, Some(ladder.hit.into()));
             assert_eq!(format!("{node:?}").matches("T-7 · Op cards").count(), 1);
         }
+    }
+
+    #[test]
+    fn a_title_goes_on_from_its_name_by_its_words_and_not_by_the_button_round_them() {
+        fn keyed<'a>(node: &'a crate::wire::Node, key: &str) -> Option<&'a crate::wire::Node> {
+            if node.key() == Some(key) {
+                return Some(node);
+            }
+            node.children().iter().find_map(|child| keyed(child, key))
+        }
+        let theme = Theme::light();
+        let (node, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+            page("room", "Launch", Nav::Child, &super::super::TOUCH, &theme)
+                .goes_on("name-7")
+                .opens("Opens what the room is", |_, _, _| {})
+        });
+        let name = keyed(&node, "name-7").expect("the words go on by their name");
+        assert!(keyed(name, "room-open").is_none(), "{name:?}");
+        assert!(format!("{name:?}").contains("Launch"));
     }
 
     #[test]

@@ -361,11 +361,12 @@ impl Sketches {
         }
         let stands = Some(design::Said::polite(self.editor.stands_said()));
         let fault = self.editor.question.fault.clone().map(design::Said::alert);
+        let hides_the_corner = compact & self.editor.panel.name().is_some();
         let mut root = root
             .child(self.told.stands.tells("sketch-stands-told", stands, cx))
             .child(self.told.question.tells("sketch-question-told", fault, cx))
             .child(self.menu(&k, cx))
-            .child(self.corner(&k, cx))
+            .children((!hides_the_corner).then(|| self.corner(&k, cx)))
             .child(self.bottom(&k, cx))
             .children(self.text_editor(&k, cx));
         if !compact {
@@ -467,8 +468,7 @@ impl Sketches {
                 v.show_my_boards(cx)
             }));
         }
-        let typing = e.panel.typing();
-        let renaming = typing.filter(|typing| matches!(typing.label, Label::Title));
+        let renaming = e.panel.name();
         let shows_a_bar = renaming.is_some() || self.session.inline || !k.l.touch;
         if let Some(typing) = renaming {
             bar = bar.child(Self::name_field(typing, k, cx));
@@ -490,6 +490,7 @@ impl Sketches {
             .flex_col()
             .items_start()
             .gap(space::XXS)
+            .when(k.compact, |top| top.right(space::SM))
             .children(shows_a_bar.then_some(bar));
         if !k.compact {
             top = top.child(k.island().child(self.actions(k, cx)));
@@ -659,6 +660,7 @@ impl Sketches {
             .aria_label("Renaming the board")
             .on_key_down(leaves)
             .w(widths::SIDE)
+            .min_w_0()
             .child(design::field(field, &k.l, &k.t))
     }
     fn elsewhere_line(&self, text: &str, k: &Kit, cx: Cx) -> Div {

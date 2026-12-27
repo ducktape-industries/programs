@@ -31,6 +31,8 @@ use crate::state::{Note, Seen, Sheet, child_of, parent_of};
 use crate::upload::{self, Upload};
 use crate::{Files, words};
 
+pub(crate) const NAME_FIELD: &str = "files/write/name";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Write {
     NewFolder {
@@ -694,6 +696,17 @@ impl Files {
     ) {
         if let Some(form) = self.form().cloned() {
             form.update(cx, act);
+        }
+    }
+
+    pub(crate) fn send_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_form(Form::submit, cx);
+        let is_misnamed = self.form().is_some_and(|form| {
+            let form = form.get();
+            form.problem.is_some() && form.write.naming().is_some() && built(&form).is_err()
+        });
+        if is_misnamed {
+            window.focus(NAME_FIELD);
         }
     }
 

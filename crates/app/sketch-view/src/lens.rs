@@ -5,7 +5,10 @@ use sketch_contract::Area;
 use view::design::spacing;
 use view::prelude::*;
 
+const MARGIN: f32 = spacing::XL as f32 * 2.;
+
 enum Fit {
+    Opening,
     Whole,
     Area(Area),
 }
@@ -37,6 +40,10 @@ pub struct Lens {
 }
 
 impl Lens {
+    pub fn open(&mut self, scene: &Scene) {
+        self.waits = Some(Fit::Opening);
+        self.settle(scene);
+    }
     /// Shows `area`, or the whole drawing.
     pub fn fit(&mut self, area: Option<Area>, scene: &Scene) {
         self.waits = Some(area.map_or(Fit::Whole, Fit::Area));
@@ -54,13 +61,15 @@ impl Lens {
         let Some(fit) = self.waits.take_if(|_| is_sized) else {
             return;
         };
-        let area = match fit {
-            Fit::Whole => scene.whole(),
-            Fit::Area(area) => Some(area),
+        let size = self.sheet.size;
+        let whole = |area| Camera::fit(area, size, MARGIN);
+        let camera = match fit {
+            Fit::Opening => (scene.whole().zip(scene.first()))
+                .map(|(area, first)| Camera::open(area, first, size, MARGIN)),
+            Fit::Whole => scene.whole().map(whole),
+            Fit::Area(area) => Some(whole(area)),
         };
-        self.camera = area
-            .map(|area| Camera::fit(area, self.sheet.size, spacing::XL as f32 * 2.))
-            .unwrap_or_default();
+        self.camera = camera.unwrap_or_default();
     }
     pub fn zoom(&mut self, factor: f32) {
         self.camera
