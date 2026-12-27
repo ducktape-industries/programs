@@ -28,11 +28,13 @@ impl Place {
     }
 }
 
-/// One text, the box it is cut to, and how wide it is on one line.
+/// One text, the box it is cut to, the room it takes, which may reach past that box, and how wide it
+/// is on one line.
 #[derive(Debug)]
 pub struct Said {
     pub says: String,
     pub within: Place,
+    pub drawn: Place,
     pub whole: f32,
 }
 
@@ -88,6 +90,7 @@ impl Laid {
         let said = |(text, says): &(NodeId, String)| Said {
             says: says.clone(),
             within: self.place_of(self.boxes.parent(*text).expect("a text stands in a box")),
+            drawn: self.place_of(*text),
             whole: whole(says),
         };
         self.said.iter().map(said).collect()

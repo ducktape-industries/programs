@@ -42,6 +42,8 @@ updates-contract = { path = "../updates/contract" }
 serde.workspace = true
 
 [dev-dependencies]
+# a code's rows laid out as the app lays them
+view = { path = "../../sdk/view", features = ["laid"] }
 # where the reader is asked for their vote
 approvals-contract = { path = "../approvals/contract" }
 identity = { path = "../../system/identity" }

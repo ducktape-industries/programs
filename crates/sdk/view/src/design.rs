@@ -4038,7 +4038,8 @@ pub fn count(
 }
 
 /// A link: subdued text that underlines under the pointer and opens `href` through `link.visit`
-/// (one that shows an address sets the data face itself), in a box no smaller than [`Ladder::hit`]
+/// (one that shows an address sets the data face itself, and takes the lines it needs with
+/// `.whitespace_normal()`), in a box no smaller than [`Ladder::hit`]
 /// with the text centred down it ([`link_box`], which alone holds a link's room before it is
 /// there). Its text is its name; a caller that
 /// says more adds `.aria_label(..)`. Its click consumes the press: a
@@ -4072,7 +4073,7 @@ pub fn link_box(label: impl Into<SharedString>, ladder: &Ladder) -> Div {
         .items_center()
         .text_type(ladder.caption)
         .whitespace_nowrap()
-        .child(label.into())
+        .child(div().min_w_0().child(label.into()))
 }
 
 /// A link as a card: what it links, its label, the line under it (how what it links stands, else

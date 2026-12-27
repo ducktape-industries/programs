@@ -1,5 +1,7 @@
 //! The page where the network runs release: what the networks it follows sent, brought here and put to
 //! the vote by the reader's own press.
+use view::testing::laid::laid;
+
 use super::*;
 
 const NOTE: &str = "Drafts are kept for each thread.";
@@ -351,7 +353,8 @@ fn an_update_says_who_sent_it_what_it_changes_and_why_it_was_not_installed_by_it
     );
 }
 
-const COMMIT: &str = "duck://sealpond-0a1b2c3d/@example/forge/programs/commit/4f1c";
+const COMMIT: &str = "duck://sealpond-0a1b2c3d/@example/forge/programs/commit/\
+                      f7925aecad98b24b92e799f820155b91b4ffb213";
 
 fn issued(what: release::What, validators: u8) -> release::Checksum {
     let released = release::Released {
@@ -392,6 +395,22 @@ fn each_code_says_who_released_it_from_what_and_its_checksum_is_copied_whole() {
     press(&mut cx, &format!("apps-copy-{}", code(NEW_CROSSPOND)));
     assert_eq!(cx.host().requests::<ClipboardWrite>(), [new.text()]);
     assert_eq!(cx.answers(), [(1, "Copied")]);
+}
+
+#[test]
+fn the_address_a_code_was_built_from_ends_inside_a_pane_of_any_width() {
+    let live = issued(new_code(CROSSPOND, LIVE), 1);
+    let mut cx = with_checksums(vec![(LIVE, live.clone())]);
+    cx.simulate_input("apps-given", &live.text());
+    let code = cx.node("apps-code-held");
+    for width in [320., 460., 660., 900.] {
+        let said = laid(code, cx.styles(), width).said();
+        let built_from: Vec<_> = said.iter().filter(|said| said.says == COMMIT).collect();
+        assert_eq!(built_from.len(), 2, "the live code's and the given one's");
+        for address in built_from {
+            assert!(address.drawn.right <= width, "at {width}: {address:?}");
+        }
+    }
 }
 
 #[test]

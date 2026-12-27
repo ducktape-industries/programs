@@ -2586,8 +2586,9 @@ it; `rest` plays the remainder. The app's host replays the same files, so both
 halves of the wire are held to one transcript.
 Layout (feature `laid`): `testing::laid::laid(node, styles, width)` lays a drawn
 node out in a pane of that width by the engine gpui runs, every letter as wide
-as the next, and answers where a named box stands (`place(key)`) and which box
-each text is cut to (`said()`), for a test of what fits beside what.
+as the next, and answers where a named box stands (`place(key)`), which box
+each text is cut to and how far the text itself reaches (`said()`), for a test
+of what fits beside what.
 The kit in HTML for the design canvas is `web/`: `kit-tokens.css` is
 generated from the theme and design.rs (`KIT_TOKENS=write cargo test -p view
 --lib design::web_tests`, and the test fails while it is stale), `kit.css`
