@@ -412,6 +412,18 @@ fn first_unfinished<'m>(ctx: &ExecCtx, moves: &'m [Move]) -> Result<Option<Unfin
 }
 
 fn book<Op: BorshSerialize>(ctx: &ExecCtx, next_run: &Op) -> Result<(), Error> {
+    book_told(ctx, next_run, Reply::None)
+}
+
+pub fn book_apart<Op: BorshSerialize>(ctx: &ExecCtx, next_run: &Op) -> Result<(), Error> {
+    book_told(ctx, next_run, Reply::Wanted)
+}
+
+fn book_told<Op: BorshSerialize>(
+    ctx: &ExecCtx,
+    next_run: &Op,
+    refusal: Reply,
+) -> Result<(), Error> {
     let env = ctx.env();
     let Some(scheduler) = env.roles.get(abi::role::SCHEDULER).cloned() else {
         return Ok(());
@@ -426,7 +438,7 @@ fn book<Op: BorshSerialize>(ctx: &ExecCtx, next_run: &Op) -> Result<(), Error> {
         target: env.program.clone(),
         payload: abi::encode(next_run),
     };
-    ctx.emit(scheduler, &schedule, Reply::None);
+    ctx.emit(scheduler, &schedule, refusal);
     BOOKED.put(ctx, &next);
     Ok(())
 }

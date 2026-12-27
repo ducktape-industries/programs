@@ -3348,6 +3348,49 @@
       }
     ],
     [
+      "OnSpine",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rank",
+                "u64"
+              ],
+              [
+                "depth",
+                "u64"
+              ],
+              [
+                "below",
+                "Option<BlobId>"
+              ],
+              [
+                "jump",
+                "BlobId"
+              ],
+              [
+                "holds",
+                "u64"
+              ],
+              [
+                "reaches_a_root",
+                "bool"
+              ],
+              [
+                "tree",
+                "BlobId"
+              ],
+              [
+                "brought",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "On__Account",
       {
         "struct": {
@@ -10529,6 +10572,26 @@
                 "MadeFrom"
               ],
               [
+                "spines/",
+                "OnSpine"
+              ],
+              [
+                "spine-brought/",
+                "()"
+              ],
+              [
+                "spine-trees/",
+                "()"
+              ],
+              [
+                "spine-queue/",
+                "()"
+              ],
+              [
+                "spine-path/",
+                "Vec<u8>"
+              ],
+              [
                 "unreached",
                 "Unreached"
               ],
@@ -11912,6 +11975,10 @@
               ],
               [
                 "commits and tags linked",
+                "()"
+              ],
+              [
+                "commits on their spines",
                 "()"
               ]
             ]

@@ -46,6 +46,11 @@ that would tell it. Where the programs role gives no answer, no change is taken 
 - An `init` that waits leaves its walks unmarked, and they pass over its empty tables.
 - The roles every network is founded with (scheduler, identity, ownership, halo) go unnamed.
 
+**Work that comes with an op** and may wait for a later block, as forge's places for the commits of a push do,
+is kept in rows and done by `CarryOn` after the walks. The op books that run with `book_apart`, once a block with the
+walks' own: a scheduler that refuses it comes back to the program's `reply` and leaves the op standing, and the
+rows wait for the next run booked.
+
 A network that fills no scheduler role books nothing: its upgrade still moves the first page, and the
 rest goes on from the place kept at each `CarryOn` or upgrade.
 

@@ -49,6 +49,7 @@ fn founded_with(store: &MemoryObjects, branches: &[(&str, Oid)]) -> MemorySandbo
         .collect();
     let pack = pack_of(store, &all_ids(store));
     push(&sandbox, OWNER, "project", &refs, &pack).unwrap();
+    give_places(&sandbox);
     sandbox
 }
 
@@ -70,6 +71,7 @@ fn landing(sandbox: &MemorySandbox, from: &str, into: &str) -> Op {
 
 fn land(sandbox: &MemorySandbox, from: &str, into: &str) {
     act(sandbox, OWNER, &landing(sandbox, from, into)).unwrap();
+    give_places(sandbox);
 }
 
 fn delete(sandbox: &MemorySandbox, branch: &str) {
@@ -101,6 +103,7 @@ fn rebase(sandbox: &MemorySandbox, branch: &str) {
         expected_head: at(sandbox, branch),
     };
     act(sandbox, OWNER, &rebase).unwrap();
+    give_places(sandbox);
     let close = Op::ChangeClose {
         repo: "project".into(),
         n,

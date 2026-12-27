@@ -96,6 +96,11 @@ pub const OBJECTS: Set<Vec<u8>> = Set::new("collect-objects/");
 // yet and is read itself.
 pub const LINKS: Map<Vec<u8>, HeldLink> = Map::new("links/");
 pub const MADE_FROM: Map<Vec<u8>, MadeFrom> = Map::new("made-from/");
+pub const SPINES: Map<Vec<u8>, OnSpine> = Map::new("spines/");
+pub const BROUGHT_BY: Set<(Vec<u8>, Vec<u8>)> = Set::new("spine-brought/");
+pub const PLACED_BY_TREE: Set<(Vec<u8>, u64, Vec<u8>)> = Set::new("spine-trees/");
+pub const TO_PLACE: Set<(u64, Vec<u8>)> = Set::new("spine-queue/");
+pub const PLACING: Map<u64, Vec<u8>> = Map::new("spine-path/");
 // The collection forge's node works out off chain: refs gone, the open one, what it let go of.
 pub const UNREACHED: Item<Unreached> = Item::new("unreached");
 // Each object named while a collection was open, by the height it was named at.
@@ -161,6 +166,19 @@ pub enum HeldLink {
 pub struct MadeFrom {
     pub rebased: Option<Vec<u8>>,
     pub commits: Vec<Vec<u8>>,
+}
+
+/// A commit's place on the way down through the parents that hold most, its rank above every parent's.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub struct OnSpine {
+    pub rank: u64,
+    pub depth: u64,
+    pub below: Option<BlobId>,
+    pub jump: BlobId,
+    pub holds: u64,
+    pub reaches_a_root: bool,
+    pub tree: BlobId,
+    pub brought: Vec<BlobId>,
 }
 
 impl Kind for Review {

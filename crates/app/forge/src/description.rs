@@ -406,7 +406,7 @@ pub fn describe(op: &Op) -> Description {
         }
         Op::CarryOn => {
             return Description {
-                title: "Move forge's older rows on by a page".into(),
+                title: "Work on forge's own rows by a page".into(),
                 fields: Vec::new(),
             };
         }

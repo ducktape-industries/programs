@@ -56,6 +56,7 @@ forge: repositories listed
 forge: the collection forge ran in its blocks let go
 forge: changes by state and author
 forge: commits and tags linked
+forge: commits on their spines
 halo: placements before slots
 halo: nodes their owners switch
 halo: codes the vote approved

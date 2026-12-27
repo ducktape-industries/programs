@@ -2,20 +2,17 @@
 //! a squash's way back to the commits it was made from, where one of the sides read stands on those.
 //! What only squashes name may be collected, so it counts for nothing, collected or not yet.
 
-use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
+use std::collections::BTreeSet;
 
 use gitcore::walk::{ReadOnce, commits};
 use gitcore::{Link, Object, Objects, Oid};
 
 use crate::objects::ObjectStore;
-use crate::state::MadeFrom;
+use crate::spine::{Reads, Shortened};
 
 pub(crate) struct ThroughSquashes<'a> {
     store: ObjectStore<'a>,
-    history: ReadOnce<ObjectStore<'a>>,
-    made: RefCell<BTreeMap<Oid, Option<Rc<MadeFrom>>>>,
+    history: ReadOnce<Shortened<'a>>,
     stood_on: BTreeSet<Oid>,
 }
 
@@ -23,23 +20,22 @@ impl<'a> ThroughSquashes<'a> {
     pub(crate) fn between(
         store: ObjectStore<'a>,
         sides: &[Oid],
+        long: &[Oid],
         walk: usize,
     ) -> gitcore::Result<ThroughSquashes<'a>> {
-        let without_squashes = ThroughSquashes {
-            history: ReadOnce::of(store.clone()),
-            store,
-            made: RefCell::default(),
-            stood_on: BTreeSet::new(),
-        };
+        let read = Shortened::between(store.clone(), Reads::ForAMerge, sides, long, walk)?;
+        let history = ReadOnce::of(read);
+        let every_side = [sides, long].concat();
         let mut stood_on = BTreeSet::new();
-        for side in sides {
-            for other in sides {
-                stood_on.extend(commits(&without_squashes, &[*side], &[*other], walk)?);
+        for side in &every_side {
+            for other in &every_side {
+                stood_on.extend(commits(&history, &[*side], &[*other], walk)?);
             }
         }
         Ok(ThroughSquashes {
+            store,
+            history,
             stood_on,
-            ..without_squashes
         })
     }
 
@@ -52,21 +48,11 @@ impl<'a> ThroughSquashes<'a> {
         let mut brought = BTreeSet::new();
         for id in commits(self, &[source], &[onto], walk)? {
             brought.insert(id.as_bytes().to_vec());
-            if let Some(made) = self.made_from(&id)? {
+            if let Some(made) = self.store.made_from(&id)? {
                 brought.extend(made.commits.iter().cloned());
             }
         }
         Ok(brought.into_iter().collect())
-    }
-
-    fn made_from(&self, id: &Oid) -> gitcore::Result<Option<Rc<MadeFrom>>> {
-        let known = self.made.borrow().get(id).cloned();
-        if let Some(made) = known {
-            return Ok(made);
-        }
-        let made = self.store.made_from(id)?.map(Rc::new);
-        self.made.borrow_mut().insert(*id, made.clone());
-        Ok(made)
     }
 }
 
@@ -84,10 +70,7 @@ impl Objects for ThroughSquashes<'_> {
             Some(Link::Commit(commit)) => commit,
             another => return Ok(another),
         };
-        if let Some(made) = self.made_from(id)? {
-            if let Some(rebased) = &made.rebased {
-                commit.parents.push(Oid::from_bytes(id.hash(), rebased)?);
-            }
+        if let Some(made) = self.store.made_from(id)? {
             for squashed in &made.commits {
                 let squashed = Oid::from_bytes(id.hash(), squashed)?;
                 if self.stood_on.contains(&squashed) {

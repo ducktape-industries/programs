@@ -3,6 +3,7 @@
 use crate::apart::{self, Apart};
 use crate::objects::{ObjectStore, object_not_held};
 use crate::ops::{cap, refusal_of};
+use crate::spine::{Reads, Shortened};
 use crate::state::{
     ACTIVITY, REFS, STATUSES, load_repo, parse_oid, ref_key, repo_hash, resolve, storage,
 };
@@ -56,7 +57,10 @@ impl Reading<'_> {
     }
     fn apart(&self, into: Oid, from: &[Oid]) -> Result<Vec<Option<Apart>>, Error> {
         let walk = cap(self.bounds.log_walk);
-        self.result(apart::apart(&self.store, into, from, walk))
+        let read = Shortened::of_the_first(self.store.clone(), from, into, walk);
+        let (history, from) = self.result(read)?;
+        let left_out = |id: &Oid| history.left_out(id);
+        self.result(apart::apart(&history, left_out, into, from, walk))
     }
     pub fn tree(&self, id: &Oid) -> Result<Tree, Error> {
         let object = self
@@ -230,12 +234,12 @@ pub fn log(
                 cap(bounds.log_walk),
             ))?
         }
-        false => r.result(gitcore::walk::commits(
-            &r.store,
-            &[tip],
-            &hidden,
-            cap(bounds.log_walk),
-        ))?,
+        false => {
+            let (store, walk) = (r.store.clone(), cap(bounds.log_walk));
+            let history = Shortened::between(store, Reads::AsGit, &[tip], &hidden, walk);
+            let history = r.result(history)?;
+            r.result(gitcore::walk::commits(&history, &[tip], &hidden, walk))?
+        }
     };
     let page = listing.slice(&ids)?.try_map(|id| {
         let c = r.commit(&id)?;

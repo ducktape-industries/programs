@@ -9,7 +9,7 @@ use crate::collect::link_page;
 use crate::listing::{has_hand_overs_told, index_repos};
 use crate::state::{
     CHANGES_BY_AUTHOR, CHANGES_BY_STATE, CHANGES_LISTED, IndexWalk, LINKS, MERGE_STAGED,
-    REPO_COUNT, REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED,
+    REPO_COUNT, REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED, SPINES,
 };
 use crate::told::tell_reviews_page;
 
@@ -52,6 +52,7 @@ pub(crate) const MOVES: &[Move] = &[
         REVIEWS_ASKED.table(),
     ]),
     Move::new("commits and tags linked", link_page).into(&[LINKS.table()]),
+    Move::new("commits on their spines", crate::placing::queue_refs).into(&[SPINES.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
@@ -68,5 +69,13 @@ pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 fn work(ctx: &ExecCtx) -> Result<(), Error> {
-    moves::carry_on(ctx, MOVES, &Op::CarryOn)
+    let moved = moves::are_done(ctx, MOVES)?;
+    moves::carry_on(ctx, MOVES, &Op::CarryOn)?;
+    if moved {
+        crate::placing::page(ctx)?;
+    }
+    match crate::placing::has_more(ctx)? {
+        true => moves::book_apart(ctx, &Op::CarryOn),
+        false => Ok(()),
+    }
 }

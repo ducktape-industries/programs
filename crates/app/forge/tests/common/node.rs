@@ -3,7 +3,7 @@
 
 use super::*;
 use forge::UnreachedStep;
-use forge::tables::{OBJECTS, REFS};
+use forge::tables::{OBJECTS, REFS, SPINES};
 use halo_contract::{Hosting, Node, Placement};
 use program::{Error, QueryCtx};
 
@@ -74,6 +74,7 @@ fn named_by(sandbox: &MemorySandbox, oids: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
 }
 
 pub fn collected(sandbox: &MemorySandbox) {
+    give_places(sandbox);
     let ctx = sandbox.reads(1);
     let refs = REFS.all(&ctx).unwrap().into_iter();
     let mut found: Vec<Vec<u8>> = refs.map(|(_, target)| target).collect();
@@ -82,7 +83,10 @@ pub fn collected(sandbox: &MemorySandbox) {
         found.retain(|oid| reached.insert(oid.clone()));
         found = named_by(sandbox, found);
     }
-    let mut unreached = OBJECTS.all(&ctx).unwrap();
+    let mut places = SPINES.all(&ctx).unwrap();
+    places.sort_by_key(|(_, row)| std::cmp::Reverse(row.rank));
+    let mut unreached: Vec<Vec<u8>> = places.into_iter().map(|(oid, _)| oid).collect();
+    unreached.extend(OBJECTS.all(&ctx).unwrap());
     unreached.retain(|oid| !reached.contains(oid));
     let let_go = UnreachedStep::Let {
         base: 1,
@@ -94,6 +98,9 @@ pub fn collected(sandbox: &MemorySandbox) {
     for step in [UnreachedStep::Open, let_go, close] {
         act(sandbox, NODE, &Op::Unreached { step }).unwrap();
     }
+    let mut left = SPINES.all(&sandbox.reads(1)).unwrap();
+    left.retain(|(oid, _)| !reached.contains(oid));
+    assert!(left.is_empty(), "{left:?}");
 }
 
 pub fn holds(sandbox: &MemorySandbox, oid: Oid) -> bool {

@@ -4,6 +4,7 @@
 
 pub use std::collections::{BTreeMap, BTreeSet};
 
+use forge::tables::{PLACING, TO_PLACE};
 pub use forge::{
     Bounds, Forge, Op, PackFrom, PageRequest, Principal, Query, Received, RefMove, Reply, Service,
     Settings,
@@ -92,6 +93,18 @@ pub fn signed_op(
 #[track_caller]
 pub fn act(sandbox: &MemorySandbox, actor: &[u8], op: &Op) -> Result<Vec<u8>, program::Error> {
     sandbox.forge.attempt(|| signed_op(sandbox, actor, 1, op))
+}
+
+pub fn give_places(sandbox: &MemorySandbox) {
+    let waits = || {
+        let forge = sandbox.forge.borrow();
+        let mut keys = forge.state.keys();
+        let queues = [TO_PLACE.prefix(), PLACING.prefix()].map(str::as_bytes);
+        keys.any(|key| queues.iter().any(|queue| key.starts_with(queue)))
+    };
+    while waits() {
+        signed_op(sandbox, STRANGER, 1, &Op::CarryOn).unwrap();
+    }
 }
 
 /// The refusal of `actor`'s op, which left forge's store as it was.

@@ -375,8 +375,7 @@ fn meet_on_the_target(
     target: Oid,
     walk: usize,
 ) -> gitcore::Result<bool> {
-    let sides = [one, other, target];
-    let history = ThroughSquashes::between(store.clone(), &sides, walk)?;
+    let history = ThroughSquashes::between(store.clone(), &[one, other], &[target], walk)?;
     for shared in merge_bases(&history, &[one], &other, walk)? {
         let landed = is_ancestor(&history, &shared, &target, walk)?;
         if landed != Verdict::Yes {

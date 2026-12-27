@@ -1,0 +1,526 @@
+//! Histories drawn from a fixed sequence, read by their places and read whole: both say the same of
+//! every two or three commits, whatever was merged, rebased, squashed, let go of, came back or came
+//! without its parents.
+use std::collections::{BTreeMap, BTreeSet};
+
+use gitcore::walk::{commits, is_ancestor, merge_bases, squash_bases};
+use gitcore::{Hash, Oid};
+use program::{ExecCtx, MockHost};
+
+use super::{Reads, Shortened};
+use crate::Bounds;
+use crate::apart::{Apart, apart};
+use crate::made_from::ThroughSquashes;
+use crate::objects::{ObjectStore, blob_id_of, oid_of};
+use crate::placing::{children_first, has_more, let_go, page, queue};
+use crate::state::{BOUNDS, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, SPINES};
+
+const WALK: usize = 1_000;
+
+struct Draw(u64);
+
+impl Draw {
+    fn below(&mut self, most: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        (self.0 >> 33) as usize % most
+    }
+
+    fn of(&mut self, percent: usize) -> bool {
+        self.below(100) < percent
+    }
+}
+
+/// How often each kind of commit is drawn, in a hundred.
+#[derive(Clone, Copy)]
+struct Shape {
+    commits: usize,
+    merges: usize,
+    squashes: usize,
+    rebases: usize,
+}
+
+const MIXED: Shape = Shape {
+    commits: 40,
+    merges: 15,
+    squashes: 15,
+    rebases: 8,
+};
+
+/// One history on two hosts: on one its commits get their places, on the other they never do.
+struct Drawn {
+    placed: MockHost,
+    whole: MockHost,
+    commits: Vec<Oid>,
+    links: BTreeMap<Oid, HeldLink>,
+    merges: bool,
+    draw: Draw,
+}
+
+fn id(at: usize) -> Oid {
+    let mut bytes = [0; 20];
+    let scattered = (at as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    bytes[..8].copy_from_slice(&scattered.to_be_bytes());
+    bytes[12..].copy_from_slice(&(at as u64).to_be_bytes());
+    Oid::from_bytes(Hash::Sha1, &bytes).unwrap()
+}
+
+fn ctx(host: &MockHost) -> ExecCtx {
+    host.exec(MockHost::env("forge"))
+}
+
+fn key(id: &Oid) -> Vec<u8> {
+    id.as_bytes().to_vec()
+}
+
+fn bounds(log_walk: usize) -> Bounds {
+    Bounds {
+        max_objects: 64,
+        max_delta_depth: 8,
+        max_object_size: 1 << 20,
+        push_walk: 64,
+        fetch_walk: 64,
+        merge_cost: 64,
+        page_size: 16,
+        log_walk: log_walk as u64,
+        tree_walk: 64,
+        diff_bytes: 1 << 20,
+        blob_bytes: 1 << 20,
+        record_bytes: 1 << 16,
+    }
+}
+
+impl Drawn {
+    fn of(shape: Shape, seed: usize) -> Drawn {
+        let mut drawn = Drawn {
+            placed: MockHost::default(),
+            whole: MockHost::default(),
+            commits: Vec::new(),
+            links: BTreeMap::new(),
+            merges: shape.merges > 0,
+            draw: Draw(seed as u64),
+        };
+        BOUNDS.put(&ctx(&drawn.placed), &bounds(WALK));
+        while drawn.commits.len() < shape.commits {
+            drawn.commit(shape);
+        }
+        drawn
+    }
+
+    fn near(&mut self) -> Oid {
+        let among = self.commits.len().min(12);
+        self.commits[self.commits.len() - 1 - self.draw.below(among)]
+    }
+
+    fn commit(&mut self, shape: Shape) {
+        let of_its_own = 1_000 + self.commits.len();
+        let tree = match self.draw.of(30) {
+            true => self.draw.below(6),
+            false => of_its_own,
+        };
+        let is_a_root = self.commits.is_empty() || self.draw.of(3);
+        if is_a_root {
+            return self.hold(Vec::new(), id(tree), None);
+        }
+        let (one, other) = (self.near(), self.near());
+        let kind = self.draw.below(100);
+        let joins = kind < shape.merges + shape.squashes + shape.rebases;
+        if !joins {
+            return self.hold(vec![one], id(tree), None);
+        }
+        if one == other {
+            return;
+        }
+        if kind < shape.merges {
+            return self.hold(vec![other, one], id(tree), None);
+        }
+        let commits = {
+            let ctx = ctx(&self.whole);
+            let history =
+                ThroughSquashes::between(ObjectStore::new(&ctx), &[one], &[other], WALK).unwrap();
+            history.brought(one, other, WALK).unwrap()
+        };
+        if commits.is_empty() {
+            return;
+        }
+        let is_a_squash = kind < shape.merges + shape.squashes;
+        let made = MadeFrom {
+            rebased: (!is_a_squash).then(|| key(&one)),
+            commits,
+        };
+        let keeps_the_tree = is_a_squash && self.draw.of(50);
+        let tree = match keeps_the_tree {
+            true => self.tree_of(&one),
+            false => id(tree),
+        };
+        self.hold(vec![other], tree, Some(made));
+    }
+
+    fn tree_of(&self, commit: &Oid) -> Oid {
+        let ctx = ctx(&self.whole);
+        let history = Shortened::whole(ObjectStore::new(&ctx), Reads::AsGit);
+        history.commit(commit).unwrap().tree
+    }
+
+    fn hold(&mut self, parents: Vec<Oid>, tree: Oid, made: Option<MadeFrom>) {
+        let at = self.commits.len();
+        let row = HeldLink::Commit {
+            tree: blob_id_of(&tree),
+            parents: parents.iter().map(blob_id_of).collect(),
+            time: at as i64 / 2,
+        };
+        for host in [&self.placed, &self.whole] {
+            let ctx = ctx(host);
+            OBJECTS.insert(&ctx, &key(&id(at)));
+            LINKS.put(&ctx, &key(&id(at)), &row);
+            if let Some(made) = &made {
+                MADE_FROM.put(&ctx, &key(&id(at)), made);
+            }
+        }
+        self.links.insert(id(at), row);
+        self.commits.push(id(at));
+    }
+
+    fn missing(&self, commits: &[Oid], missing: bool) {
+        for host in [&self.placed, &self.whole] {
+            let ctx = ctx(host);
+            for commit in commits {
+                match missing {
+                    true => OBJECTS.remove(&ctx, &key(commit)),
+                    false => OBJECTS.insert(&ctx, &key(commit)),
+                }
+            }
+        }
+    }
+
+    fn place(&self) {
+        self.place_under(&self.commits);
+    }
+
+    fn place_under(&self, tips: &[Oid]) {
+        let ctx = ctx(&self.placed);
+        for tip in tips {
+            queue(&ctx, tip).unwrap();
+        }
+        while has_more(&ctx).unwrap() {
+            page(&ctx).unwrap();
+        }
+    }
+
+    fn reached(&self, tips: &[Oid]) -> Vec<Oid> {
+        let whole = ctx(&self.whole);
+        let history = Shortened::whole(ObjectStore::new(&whole), Reads::ForAMerge);
+        history.reached(tips).unwrap().into_iter().collect()
+    }
+
+    fn collect(&mut self, percent: usize) -> Vec<Oid> {
+        let tips: Vec<Oid> = (0..4).map(|_| self.any()).collect();
+        self.commits = self.reached(&tips);
+        let mut gone = {
+            let ctx = ctx(&self.placed);
+            children_first(SPINES.all(&ctx).unwrap(), OBJECTS.all(&ctx).unwrap())
+        };
+        gone.retain(|id| !self.commits.contains(id));
+        gone.truncate(gone.len() * percent / 100);
+        let in_packs: BTreeSet<Oid> = (gone.iter().copied())
+            .filter(|_| self.draw.of(20))
+            .collect();
+        for host in [&self.placed, &self.whole] {
+            let ctx = ctx(host);
+            for commit in &gone {
+                let_go(&ctx, &key(commit)).unwrap();
+                let was_made_here = MADE_FROM.has(&ctx, &key(commit));
+                let stays = in_packs.contains(commit) && !was_made_here;
+                if stays {
+                    continue;
+                }
+                OBJECTS.remove(&ctx, &key(commit));
+                LINKS.remove(&ctx, &key(commit));
+                MADE_FROM.remove(&ctx, &key(commit));
+            }
+        }
+        gone
+    }
+
+    fn comes_back(&mut self, tip: Oid) {
+        let mut left = vec![tip];
+        let mut came = BTreeSet::new();
+        while let Some(id) = left.pop() {
+            if !came.insert(id) {
+                continue;
+            }
+            let link = &self.links[&id];
+            for host in [&self.placed, &self.whole] {
+                let ctx = ctx(host);
+                OBJECTS.insert(&ctx, &key(&id));
+                LINKS.put(&ctx, &key(&id), link);
+            }
+            if let HeldLink::Commit { parents, .. } = link {
+                left.extend(parents.iter().map(oid_of));
+            }
+        }
+        let tips = [&self.commits[..], &[tip]].concat();
+        self.commits = self.reached(&tips);
+    }
+
+    fn lacks_a_place(&self, commit: &Oid) -> bool {
+        !SPINES.has(&ctx(&self.placed), &key(commit))
+    }
+
+    fn any(&mut self) -> Oid {
+        self.commits[self.draw.below(self.commits.len())]
+    }
+
+    #[track_caller]
+    fn reads_alike(&mut self) {
+        for _ in 0..12 {
+            let three = [self.any(), self.any(), self.any()];
+            let by_places = told(&self.placed, three);
+            assert_eq!(by_places, told(&self.whole, three), "{three:?}");
+            self.squashes_read_alike(three[0], three[1]);
+        }
+    }
+
+    #[track_caller]
+    fn squashes_read_alike(&self, one: Oid, other: Oid) {
+        let by_places = squashed_from(&self.placed, one, other);
+        let whole = squashed_from(&self.whole, one, other);
+        if by_places == whole {
+            return;
+        }
+        assert!(self.merges, "{one:?} {other:?} {by_places:?} {whole:?}");
+        for bases in [by_places, whole] {
+            self.is_a_base(one, other, &bases);
+        }
+    }
+
+    #[track_caller]
+    fn is_a_base(&self, one: Oid, other: Oid, bases: &[Oid]) {
+        let ctx = ctx(&self.whole);
+        let merge =
+            ThroughSquashes::between(ObjectStore::new(&ctx), &[one], &[other], WALK).unwrap();
+        let theirs = commits(&merge, &[one], &[other], WALK).unwrap();
+        let landed = commits(&merge, &[other], &[one], WALK).unwrap();
+        let landed: Vec<Oid> = landed.iter().map(|id| self.tree_of(id)).collect();
+        let landed_by_its_tree = matches!(
+            bases,
+            [base] if theirs.contains(base) && landed.contains(&self.tree_of(base))
+        );
+        let held_by_both = merge_bases(&merge, &[one], &other, WALK).unwrap();
+        assert!(
+            landed_by_its_tree || bases == held_by_both,
+            "{one:?} {other:?} {bases:?}"
+        );
+    }
+}
+
+/// What two or three commits are to each other.
+#[derive(Debug, PartialEq)]
+struct Told {
+    compared: Vec<Option<Apart>>,
+    only_in_the_first: BTreeSet<Oid>,
+    held_by_both: Vec<Oid>,
+    under_those: Vec<Vec<Oid>>,
+    brought: Vec<Vec<u8>>,
+    met_on_the_third: Vec<(Oid, bool)>,
+}
+
+fn squashed_from(host: &MockHost, one: Oid, other: Oid) -> Vec<Oid> {
+    let ctx = ctx(host);
+    let store = ObjectStore::new(&ctx);
+    let merge = ThroughSquashes::between(store, &[one], &[other], WALK).unwrap();
+    squash_bases(&merge, &one, &other, WALK).unwrap()
+}
+
+fn told(host: &MockHost, [one, other, third]: [Oid; 3]) -> Told {
+    let ctx = ctx(host);
+    let store = ObjectStore::new(&ctx);
+    let two = [one, third];
+    let (git, sides) = Shortened::of_the_first(store.clone(), &two, other, WALK).unwrap();
+    let left_out = |id: &Oid| git.left_out(id);
+    let compared = apart(&git, left_out, other, sides, WALK).unwrap();
+    let only = commits(&git, &[one], &[other], WALK).unwrap();
+    let merge = ThroughSquashes::between(store.clone(), &[one], &[other], WALK).unwrap();
+    let held_by_both = merge_bases(&merge, &[one], &other, WALK).unwrap();
+    let under_those = (held_by_both.windows(2))
+        .map(|two| merge_bases(&merge, &two[..1], &two[1], WALK).unwrap())
+        .collect();
+    let brought = merge.brought(one, other, WALK).unwrap();
+    let three = ThroughSquashes::between(store, &[one, other], &[third], WALK).unwrap();
+    let met = merge_bases(&three, &[one], &other, WALK).unwrap();
+    let landed =
+        |met: &Oid| is_ancestor(&three, met, &third, WALK).unwrap() == gitcore::walk::Verdict::Yes;
+    Told {
+        compared,
+        only_in_the_first: only.into_iter().collect(),
+        held_by_both,
+        under_those,
+        brought,
+        met_on_the_third: met.iter().map(|id| (*id, landed(id))).collect(),
+    }
+}
+
+#[test]
+fn a_history_reads_by_its_places_as_it_reads_whole() {
+    let shapes = [
+        MIXED,
+        Shape {
+            commits: 90,
+            ..MIXED
+        },
+        Shape {
+            merges: 40,
+            squashes: 0,
+            rebases: 0,
+            ..MIXED
+        },
+        Shape { merges: 0, ..MIXED },
+        Shape {
+            rebases: 25,
+            ..MIXED
+        },
+    ];
+    for shape in shapes {
+        for seed in 0..30 {
+            let mut drawn = Drawn::of(shape, seed);
+            drawn.place();
+            drawn.reads_alike();
+        }
+    }
+}
+
+#[test]
+fn it_does_so_after_a_collection_and_a_collection_leaves_no_row_of_what_it_let_go_of() {
+    for seed in 0..60 {
+        let mut drawn = Drawn::of(MIXED, seed);
+        let places_first = seed % 2 == 0;
+        if places_first {
+            drawn.place();
+        }
+        drawn.collect(100);
+        drawn.place();
+        drawn.reads_alike();
+        let every_one = drawn.commits.clone();
+        let ctx = ctx(&drawn.placed);
+        assert_eq!(SPINES.all(&ctx).unwrap().len(), every_one.len());
+        for commit in &every_one {
+            let_go(&ctx, &key(commit)).unwrap();
+        }
+        drop(ctx);
+        let host = drawn.placed.borrow();
+        let left = host.state.keys().filter(|key| key.starts_with(b"spine"));
+        assert_eq!(left.count(), 0);
+    }
+}
+
+#[test]
+fn it_does_so_while_a_collection_let_go_of_some_of_what_it_will() {
+    for seed in 0..60 {
+        let mut drawn = Drawn::of(MIXED, seed);
+        drawn.place();
+        drawn.collect(50);
+        drawn.reads_alike();
+        drawn.place();
+        drawn.reads_alike();
+    }
+}
+
+#[test]
+fn what_a_collection_let_go_of_has_its_place_again_when_it_comes_back() {
+    let mut came_back = 0;
+    for seed in 0..80 {
+        let mut drawn = Drawn::of(MIXED, seed);
+        let one = drawn.any();
+        let all_had_places = seed % 2 == 0;
+        match all_had_places {
+            true => drawn.place(),
+            false => drawn.place_under(&[one]),
+        }
+        let percent = 1 + drawn.draw.below(100);
+        let gone = drawn.collect(percent);
+        if gone.is_empty() {
+            continue;
+        }
+        came_back += 1;
+        let tip = gone[drawn.draw.below(gone.len())];
+        drawn.comes_back(tip);
+        drawn.reads_alike();
+        drawn.place_under(&[tip]);
+        drawn.reads_alike();
+        if all_had_places {
+            let commits = drawn.commits.iter();
+            let left_out: Vec<&Oid> = commits.filter(|id| drawn.lacks_a_place(id)).collect();
+            assert!(left_out.is_empty(), "{seed}: {left_out:?}");
+        }
+    }
+    assert!(came_back > 30, "{came_back}");
+}
+
+#[test]
+fn a_way_down_that_lacks_a_place_is_read_whole() {
+    let lines = Shape {
+        commits: 40,
+        merges: 0,
+        squashes: 0,
+        rebases: 0,
+    };
+    for seed in 0..60 {
+        let mut drawn = Drawn::of(lines, seed);
+        drawn.place();
+        let lost: Vec<Oid> = (0..3).map(|_| drawn.any()).collect();
+        for commit in &lost {
+            SPINES.remove(&ctx(&drawn.placed), &key(commit));
+        }
+        drawn.commits.retain(|id| !lost.contains(id));
+        drawn.reads_alike();
+    }
+}
+
+#[test]
+fn a_squash_made_elsewhere_and_brought_in_by_a_fast_forward_is_a_base_by_places_alone() {
+    let nothing = Shape {
+        commits: 0,
+        ..MIXED
+    };
+    let mut drawn = Drawn::of(nothing, 0);
+    let [first, source, squash, later, feature, target] = [0, 1, 2, 3, 4, 5].map(id);
+    let tree = |at: usize| id(100 + at);
+    drawn.hold(Vec::new(), tree(0), None);
+    drawn.hold(vec![first], tree(1), None);
+    drawn.hold(vec![first], tree(1), None);
+    drawn.hold(vec![squash], tree(3), None);
+    drawn.hold(vec![first], tree(4), None);
+    drawn.hold(vec![feature, later], tree(5), None);
+    drawn.place();
+    assert_eq!(squashed_from(&drawn.placed, source, target), [source]);
+    assert_eq!(squashed_from(&drawn.whole, source, target), [first]);
+}
+
+#[test]
+fn it_does_so_where_parents_are_missing_and_when_they_come_later() {
+    for seed in 0..60 {
+        let mut drawn = Drawn::of(MIXED, seed);
+        let every_one = drawn.commits.clone();
+        let missing: Vec<Oid> = (0..4).map(|_| drawn.any()).collect();
+        drawn.missing(&missing, true);
+        drawn.commits.retain(|id| !missing.contains(id));
+        drawn.place();
+        drawn.reads_alike();
+        drawn.missing(&missing, false);
+        drawn.commits = every_one;
+        drawn.place();
+        drawn.reads_alike();
+    }
+}
+
+#[test]
+fn it_does_so_where_a_commit_brought_more_than_a_walk_reads() {
+    for seed in 0..60 {
+        let mut drawn = Drawn::of(MIXED, seed);
+        BOUNDS.put(&ctx(&drawn.placed), &bounds(4));
+        drawn.place();
+        drawn.reads_alike();
+    }
+}

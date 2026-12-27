@@ -87,7 +87,7 @@ impl History {
 
     fn walked(&self, head: usize, from: &[usize], cap: usize) -> Vec<Option<Apart>> {
         let from: Vec<Oid> = from.iter().map(|at| id(*at)).collect();
-        apart(self, id(head), &from, cap).unwrap()
+        apart(self, |_| 0, id(head), &from, cap).unwrap()
     }
 }
 

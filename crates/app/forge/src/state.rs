@@ -151,6 +151,7 @@ pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Res
     crate::collect::reached_bytes(ctx, &[old.as_deref(), Some(target.as_bytes())])?;
     moved(ctx, name, reference, old, Some(target.to_hex()))?;
     if head_moved {
+        crate::placing::queue(ctx, target)?;
         crate::watchers::heads_moved(ctx, name, reference, &target.to_hex())?;
         crate::line::target_moved(ctx, name, reference)?;
     }

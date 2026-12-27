@@ -9,7 +9,7 @@ use super::{LET_A_RUN, closed, current, given_up, let_go, opened, reached, reach
 use crate::objects::{ObjectWriter, blob_id_of};
 use crate::state::{
     BOUNDS, MERGE_BY_COMMIT, MERGE_PLACE, MERGE_STAGED, MERGE_TESTED, NAMED, NEWEST_NAMED, OBJECTS,
-    STAGED_BY, STAGED_IN, UNREACHED,
+    OnSpine, SPINES, STAGED_BY, STAGED_IN, UNREACHED,
 };
 use crate::{Bounds, Collecting, MergeTested, Principal, StagedMerge, Unreached};
 
@@ -52,6 +52,20 @@ fn stored(ctx: &ExecCtx, body: &[u8]) -> Oid {
         .unwrap();
     writer.flush().unwrap();
     oid
+}
+
+fn with_a_place(ctx: &ExecCtx, id: &Oid) {
+    let place = OnSpine {
+        rank: 0,
+        depth: 0,
+        below: None,
+        jump: blob_id_of(id),
+        holds: 1,
+        reaches_a_root: true,
+        tree: blob_id_of(id),
+        brought: vec![blob_id_of(id)],
+    };
+    SPINES.put(ctx, &id.as_bytes().to_vec(), &place);
 }
 
 fn gone() -> Unreached {
@@ -123,6 +137,19 @@ fn let_lets_go_of_what_forge_holds_and_counts_it_once() {
 }
 
 #[test]
+fn let_takes_the_place_of_a_commit_that_stays_in_a_pack() {
+    let host = host();
+    let ctx = at(&host, 5);
+    let packed = gitcore::oid_of(Hash::Sha1, Kind::Blob, b"packed\n").unwrap();
+    with_a_place(&ctx, &packed);
+    let mut state = gone();
+    opened(&ctx, &mut state).unwrap();
+    let_go(&ctx, &mut state, &[packed.as_bytes().to_vec()], &[]).unwrap();
+    assert!(!SPINES.has(&ctx, &packed.as_bytes().to_vec()));
+    assert_eq!(state.released, 0);
+}
+
+#[test]
 fn a_page_holds_at_most_push_walk_objects_and_stages() {
     let host = host();
     let ctx = at(&host, 5);
@@ -157,6 +184,7 @@ fn what_a_run_lets_go_of_fits_the_default_limits() {
         .map(|n| {
             let object = stored(&ctx, &n.to_le_bytes());
             staged(&ctx, &ada, "kept", &[object]);
+            with_a_place(&ctx, &object);
             object.as_bytes().to_vec()
         })
         .collect();

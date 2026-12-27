@@ -17,6 +17,7 @@ use gitcore::{Error as GitError, Hash, Limits, Oid, server};
 
 use crate::changes::check_branch;
 use crate::objects::{ObjectWriter, object_not_held};
+use crate::spine::{Reads, Shortened};
 use crate::state::{
     ARCHIVED, MERGED_SOURCES, PROTECTED, REFS, REPOS_DEFAULTING_TO_OWNER, delete_ref,
     first_ref_under, holds_ref, load_bounds, load_change, load_ref, load_repo, open_changes_using,
@@ -752,8 +753,10 @@ fn landing(
         Err(error) if error.code == ::program::code::CAPACITY => return Landing::Unread,
         Err(_) => return Landing::Apart,
     };
-    let walk = cap(reading.bounds.log_walk);
-    match gitcore::walk::merge_base(&reading.store, &commit, head, walk) {
+    let (store, walk) = (reading.store.clone(), cap(reading.bounds.log_walk));
+    let base = Shortened::between(store, Reads::AsGit, &[commit], &[*head], walk)
+        .and_then(|history| gitcore::walk::merge_base(&history, &commit, head, walk));
+    match base {
         Ok(Some(base)) if base == commit => Landing::Reached,
         Err(GitError::CapReached) => Landing::Unread,
         _ => Landing::Apart,

@@ -9,6 +9,7 @@ use gitcore::{CommitLink, Error as GitError, Kind, Link, Objects, Oid};
 use crate::made_from::ThroughSquashes;
 use crate::objects::ObjectStore;
 use crate::ops::{reach, refusal_of};
+use crate::spine::{Reads, Shortened};
 use crate::state::{load_bounds, load_ref, parse_oid};
 
 pub(crate) fn review_covers(
@@ -67,13 +68,15 @@ impl TargetMerges<'_> {
         let [before, taken] = commit.parents.as_slice() else {
             return Ok(None);
         };
-        match is_ancestor(&self.objects, taken, &self.target, self.reach.walk)? {
+        let (store, walk) = (self.store.clone(), self.reach.walk);
+        let (taken_alone, target) = ([*taken], [self.target]);
+        let ours = Shortened::between(store.clone(), Reads::AsGit, &taken_alone, &target, walk)?;
+        match is_ancestor(&ReadOnce::of(ours), taken, &self.target, walk)? {
             Verdict::Yes => {}
             Verdict::No => return Ok(None),
             Verdict::CapReached => return Err(GitError::CapReached),
         }
-        let (sides, walk) = ([*before, *taken], self.reach.walk);
-        let history = &ThroughSquashes::between(self.store.clone(), &sides, walk)?;
+        let history = &ThroughSquashes::between(store, &[*before], &taken_alone, walk)?;
         let bases = merge_bases(history, &[*before], taken, walk)?;
         let Some(base) = Base::of(history, &bases, self.reach)? else {
             return Ok(None);

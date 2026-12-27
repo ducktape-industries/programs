@@ -8,10 +8,11 @@ use gitcore::Oid;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, Range, code};
 
 use crate::collect::{LET_A_RUN, change_roots, hex_roots, oid_from, review_roots};
+use crate::placing::children_first;
 use crate::reach::{Next, Reach, Round};
 use crate::state::{
-    BOUNDS, CHANGES, MERGE_TESTED, NAMED, NEWEST_NAMED, OBJECTS, REFS, REVIEWS, STAGED, STAGED_BY,
-    UNREACHED, storage,
+    BOUNDS, CHANGES, MERGE_TESTED, NAMED, NEWEST_NAMED, OBJECTS, PLACING, REFS, REVIEWS, SPINES,
+    STAGED, STAGED_BY, TO_PLACE, UNREACHED, storage,
 };
 use crate::{ChangeState, Op, Query, Reply, UnreachedStep};
 
@@ -87,7 +88,7 @@ async fn collected(ctx: &Ctx, base: u64) -> Result<(), Error> {
     walked(ctx, &mut pass, bound).await?;
     let mut landed = stages(ctx, &mut pass, bound).await?;
     walked(ctx, &mut pass, bound).await?;
-    let held = objects(ctx, bound)?;
+    let held = children_first(maps(ctx, &SPINES, bound)?, sets(ctx, &OBJECTS, bound)?);
     loop {
         let named_before = first_named(ctx)?;
         let (stepped, read) = steps(ctx, &mut pass, &held, &mut landed, bound).await?;
@@ -245,7 +246,11 @@ async fn write(ctx: &Ctx, path: String, bytes: Vec<u8>) -> Result<(), Error> {
 fn still_held(ctx: &QueryCtx, oids: Vec<Oid>) -> Result<Vec<Oid>, Error> {
     let mut held = Vec::new();
     for oid in oids {
-        if OBJECTS.row_of(ctx, PROGRAM, &oid.as_bytes().to_vec())? {
+        let bytes = oid.as_bytes().to_vec();
+        let is_held = OBJECTS.row_of(ctx, PROGRAM, &bytes)?;
+        let has_a_place = SPINES.row_of(ctx, PROGRAM, &bytes)?.is_some();
+        let is_left = is_held || has_a_place;
+        if is_left {
             held.push(oid);
         }
     }
@@ -287,6 +292,12 @@ fn roots(ctx: &QueryCtx, bound: u64, reach: &mut Reach) -> Result<(), Error> {
     for (_, tested) in maps(ctx, &MERGE_TESTED, bound)? {
         let staged = tested.staged().map(|staged| staged.commit.clone());
         reach.found(hex_roots([&staged]));
+    }
+    for (_, waits) in sets(ctx, &TO_PLACE, bound)? {
+        reach.found(oid_from(&waits));
+    }
+    for (_, waits) in maps(ctx, &PLACING, bound)? {
+        reach.found(oid_from(&waits));
     }
     Ok(())
 }
@@ -352,11 +363,6 @@ async fn walked(ctx: &Ctx, pass: &mut Pass, bound: u64) -> Result<(), Error> {
         kept(ctx, pass, asked, children).await?;
     }
     Ok(())
-}
-
-fn objects(ctx: &QueryCtx, bound: u64) -> Result<Vec<Oid>, Error> {
-    let held = sets(ctx, &OBJECTS, bound)?;
-    Ok(held.iter().filter_map(|bytes| oid_from(bytes)).collect())
 }
 
 fn maps<K, V>(

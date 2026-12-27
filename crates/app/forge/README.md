@@ -155,7 +155,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Lines { reads: vec![LineRead { repo: r, at: b, path: b"src/lib.rs".to_vec(), first: 120, last: 148 }], page }` | `page<(LineRead, Option<FileLines>)>`: the reads sorted and deduplicated, each with its file's blob OID, classification, line count and lines `first..=last` cut at the file's end, or `None` where the repository, commit or file is not there or the range does not count from 1 in order; a file over `Bounds.blob_bytes` answers `Oversize` with no lines, and a page stops before `Bounds.blob_bytes` of line bytes. Chat draws a `.../blob/<commit>/<path>/L<a>-L<b>` link from it |
 | `Diff { repo: r, base: Some(a), head: b, path: None, page }` | normalized endpoints, total matching file count, `page<FileDiff>`: `limit` files a page, or with a `path` `limit` lines of that file, and at most `Bounds.blob_bytes` line bytes or what one question reads (Bounds, below) |
 | `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks, each changed file once and `limit` files a page, or as many as one question reads: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
-| `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is walked from its tip to where the two histories meet, within `Bounds.log_walk` commits |
+| `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is read from its tip to where the two histories meet, within `Bounds.log_walk` commits. What `into` gained since is counted and not read ("How a long history is read"), so `behind` may be more than that |
 | `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref. One walk down their histories counts as many as 128 of them, and the first half, and half again, where they are more than `Bounds.log_walk` commits ahead together, so the answer may come to the first of `from` alone, one at least, and its asker sends the rest again, as the view's list of branches does |
 | `MergeStanding { repo: r, n: 1 }` | `MergeStanding(Open<MergeStanding>)`: `way`, the op that merges the change where it stands, by its name and with the heads it expects (`Merge` where the target fast-forwards, `SquashMerge` where the two diverged, `MergeAsk` where the repository requires statuses), `Waiting` in its merge line, or `Blocked { why }`; `review_required`; and `left`, as `MergeLeft` answers it, while the change is open. It judges the change and not the reader (`Admits` does). It does not build the squash, so one that conflicts is refused by the op; where a review is required and the approval is of an earlier commit, it does work out again what the source merged of its target since, within `Bounds.log_walk` and `Bounds.merge_cost`, as the merge ops do. Its answer does not name the height it was read at, so a reader who follows it hears only what moves it |
 | `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, page }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
@@ -615,7 +615,8 @@ branch landed. A squash made before forge kept rows has none; its tree says what
   edits to those lines conflict, as they do in git.
 - **A rebased commit keeps the head it was rebased from**, since the change that was rebased stands on it
   still. The collection reads `rebased` as it reads a parent and lets go of both together, once no root
-  reaches the rebased commit. One that landed by `Merge` is in its target's history, and stays with what
+  reaches the rebased commit. Where a collection has let go of that head alone so far, the rebased commit is
+  read as git has it. One that landed by `Merge` is in its target's history, and stays with what
   it was rebased from.
 - A row goes with its commit. One pushed again after forge let go of it has none.
 
@@ -623,8 +624,10 @@ branch landed. A squash made before forge kept rows has none; its tree says what
 checks. Its bases are the best commits both heads hold, read so (`log_walk` bounds the walk; none
 is refused, `wrong_state`), unless the source's first-parent line, walked from
 its head down to the first commit the target holds, has a commit whose tree a commit on
-the target's first-parent line, walked down to the first commit the source holds, also
-has: then the newest such source commit is the base. Neither walk goes on into the
+the target's own line, down to the first commit the source holds, also
+has: then the newest such source commit is the base. The target's line is its spine ("How a long history
+is read"), or its first parents where its commits have no places yet; the two part only at a merge whose
+first parent holds fewer commits than another. Neither walk goes on into the
 history both sides share, also when the source has merged the target in. A source that is its own base has landed, and
 is refused as not advancing the target. Several bases, as a branch has that both stands on another and took
 the target in, are merged into one first, a level deep (gitcore's `merge::Base`). From that base, gitcore's 3-way merge takes
@@ -742,6 +745,57 @@ is refused, telling no one. It answers to the gate a `Push` answers to (the same
 need on the repository, and its custody written again for the ownership guard), so whoever
 may push may dispatch and nobody else. `payload` reaches subscribers and ci in the event as given.
 
+### How a long history is read
+
+Where two histories meet, what one holds that the other lacks, whether a branch landed: by git's own
+links each such question reads every commit the target gained since the branch left it, so a merge
+costs more with each commit that lands, and is refused once those pass `log_walk`. forge therefore
+leaves out of the target's history what no other side of the question stands on. It finds those
+stretches by rows it keeps of each commit, which `src/placing.rs` writes and `src/spine.rs` reads:
+
+- **A commit's spine** is the way down from it that goes on, at each merge, to the parent that holds the
+  most commits. That is the target's own line, whichever of a merge's parents it was pushed as. `SPINES`
+  holds each commit's place on it: its depth, the commit below, one further down to jump to, how many
+  commits it holds in all, what it brought in, and a rank above that of every commit it stands on. Two ways
+  down are followed to where they meet by the jumps, so that takes some tens of rows on a spine of a million
+  commits.
+- **What a commit brought in** is a merge's other sides, or what a squash or a rebase was made from. A
+  branch can stand on any commit of it, so `BROUGHT_BY` leads from the first commits of it, those with no
+  parent in it, to the commit of the spine that brought them. Every walk down such a side ends at one.
+- **A tree** that a commit of the source shares with one of the spine says the source landed so far by a
+  squash forge did not make. `PLACED_BY_TREE` finds the deepest such commit of the spine, which tells as
+  much as all of them would.
+
+`Shortened` walks from every side down to the longest target's spine. It keeps the commits of the spine
+that a side stands on, that brought one in or that have a tree of its, each with the next one kept as its
+parent and the number of commits left out between them. gitcore's walks then run over that as over any
+history, so there is one set of them, and where rows are missing they run over the whole history. Both
+ways answer the same but for one base of a squash. Read whole, the target's line goes on at a merge to its
+first parent, since which parent holds the most is known from the rows alone. So where a fast-forward
+pushed a merge whose first parent is the branch, one way finds a squash made outside forge on the line the
+merge took in, the other one on the branch's own, and the way that finds none takes an older commit that
+both sides hold. Each base is a state both sides had, so either merge is right; from the older one the
+same edits may conflict.
+
+- **A place never changes.** It rests on the commit's own history alone, so no push, no moved ref and no
+  deleted branch touches it. A commit whose parents forge does not hold, or that brought in more than one
+  run reads, starts a spine of its own and claims nothing of what lies below it: a side that ends below
+  there is read whole.
+- **Every commit another one stands on has its place first and loses it last**, but for those under a start,
+  so forge gives places down to the first commit that has one and looks no further. A collection lets go of
+  places from the highest rank down. Stopped between two pages it leaves no gap, and a commit that is pushed
+  again gets its place again with all that went. A way down that lacks a place all the same is read whole,
+  never as a history of its own.
+- **A commit gets its place in forge's own run a block later** (`CarryOn`), parents first: `TO_PLACE` holds
+  what waits, the new head of a branch and each commit forge makes, and `PLACING` how far down an
+  unfinished run came. A push or a merge stands though the scheduler refuses that run, and what waits gets its
+  place in the next one booked. A commit with no place yet is read itself, so a merge onto one that landed in the
+  same block costs one commit more. A long history pushed for the first time, or held since before
+  forge kept places, gets them over many runs and is read whole until they are there.
+- **What a side holds alone is read commit by commit**: the source's commits of a merge, `ahead` of a
+  `Compare`, with what they stand on in the target. `log_walk` bounds that. It bounds no merge by how
+  old its branch is.
+
 ### Collecting objects no root reaches
 
 A collection lets go of forge's hold on every git object no root reaches, and no block of
@@ -750,7 +804,7 @@ push that deletes one) only counts it in `UNREACHED.gone`. The work is done outs
 (`src/halo.rs`, in forge's own wasm through `export_halo!`) on a node forge is placed on: it
 follows `UNREACHED` and `NEWEST_NAMED`, sends `Unreached { step: Open }` once a ref went since
 the last collection closed, reads every root, walks from them by asking forge `Reaches` as a
-query on its own node, lists `OBJECTS`, and sends `Let` pages of the objects no root reaches,
+query on its own node, lists `SPINES` and `OBJECTS`, and sends `Let` pages of the objects no root reaches,
 then `Close`. Only a node the validators' vote placed forge on sends a step: halo's placement of
 forge on the signer's node (`halo_queue::placed_on`) must name as its `by` the account the vote
 acts as, the system account of the program in the validators role (identity `OfProgram`), and
@@ -766,7 +820,9 @@ The roots are every ref of every repository, archived ones included; an open cha
 source and the commit and base of each of its reviews; a merged change's merge commit (its
 merged heads, for a merge that recorded none); each squash a merge line tests
 (`MERGE_TESTED`); and each object a `Stage`, or a `Receive` before a push's last run,
-stored (`STAGED_BY`, with who staged it). A stage
+stored (`STAGED_BY`, with who staged it); and each commit that waits for its place (`TO_PLACE`, `PLACING`:
+"How a long history is read"), since one placed after its parents went would start a spine of its own. So
+what a branch deleted while it waits brought goes with a later collection. A stage
 ends by what it was for, never by a count of blocks: a ref reaches its object, which the node
 finds by walking the other roots first and tells forge in a `Let` page's `unstaged`, or whoever
 staged it gives it up with `Unstage`. A push in many runs may so take as long as it takes. From a root the walk keeps a commit's
@@ -792,7 +848,7 @@ lies under the prefix of a declared or retired map or set.
 The node reads at moving heights, so no step rests on one snapshot. While a collection is open,
 every object a block names (a ref set or deleted, a change saved, a review, a staged merge, an
 admitted pack) goes into `NAMED` at that height, and `NEWEST_NAMED` keeps the newest.
-The node reads the roots and `OBJECTS` at or after the collection's start, then reads `NAMED`
+The node reads the roots, `SPINES` and `OBJECTS` at or after the collection's start, then reads `NAMED`
 again before each page and gives the page as `read` the height that read was made at, and keeps
 what those names reach as well. It keeps its walk in forge's own folder on its node (halo grant
 `workdir`): each `Reaches` batch it asked and the children that answered go in `collect/<n>`,
@@ -814,8 +870,10 @@ The steps of `Unreached { step }`, each from a node the validators' vote placed 
   closed.
 - `Let { base, read, oids, unstaged }` takes each of `oids` forge holds out of `OBJECTS` and,
   for a loose git object, releases forge's hold with `blob_release`, counted with its bytes;
-  each stage of `unstaged` that lapsed is dropped. An object's `LINKS` and `MADE_FROM` rows go with it. At most
-  `Bounds.push_walk` of the two a page; forge's node code sends 2,000 at most, about half of what
+  each stage of `unstaged` that lapsed is dropped. An object's `LINKS` and `MADE_FROM` rows go with it,
+  and a commit's place on its spine, which goes also where the commit itself stays in a pack. The node
+  sends the commits that have a place first, a commit before what it stands on, then the rest. At most
+  `Bounds.push_walk` of the two a page; forge's node code sends 1,500 at most, which fits what
   a network founded with the default limits lets a run spend.
   Pack blobs and their `PLACES` rows are not released.
 - `Close { base, read }` removes `Bounds.push_walk` rows of `NAMED` a step and closes the
@@ -1145,9 +1203,9 @@ node do, at core's prices.
 
 New bounds are `page_size`, `log_walk`, `tree_walk`, `diff_bytes`, `blob_bytes`,
 and `record_bytes`. A founding chooses them in its `forge.params`, which the template writes from
-`founding::forge_bounds()`. `log_walk` bounds a DAG walk. A log with no `exclude` walks only as
-far as its page: the commits before its cursor, the page and one more, in the
-walk's own order. A log with `exclude` walks to where the two histories meet.
+`founding::forge_bounds()`. `log_walk` bounds the commits a DAG walk
+reads, not those left out of it ("How a long history is read"). A log with no `exclude` walks only as
+far as its page: the commits before its cursor, the page and one more, in the walk's own order. A log with `exclude` walks to where the two histories meet.
 Either refuses past `log_walk` commits rather than inventing partial ancestry,
 and each page repeats its walk. A push reads the objects its pack brings and
 only the refs its commands name; moving an existing branch walks from the new

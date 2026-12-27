@@ -4,17 +4,21 @@
 
 pub use forge_contract::{blob_id_of, hash_kind_of, hash_of, oid_of};
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use ::program::{BlobHeader, BlobId, Error};
+use ::program::{BlobHeader, BlobId, Error, Range};
 use ::program::{ExecCtx, QueryCtx, code, not_found};
 use gitcore::pack::{self, Stored};
 use gitcore::{
     CommitLink, Error as GitError, Hash, Kind, Link, Object, Objects, Oid, WriteObjects,
 };
+use store::{KeyCodec, Set};
 
-use crate::state::{HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, Place, place_of};
+use crate::state::{
+    BROUGHT_BY, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, OnSpine, PLACED_BY_TREE, Place,
+    SPINES, place_of,
+};
 
 // What one run may spend, in fuel: three quarters of what a network founded with the default limits
 // gives it. Each read counts at core's price with the work forge makes of what it read, and so does
@@ -32,7 +36,7 @@ const UNHELD: u64 = 200_000;
 const BYTE: u64 = 64;
 const CHANGES_BYTE: u64 = 400;
 const UNPACKED: u64 = 100_000;
-const ROW_WRITTEN: u64 = 105_000;
+pub(crate) const ROW_WRITTEN: u64 = 105_000;
 const OBJECT_STORED: u64 = 3 * ROW_WRITTEN + 3 * ROW_WRITTEN + 3 * ROW + 130_000;
 const BYTE_INFLATED: u64 = 100;
 const BYTE_MADE: u64 = 75;
@@ -76,6 +80,14 @@ impl Left {
     }
 }
 
+const TWINS_AT_ONCE: u64 = 8;
+
+/// A commit's depth on its spine and its id, in the order `PLACED_BY_TREE` lists those of one tree.
+pub(crate) type AtDepth = (u64, Vec<u8>);
+
+/// A row read once is kept, a missing one too.
+type Rows<T> = Rc<RefCell<BTreeMap<Oid, Option<Rc<T>>>>>;
+
 // Its clones read on the one budget it was opened with, and each link it read once is kept: what an
 // object names never changes.
 #[derive(Clone)]
@@ -83,6 +95,9 @@ pub struct ObjectStore<'a> {
     sandbox: &'a QueryCtx,
     left: Option<Rc<Cell<Left>>>,
     links: Rc<RefCell<BTreeMap<Oid, Link>>>,
+    asked: Rc<RefCell<BTreeSet<Oid>>>,
+    made: Rows<MadeFrom>,
+    spines: Rows<OnSpine>,
     max_object_size: u64,
     byte: u64,
     by_bytes: bool,
@@ -118,6 +133,9 @@ impl<'a> ObjectStore<'a> {
             sandbox,
             left: None,
             links: Rc::default(),
+            asked: Rc::default(),
+            made: Rows::default(),
+            spines: Rows::default(),
             max_object_size: u64::MAX,
             byte: BYTE,
             by_bytes: false,
@@ -169,7 +187,11 @@ impl<'a> ObjectStore<'a> {
         }
     }
 
-    pub(crate) fn made_from(&self, id: &Oid) -> gitcore::Result<Option<MadeFrom>> {
+    pub(crate) fn made_from(&self, id: &Oid) -> gitcore::Result<Option<Rc<MadeFrom>>> {
+        let known = self.made.borrow().get(id).cloned();
+        if let Some(made) = known {
+            return Ok(made);
+        }
         self.spend_row()?;
         let made = MADE_FROM
             .get(self.sandbox, &id.as_bytes().to_vec())
@@ -177,7 +199,58 @@ impl<'a> ObjectStore<'a> {
         let named = made.as_ref().map_or(0, |made| made.commits.len());
         let bytes = named.saturating_mul(id.as_bytes().len());
         self.spend_fuel(BYTE.saturating_mul(bytes as u64))?;
+        let made = made.map(Rc::new);
+        self.made.borrow_mut().insert(*id, made.clone());
         Ok(made)
+    }
+
+    pub(crate) fn rebased_from(&self, id: &Oid) -> gitcore::Result<Option<Oid>> {
+        let made = self.made_from(id)?;
+        let rebased = made.as_ref().and_then(|made| made.rebased.as_ref());
+        rebased
+            .map(|rebased| Oid::from_bytes(id.hash(), rebased))
+            .transpose()
+    }
+
+    pub(crate) fn on_spine(&self, id: &Oid) -> gitcore::Result<Option<Rc<OnSpine>>> {
+        let known = self.spines.borrow().get(id).cloned();
+        if let Some(row) = known {
+            return Ok(row);
+        }
+        self.spend_row()?;
+        let row = SPINES
+            .get(self.sandbox, &id.as_bytes().to_vec())
+            .map_err(|_| GitError::Storage)?
+            .map(Rc::new);
+        self.spines.borrow_mut().insert(*id, row.clone());
+        Ok(row)
+    }
+
+    pub(crate) fn now_on_spine(&self, id: Oid, row: OnSpine) {
+        self.spines.borrow_mut().insert(id, Some(Rc::new(row)));
+    }
+
+    pub(crate) fn brought_by(&self, start: &Oid) -> gitcore::Result<Vec<Oid>> {
+        let under = BROUGHT_BY.prefix_of(&start.as_bytes().to_vec());
+        let rows = self.listed(&BROUGHT_BY, under)?.into_iter();
+        rows.map(|(_, by)| Oid::from_bytes(start.hash(), &by))
+            .collect()
+    }
+
+    pub(crate) fn placed_with(&self, tree: &Oid, under: &AtDepth) -> gitcore::Result<Vec<AtDepth>> {
+        let tree = tree.as_bytes().to_vec();
+        let first = PLACED_BY_TREE.key(&tree);
+        let end = PLACED_BY_TREE.key(&(tree, under.0, under.1.clone()));
+        let deepest_first = Range::new(first, Some(end)).reverse().limit(TWINS_AT_ONCE);
+        let rows = self.listed(&PLACED_BY_TREE, deepest_first)?.into_iter();
+        Ok(rows.map(|(_, depth, id)| (depth, id)).collect())
+    }
+
+    fn listed<K: KeyCodec>(&self, index: &Set<K>, rows: Range) -> gitcore::Result<Vec<K>> {
+        self.spend_row()?;
+        let listed = (index.scan(self.sandbox, rows)).map_err(|_| GitError::Storage)?;
+        self.spend_fuel(ROW.saturating_mul(listed.len() as u64))?;
+        Ok(listed)
     }
 
     // From here a later page can take up what is left. A node that charges full pieces has charged them
@@ -422,7 +495,11 @@ impl Objects for ObjectStore<'_> {
     }
 
     fn link(&self, id: &Oid) -> gitcore::Result<Option<Link>> {
-        self.spend_object(0)?;
+        let is_counted = self.asked.borrow().contains(id);
+        if !is_counted {
+            self.spend_object(0)?;
+            self.asked.borrow_mut().insert(*id);
+        }
         if let Some(link) = self.linked(id)? {
             return Ok(Some(link));
         }

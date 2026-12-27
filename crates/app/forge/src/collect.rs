@@ -14,10 +14,7 @@ use crate::{
     UnreachedStep,
 };
 
-// The objects one run lets go of. Each costs it about 530,000 fuel at core's prices (a row and a blob
-// looked at, two rows and a hold dropped), so they spend about half of what a network founded with
-// the default limits gives a run.
-pub(crate) const LET_A_RUN: u64 = 2_000;
+pub(crate) const LET_A_RUN: u64 = 1_500;
 
 pub(crate) fn change_roots(change: &Change) -> Vec<Oid> {
     let roots: Vec<&str> = match change.state {
@@ -217,6 +214,7 @@ fn let_go(
         )));
     }
     for bytes in oids {
+        crate::placing::let_go(ctx, bytes)?;
         if !OBJECTS.has(ctx, bytes) {
             continue;
         }
@@ -426,7 +424,7 @@ fn children(ctx: &QueryCtx, store: &ObjectStore, oid: &Oid) -> Result<Vec<Oid>, 
         Kind::Commit | Kind::Tag => match store.link(oid).map_err(unread)? {
             Some(Link::Commit(commit)) => {
                 let made = store.made_from(oid).map_err(unread)?;
-                let rebased = made.and_then(|made| oid_from(&made.rebased?));
+                let rebased = made.and_then(|made| oid_from(made.rebased.as_ref()?));
                 std::iter::once(commit.tree)
                     .chain(commit.parents)
                     .chain(rebased)

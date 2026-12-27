@@ -19,6 +19,8 @@
 //! - `ci.rs`: what the program in the role `ci` is told; `ends.rs`: when an op's work is over
 //! - `objects.rs`: git objects over the store's blobs; `file_limit.rs`: the most bytes a new file
 //!   holds, asked of every blob before it is stored
+//! - `placing.rs`: each commit's place on its spine, given a block after a ref reaches it;
+//!   `spine.rs`: histories read by those places; `made_from.rs`: read as a merge reads them
 //! - `description.rs`: [`describe()`], an op in a person's words
 mod admits;
 mod adopt;
@@ -51,11 +53,13 @@ mod made_from;
 mod merging;
 mod objects;
 mod ops;
+mod placing;
 mod previews;
 mod program;
 mod queries;
 mod reach;
 mod reads;
+mod spine;
 mod standings;
 mod state;
 mod told;

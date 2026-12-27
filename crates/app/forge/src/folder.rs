@@ -94,8 +94,9 @@ fn merged(
     }
     let reach = crate::ops::reach(reading.bounds);
     let (source, target) = (reading.oid(at)?, reading.oid(into)?);
-    let (store, sides) = (reading.store.without_a_page(), [source, target]);
-    let history = reading.result(ThroughSquashes::between(store, &sides, reach.walk))?;
+    let store = reading.store.without_a_page();
+    let history = ThroughSquashes::between(store, &[source], &[target], reach.walk);
+    let history = reading.result(history)?;
     let bases = gitcore::walk::squash_bases(&history, &source, &target, reach.walk);
     let base = Base::of(&history, &reading.result(bases)?, reach);
     let Some(base) = reading.result(base)? else {

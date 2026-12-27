@@ -17,6 +17,7 @@ use gitcore::{Commit, Hash, Kind, Link, Object, Objects, Oid, Signature, WriteOb
 use crate::made_from::ThroughSquashes;
 use crate::objects::{ObjectStore, ObjectWriter, object_not_held};
 use crate::ops::{cap, reach, refusal_of, require_named};
+use crate::spine::{Reads, Shortened};
 use crate::state::{
     AUTHORSHIP, Authorship, MADE_FROM, MERGE_LINE, MadeFrom, OPEN_CHANGES_BY_TARGET, delete_ref,
     load_bounds, load_change, load_ref, load_repo, next, next_number, open_changes_using,
@@ -379,9 +380,11 @@ fn reaches_the_target(
     into: &[u8],
     (result, target): (Oid, Oid),
 ) -> Result<(), Error> {
-    let objects = ReadOnce::of(ObjectStore::new(ctx));
     let walk = cap(load_bounds(ctx)?.log_walk);
-    match is_ancestor(&objects, &target, &result, walk).map_err(refusal_of)? {
+    let store = ObjectStore::new(ctx);
+    let history = Shortened::between(store, Reads::AsGit, &[result], &[target], walk);
+    let history = ReadOnce::of(history.map_err(refusal_of)?);
+    match is_ancestor(&history, &target, &result, walk).map_err(refusal_of)? {
         Reached::Yes => Ok(()),
         Reached::No => Err(wrong_state(format!(
             "result {} does not hold {} of {repo} as it is, {}, so merging it would drop what is there: SquashMerge builds the merge itself, or push a merge of the two and give that commit",
@@ -655,8 +658,8 @@ impl<'a> Joining<'a> {
     fn of(ctx: &'a QueryCtx, source: Oid, onto: Oid) -> Result<Joining<'a>, Error> {
         let bounds = load_bounds(ctx)?;
         let reach = reach(&bounds);
-        let sides = [source, onto];
-        let objects = ThroughSquashes::between(ObjectStore::new(ctx), &sides, reach.walk);
+        let store = ObjectStore::new(ctx);
+        let objects = ThroughSquashes::between(store, &[source], &[onto], reach.walk);
         Ok(Joining {
             objects: objects.map_err(refusal_of)?,
             reach,
@@ -798,6 +801,7 @@ fn write_made(
     if !is_one_of_them {
         MADE_FROM.put(ctx, &made, &made_from);
     }
+    crate::placing::queue(ctx, &id)?;
     Ok(id)
 }
 

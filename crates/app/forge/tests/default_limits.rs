@@ -6,7 +6,7 @@ mod common;
 use abi::kernel::validators::Limits;
 use common::deltas::{delta_pack, placed};
 use common::*;
-use forge::tables::LINKS;
+use forge::tables::{LINKS, SPINES};
 use forge::{Compared, Revision, StoredEntry, Tally};
 use program::Work;
 use runtime::price;
@@ -329,6 +329,19 @@ fn compared(sandbox: &MemorySandbox) {
 }
 
 #[track_caller]
+fn every_commit_gets_its_place(sandbox: &MemorySandbox, grown: &Grown) {
+    let has_its_place = |id: &Oid| SPINES.has(&sandbox.reads(1), &id.as_bytes().to_vec());
+    let commits = || grown.main.iter().chain(&grown.branches);
+    let mut heights = COMMITS as u64..2 * COMMITS as u64;
+    while !commits().all(has_its_place) {
+        let height = heights.next().expect("a run places some commits");
+        within_a_default_run(sandbox, Pieces::Full, || {
+            applied(sandbox.exec(height), &Op::CarryOn)
+        });
+    }
+}
+
+#[track_caller]
 fn runs_to_receive(sandbox: &MemorySandbox, pack: &[u8], refs: &[(Oid, Oid, &str)]) -> usize {
     let mut left = ref_moves(refs);
     with_pack(sandbox, pack, |id| {
@@ -613,6 +626,8 @@ fn a_repository_held_loose_is_cloned_and_compared() {
     let sandbox = loose(&grown);
     cloned_from_nothing(&sandbox, &grown);
     compared(&sandbox);
+    every_commit_gets_its_place(&sandbox, &grown);
+    compared(&sandbox);
 }
 
 #[test]
@@ -639,5 +654,7 @@ fn a_repository_held_as_deltas_is_cloned_and_compared_once_an_upgrade_linked_it(
     }
     assert!(grown.named().all(linked), "each commit and tag has its row");
     cloned_from_nothing(&sandbox, &grown);
+    compared(&sandbox);
+    every_commit_gets_its_place(&sandbox, &grown);
     compared(&sandbox);
 }

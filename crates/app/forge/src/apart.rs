@@ -59,8 +59,9 @@ impl Reached {
     }
 }
 
-struct Walk<S> {
+struct Walk<S, L> {
     store: ReadOnce<S>,
+    commits_left_out_below: L,
     cap: usize,
     asked: u128,
     reached: BTreeMap<Oid, Reached>,
@@ -73,8 +74,9 @@ struct Walk<S> {
 // Each branch of `from`, in order, against `head`: `None` for one more than `cap` commits ahead or
 // behind, or further than the store reads. The answer ends early where the branches are more than
 // `cap` commits ahead together.
-pub(crate) fn apart<S: Objects>(
+pub(crate) fn apart<S: Objects, L: Fn(&Oid) -> u64>(
     store: S,
+    commits_left_out_below: L,
     head: Oid,
     from: &[Oid],
     cap: usize,
@@ -82,6 +84,7 @@ pub(crate) fn apart<S: Objects>(
     let from = &from[..from.len().min(TOGETHER)];
     let mut walk = Walk {
         store: ReadOnce::of(store),
+        commits_left_out_below,
         cap,
         asked: first(from.len()),
         reached: BTreeMap::new(),
@@ -106,7 +109,7 @@ pub(crate) fn apart<S: Objects>(
     Ok(walk.counted(unmet))
 }
 
-impl<S: Objects> Walk<S> {
+impl<S: Objects, L: Fn(&Oid) -> u64> Walk<S, L> {
     fn start(&mut self, tip: Oid, reached: Reached) -> Result<()> {
         let Some(Link::Commit(commit)) = self.store.link(&tip)? else {
             return Err(Error::MissingObject(tip));
@@ -213,11 +216,12 @@ impl<S: Objects> Walk<S> {
     fn counted(&self, unmet: u128) -> Vec<Option<Apart>> {
         let mut counted = vec![Apart::default(); self.asked.count_ones() as usize];
         for (id, reached) in &self.reached {
+            let commits = 1 + (self.commits_left_out_below)(id);
             if !reached.head {
-                each(self.asked & reached.from).for_each(|at| counted[at].ahead += 1);
+                each(self.asked & reached.from).for_each(|at| counted[at].ahead += commits);
                 continue;
             }
-            each(self.asked & !reached.from).for_each(|at| counted[at].behind += 1);
+            each(self.asked & !reached.from).for_each(|at| counted[at].behind += commits);
             for at in each(self.asked & reached.from & !reached.below) {
                 counted[at].base.get_or_insert(*id);
             }

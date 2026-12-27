@@ -764,7 +764,7 @@ fn merging(
     }
     let store = ObjectStore::new(ctx);
     let reach = crate::ops::reach(bounds);
-    let history = ThroughSquashes::between(store.clone(), &[ours, theirs], reach.walk)
+    let history = ThroughSquashes::between(store.clone(), &[], &[ours, theirs], reach.walk)
         .map_err(git_refusal)?;
     let bases = merge_bases(&history, &[ours], &theirs, reach.walk).map_err(git_refusal)?;
     if bases == [theirs] {
