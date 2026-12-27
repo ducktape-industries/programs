@@ -77,7 +77,6 @@ pub(crate) fn row(drawn: &Drawn, hands: &[AtIt], items: &Items, look: &Look) -> 
         .gap(rem(12.))
         .px(rem(sizes.side))
         .py(sizes.above)
-        .cursor_pointer()
         .when(shown.picked, |row| row.bg(theme.accent_soft))
         .when(!shown.picked, |row| {
             row.hover(move |style| style.bg(raised))

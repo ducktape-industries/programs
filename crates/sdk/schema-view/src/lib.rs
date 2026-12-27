@@ -599,7 +599,6 @@ impl Drawing<'_> {
             .aria_label(said)
             .aria_expanded(is_open)
             .aria_selected(is_met)
-            .cursor_pointer()
             .child(
                 div()
                     .min_w(px(0.))

@@ -49,7 +49,6 @@ pub(crate) fn close_note(glyph: Rems, cx: &mut Context<Huddle>) -> Stateful<Div>
         .flex()
         .items_center()
         .justify_center()
-        .cursor_pointer()
         .role(Role::Button)
         .aria_label("Close")
         .focusable()

@@ -113,7 +113,6 @@ pub(super) fn listed(
         design::pressed_row(row, ladder)
             .role(Role::Button)
             .focusable()
-            .cursor_pointer()
             .on_click(toggler(key.to_owned(), cx))
             .child(format!("{more} more kinds"))
     });

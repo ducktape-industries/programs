@@ -285,7 +285,6 @@ fn tab(
         .text_color(theme.muted)
         .aria_label(entry.name)
         .aria_selected(chosen)
-        .cursor_pointer()
         .hover(move |style| style.bg(theme.surface_raised))
         .when(chosen, |tab| {
             tab.bg(theme.surface_raised).text_color(theme.foreground)
@@ -437,7 +436,6 @@ fn tone_choice(
         .text_type(fit.glyph)
         .aria_label(words::SKIN_TONES[tone])
         .aria_toggled(chosen.into())
-        .cursor_pointer()
         .hover(move |style| style.bg(theme.surface_raised))
         .when(chosen, |choice| choice.bg(theme.surface_raised))
         .child(emoji::hand(tone));
@@ -727,7 +725,6 @@ impl Pen {
         let face = match self.may_write {
             true => {
                 let face = face
-                    .cursor_pointer()
                     .hover(move |style| style.bg(theme.surface_raised))
                     .when(active, |face| face.bg(theme.surface_raised));
                 let face = match self.fit.touch {

@@ -933,7 +933,6 @@ impl Draw<'_> {
             .items_center()
             .justify_between()
             .gap(space::SM)
-            .cursor_pointer()
             .focusable()
             .role(Role::Button)
             .aria_expanded(open)
@@ -1483,7 +1482,6 @@ impl Draw<'_> {
         };
         let words = div()
             .id(format!("{id}-text"))
-            .cursor_pointer()
             .focusable()
             .role(Role::Button)
             .aria_expanded(open)
@@ -1833,7 +1831,6 @@ impl Draw<'_> {
                     .flex()
                     .items_center()
                     .gap(space::SM)
-                    .cursor_pointer()
                     .focusable()
                     .role(Role::RadioButton)
                     .aria_label(option.clone())
@@ -2468,7 +2465,6 @@ impl Draw<'_> {
                         .role(Role::Button)
                         .aria_label(format!("{place} of {max}"))
                         .aria_toggled((place as f64 == value).into())
-                        .cursor_pointer()
                         .focusable()
                         .on_click(press)
                         .consumes_click();

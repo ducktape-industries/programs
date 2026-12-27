@@ -253,7 +253,6 @@ fn head<V: 'static>(
         .gap(space::SM)
         .min_h(ladder.hit)
         .px(rem(sizes.side))
-        .cursor_pointer()
         .child(
             div()
                 .text_type(sizes.heading)
@@ -323,8 +322,7 @@ fn words<V: 'static>(
         .flex()
         .flex_col()
         .gap(space::XS)
-        .pb(look.sizes.under_asked)
-        .cursor_pointer();
+        .pb(look.sizes.under_asked);
     design::pressed_row(told, &look.ladder)
         .when_some(ask.opens.clone(), |told, address| told.resource(address))
         .role(Role::Button)
@@ -377,7 +375,6 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
         .text_type(sizes.small)
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.warning)
-        .cursor_pointer()
         .when_some(leads, |waits, address| waits.resource(address))
         .role(Role::Button)
         .aria_label(answers)
@@ -544,7 +541,6 @@ fn line<V: 'static>(
         .gap(rem(12.))
         .px(rem(sizes.side))
         .py(sizes.above)
-        .cursor_pointer()
         .hover(move |style| style.bg(raised))
         .child(card)
         .child(words)

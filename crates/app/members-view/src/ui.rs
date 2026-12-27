@@ -429,7 +429,6 @@ fn member_row(
         .min_h(size::CONTROL)
         .flex_shrink_0()
         .px(space::BLOCK)
-        .cursor_pointer()
         .when(selected, |row| row.bg(theme.surface_raised))
         .when(!selected, |row| {
             row.hover(move |style| style.bg(theme.surface))
@@ -632,7 +631,6 @@ fn head(
                 })
                 .text_color(theme.foreground)
                 .text_decoration_1()
-                .cursor_pointer()
                 .role(Role::Link)
                 .aria_label(spoken(view.names(), manager))
                 .focusable()
@@ -882,7 +880,6 @@ fn manages(
         let about = words::agent(number);
         let row = design::table_row(id, ladder, &theme)
             .flex_wrap()
-            .cursor_pointer()
             .hover(move |style| style.bg(theme.surface))
             .role(Role::Button)
             .aria_label(agent.name.clone())

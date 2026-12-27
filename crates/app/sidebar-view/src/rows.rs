@@ -88,7 +88,6 @@ impl Sidebar {
             None => row,
         };
         row.when_some(shown.address.clone(), |row, address| row.resource(address))
-            .cursor_pointer()
             .on_click(presses(spot, target, cx))
     }
 
@@ -138,8 +137,7 @@ impl Sidebar {
             .id(SharedString::from(format!("open-{key}")))
             .flex()
             .items_center()
-            .gap(design::space::SM)
-            .cursor_pointer();
+            .gap(design::space::SM);
         let opens = resources::face(
             opens,
             key,

@@ -67,7 +67,6 @@ pub(crate) fn line(
             .child(words::HAS_RULES)
             .child(
                 design::hit("chat-room-rules", ladder.hit, height, px(0.), ladder)
-                    .cursor_pointer()
                     .role(Role::Button)
                     .aria_label(words::HAS_RULES)
                     .aria_expanded(chat.details.is_some())

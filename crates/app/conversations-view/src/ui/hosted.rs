@@ -164,7 +164,6 @@ fn opens(row: &Row, heard: &str, theme: &Theme) -> Option<Stateful<Div>> {
         .resource(link.clone())
         .absolute()
         .inset_0()
-        .cursor_pointer()
         .role(Role::Link)
         .aria_label(words::with_state(heard, Some(&when)))
         .focusable()
@@ -288,7 +287,6 @@ fn small_line(
         head = head.child(
             div()
                 .id(format!("{id}-fold"))
-                .cursor_pointer()
                 .role(Role::Button)
                 .aria_label(words::with_state(words::DETAILS, Some(&said)))
                 .aria_expanded(unfolded)

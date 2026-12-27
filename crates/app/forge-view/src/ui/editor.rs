@@ -857,7 +857,6 @@ fn choice(
         .flex_col()
         .px(space::SM)
         .py(space::XXS)
-        .cursor_pointer()
         .when(active, |row| row.bg(theme.surface_raised))
         .child(
             div()
@@ -941,7 +940,6 @@ pub(crate) fn outline(
                 .pl(design::rem(12. + 14. * depth as f64))
                 .pr(space::SM)
                 .h(design::size::ROW)
-                .cursor_pointer()
                 .text_size(design::text::SECONDARY)
                 .when(chosen, |row| {
                     row.bg(theme.accent_soft)

@@ -326,7 +326,6 @@ impl Table<'_> {
             .aria_label(self.opens)
             .aria_description(self.heard())
             .focusable()
-            .cursor_pointer()
             .on_click(open)
             .child(head)
             .child(body)

@@ -334,7 +334,6 @@ impl Line<'_> {
             .when(!words.is_empty(), |press| press.aria_description(words))
             .aria_expanded(self.is_open)
             .focusable()
-            .cursor_pointer()
             .on_click(unfold);
         let held = held.map(|held| look.inset(div()).child(div().pl(COLUMN).child(held)));
         let rule = div()
@@ -417,7 +416,7 @@ fn chip(is_picked: bool, look: &Look) -> Div {
 fn chip_press(id: String, look: &Look) -> Stateful<Div> {
     let ladder = &look.ladder;
     let press = design::hit(SharedString::from(id), ladder.hit, CHIP, px(1.), ladder);
-    design::pressed(press, ladder).cursor_pointer()
+    design::pressed(press, ladder)
 }
 
 fn whose(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Vec<Div> {
@@ -478,7 +477,6 @@ fn stretch(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<Div> 
     let show = design::pressed(show, ladder)
         .role(Role::Button)
         .focusable()
-        .cursor_pointer()
         .on_click(all)
         .child("Show all");
     Some(

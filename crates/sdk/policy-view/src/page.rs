@@ -581,7 +581,6 @@ fn item(
         .role(Role::Link)
         .aria_label(under.said.clone())
         .focusable()
-        .cursor_pointer()
         .on_click(open)
         .child(design::chevron(ladder, theme))
 }

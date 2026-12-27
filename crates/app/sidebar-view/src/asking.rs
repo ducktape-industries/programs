@@ -97,7 +97,6 @@ fn choice(
         .items_center()
         .gap(space::MD)
         .px(inset)
-        .cursor_pointer()
         .when(!ladder.touch, |row| {
             row.hover(move |style| style.bg(theme.surface_raised))
         })
@@ -618,7 +617,6 @@ impl Sidebar {
                 .flex()
                 .items_center()
                 .gap(space::SM)
-                .cursor_pointer()
                 .on_click(cx.listener(|view, _: &ClickEvent, window, cx| {
                     view.ask_who(Then::Write, window, cx)
                 }))

@@ -44,6 +44,9 @@ pub trait Element: 'static + IntoElement {
     fn finish_style(_: &mut StyleRefinement, _: gpui::Pixels, _: bool) {}
 
     #[doc(hidden)]
+    fn shows_a_hand_where_it_answers(&mut self, _touch: bool) {}
+
+    #[doc(hidden)]
     fn into_any(self) -> AnyElement {
         AnyElement(Box::new(self))
     }
@@ -599,7 +602,8 @@ impl Element for Div {
         self.interactivity.id.clone()
     }
 
-    fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
+    fn lower(mut self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
+        self.shows_a_hand_where_it_answers(lowering.touch());
         let Self {
             mut interactivity,
             children,
@@ -639,6 +643,10 @@ impl Element for Div {
             Some(DefiniteLength::Absolute(inset)) if inset.to_pixels(rem) >= bar => {}
             _ => *right = Some(bar.into()),
         }
+    }
+
+    fn shows_a_hand_where_it_answers(&mut self, touch: bool) {
+        self.interactivity.shows_a_hand_where_it_answers(touch);
     }
 }
 

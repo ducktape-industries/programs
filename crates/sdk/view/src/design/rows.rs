@@ -172,7 +172,12 @@ impl Rows {
     }
 
     pub fn option(&self, at: usize, element: Stateful<Div>, picked: bool) -> Stateful<Div> {
-        let element = element.on_click(self.click(at, 0)).aria_selected(picked);
+        let does = self.held.get(at).and_then(|row| row.does.first());
+        let is_idle = !matches!(does, Some(Some(_)));
+        let element = element
+            .on_click(self.click(at, 0))
+            .aria_selected(picked)
+            .when(is_idle, |row| row.cursor_default());
         item(element, Role::ListBoxOption, at == self.row)
             .aria_position_in_set(at + 1)
             .when_some(self.of(), |row, of| row.aria_size_of_set(of))

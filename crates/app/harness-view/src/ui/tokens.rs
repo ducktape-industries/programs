@@ -225,7 +225,6 @@ impl Line {
             .px(rem(look.sizes.side))
             .py(rem(6.))
             .min_h(look.ladder.hit)
-            .cursor_pointer()
             .hover(move |style| style.bg(raised))
             .when(made.is_lit(at), |row| row.bg(raised))
             .aria_label(heard)
@@ -342,7 +341,6 @@ fn piece(piece: &Piece, unit: Unit, is_lit: bool, look: &Look) -> Stateful<Div> 
         .items_start()
         .gap(rem(10.))
         .py(rem(5.))
-        .cursor_pointer()
         .hover(move |style| style.bg(raised))
         .when(is_lit, |row| row.bg(raised));
     let icon = design::icon(piece.icon, rem(16.)).text_color(theme.faint);
@@ -454,7 +452,6 @@ impl State {
             .gap(space::SM)
             .py(rem(6.))
             .min_h(ladder.hit)
-            .cursor_pointer()
             .hover(move |style| style.bg(raised))
             .when(is_lit, |row| row.bg(raised));
         let figures = shown
@@ -513,7 +510,6 @@ impl State {
                 .gap(space::XS)
                 .pl(rem(26.))
                 .min_h(ladder.hit)
-                .cursor_pointer()
                 .when(is_lit(press), |line| line.bg(theme.surface))
                 .child(worded(sizes.now, theme.muted, said).font_weight(FontWeight::MEDIUM))
                 .child(design::fold_mark(false, ladder.icon_row));
@@ -793,7 +789,7 @@ impl State {
         let (said, role) = match link {
             Some(_) => {
                 let said = design::pressed_row(said, ladder);
-                (said.cursor_pointer(), Role::Link)
+                (said, Role::Link)
             }
             None => (said, Role::Label),
         };
@@ -827,7 +823,6 @@ impl State {
             .items_center()
             .gap(space::XS)
             .min_h(ladder.hit)
-            .cursor_pointer()
             .child(
                 worded(
                     sizes.now,

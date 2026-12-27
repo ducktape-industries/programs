@@ -160,7 +160,6 @@ fn active(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Them
             .role(Role::Button)
             .aria_label(words.clone())
             .focusable()
-            .cursor_pointer()
             .on_click(back)
             .child(design::row_words(
                 view.once_named(design::row_title(words, ladder, theme), caller),

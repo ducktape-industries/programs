@@ -147,7 +147,6 @@ fn header_button(
         .items_center()
         .gap(design::space::XS)
         .text_type(ladder.label)
-        .cursor_pointer()
         .hover(move |button| button.bg(hovered))
         .role(Role::Button)
         .focusable()
@@ -366,7 +365,6 @@ fn room_row(
     let address = links::channel_link(&chat.session.chain_id, id, None);
     design::sidebar_row(row_id, is_active, ladder, theme)
         .when_some(address, |row, address| row.resource(address))
-        .cursor_pointer()
         .aria_label(crate::heard::row(chat, info, spoken))
         .when(is_agent, |row| row.aria_description(words::AGENT))
         .aria_selected(is_open)
@@ -409,7 +407,6 @@ fn foot(
             .items_center()
             .gap(design::space::SM)
             .text_type(ladder.label)
-            .cursor_pointer()
             .hover(move |button| button.bg(hovered))
             .role(Role::Button)
             .focusable()

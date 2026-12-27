@@ -92,7 +92,6 @@ impl Kit {
         let hovered = self.t.surface;
         let row = div().id(format!("line-{id}")).flex().flex_col();
         let shown = design::row(id, &self.l, &self.t)
-            .cursor_pointer()
             .hover(move |style| style.bg(hovered))
             .when(made.is_lit(at), |shown| shown.bg(hovered))
             .aria_label(said.clone());

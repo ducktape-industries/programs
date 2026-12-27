@@ -322,7 +322,6 @@ fn header_button(
         .items_center()
         .justify_center()
         .text_color(theme.sidebar_muted)
-        .cursor_pointer()
         .hover(|s| {
             s.bg(theme.sidebar_raised)
                 .text_color(theme.sidebar_foreground)
@@ -425,7 +424,6 @@ fn folder_row(folder: &FolderLine, gap: bool, at: At, look: &Look) -> AnyElement
     let row = design::sidebar_folder(id.clone(), at.active, 0, ladder, theme);
     let row = design::sidebar_gap(row, gap)
         .motion(at.motion(&format!("folder/{}", folder.id), theme))
-        .cursor_pointer()
         .aria_selected(false)
         .aria_label(words::folder(&folder.name))
         .aria_expanded(folder.open)
@@ -461,7 +459,6 @@ pub(super) fn inbox_row(
     let selected = chat.inbox_open;
     let click = cx.listener(|chat, _: &ClickEvent, _, cx| chat.open_inbox(cx));
     design::sidebar_row(id, selected, ladder, theme)
-        .cursor_pointer()
         .role(Role::Button)
         .aria_label(words::INBOX)
         .focusable()
@@ -507,7 +504,6 @@ fn channel_button(
     let row = design::sidebar_row(row_id, at.active, ladder, theme);
     let mut row = design::sidebar_gap(row, gap)
         .motion(at.motion(&format!("room/{}", info.channel.id), theme))
-        .cursor_pointer()
         .aria_label(crate::heard::row(chat, info, shown.to_owned()))
         .aria_selected(false)
         .consumes_click()
@@ -558,7 +554,6 @@ fn dm_button(
     let row_id = format!("chat-sidebar-dm-{key}");
     let mut row = design::sidebar_row(row_id, at.active, ladder, theme)
         .motion(at.motion(&format!("room/{room}"), theme))
-        .cursor_pointer()
         .aria_label(crate::heard::row(chat, info, with.spoken))
         .when(with.is_agent, |row| row.aria_description(words::AGENT))
         .aria_selected(false)

@@ -61,7 +61,6 @@ pub(crate) fn card(
         .aria_label(format!("Open the quoted message by {source}"))
         .focusable()
         .consumes_keys(["enter", "space"])
-        .cursor_pointer()
         .font_weight(FontWeight::MEDIUM)
         .underline()
         .child(source)

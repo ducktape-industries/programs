@@ -366,7 +366,6 @@ impl Sidebar {
         let tidy = (self.tidies() & unfolded).then(|| {
             let tidy = div()
                 .id("desk-tidy")
-                .cursor_pointer()
                 .child(design::sidebar_caption(self.tidy_word(), ladder, theme))
                 .on_click(cx.listener(|view, _, window, cx| view.press_tidy(window, cx)));
             let name = match self.tidying() {
@@ -378,7 +377,6 @@ impl Sidebar {
         let clear = (self.desk.rows.clears() & unfolded).then(|| {
             let clear = div()
                 .id("desk-clear")
-                .cursor_pointer()
                 .child(design::sidebar_caption(words::CLEAR, ladder, theme))
                 .on_click(cx.listener(|view, _, window, cx| view.clear(window, cx)));
             pressable(widely(clear), words::CLEAR)
@@ -387,7 +385,6 @@ impl Sidebar {
             .id("desk-name")
             .flex_1()
             .min_w_0()
-            .cursor_pointer()
             .aria_expanded(unfolded)
             .child(design::sidebar_folder_name(
                 words::DESK,
@@ -401,7 +398,6 @@ impl Sidebar {
             false => says!("Unfold Desk", "데스크 펼치기"),
         };
         let fold = design::sidebar_fold("desk-fold", unfolded, ladder, theme)
-            .cursor_pointer()
             .aria_expanded(unfolded)
             .on_click(cx.listener(|view, _, _, cx| view.fold_desk(cx)));
         let drawn = self.desk_sensor(
@@ -431,7 +427,7 @@ impl Sidebar {
         let act = |id: &'static str, label: Words| {
             let label =
                 design::sidebar_caption(label, ladder, theme).text_color(theme.sidebar_foreground);
-            div().id(id).flex_none().cursor_pointer().child(label)
+            div().id(id).flex_none().child(label)
         };
         let chat = says.quickchat.map(|quickchat| {
             let chat = act("desk-tidy-chat", words::SEE_CHAT)

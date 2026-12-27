@@ -923,7 +923,6 @@ fn pick_row(id: String, picked: bool, ladder: &Ladder, theme: &Theme) -> Statefu
     let theme = *theme;
     design::row(ElementId::Name(id.into()), ladder, &theme)
         .min_h(ladder.row_tall)
-        .cursor_pointer()
         .role(Role::Button)
         .focusable()
         .when(!ladder.touch, |row| row.aria_toggled(picked.into()))

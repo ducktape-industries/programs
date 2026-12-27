@@ -226,7 +226,6 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
         .w_full()
         .h(VIDEO_H)
         .bg(theme.surface)
-        .cursor_pointer()
         .role(Role::Button)
         .aria_label(said)
         .focusable()

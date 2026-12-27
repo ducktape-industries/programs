@@ -72,7 +72,6 @@ pub(super) fn line(
         .gap(design::space::SM)
         .border_b_1()
         .border_color(theme.border)
-        .cursor_pointer()
         .child(name)
         .child(value)
         .child(opens)

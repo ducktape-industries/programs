@@ -265,7 +265,7 @@ fn step(shown: &Drawn, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<D
     let address = link.clone();
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
-    design::pressed_row(line.cursor_pointer(), ladder)
+    design::pressed_row(line, ladder)
         .resource(address)
         .role(Role::Link)
         .focusable()

@@ -104,7 +104,6 @@ impl ValueToCopy<'_> {
             .min_w_0()
             .min_h(self.ladder.hit)
             .px(BESIDE_THE_WORDS)
-            .cursor_pointer()
             .when_some(hover, |whole, hover| {
                 whole.hover(move |style| style.bg(hover))
             })

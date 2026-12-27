@@ -1,9 +1,18 @@
 use super::*;
 use crate::methods::Haptic;
 use crate::slots::Kind;
-use gpui::Role;
+use gpui::{CursorStyle, Role};
 
 impl Interactivity {
+    pub(crate) fn shows_a_hand_where_it_answers(&mut self, touch: bool) {
+        let has_a_pointer = !touch;
+        let shows_a_hand =
+            has_a_pointer && (self.interactions.as_ref()).is_some_and(|it| it.answers_a_press());
+        if shows_a_hand {
+            (self.base_style.mouse_cursor).get_or_insert(CursorStyle::PointingHand);
+        }
+    }
+
     pub(crate) fn into_wire(
         self: Box<Self>,
         lowering: &mut Lowering<'_>,
@@ -15,6 +24,11 @@ impl Interactivity {
 }
 
 impl Interactions {
+    fn answers_a_press(&self) -> bool {
+        let is_slid = self.pans.is_some();
+        !self.on_click.is_empty() && !is_slid && answers_a_press(self.role, &self.aria)
+    }
+
     fn into_wire(
         mut self: Box<Self>,
         identified: bool,
@@ -29,6 +43,7 @@ impl Interactions {
         if self.dense && identified {
             lowering.mark_dense();
         }
+        let answers = self.answers_a_press();
         let mut aria = self.aria;
         if !self.a11y_actions.is_empty() {
             let offered: std::rc::Rc<[i32]> =
@@ -56,8 +71,6 @@ impl Interactions {
                 })
                 .collect();
         }
-        let is_slid = self.pans.is_some();
-        let answers = !self.on_click.is_empty() && !is_slid && answers_a_press(self.role, &aria);
         let detent = self.detent || lowering.touch() && is_a_row(self.role);
         let has_a_look = self.active.is_some()
             || (self.motion.as_ref()).is_some_and(|motion| motion.press.is_some());

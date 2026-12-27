@@ -329,7 +329,6 @@ impl Now {
         let row = self
             .row(did.who, came, look)
             .py(design::rem(measures.rest_above))
-            .cursor_pointer()
             .motion(design::ripples(theme.accent, came.motion()))
             .hover(move |style| style.bg(hovered))
             .role(Role::Button)

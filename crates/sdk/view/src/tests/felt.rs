@@ -9,7 +9,7 @@ use crate::methods::{
 };
 use crate::prelude::*;
 use crate::testing::TestAppContext;
-use crate::{Div, Role, Stateful, View};
+use crate::{CursorStyle, Div, Role, Stateful, View};
 
 #[derive(Default, Serialize, Deserialize)]
 struct Pane {
@@ -115,6 +115,40 @@ impl Render for Pane {
             )
             .child(says("here", Role::Tab).aria_selected(true));
         let words = crate::StyledText::new("read more");
+        let held = vec![
+            design::Presses::of("does").press(|_, _, _| {}),
+            design::Presses::of("does-nothing").idle(),
+            design::Presses::of("holds-nothing"),
+        ];
+        let stand = design::Stand::default();
+        let (list, made) = design::options("list", "List", &stand, held, |_, _, _| {});
+        let options = ["does", "does-nothing", "holds-nothing"].map(|id| div().id(id).child(id));
+        let options = options.into_iter().enumerate();
+        let list = list.children(options.map(|(at, drawn)| made.option(at, drawn, false)));
+        let face = img("face.png")
+            .id("face")
+            .role(Role::Button)
+            .aria_label("face")
+            .focusable()
+            .on_click(|_, _, _| {});
+        let sized = fitted(says("fitted", Role::Button), |size, style| {
+            style.max_h(size.height * 0.5)
+        });
+        let picture = img("boat.png")
+            .id("fitted-picture")
+            .role(Role::Button)
+            .aria_label("boat")
+            .focusable()
+            .on_click(|_, _, _| {});
+        let picture = fitted(picture, |size, style| style.max_h(size.height * 0.5));
+        let drawing = svg()
+            .path("icons/x.svg")
+            .id("fitted-drawing")
+            .role(Role::Button)
+            .aria_label("close")
+            .focusable()
+            .on_click(|_, _, _| {});
+        let drawing = fitted(drawing, |size, style| style.max_h(size.height * 0.5));
         let link =
             crate::InteractiveText::new("words", words).on_click(vec![0..4, 5..9], |_, _, _| {});
         div()
@@ -145,6 +179,12 @@ impl Render for Pane {
             .child(tabs)
             .child(says("slid", Role::Button).pans(crate::wire::Pans::Right))
             .child(says("message", Role::Article))
+            .child(says("typed", Role::Button).cursor_text())
+            .child(face)
+            .child(sized)
+            .child(picture)
+            .child(drawing)
+            .child(list)
     }
 }
 
@@ -178,6 +218,58 @@ fn a_press_is_felt_once_whatever_it_does_and_what_takes_none_is_not() {
         cx.simulate_click(press);
         assert_eq!(felt(&cx).len(), 5, "{press}");
     }
+}
+
+#[test]
+fn a_pointer_is_a_hand_over_every_press_that_is_answered_and_over_nothing_else() {
+    let (mut cx, _) = opened(false);
+    let over = |cx: &TestAppContext, key: &str| {
+        let style = cx.node(key).style()?;
+        cx.styles()[style].mouse_cursor
+    };
+    let answered = [
+        "card",
+        "row",
+        "there",
+        "here",
+        "far",
+        "face",
+        "does",
+        "fitted",
+        "fitted-picture",
+        "fitted-drawing",
+    ];
+    let unanswered = ["still", "slid", "message"];
+    for key in answered {
+        assert_eq!(over(&cx, key), Some(CursorStyle::PointingHand), "{key}");
+    }
+    for key in unanswered {
+        assert_eq!(over(&cx, key), None, "{key}");
+    }
+    for key in ["does-nothing", "holds-nothing"] {
+        assert_eq!(over(&cx, key), Some(CursorStyle::Arrow), "{key}");
+    }
+    assert_eq!(over(&cx, "typed"), Some(CursorStyle::IBeam));
+    cx.simulate_touch(true);
+    for key in answered {
+        assert_eq!(over(&cx, key), None, "{key}, under a finger");
+    }
+}
+
+#[test]
+fn a_pointer_is_no_hand_over_what_says_it_is_off() {
+    let over = |is_off: bool| {
+        let button = div()
+            .id("send")
+            .role(Role::Button)
+            .aria_label("send")
+            .aria_disabled(is_off)
+            .on_click(|_, _, _| {});
+        let (drawn, styles, _) = crate::testing::lower(|_: &mut Context<()>| button);
+        styles[drawn.style()?].mouse_cursor
+    };
+    assert_eq!(over(false), Some(CursorStyle::PointingHand));
+    assert_eq!(over(true), None);
 }
 
 #[test]

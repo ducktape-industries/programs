@@ -86,8 +86,7 @@ fn opens(
     });
     let line = working_view::line(id, &work.line, Some(&title), theme, ladder)
         .flex_1()
-        .min_h(ladder.hit)
-        .cursor_pointer();
+        .min_h(ladder.hit);
     design::pressed_row(line, ladder)
         .role(Role::Button)
         .aria_label(format!("Open {title}, {}", work.line.words()))
@@ -120,7 +119,6 @@ fn fold(
         .flex()
         .items_center()
         .gap(space::XXS)
-        .cursor_pointer()
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(said)

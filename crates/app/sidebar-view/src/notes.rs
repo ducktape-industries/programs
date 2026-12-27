@@ -221,7 +221,6 @@ impl Sidebar {
         let pressed = div()
             .id(act.id)
             .flex_none()
-            .cursor_pointer()
             .text_size(design::text::CAPTION)
             .text_color(theme.sidebar_foreground)
             .child(act.says)

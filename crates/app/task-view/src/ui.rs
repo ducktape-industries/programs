@@ -101,7 +101,6 @@ fn closed_head(view: &List, word: Word, look: &Look, cx: &mut Context<List>) -> 
         .flex()
         .items_center()
         .gap(space::SM)
-        .cursor_pointer()
         .text_type(sizes.now)
         .child(div().child(words))
         .children(count.map(|count| div().text_color(theme.muted).child(count)))

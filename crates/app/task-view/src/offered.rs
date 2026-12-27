@@ -116,7 +116,6 @@ fn picture(
         .max_w_full()
         .border_1()
         .border_color(theme.border)
-        .cursor_pointer()
         .role(Role::Button)
         .aria_label(held.name.clone())
         .aria_description("Opens where it was asked")
@@ -199,7 +198,7 @@ fn part(
     match is_given {
         true => line.aria_disabled(true),
         false => {
-            let line = design::pressed_row(line.cursor_pointer(), ladder)
+            let line = design::pressed_row(line, ladder)
                 .focusable()
                 .on_click(ticked);
             design::focus_shown(line, theme, |style| style)

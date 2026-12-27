@@ -51,7 +51,6 @@ fn pressable(row: Stateful<Div>, look: &Look) -> Stateful<Div> {
         .gap_x(rem(12.))
         .px(rem(look.sizes.side))
         .py(look.sizes.above)
-        .cursor_pointer()
         .hover(move |style| style.bg(raised));
     design::pressed_row(row, &look.ladder)
         .role(Role::Button)
@@ -163,7 +162,6 @@ fn folded(
         .px(rem(look.sizes.side))
         .py(space::SM)
         .min_h(look.ladder.hit)
-        .cursor_pointer()
         .hover(move |style| style.bg(raised))
         .child(said)
         .child(design::fold_mark(is_open, look.ladder.icon_row));
@@ -225,7 +223,6 @@ impl Front {
                     .items_center()
                     .gap(space::XS)
                     .min_h(ladder.hit)
-                    .cursor_pointer()
                     .child(label)
                     .child(design::fold_mark(is_whole, ladder.icon_row));
                 design::pressed(fold, ladder)

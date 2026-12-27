@@ -392,7 +392,6 @@ impl State {
                 .px(rem(sizes.side))
                 .py(space::SM)
                 .min_h(ladder.hit)
-                .cursor_pointer()
                 .hover(move |style| style.bg(raised));
             design::pressed_row(design::wraps(row, ladder), ladder)
         };

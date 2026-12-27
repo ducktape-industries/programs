@@ -167,7 +167,6 @@ pub(crate) fn pinned(
         .gap(design::space::SM)
         .role(Role::Button)
         .focusable()
-        .cursor_pointer()
         .aria_expanded(open)
         .on_click(fold)
         .py(design::space::XXS)
@@ -457,7 +456,6 @@ impl Draw<'_> {
             .when_some(address, |entry, address| entry.resource(address))
             .role(Role::Link)
             .focusable()
-            .cursor_pointer()
             .hover(|style| style.bg(theme.surface_raised))
             .on_click(open);
         match label {

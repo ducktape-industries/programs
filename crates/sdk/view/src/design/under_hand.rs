@@ -232,7 +232,6 @@ impl IntoElement for UnderHand {
                 .aria_selected(at == Some(index))
                 .min_w_0()
                 .px(half)
-                .cursor_pointer()
                 .child(place.stands);
             let stands = match &spread {
                 Some(spread) => stands.flex_auto().w(spread.wide(index) + gap),

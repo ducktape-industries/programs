@@ -292,7 +292,6 @@ pub(crate) fn row(
     });
     let line = line
         .relative()
-        .cursor_pointer()
         .child(design::chevron(ladder, theme))
         .children(anchor(view, Of::Opened, cx));
     let line = design::pressed(line, ladder)

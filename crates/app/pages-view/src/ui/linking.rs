@@ -118,7 +118,6 @@ pub(super) fn chip(view: &Pages, row: BlockId, leads: &str, cx: Cx, k: &Kit) -> 
         .flex()
         .items_center()
         .gap(space::XS)
-        .cursor_pointer()
         .role(Role::Button)
         .focusable()
         .on_click(follow)

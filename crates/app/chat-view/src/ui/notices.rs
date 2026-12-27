@@ -162,7 +162,7 @@ fn agent_row(
         .child(said)
         .child(design::icon("chevron-down", ladder.icon).text_color(theme.muted))
         .map(|button| match writes {
-            true => design::pressed(button.cursor_pointer().on_click(press), ladder),
+            true => design::pressed(button.on_click(press), ladder),
             false => button.aria_disabled(true),
         })
         .when(waits, |button| {
@@ -335,7 +335,7 @@ fn radios(group: Group, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) 
             .aria_toggled(on.into());
         let row = match writes {
             true => {
-                let row = design::pressed(row.cursor_pointer(), ladder);
+                let row = design::pressed(row, ladder);
                 items.item(index, row, Role::RadioButton)
             }
             false => items.placed(index, row.aria_disabled(true), Role::RadioButton),

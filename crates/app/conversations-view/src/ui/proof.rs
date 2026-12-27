@@ -75,10 +75,7 @@ pub(crate) fn mark(
         .child(glyph)
         .children(says);
     let mark = crate::ui::accessory::hinted(mark, lock.said.to_owned(), theme);
-    match lock.opens {
-        true => mark.cursor_pointer(),
-        false => mark.role(Role::Image),
-    }
+    mark.when(!lock.opens, |mark| mark.role(Role::Image))
 }
 
 pub(crate) fn card(
@@ -239,7 +236,6 @@ fn bytes(
             design::grouped(height)
         ))
         .focusable()
-        .cursor_pointer()
         .text_type(ladder.caption)
         .text_decoration_1()
         .on_click(open)

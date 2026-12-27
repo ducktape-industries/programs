@@ -644,14 +644,11 @@ impl RenderOnce for Item {
             .child(div().whitespace_nowrap().child(self.label));
         match (self.made_by, self.press) {
             (Some((items, index)), _) => {
-                let row = row
-                    .cursor_pointer()
-                    .active(|s| s.bg(self.theme.accent_soft));
+                let row = row.active(|s| s.bg(self.theme.accent_soft));
                 items.item(index, row, self.role).into_any_element()
             }
             (None, Some(press)) => row
                 .focusable()
-                .cursor_pointer()
                 .hover(|s| s.bg(self.theme.surface_raised))
                 .active(|s| s.bg(self.theme.accent_soft))
                 .on_click(press)

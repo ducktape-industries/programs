@@ -201,7 +201,11 @@ impl Element for UniformList {
         self.interactivity.id.clone()
     }
 
-    fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
+    fn shows_a_hand_where_it_answers(&mut self, touch: bool) {
+        self.interactivity.shows_a_hand_where_it_answers(touch);
+    }
+
+    fn lower(mut self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
         let count = self.count;
         let path = lowering.current_path().to_vec();
         let id = path
@@ -253,6 +257,7 @@ impl Element for UniformList {
                 children.push(lowering.lower_row(index as usize, child));
             }
         }
+        self.shows_a_hand_where_it_answers(lowering.touch());
         let style = lowering.style(&self.interactivity.base_style);
         let interactivity = self.interactivity.into_wire(lowering);
         wire::Node::UniformList {

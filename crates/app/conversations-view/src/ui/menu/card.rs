@@ -134,7 +134,6 @@ pub(crate) fn who(
                 .role(Role::Button)
                 .aria_label(format!("Open {name}’s picture"))
                 .focusable()
-                .cursor_pointer()
                 .on_click(enlarge)
                 .child(face)
                 .into_any_element()

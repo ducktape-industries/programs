@@ -322,7 +322,6 @@ pub fn mark(
         .bg(theme.agent_soft)
         .text_color(theme.agent)
         .text_type(ladder.caption)
-        .cursor_pointer()
         .aria_label(shown.said())
         .child(div().flex_none().child(format!("{} ·", shown.name)))
         .children(

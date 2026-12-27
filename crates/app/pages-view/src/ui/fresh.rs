@@ -191,7 +191,6 @@ pub(super) fn bubble(
         .text_type(role)
         .text_color(theme.foreground)
         .occlude()
-        .cursor_pointer()
         .role(Role::Button)
         .focusable()
         .aria_label(format!("{}: {opening}", words::commented(&name)))

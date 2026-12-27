@@ -133,7 +133,6 @@ impl About {
                 .role(Role::Link)
                 .aria_label(label)
                 .focusable()
-                .cursor_pointer()
                 .on_click(opens)
         };
         let chevron = || design::chevron(ladder, theme).flex_none();

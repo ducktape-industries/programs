@@ -263,7 +263,6 @@ fn agent_line(id: String, said: String, theme: &Theme) -> Stateful<Div> {
 fn agent_button(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {
     let theme = *theme;
     agent_plate(id, label, &theme)
-        .cursor_pointer()
         .hover(move |style| style.bg(theme.surface))
         .focusable()
 }
@@ -497,7 +496,6 @@ pub(crate) fn more(
         )
         .child(
             design::hit(MORE, design::rem(36.), height, px(0.), ladder)
-                .cursor_pointer()
                 .role(Role::Button)
                 .aria_label(words::more_in_the_huddle(more))
                 .aria_has_popup(accesskit::HasPopup::Dialog)

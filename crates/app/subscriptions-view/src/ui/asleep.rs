@@ -139,7 +139,6 @@ impl Now {
             .id("now-asleep-said")
             .resource(line.did.link.clone())
             .min_w_0()
-            .cursor_pointer()
             .role(Role::Button)
             .aria_label(heard)
             .aria_description(line.did.what.words())

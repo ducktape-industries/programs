@@ -950,7 +950,6 @@ fn comments(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Any
         div()
             .id(ElementId::Name(key.into()))
             .flex_none()
-            .cursor_pointer()
             .capture_any_mouse_down(pressed)
             .on_click(open)
             .role(Role::Button)
@@ -1951,7 +1950,6 @@ pub(crate) fn picture_in_files(
             .role(Role::Link)
             .aria_label(said)
             .focusable()
-            .cursor_pointer()
             .resource(leads)
             .on_click(opens);
         return match is_being_read(view, url) {
@@ -1967,7 +1965,6 @@ pub(crate) fn picture_in_files(
         .role(Role::Link)
         .aria_label(said)
         .focusable()
-        .cursor_pointer()
         .resource(leads)
         .on_click(opens)
         .object_fit(ObjectFit::Contain)

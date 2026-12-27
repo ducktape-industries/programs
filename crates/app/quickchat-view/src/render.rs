@@ -560,7 +560,6 @@ impl Quickchats {
                     .role(Role::Button)
                     .aria_label(words::title(shown.title()))
                     .focusable()
-                    .cursor_pointer()
                     .on_click(start)
                     .child(title)
                     .child(pencil)
@@ -663,7 +662,6 @@ fn quickchat_row(
     let drawn = design::row(format!("quickchat-row-{}", row.id), ladder, theme)
         .aria_label(title.clone())
         .aria_selected(stands.is_open)
-        .cursor_pointer()
         .child(design::row_words(design::row_title(title, ladder, theme)));
     let drawn = match (stands.is_open, stands.is_walked) {
         (true, _) => drawn.bg(theme.accent_soft),

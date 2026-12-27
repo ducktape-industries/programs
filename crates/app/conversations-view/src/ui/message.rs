@@ -293,6 +293,7 @@ pub fn card(
         .aria_label(heard)
         .when(ranged, |cell| cell.aria_selected(true))
         .when(cells.on_the_words(), |cell| cell.aria_active_descendant())
+        .cursor_default()
         .on_click(press);
     let is_acted_on = !message.pending && !message.deleted && seq > 0;
     let message_cell = match is_acted_on && chat.opens_over() {
@@ -608,7 +609,7 @@ fn accessory(
     let control = crate::ui::accessory::control(message, slot);
     let active = cells.on(&control);
     let press = acts(pane, message.seq, control, cx);
-    let button = drawn.cursor_pointer().on_click(press).consumes_click();
+    let button = drawn.on_click(press).consumes_click();
     let id = crate::ui::accessory::key(message, slot);
     Some(cell(
         &id,
@@ -659,7 +660,6 @@ fn avatar(
     let active = cells.on(&control);
     let open = acts(pane, message.seq, control, cx);
     let face = face
-        .cursor_pointer()
         .aria_label(words::opens_the_card_of(&message.spoken))
         .on_click(open)
         .consumes_click();
@@ -841,7 +841,7 @@ fn said(
         let active = cells.on(&control);
         let link = super::story::leads_to(chat, &control);
         let click = acts(pane, message.seq, control, cx);
-        let drawn = drawn.cursor_pointer().on_click(click).consumes_click();
+        let drawn = drawn.on_click(click).consumes_click();
         let drawn = drawn.when_some(link, |drawn, link| drawn.resource(link));
         cell(&id, true, design::item(drawn, view::Role::Button, active))
     };
@@ -1288,7 +1288,6 @@ fn replies(
             let label = super::below::label(chat, hung, mark, theme, &chat.layout.ladder)
                 .id(id.clone())
                 .h(px(REPLIES_HEIGHT))
-                .cursor_pointer()
                 .aria_label(name)
                 .on_click(press)
                 .consumes_click();
@@ -1359,7 +1358,6 @@ fn header(
             author
                 .role(view::Role::Button)
                 .aria_label(words::opens_the_card_of(&message.spoken))
-                .cursor_pointer()
                 .on_click(open)
                 .consumes_click()
         }
@@ -1495,7 +1493,6 @@ fn program_post(
             .id(id.clone())
             .resource(address)
             .text_color(theme.accent)
-            .cursor_pointer()
             .hover(move |style| style.text_decoration_1())
             .on_click(open)
             .consumes_click()

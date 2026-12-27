@@ -196,7 +196,6 @@ impl Next {
                         .role(Role::Button)
                         .aria_expanded(*is_unfolded)
                         .focusable()
-                        .cursor_pointer()
                         .on_click(toggler(WHOLE_ERROR.to_owned(), cx))
                         .child("The whole error")
                         .child(design::fold_mark(*is_unfolded, rem(11.)))

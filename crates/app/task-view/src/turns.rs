@@ -324,7 +324,7 @@ fn cell(view: &Tasks, turn: &Turn, look: &OpenedLook, cx: &mut Context<Tasks>) -
     let address = link.clone();
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
-    design::pressed_row(cell.cursor_pointer(), ladder)
+    design::pressed_row(cell, ladder)
         .resource(address)
         .role(Role::Link)
         .focusable()
@@ -362,7 +362,6 @@ fn others(view: &Tasks, turns: &Turns, look: &OpenedLook, cx: &mut Context<Tasks
         .flex()
         .items_center()
         .gap(space::SM)
-        .cursor_pointer()
         .text_type(sizes.line)
         .text_color(theme.agent)
         .child(small_faces(view, &accounts, theme))

@@ -334,7 +334,6 @@ fn crumbs(view: &Files, path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
                     .px(CRUMB_REACHES)
                     .mx(-CRUMB_REACHES)
                     .text_color(k.theme.muted)
-                    .cursor_pointer()
                     .hover(|style| style.text_decoration_1())
                     .role(Role::Link)
                     .focusable()
@@ -453,8 +452,7 @@ fn row(
 
 fn pointed_row(row: Stateful<Div>, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
-    row.cursor_pointer()
-        .hover(move |style| style.bg(theme.surface))
+    row.hover(move |style| style.bg(theme.surface))
 }
 
 pub(crate) fn mark(row: Stateful<Div>, marked: bool, k: &Kit) -> Stateful<Div> {

@@ -639,7 +639,6 @@ fn member(
                 .role(Role::Link)
                 .aria_label(words::profile_of(&spoken))
                 .focusable()
-                .cursor_pointer()
                 .hover(|name| name.text_decoration_1())
                 .on_click(open)
         }
@@ -656,7 +655,6 @@ fn member(
         .px(design::space::SM)
         .py(design::space::XXS)
         .bg(theme.surface)
-        .cursor_pointer()
         .hover(|s| s.bg(theme.surface_raised))
         .role(Role::Button)
         .aria_label(name)

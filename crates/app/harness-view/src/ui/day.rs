@@ -651,7 +651,6 @@ impl Line {
             .flex()
             .flex_col()
             .gap(rem(5.))
-            .cursor_pointer()
             .when(lit, |line| line.bg(theme.surface))
             .child(head.child(calls))
             .child(cells);

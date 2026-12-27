@@ -139,7 +139,6 @@ impl Rows {
                 .min_h(ladder.row_tall)
                 .aria_label(design::heard([row.title, row.about.said]))
                 .when_some(row.address, |element, address| element.resource(address))
-                .cursor_pointer()
                 .when(row.is_open, |element| element.bg(theme.sidebar_raised))
                 .children(row.lead)
                 .child(words);

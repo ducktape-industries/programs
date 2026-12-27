@@ -454,7 +454,6 @@ fn glass_toggle(
         .text_color(white())
         .bg(glass())
         .when(off, |button| button.bg(danger))
-        .cursor_pointer()
         .role(Role::Button)
         .aria_label(name)
         .aria_toggled((!off).into())
@@ -507,12 +506,14 @@ fn mirror_toggle(mirrored: bool, enabled: bool, cx: &mut Context<Huddle>) -> Sta
         .aria_toggled(mirrored.into())
         .child(design::icon(MIRROR, design::rem(14.)));
     match enabled {
-        true => toggle.cursor_pointer().focusable().on_click(cx.listener(
-            |view: &mut Huddle, _: &ClickEvent, _, cx| {
-                view.unmirrored = !view.unmirrored;
-                cx.notify();
-            },
-        )),
+        true => {
+            toggle
+                .focusable()
+                .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| {
+                    view.unmirrored = !view.unmirrored;
+                    cx.notify();
+                }))
+        }
         false => toggle.opacity(0.5).aria_disabled(true),
     }
 }
@@ -664,7 +665,6 @@ fn picker(
         .border_color(theme.border_strong)
         .bg(theme.background)
         .text_size(design::text::SECONDARY)
-        .cursor_pointer()
         .hover(move |style| style.bg(theme.surface))
         .role(Role::Button)
         .aria_has_popup(MENU_POPUP)
@@ -909,7 +909,6 @@ fn join_button(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Statef
             .text_color(theme.primary_foreground)
             .text_size(design::text::BODY)
             .font_weight(FontWeight::MEDIUM)
-            .cursor_pointer()
             .role(Role::Button)
             .aria_label(view.way_in())
             .focusable()
@@ -951,7 +950,6 @@ fn record_button(
     match enabled {
         true => button
             .border_color(theme.border_strong)
-            .cursor_pointer()
             .hover(move |style| style.bg(theme.surface))
             .focusable()
             .on_click(click),
@@ -1554,7 +1552,6 @@ fn count(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor
         .border_1()
         .border_color(theme.border_strong)
         .text_color(theme.foreground)
-        .cursor_pointer()
         .hover(move |style| style.bg(theme.surface))
         .role(Role::Button)
         .aria_label(words::in_the_huddle(people))
@@ -1603,7 +1600,6 @@ fn leave_button(worded: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Statef
         .bg(theme.danger)
         .text_color(theme.ink_on(theme.danger))
         .font_weight(FontWeight::MEDIUM)
-        .cursor_pointer()
         .role(Role::Button)
         .focusable()
         .on_click(
@@ -1695,7 +1691,6 @@ fn small(
         .flex()
         .items_center()
         .justify_center()
-        .cursor_pointer()
         .map(|button| match (off, glassy) {
             (true, _) => button
                 .bg(theme.danger)
@@ -1908,7 +1903,6 @@ fn trouble_line(view: &Huddle, device: Device, cx: &mut Context<Huddle>) -> Stat
                 .flex()
                 .items_center()
                 .font_weight(FontWeight::MEDIUM)
-                .cursor_pointer()
                 .role(Role::Button)
                 .aria_label(words::try_again(device))
                 .focusable()
@@ -1931,7 +1925,6 @@ fn line_close(id: &'static str, name: impl Into<SharedString>) -> Stateful<Div> 
         .flex()
         .items_center()
         .justify_center()
-        .cursor_pointer()
         .role(Role::Button)
         .aria_label(name)
         .focusable()
@@ -2028,7 +2021,6 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
         .w(design::POINTER.hit)
         .flex()
         .justify_end()
-        .cursor_pointer()
         .role(Role::Button)
         .aria_label(caret_name)
         .aria_has_popup(MENU_POPUP)
@@ -2056,7 +2048,6 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
                 .flex()
                 .items_center()
                 .justify_center()
-                .cursor_pointer()
                 .map(|main| match off {
                     true => main.bg(theme.danger).text_color(theme.ink_on(theme.danger)),
                     false => main
@@ -2327,7 +2318,7 @@ fn menu_row(
         .aria_toggled(row.picked.into())
         .map(|line| match empty {
             true => line.aria_disabled(true),
-            false => line.cursor_pointer().on_click(click),
+            false => line.on_click(click),
         })
         .child(match row.picked {
             true => design::icon(CHECK, design::rem(14.))

@@ -188,7 +188,6 @@ fn hit_row(view: &Pages, found: &Marked, cx: Cx, k: &Kit) -> AnyElement {
         )
         .role(Role::Button)
         .focusable()
-        .cursor_pointer()
         .hover(move |style| style.bg(theme.surface))
         .when_some(leads, |row, link| row.resource(link))
         .on_click(opens);
@@ -247,7 +246,6 @@ fn rest_row(
         })
         .aria_level(depth + 1)
         .aria_selected(false)
-        .cursor_pointer()
         .hover(move |style| style.bg(theme.surface));
     (refused, more)
 }
@@ -294,7 +292,6 @@ fn tree_row(shown: &Shown, cx: Cx, k: &Kit) -> Stateful<Div> {
                 .role(Role::Button)
                 .aria_label(words::pages_under(&label))
                 .aria_expanded(open)
-                .cursor_pointer()
                 .on_click(toggle)
                 .consumes_click()
                 .into_any_element()
@@ -327,7 +324,6 @@ fn tree_row(shown: &Shown, cx: Cx, k: &Kit) -> Stateful<Div> {
         .aria_label(label)
         .aria_level(found.depth + 1)
         .aria_selected(here)
-        .cursor_pointer()
         .hover(move |style| style.bg(theme.surface))
         .when_some(link.clone(), |row, link| row.resource(link));
     design::item(row, Role::TreeItem, *is_active).on_click(opens)

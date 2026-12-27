@@ -49,10 +49,7 @@ fn title(
         return title.child(task.title.clone());
     }
     let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
-    let said = div()
-        .id("task-page-open")
-        .cursor_pointer()
-        .child(task.title.clone());
+    let said = div().id("task-page-open").child(task.title.clone());
     let said = design::pressed_row(said, &look.ladder)
         .when_some(view.link_of(task.id), |said, address| {
             said.resource(address)
@@ -79,7 +76,6 @@ fn details_word(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Sta
         .flex()
         .items_center()
         .gap(space::XXS)
-        .cursor_pointer()
         .text_type(sizes.line)
         .text_color(theme.muted)
         .child("Details")

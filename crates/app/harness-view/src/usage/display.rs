@@ -624,7 +624,6 @@ fn chart(
             .h_full()
             .flex()
             .flex_col_reverse()
-            .cursor_pointer()
             .when(lit, |column| column.bg(theme.surface_raised))
             .tooltip(move |_, cx| {
                 cx.new(|_| ColumnTip {
@@ -1137,7 +1136,6 @@ fn rows_ranked(
                 false => shown,
             };
             let row = cells(row_id(index), shown, false, compact, theme, ladder)
-                .cursor_pointer()
                 .when(made.is_lit(index), |row| row.bg(surface))
                 .hover(move |style| style.bg(surface))
                 .map(|row| design::pressed_row(row, ladder));
@@ -1390,7 +1388,6 @@ fn call_row(
         .min_h(ladder.hit)
         .border_t_1()
         .border_color(theme.border)
-        .cursor_pointer()
         .aria_label(heard)
         .aria_expanded(open)
         .when(made.is_lit(at), |line| line.bg(surface))

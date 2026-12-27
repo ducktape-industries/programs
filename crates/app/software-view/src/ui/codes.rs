@@ -205,7 +205,6 @@ pub fn section(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
         .items_center()
         .justify_between()
         .min_h(on.ladder.hit)
-        .cursor_pointer()
         .role(Role::Button)
         .aria_label("Code")
         .aria_expanded(is_open)

@@ -246,7 +246,7 @@ fn line(
             .aria_disabled(true)
             .aria_busy(is_under_way)
             .children(under_way),
-        false => design::pressed_row(line.cursor_pointer(), ladder)
+        false => design::pressed_row(line, ladder)
             .hover(move |style| style.bg(raised))
             .on_click(pressed),
     }

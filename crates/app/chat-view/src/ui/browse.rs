@@ -167,7 +167,6 @@ fn browsed_row(
         .flex_col()
         .justify_center()
         .px(design::space::XXS)
-        .cursor_pointer()
         .hover(|s| s.bg(theme.surface_raised))
         .role(Role::Button)
         .aria_label(heard)

@@ -334,14 +334,19 @@ impl<E: Element + Styled> Element for Fitted<E> {
         E::finish_style(style, rem, touch);
     }
 
+    fn shows_a_hand_where_it_answers(&mut self, touch: bool) {
+        self.element.shows_a_hand_where_it_answers(touch);
+    }
+
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
         let Self { mut element, of } = *self;
         assert!(
             element.id().is_some(),
             "an element fitted to the pane has an id"
         );
-        let base = element.style().clone();
         let (rem, touch) = (lowering.rem_size(), lowering.touch());
+        element.shows_a_hand_where_it_answers(touch);
+        let base = element.style().clone();
         let fit = move |size| {
             let mut style = of(size, base.clone());
             E::finish_style(&mut style, rem, touch);

@@ -26,7 +26,6 @@ pub(crate) fn view(
         .aria_label(format!("Open {place}"))
         .focusable()
         .consumes_keys(["enter", "space"])
-        .cursor_pointer()
         .border_l_2()
         .border_color(theme.border_strong)
         .pl(design::space::SM)

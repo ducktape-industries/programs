@@ -451,7 +451,6 @@ fn choice_row(
         .map(|row| design::wraps(row, ladder))
         .min_h(design::size::CONTROL)
         .px(design::space::XXS)
-        .cursor_pointer()
         .hover(|s| s.bg(theme.surface_raised))
         .when(active, |row| row.bg(theme.surface_raised))
         .aria_label(choice.name.clone())

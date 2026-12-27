@@ -318,7 +318,6 @@ fn back_control(
                 true => theme.foreground,
                 false => theme.muted,
             })
-            .cursor_pointer()
             .hover(move |style| style.text_color(theme.foreground))
             .role(Role::Button)
             .aria_label(BACK)
@@ -351,7 +350,6 @@ fn back_control(
             .items_center()
             .justify_center()
             .text_color(theme.muted)
-            .cursor_pointer()
             .hover(move |style| style.text_color(theme.foreground))
             .role(Role::Button)
             .aria_label(BACK)
@@ -384,7 +382,6 @@ fn list_control(
         .when(!ladder.narrow, Styled::whitespace_nowrap)
         .text_type(ladder.body)
         .text_color(theme.muted)
-        .cursor_pointer()
         .hover(move |style| style.text_color(theme.foreground))
         .role(Role::Button)
         .aria_label(list.clone())
@@ -718,7 +715,6 @@ fn titled(
         .flex()
         .items_center()
         .gap(space::XS)
-        .cursor_pointer()
         .hover(move |style| style.bg(raised))
         .child(words)
         .children(drops);

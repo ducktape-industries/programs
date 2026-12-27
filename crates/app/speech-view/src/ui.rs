@@ -198,7 +198,6 @@ impl Voice {
                 .role(Role::Button)
                 .focusable()
                 .aria_label(format!("{name}, talk by voice"))
-                .cursor_pointer()
                 .on_click(pick)
                 .child(div().font_weight(FontWeight::MEDIUM).child(name));
             list = list.child(row);
@@ -588,7 +587,6 @@ impl Voice {
                 .role(Role::Button)
                 .focusable()
                 .aria_expanded(open)
-                .cursor_pointer()
                 .on_click(unfold)
                 .text_type(ladder.caption)
                 .child(design::mono(format!("{direction} {}", raw.kind())));

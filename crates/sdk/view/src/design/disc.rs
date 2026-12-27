@@ -52,7 +52,7 @@ where
     let button = match click {
         Some(click) => {
             let button = focus_shown(button, theme, |style| style);
-            takes_press(button, None, click).cursor_pointer()
+            takes_press(button, None, click)
         }
         None => button.aria_disabled(true),
     };

@@ -397,7 +397,6 @@ fn hit_row(
         ladder,
         theme,
     )
-    .cursor_pointer()
     .role(Aria::Button)
     .focusable()
     .aria_label(said)

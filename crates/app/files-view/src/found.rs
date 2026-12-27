@@ -199,7 +199,6 @@ fn hit_row(id: ElementId, hit: &Hit, terms: &[String], k: &Kit) -> Stateful<Div>
     let hover = k.theme.surface;
     let row = design::row(id, &k.ladder, &k.theme)
         .min_h(k.ladder.row_tall)
-        .cursor_pointer()
         .aria_label(said)
         .child(design::lead(
             design::icon(entry_glyph(&hit.entry), k.ladder.icon_row).text_color(k.theme.muted),

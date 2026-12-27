@@ -121,7 +121,13 @@ impl Element for Svg {
     fn id(&self) -> Option<gpui::ElementId> {
         self.interactivity.id.clone()
     }
-    fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
+
+    fn shows_a_hand_where_it_answers(&mut self, touch: bool) {
+        self.interactivity.shows_a_hand_where_it_answers(touch);
+    }
+
+    fn lower(mut self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
+        self.shows_a_hand_where_it_answers(lowering.touch());
         let Self {
             interactivity,
             source,

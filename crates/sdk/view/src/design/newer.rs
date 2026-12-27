@@ -46,7 +46,7 @@ pub fn show_new(
     let (tone, shows) = match newer.is_reading {
         true => (theme.muted, shows.aria_disabled(true).aria_busy(true)),
         false => {
-            let shows = shows.focusable().cursor_pointer().on_click(press);
+            let shows = shows.focusable().on_click(press);
             (theme.foreground, shows)
         }
     };

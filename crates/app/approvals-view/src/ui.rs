@@ -571,7 +571,6 @@ pub(crate) fn by_with_its_origin(
         .min_h(ladder.hit)
         .flex()
         .items_center()
-        .cursor_pointer()
         .hover(move |style| style.text_color(hovered).text_decoration_1())
         .child(design::one_line(div().min_w_0(), ladder).child(origin.clone()));
     let from = design::pressed(from, ladder)
@@ -756,7 +755,6 @@ fn opened(
         .when(ladder.touch, |item| {
             item.min_h(ladder.hit).flex().items_center()
         })
-        .cursor_pointer()
         .text_decoration_1()
         .hover(move |style| style.text_color(hovered))
         .child(div().min_w_0().child(said.clone()));

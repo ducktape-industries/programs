@@ -41,7 +41,6 @@ pub(super) fn action_button(
     if enabled {
         design::item(
             control
-                .cursor_pointer()
                 .hover(|s| s.bg(theme.surface_raised))
                 .on_click(click)
                 .consumes_click(),
@@ -129,7 +128,6 @@ pub(super) fn reaction_button(
     if enabled {
         design::item(
             control
-                .cursor_pointer()
                 .hover(|style| {
                     style
                         .bg(theme.surface_raised)
@@ -190,8 +188,7 @@ pub(super) fn replies_button(
         .flex()
         .items_center()
         .gap(design::space::XS)
-        .text_size(design::text::SECONDARY)
-        .cursor_pointer();
+        .text_size(design::text::SECONDARY);
     let button = match is_bare {
         true => button
             .text_color(theme.muted)

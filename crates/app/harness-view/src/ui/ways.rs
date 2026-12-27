@@ -370,7 +370,6 @@ impl Way {
             .flex_none()
             .pt(space::MD)
             .flex()
-            .cursor_pointer()
             .when(lit, |row| row.bg(surface))
             .hover(move |style| style.bg(surface));
         design::pressed_row(row, ladder)

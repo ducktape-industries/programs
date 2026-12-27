@@ -223,7 +223,6 @@ pub(super) fn walked_row(
         .py(space::XS)
         .border_b_1()
         .border_color(theme.border)
-        .cursor_pointer()
         .when(lit, |row| row.bg(theme.surface))
         .hover(move |style| style.bg(theme.surface))
 }

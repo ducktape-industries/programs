@@ -64,7 +64,6 @@ pub(crate) fn row(
                 .pr(columns.edge)
                 .py(space::XS)
                 .when(ladder.touch, |line| line.min_h(ladder.hit))
-                .cursor_pointer()
                 .role(Role::Button)
                 .aria_label(label.clone())
                 .aria_expanded(burst.expanded)

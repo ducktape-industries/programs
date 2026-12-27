@@ -595,6 +595,10 @@ impl<E: Element> Element for Stateful<E> {
         E::finish_style(style, rem, touch);
     }
 
+    fn shows_a_hand_where_it_answers(&mut self, touch: bool) {
+        self.element.shows_a_hand_where_it_answers(touch);
+    }
+
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
         Element::lower(Box::new(self.element), lowering)
     }

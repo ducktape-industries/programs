@@ -105,7 +105,6 @@ fn opens(
         forge.turns(Turned::Into, cx);
     });
     line.when_some(forge.change_link(n), |line, address| line.resource(address))
-        .cursor_pointer()
         .role(Role::Link)
         .aria_label(named(change))
         .focusable()

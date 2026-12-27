@@ -1917,6 +1917,13 @@ A press is seen as it is felt. Under a finger the kit dims a row one could pick 
 where its press is one the hand feels, unless the row says `.active(..)` or a press motion of its own;
 whatever else a view makes pressable takes `design::pressed`.
 
+A pointer turns into a hand over the same presses, and by itself: the kit gives the hand to every
+`on_click` that is answered, on any element, as the app does to a link in words. So a view writes no
+`.cursor_pointer()`, and says a cursor only where a hand would promise the wrong thing: over words one
+selects (`.cursor_text()`), over what is dragged, and over an `on_click` that opens nothing, such as a
+message's own cell, which only takes the keys there (`.cursor_default()`). An option whose `Presses`
+hold nothing keeps the arrow. What hears its press through `on_mouse_down` says its own.
+
 Each op belongs to the press it came of (`src/host.rs`, `Press`): one asked in the press's handler, in
 a task that handler started, or by whoever hears what these emit. What a view does as news reaches it
 (`cx.follow`, a standing question) belongs to none, and is not felt. A view asks through

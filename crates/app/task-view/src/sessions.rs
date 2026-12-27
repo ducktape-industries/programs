@@ -309,7 +309,6 @@ fn line(
         .id(format!("session-{}", row.conversation))
         .items_start()
         .py(space::SM)
-        .cursor_pointer()
         .child(design::face(view.face(row.agent), rem(FACE), theme))
         .child(said)
         .child(design::chevron(ladder, theme));

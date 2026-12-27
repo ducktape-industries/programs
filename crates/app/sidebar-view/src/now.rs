@@ -234,7 +234,6 @@ impl Sidebar {
         });
         let row = design::sidebar_row("now-all", false, ladder, theme)
             .resource(address)
-            .cursor_pointer()
             .on_click(opens)
             .child(in_a_row(head).flex_1())
             .child(design::sidebar_caption(SEE_ALL, ladder, theme).flex_none());
@@ -253,7 +252,6 @@ impl Sidebar {
         let opens = self.see_all(head, alone, ladder, theme, cx);
         let fold = design::sidebar_fold("now-fold", true, ladder, theme)
             .flex_none()
-            .cursor_pointer()
             .aria_expanded(true)
             .on_click(folds);
         let fold = design::pressed(
@@ -286,7 +284,6 @@ impl Sidebar {
             .id("now-head")
             .min_h(ladder.hit)
             .pl(space::SM)
-            .cursor_pointer()
             .aria_expanded(unfolded)
             .on_click(turns)
             .child(design::sidebar_fold("now-fold", unfolded, ladder, theme));
@@ -372,7 +369,6 @@ impl Sidebar {
                 false => row.h(each(ladder)),
             })
             .resource(did.link.clone())
-            .cursor_pointer()
             .on_click(opens)
             .motion(rolls(came, each(ladder)))
             .children(self.said_of(did, ladder, theme));

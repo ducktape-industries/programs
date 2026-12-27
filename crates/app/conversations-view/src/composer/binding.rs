@@ -641,7 +641,6 @@ fn refusal(key: &str, note: &str, dismiss: Option<Click>, theme: &Theme) -> Div 
         .role(Role::Button)
         .aria_label(said.clone())
         .focusable()
-        .cursor_pointer()
         .child(div().min_w(px(0.)).child(said))
         .child(
             div()
@@ -888,7 +887,6 @@ impl Chip<'_> {
             Some(sees) => picture
                 .role(Role::Button)
                 .aria_label(format!("{}: {said}", words::open(&self.file.name)))
-                .cursor_pointer()
                 .focusable()
                 .focus_visible(|style| style.border_2().border_color(self.theme.accent))
                 .on_click(sees)
@@ -943,11 +941,7 @@ impl Chip<'_> {
             .aria_label(words::remove_file(&self.file.name))
             .aria_disabled(!removable);
         let press = match self.remove.take() {
-            Some(remove) => press
-                .cursor_pointer()
-                .focusable()
-                .consumes_click()
-                .on_click(remove),
+            Some(remove) => press.focusable().consumes_click().on_click(remove),
             None => press,
         };
         div()

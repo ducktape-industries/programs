@@ -428,7 +428,6 @@ impl Listing<'_> {
                 .when_some(view.link_to(listed.owner, &listed.name), |row, address| {
                     row.resource(address)
                 })
-                .cursor_pointer()
                 .when(is_open, |row| row.bg(theme.sidebar_raised))
                 .when(made.is_lit(at), |row| row.bg(theme.hover))
                 .child(named);
@@ -472,7 +471,6 @@ impl Listing<'_> {
             .role(Role::Button)
             .aria_label(said)
             .focusable()
-            .cursor_pointer()
             .on_click(more)
             .child(design::row_title(said, ladder, theme).text_color(theme.muted));
         refused.into_iter().chain([more])

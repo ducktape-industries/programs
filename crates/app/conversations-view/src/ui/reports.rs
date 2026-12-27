@@ -226,7 +226,6 @@ fn line(
         .h(tall)
         .aria_label(heard)
         .aria_selected(picked)
-        .cursor_pointer()
         .when(picked | chat.reports.is_walked(number), |line| {
             line.bg(theme.surface_raised)
         })

@@ -213,7 +213,6 @@ fn detail(
                 .role(Role::Button)
                 .aria_expanded(raw_open)
                 .focusable()
-                .cursor_pointer()
                 .min_h(ladder.hit)
                 .flex()
                 .items_center()

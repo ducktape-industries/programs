@@ -1315,7 +1315,6 @@ pub fn back_to(
         .gap(space::XXS)
         .text_type(ladder.secondary)
         .text_color(theme.muted)
-        .cursor_pointer()
         .hover(move |style| style.text_color(theme.foreground))
         .role(Role::Button)
         .focusable()
@@ -2612,7 +2611,7 @@ where
         }
         if !self.ladder.touch {
             let lit = move |style: StyleRefinement| style.text_color(theme.foreground);
-            element = element.cursor_pointer().hover(lit);
+            element = element.hover(lit);
         }
         element = pressed(element, &self.ladder);
         takes_press(element, self.item, self.click)
@@ -3405,7 +3404,6 @@ impl MenuItem {
             .text_type(ladder.body)
             .text_color(words)
             .when(!ladder.narrow, Styled::whitespace_nowrap)
-            .cursor_pointer()
             .active(move |style| style.bg(theme.accent_soft))
             .when(active, |row| row.bg(theme.surface_raised))
             .children(
@@ -3621,11 +3619,7 @@ pub fn switch(
         .child(pill);
     let element = focus_shown(element, theme, |style| style);
     match enabled {
-        true => element
-            .cursor_pointer()
-            .focusable()
-            .on_click(toggle)
-            .consumes_click(),
+        true => element.focusable().on_click(toggle).consumes_click(),
         false => element.opacity(0.5).aria_disabled(true),
     }
 }
@@ -3689,11 +3683,7 @@ fn pressed_check(
 ) -> Stateful<Div> {
     let element = focus_shown(element, theme, |style| style);
     match enabled {
-        true => element
-            .cursor_pointer()
-            .focusable()
-            .on_click(toggle)
-            .consumes_click(),
+        true => element.focusable().on_click(toggle).consumes_click(),
         false => element.opacity(0.5).aria_disabled(true),
     }
 }
@@ -4065,7 +4055,6 @@ pub fn link(
     link_box(label, ladder)
         .id(id)
         .text_color(theme.muted)
-        .cursor_pointer()
         .hover(move |style| style.text_color(theme.foreground).text_decoration_1())
         .role(Role::Link)
         .resource(href.clone())
@@ -4270,7 +4259,6 @@ pub fn link_card(
         .min_h(ladder.hit)
         .flex()
         .items_center()
-        .cursor_pointer()
         .hover(move |style| style.bg(raised))
         .when(ladder.narrow, beside)
         .child(words);
@@ -5857,6 +5845,7 @@ mod tests {
                 let mut shown = look(over, &styles);
                 shown.border_color = None;
                 shown.text.color = None;
+                shown.mouse_cursor = None;
                 assert_eq!(look(under, &styles), shown);
             }
             let row = [&group, ground].map(|node| {

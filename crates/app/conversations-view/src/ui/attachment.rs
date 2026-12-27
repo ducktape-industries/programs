@@ -341,7 +341,6 @@ pub(crate) fn opens(
         .role(Role::Link)
         .aria_label(format!("{}, {said}", words::open(&file.name)))
         .focusable()
-        .cursor_pointer()
         .hover(move |style| style.bg(raised))
         .on_click(open)
         .consumes_click()

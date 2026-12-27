@@ -93,7 +93,6 @@ fn card(
         .role(Role::Button)
         .aria_label(words::FROM_THIS_DEVICE)
         .focusable()
-        .cursor_pointer()
         .hover(|row| row.bg(theme.surface_raised))
         .on_click(from_the_device(cx))
         .child(design::icon("folder-open", ladder.icon_row).text_color(theme.muted))
@@ -428,7 +427,6 @@ fn tile(
                 .p(design::space::HAIR)
                 .bg(theme.background)
         })
-        .when(is_known, |tile| tile.cursor_pointer())
         .child(content)
         .children(mark)
 }

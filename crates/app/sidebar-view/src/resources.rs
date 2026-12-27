@@ -365,7 +365,6 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                         true => says!("Fold", "접기"),
                         false => says!("Unfold", "펼치기"),
                     })
-                    .cursor_pointer()
                     .consumes_click()
                     .child(design::sidebar_fold(
                         format!("{id}-fold"),
@@ -617,7 +616,6 @@ pub(crate) fn end_mark(
         .justify_center()
         .role(view::Role::Button)
         .aria_label(name)
-        .cursor_pointer()
         .consumes_click()
         .child(glyph);
     design::pressed(mark, ladder)
@@ -644,7 +642,6 @@ fn opens(id: &str) -> Stateful<Div> {
         .flex()
         .items_center()
         .gap(design::space::SM)
-        .cursor_pointer()
 }
 
 pub(crate) fn item_row(

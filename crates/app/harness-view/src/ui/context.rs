@@ -189,7 +189,6 @@ fn frame_row(
     let heard = design::heard([format!("Frame {seq}"), what.clone(), used.clone()]);
     let row = breakdown(ladder)
         .id(frame_id(frame))
-        .cursor_pointer()
         .min_h(ladder.hit)
         .map(|row| design::pressed_row(row, ladder))
         .child(flow().text_color(theme.muted).child(format!("#{seq}")))

@@ -992,7 +992,6 @@ impl Draw<'_> {
             .role(Role::Button)
             .aria_label(format!("Order by {name}"))
             .when_some(stands, |head, stands| head.aria_description(stands))
-            .cursor_pointer()
             .focusable()
             .on_click(self.click(effects, Vec::new(), scope))
             .consumes_click();

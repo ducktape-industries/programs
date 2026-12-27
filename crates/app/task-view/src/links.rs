@@ -166,7 +166,6 @@ fn line(
         .bg(theme.surface)
         .border_1()
         .border_color(theme.border)
-        .cursor_pointer()
         .text_type(sizes.said)
         .child(design::icon(icon, ladder.icon_row).text_color(theme.muted))
         .child(div().flex_1().min_w_0().truncate().child(said.clone()))

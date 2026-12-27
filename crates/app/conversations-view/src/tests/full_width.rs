@@ -1146,3 +1146,28 @@ fn on_a_desktop_what_stands_between_the_list_and_the_field_stands_in_their_colum
         assert_eq!(stands(&cx, "chat-message-editing"), full_width);
     }
 }
+
+#[test]
+fn on_a_desktop_the_pointer_is_a_hand_over_every_press_at_a_threads_foot_and_over_no_message() {
+    let works = at_work();
+    let thread = a_whole_page_thread(2);
+    let (mut cx, _view) = drawn(true, thread, Talk::new(), |cx| works.serve(cx));
+    cx.simulate_touch(false);
+    cx.simulate_resize(1100., 780.);
+    cx.run_until_parked();
+    let draft = format!("draft-{}/2", Address::of(a_page()).place_key());
+    cx.simulate_input(&format!("{draft}/editor"), "on its way");
+    cx.run_until_parked();
+    let running = working_view::mark_key(&work(52, ActivityState::Tools));
+    let at_the_foot =
+        ["attach", "voice", "send", "to-channel"].map(|name| format!("{draft}/{name}"));
+    let at_the_foot = at_the_foot
+        .into_iter()
+        .chain([format!("chat-working-{running}")]);
+    for key in at_the_foot {
+        let over = cx.style(&key).mouse_cursor;
+        assert_eq!(over, Some(view::CursorStyle::PointingHand), "{key}");
+    }
+    let over = cx.style("chat-message-m2").mouse_cursor;
+    assert_eq!(over, Some(view::CursorStyle::Arrow));
+}

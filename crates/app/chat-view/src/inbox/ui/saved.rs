@@ -256,7 +256,6 @@ fn saved_row(
         .py(design::space::MD)
         .border_b_1()
         .border_color(theme.border)
-        .cursor_pointer()
         .bg(match active {
             true => theme.surface_raised,
             false => theme.background,

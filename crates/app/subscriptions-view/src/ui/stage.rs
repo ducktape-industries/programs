@@ -201,7 +201,6 @@ impl Now {
         let who = self.accounts.names().spoken(&Principal::Account(agent));
         let part = part
             .resource(link.clone())
-            .cursor_pointer()
             .role(Role::Button)
             .aria_label(format!("Open {who}"))
             .focusable()
@@ -256,7 +255,6 @@ impl Now {
             .flex()
             .items_center()
             .gap(space::XXS)
-            .cursor_pointer()
             .role(Role::Button)
             .aria_expanded(is_laid)
             .aria_label(format!("{count}. {does}"))
@@ -336,7 +334,6 @@ impl Now {
                     .px(space::SM)
                     .hover(move |style| style.bg(hovered))
                     .resource(link.clone())
-                    .cursor_pointer()
                     .role(Role::Button)
                     .focusable();
                 design::pressed_row(picked.on_click(opens(link, cx)), &look.ladder)
@@ -352,7 +349,6 @@ impl Now {
         let card = card.w_full().h(rem(CARD_TALL));
         let card = match &work.link {
             Some(link) => card
-                .cursor_pointer()
                 .role(Role::Button)
                 .aria_label(card_name(work, tool))
                 .focusable()
@@ -434,7 +430,7 @@ impl Now {
             .child(along(1. - middle).id("after").motion(eased()));
         let said = match &work.link {
             Some(link) => {
-                let said = said.cursor_pointer().role(Role::Button).focusable();
+                let said = said.role(Role::Button).focusable();
                 let said = said.aria_label(card_name(work, tool));
                 design::pressed(said.on_click(opens(link, cx)), ladder)
             }
@@ -545,7 +541,6 @@ impl Now {
                     ..design::changes()
                 };
                 let line = line
-                    .cursor_pointer()
                     .motion(design::ripples(theme.accent, motion))
                     .role(Role::Button)
                     .focusable()

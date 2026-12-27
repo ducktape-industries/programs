@@ -356,7 +356,6 @@ pub(crate) fn pressed(
     });
     drawn
         .min_w_0()
-        .cursor_pointer()
         .role(Role::Button)
         .focusable()
         .when_some(link, |drawn, link| drawn.resource(link))

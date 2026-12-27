@@ -342,7 +342,6 @@ impl Row {
                 .role(Role::Button)
                 .aria_expanded(self.is_open)
                 .focusable()
-                .cursor_pointer()
                 .on_click(unfold)
         };
         let told = div().min_w_0().flex();
@@ -449,7 +448,6 @@ impl Row {
                 .role(Role::Button)
                 .aria_label(label.clone())
                 .focusable()
-                .cursor_pointer()
                 .on_click(open)
                 .child(div().flex_1().min_w_0().child(label))
                 .child(design::icon("arrow-right", rem(16.)).text_color(theme.muted));

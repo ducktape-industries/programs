@@ -37,7 +37,6 @@ pub(crate) fn fold_line(
     let ladder = &look.ladder;
     let line = lined(look)
         .id(id)
-        .cursor_pointer()
         .child(design::icon(icon, ladder.icon_row).text_color(look.theme.muted))
         .child(div().flex_1().min_w_0().truncate().child(said.clone()))
         .child(design::fold_mark(is_open, ladder.icon_row));
@@ -150,7 +149,7 @@ fn wait_line(
     let link = wait.link.clone();
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
-    let line = line.cursor_pointer().child(design::chevron(ladder, theme));
+    let line = line.child(design::chevron(ladder, theme));
     design::pressed_row(line, ladder)
         .resource(address)
         .role(Role::Link)

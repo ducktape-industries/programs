@@ -24,7 +24,6 @@ pub(crate) fn view(
         .items_center()
         .gap(design::space::XS)
         .min_h(ladder.hit)
-        .cursor_pointer()
         .role(Role::Button)
         .aria_label(label)
         .aria_expanded(open)

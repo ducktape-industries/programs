@@ -294,7 +294,6 @@ fn canvas_row(entry: &EntryRow, ladder: &design::Ladder, theme: &Theme) -> State
         .child(design::row_caption(folder.to_owned(), ladder, theme));
     design::row(canvas_id(&entry.path), ladder, theme)
         .min_h(ladder.row_tall)
-        .cursor_pointer()
         .hover(move |style| style.bg(hovered))
         .aria_label(said)
         .child(design::lead(glyph))
