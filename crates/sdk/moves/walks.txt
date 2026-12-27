@@ -58,6 +58,8 @@ forge: the collection forge ran in its blocks let go
 forge: changes by state and author
 forge: commits and tags linked
 forge: commits on their spines
+forge: names noted while a collection was open let go
+forge: objects to sort into those that stay and those that may go
 halo: placements before slots
 halo: nodes their owners switch
 halo: codes the vote approved

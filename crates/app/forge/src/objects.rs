@@ -11,13 +11,13 @@ use ::program::{BlobHeader, BlobId, Error, Range};
 use ::program::{ExecCtx, QueryCtx, code, not_found};
 use gitcore::pack::{self, Stored};
 use gitcore::{
-    CommitLink, Error as GitError, Hash, Kind, Link, Object, Objects, Oid, WriteObjects,
+    CommitLink, Error as GitError, Hash, Kind, Link, Object, Objects, Oid, Tree, WriteObjects,
 };
 use store::{KeyCodec, Set};
 
 use crate::state::{
     BROUGHT_BY, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, OnSpine, PLACED_BY_TREE, Place,
-    SPINES, place_of,
+    SPINES, UNSETTLED, place_of,
 };
 
 // What one run may spend, in fuel: three quarters of what a network founded with the default limits
@@ -37,7 +37,9 @@ const BYTE: u64 = 64;
 const CHANGES_BYTE: u64 = 400;
 const UNPACKED: u64 = 100_000;
 pub(crate) const ROW_WRITTEN: u64 = 105_000;
-const OBJECT_STORED: u64 = 3 * ROW_WRITTEN + 3 * ROW_WRITTEN + 3 * ROW + 130_000;
+const OBJECT_STORED: u64 = 3 * ROW_WRITTEN + 4 * ROW_WRITTEN + 3 * ROW + 130_000;
+const NAMED_WHILE_COLLECTED: u64 = ROW_WRITTEN + 2 * ROW;
+const LISTED_LATE: u64 = 3 * ROW_WRITTEN + 3 * ROW_WRITTEN + 4 * ROW + UNHELD;
 const BYTE_INFLATED: u64 = 100;
 const BYTE_MADE: u64 = 75;
 const TREE_BYTE_MORE: u64 = 140;
@@ -51,6 +53,18 @@ pub(crate) const PIECE_BYTES: u64 = 1 << 20;
 fn decoded(pieces: u64, bytes: u64) -> u64 {
     let by_bytes = (PIECE - PIECE_OPENED).saturating_mul(bytes) / PIECE_BYTES;
     PIECE_OPENED.saturating_mul(pieces).saturating_add(by_bytes)
+}
+
+// What a commit or a tag listed late costs beyond that: its body is read for the row of what it names.
+fn linked_late(header: &BlobHeader) -> u64 {
+    let names_another = matches!(header.kind.as_str(), "commit" | "tag");
+    if !names_another {
+        return 0;
+    }
+    let read = decoded(header.len.div_ceil(PIECE_BYTES), header.len);
+    let parsed = BYTE.saturating_mul(header.len);
+    let rows = ROW_WRITTEN + 7 * ROW;
+    rows.saturating_add(read).saturating_add(parsed)
 }
 
 pub(crate) fn object_not_held(oid: impl std::fmt::Display) -> Error {
@@ -117,6 +131,13 @@ impl Held {
                 kind: Kind::from(place.kind).as_str().to_owned(),
                 len: place.len,
             },
+        }
+    }
+
+    fn kind(&self) -> gitcore::Result<Kind> {
+        match self {
+            Held::Loose(header) => Kind::parse(header.kind.as_bytes()),
+            Held::Packed(place) => Ok(Kind::from(place.kind)),
         }
     }
 
@@ -394,6 +415,18 @@ impl<'a> ObjectStore<'a> {
         Ok(Some(link))
     }
 
+    fn whole(&self, id: &Oid, held: &Held) -> gitcore::Result<Option<Object>> {
+        let len = held.len();
+        if len > self.max_object_size {
+            return Err(GitError::CapReached);
+        }
+        self.spend_bytes(len)?;
+        match held {
+            Held::Loose(_) => self.loose(id, len),
+            Held::Packed(place) => self.unpacked(id, place).map(Some),
+        }
+    }
+
     fn loose(&self, id: &Oid, len: u64) -> gitcore::Result<Option<Object>> {
         let blob = blob_id_of(id);
         self.spend_pieces(blob, len, 0, len)?;
@@ -432,10 +465,18 @@ impl<'a> ObjectStore<'a> {
         Ok(Object::new(Kind::from(place.kind), body))
     }
 
-    fn spend_object(&self, bytes: u64) -> gitcore::Result<()> {
+    fn spend_object(&self) -> gitcore::Result<()> {
         self.spend(|left| {
             Some(Left {
                 objects: left.objects.checked_sub(1)?,
+                ..left
+            })
+        })
+    }
+
+    fn spend_bytes(&self, bytes: u64) -> gitcore::Result<()> {
+        self.spend(|left| {
+            Some(Left {
                 bytes: left.bytes.checked_sub(bytes)?,
                 ..left.pay(bytes.checked_mul(self.byte)?)?
             })
@@ -498,15 +539,8 @@ impl Objects for ObjectStore<'_> {
         let Some(held) = self.held(id)? else {
             return Ok(None);
         };
-        let len = held.len();
-        if len > self.max_object_size {
-            return Err(GitError::CapReached);
-        }
-        self.spend_object(len)?;
-        match held {
-            Held::Loose(_) => self.loose(id, len),
-            Held::Packed(place) => self.unpacked(id, &place).map(Some),
-        }
+        self.spend_object()?;
+        self.whole(id, &held)
     }
 
     // An object stored before `OBJECTS` was kept may stand by its blob alone.
@@ -518,7 +552,7 @@ impl Objects for ObjectStore<'_> {
     fn link(&self, id: &Oid) -> gitcore::Result<Option<Link>> {
         let is_counted = self.asked.borrow().contains(id);
         if !is_counted {
-            self.spend_object(0)?;
+            self.spend_object()?;
             self.asked.borrow_mut().insert(*id);
         }
         if let Some(link) = self.linked(id)? {
@@ -527,11 +561,11 @@ impl Objects for ObjectStore<'_> {
         let Some(held) = self.held(id)? else {
             return Ok(None);
         };
-        let link = match Kind::parse(held.header().kind.as_bytes())? {
+        let link = match held.kind()? {
             Kind::Tree => Link::Tree,
             Kind::Blob => Link::Blob,
             Kind::Commit | Kind::Tag => {
-                let object = self.get(id)?.ok_or(GitError::MissingObject(*id))?;
+                let object = (self.whole(id, &held)?).ok_or(GitError::MissingObject(*id))?;
                 Link::of(&object, id.hash())?
             }
         };
@@ -572,6 +606,18 @@ pub(crate) fn row_of(object: &Object, hash: Hash) -> Option<HeldLink> {
     }
 }
 
+pub(crate) fn names_of(object: &Object, hash: Hash) -> gitcore::Result<Vec<Oid>> {
+    if let Kind::Tree = object.kind {
+        let tree = Tree::parse(&object.body, hash)?;
+        return Ok(tree.entries.into_iter().map(|entry| entry.id).collect());
+    }
+    Ok(match Link::of(object, hash)? {
+        Link::Commit(commit) => std::iter::once(commit.tree).chain(commit.parents).collect(),
+        Link::Tag(object) => vec![object],
+        Link::Tree | Link::Blob => Vec::new(),
+    })
+}
+
 pub(crate) fn stored(ctx: &QueryCtx, id: &Oid) -> Result<bool, Error> {
     let loose = OBJECTS.has(ctx, &id.as_bytes().to_vec());
     Ok(loose || place_of(ctx, id)?.is_some())
@@ -588,27 +634,61 @@ pub struct ObjectWriter<'a> {
     store: ObjectStore<'a>,
     hash: Hash,
     pending: BTreeMap<Oid, Object>,
-    an_object: u64,
+    named: RefCell<BTreeSet<Oid>>,
+    is_collecting: bool,
 }
 
 impl<'a> ObjectWriter<'a> {
-    pub fn new(sandbox: &'a ExecCtx, hash: Hash) -> Self {
-        ObjectWriter {
+    pub fn new(sandbox: &'a ExecCtx, hash: Hash) -> Result<Self, Error> {
+        Ok(ObjectWriter {
             sandbox,
             store: ObjectStore::new(sandbox),
             hash,
             pending: BTreeMap::new(),
-            an_object: OBJECT_STORED,
-        }
+            named: RefCell::default(),
+            is_collecting: crate::collect::is_open(sandbox)?,
+        })
     }
 
     pub(crate) fn receiving(sandbox: &'a ExecCtx, hash: Hash) -> Result<Self, Error> {
-        let named_too = u64::from(crate::collect::is_open(sandbox)?);
         Ok(ObjectWriter {
             store: ObjectStore::receiving(sandbox),
-            an_object: OBJECT_STORED + named_too * ROW_WRITTEN,
-            ..Self::new(sandbox, hash)
+            ..Self::new(sandbox, hash)?
         })
+    }
+
+    /// Keeps an object forge made itself, whose names no pack's reader looked up.
+    pub(crate) fn make(&mut self, id: Oid, object: Object) -> gitcore::Result<()> {
+        for named in names_of(&object, self.hash)? {
+            self.has(&named)?;
+        }
+        self.keep(id, object)
+    }
+
+    fn holds(&self, id: &Oid) -> gitcore::Result<bool> {
+        let naming_costs = match self.store.stored(id)? {
+            true => self.is_walked_now(id)?.then_some(NAMED_WHILE_COLLECTED),
+            false => match self.store.loose_header(id)? {
+                Some(header) => Some(LISTED_LATE + linked_late(&header)),
+                None => return Ok(false),
+            },
+        };
+        let Some(price) = naming_costs else {
+            return Ok(true);
+        };
+        let is_first = self.named.borrow_mut().insert(*id);
+        if is_first {
+            self.store.spend_fuel(price)?;
+        }
+        Ok(true)
+    }
+
+    fn is_walked_now(&self, id: &Oid) -> gitcore::Result<bool> {
+        if !self.is_collecting {
+            return Ok(false);
+        }
+        self.store.spend_row()?;
+        Ok(UNSETTLED.has(self.sandbox, &id.as_bytes().to_vec()))
     }
 
     pub(crate) fn read_a_pack(&self, id: BlobId, pack: &[u8]) -> gitcore::Result<()> {
@@ -634,8 +714,10 @@ impl<'a> ObjectWriter<'a> {
     pub fn flush(self) -> Result<Vec<Oid>, Error> {
         crate::file_limit::admit(self.sandbox, self.hash, &self.pending)?;
         let admitted: Vec<Oid> = self.pending.keys().copied().collect();
+        let mut named = self.named.into_inner();
         for (id, object) in self.pending {
             if stored(self.sandbox, &id)? {
+                named.insert(id);
                 continue;
             }
             let row = row_of(&object, self.hash);
@@ -650,11 +732,12 @@ impl<'a> ObjectWriter<'a> {
             }
             let key = id.as_bytes().to_vec();
             OBJECTS.insert(self.sandbox, &key);
+            crate::unsettled::stamped(self.sandbox, &key);
             if let Some(row) = row {
                 LINKS.put(self.sandbox, &key, &row);
             }
         }
-        crate::collect::reached(self.sandbox, &admitted)?;
+        crate::unsettled::named(self.sandbox, &named)?;
         Ok(admitted)
     }
 }
@@ -669,7 +752,7 @@ impl Objects for ObjectWriter<'_> {
 
     fn has(&self, id: &Oid) -> gitcore::Result<bool> {
         let pending = self.pending.contains_key(id);
-        Ok(pending || self.store.has(id)?)
+        Ok(pending || self.holds(id)?)
     }
 
     fn link(&self, id: &Oid) -> gitcore::Result<Option<Link>> {
@@ -687,7 +770,7 @@ impl WriteObjects for ObjectWriter<'_> {
             Kind::Tree => TREE_BYTE_MORE * object.body.len() as u64,
             Kind::Blob => 0,
         };
-        let price = self.an_object + more;
+        let price = OBJECT_STORED + more;
         self.store.spend_fuel(price)?;
         self.pending.insert(id, object);
         self.got_on();

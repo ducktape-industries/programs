@@ -332,8 +332,8 @@ impl Program for Forge {
             },
             Query::Unreached => Reply::Unreached {
                 height,
-                unreached: crate::state::UNREACHED.get(ctx)?.unwrap_or_default(),
-                newest_named: crate::state::NEWEST_NAMED.get(ctx)?,
+                unreached: crate::collect::so_far(ctx)?,
+                newest_named: None,
             },
             Query::Commits {
                 packed,

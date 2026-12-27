@@ -12,6 +12,7 @@ use identity_contract::RequireAccount as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use gitcore::server::{Policy, RefUpdate, Taken};
+use gitcore::walk::Verdict;
 use gitcore::wire::receive::{RefCommand, parse_request};
 use gitcore::{Error as GitError, Hash, Limits, Oid, server};
 
@@ -115,6 +116,11 @@ pub(crate) fn configure(ctx: &ExecCtx, name: &str, settings: Settings) -> Result
             "head names a branch whole, like refs/heads/main, not {:?}",
             String::from_utf8_lossy(&settings.head)
         )));
+    }
+    let was_open_on = ref_key(name, &repo.settings.head);
+    let leaves_its_head = repo.settings.head != settings.head && REFS.has(ctx, &was_open_on);
+    if leaves_its_head {
+        crate::unsettled::doubted(ctx)?;
     }
     repo.settings = settings;
     save_repo(ctx, name, &repo)
@@ -359,7 +365,7 @@ pub(crate) fn push(
         allow_delete: repo.settings.allow_delete,
         refs_only_merges_move: crate::line::moved_only_by_their_line(ctx, name, &repo, &requested)?,
     };
-    let mut objects = ObjectWriter::new(ctx, hash);
+    let mut objects = ObjectWriter::new(ctx, hash)?;
     let outcome = server::push(
         &mut objects,
         &refs,
@@ -412,6 +418,10 @@ fn move_ref(
     update: &RefUpdate,
     was_there: bool,
 ) -> Result<Option<String>, Error> {
+    let leaves_what_stayed = repo.settings.head == reference && !goes_on(ctx, name, repo, update)?;
+    if leaves_what_stayed {
+        crate::unsettled::doubted(ctx)?;
+    }
     match update {
         RefUpdate::Set(target) => {
             if !was_there {
@@ -429,6 +439,19 @@ fn move_ref(
         }
     }
     Ok(None)
+}
+
+// Whether the head of `repo`, moved by `update`, still reaches all it reached.
+fn goes_on(ctx: &ExecCtx, name: &str, repo: &Repo, update: &RefUpdate) -> Result<bool, Error> {
+    let Some(before) = load_ref(ctx, name, &repo.settings.head, repo_hash(repo))? else {
+        return Ok(true);
+    };
+    let RefUpdate::Set(target) = update else {
+        return Ok(false);
+    };
+    let walk = cap(load_bounds(ctx)?.log_walk);
+    let told = crate::changes::goes_on_from(ctx, (*target, before), walk);
+    Ok(matches!(told, Ok(Verdict::Yes)))
 }
 
 struct Decided<'r> {
@@ -694,7 +717,7 @@ pub(crate) fn stage(
     let pack = held_pack(ctx, pack)?;
     let bounds = load_bounds(ctx)?;
     let hash = repo_hash(&repo);
-    let mut objects = ObjectWriter::new(ctx, hash);
+    let mut objects = ObjectWriter::new(ctx, hash)?;
     server::admit_pack(&mut objects, &pack, hash, &limits_of(&bounds)).map_err(refusal_of)?;
     let admitted = objects.flush()?;
     crate::collect::staged(ctx, actor, name, &admitted);

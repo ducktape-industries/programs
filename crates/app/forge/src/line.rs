@@ -262,7 +262,7 @@ fn build(ctx: &ExecCtx, line: &Line, place: Untested) -> Result<(), Error> {
     };
     let told = staged_event(repo, into, &staged);
     set_tested(ctx, line, seq, Some(&MergeTested::Staged(staged)))?;
-    crate::collect::reached(ctx, &crate::collect::hex_roots([&Some(commit)]))?;
+    crate::unsettled::named(ctx, &crate::collect::hex_roots([&Some(commit)]))?;
     crate::watchers::tell(ctx, &told)
 }
 

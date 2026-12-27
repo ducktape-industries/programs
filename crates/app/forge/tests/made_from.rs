@@ -131,11 +131,11 @@ fn a_change_on_an_earlier_commit_of_one_that_landed_brings_only_its_own_edits() 
         let more: Files = &[("a", LOW), ("c", b"later\n")];
         let later = file_commit(&mut stack.store, &[stack.lower], 5, more);
         let branches = [(MAIN, stack.main), (LOWER, later), (UPPER, stack.upper)];
-        let sandbox = founded_with(&stack.store, &branches);
+        let mut sandbox = founded_with(&stack.store, &branches);
         land(&sandbox, LOWER, MAIN);
         delete(&sandbox, LOWER);
         if collects {
-            collected(&sandbox);
+            collected(&mut sandbox, 1);
             assert!(!holds(&sandbox, later));
         }
         land(&sandbox, UPPER, MAIN);
@@ -153,12 +153,12 @@ fn a_change_on_one_that_was_rebased_and_landed_brings_only_its_own_edits() {
             (LOWER, stack.lower),
             (UPPER, stack.upper),
         ];
-        let sandbox = founded_with(&stack.store, &branches);
+        let mut sandbox = founded_with(&stack.store, &branches);
         rebase(&sandbox, LOWER);
         land(&sandbox, LOWER, MAIN);
         delete(&sandbox, LOWER);
         if collects {
-            collected(&sandbox);
+            collected(&mut sandbox, 1);
         }
         land(&sandbox, UPPER, MAIN);
         let files: Files = &[("a", LOW_UP), ("b", b"main\n")];
@@ -175,12 +175,12 @@ fn a_change_rebased_before_the_one_under_it_landed_brings_only_its_own_edits() {
             (LOWER, stack.lower),
             (UPPER, stack.upper),
         ];
-        let sandbox = founded_with(&stack.store, &branches);
+        let mut sandbox = founded_with(&stack.store, &branches);
         rebase(&sandbox, UPPER);
         land(&sandbox, LOWER, MAIN);
         delete(&sandbox, LOWER);
         if collects {
-            collected(&sandbox);
+            collected(&mut sandbox, 1);
             assert!(holds(&sandbox, stack.lower));
         }
         land(&sandbox, UPPER, MAIN);
@@ -188,7 +188,7 @@ fn a_change_rebased_before_the_one_under_it_landed_brings_only_its_own_edits() {
         let files: Files = &[("a", LOW_UP), ("b", b"main\n")];
         assert_eq!(tree_at(&sandbox, MAIN), tree_with(&mut stack.store, files));
         if collects {
-            collected(&sandbox);
+            collected(&mut sandbox, 1);
             assert!(!holds(&sandbox, stack.lower));
         }
     }
@@ -201,7 +201,7 @@ fn a_commit_two_squashes_alone_name_counts_for_nothing_before_it_is_collected_to
         let ahead: Files = &[("a", b"1\n2\n3\n"), ("b", b"main\n"), ("r", b"r\n")];
         let release = file_commit(&mut stack.store, &[stack.main], 5, ahead);
         let branches = [(MAIN, stack.main), (RELEASE, release), (LOWER, stack.lower)];
-        let sandbox = founded_with(&stack.store, &branches);
+        let mut sandbox = founded_with(&stack.store, &branches);
         land(&sandbox, LOWER, RELEASE);
         land(&sandbox, LOWER, MAIN);
         let landed = Oid::from_hex(Hash::Sha1, at(&sandbox, MAIN).as_bytes()).unwrap();
@@ -211,7 +211,7 @@ fn a_commit_two_squashes_alone_name_counts_for_nothing_before_it_is_collected_to
         push(&sandbox, OWNER, "project", &[(landed, edited, MAIN)], &pack).unwrap();
         delete(&sandbox, LOWER);
         if collects {
-            collected(&sandbox);
+            collected(&mut sandbox, 1);
             assert!(!holds(&sandbox, stack.lower));
         }
         refused(&sandbox, OWNER, &landing(&sandbox, RELEASE, MAIN)).message

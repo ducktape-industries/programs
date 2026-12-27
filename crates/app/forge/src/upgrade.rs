@@ -9,13 +9,15 @@ use crate::collect::link_page;
 use crate::listing::{has_hand_overs_told, index_repos};
 use crate::state::{
     CHANGES_BY_AUTHOR, CHANGES_BY_STATE, CHANGES_LISTED, IndexWalk, LINKS, MERGE_STAGED,
-    REPO_COUNT, REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED, SPINES,
+    REPO_COUNT, REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED, SORTED, SPINES, STAYING,
+    UNSETTLED,
 };
 use crate::told::tell_reviews_page;
 
 pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE];
 
 const OLD_COLLECTION: [&str; 3] = ["collection", "collect-again", "collect-swept"];
+const NAMED_WHILE_COLLECTED: [&str; 2] = ["unreached-named/", "unreached-newest"];
 const REPOSITORIES_LISTED: &str = "repositories listed";
 
 pub(crate) const MOVES: &[Move] = &[
@@ -53,6 +55,20 @@ pub(crate) const MOVES: &[Move] = &[
     ]),
     Move::new("commits and tags linked", link_page).into(&[LINKS.table()]),
     Move::new("commits on their spines", crate::placing::queue_refs).into(&[SPINES.table()]),
+    Move::new(
+        "names noted while a collection was open let go",
+        |ctx, after| Ok(moves::clear(ctx, &NAMED_WHILE_COLLECTED, after, 200)),
+    )
+    .out_of(&NAMED_WHILE_COLLECTED),
+    Move::new(
+        "objects to sort into those that stay and those that may go",
+        |ctx, _| {
+            crate::unsettled::begun(ctx);
+            Ok(None)
+        },
+    )
+    .into(&[UNSETTLED.table(), STAYING.table()])
+    .whole_at(SORTED.table(), crate::unsettled::begun),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

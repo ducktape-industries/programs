@@ -1,87 +1,58 @@
-//! The walk a node runs off chain for a collection: every root it read, then each object those
-//! reach a batch at a time (resumed from the batches it kept), which of the objects forge holds
-//! none of them reaches, and whether a round of its steps ends the pass or goes on.
-use std::collections::BTreeSet;
+//! What a node works out off chain from what each object not settled yet names: the objects some
+//! roots reach that no roots before them did, each after all it names, stopping at what is settled.
+use std::collections::{BTreeMap, BTreeSet};
 
 use gitcore::Oid;
 
-#[derive(Default)]
 pub struct Reach {
-    kept: BTreeSet<Oid>,
-    pending: Vec<Oid>,
+    unsettled: BTreeMap<Oid, Vec<Oid>>,
+    reached: BTreeSet<Oid>,
+}
+
+enum Step {
+    Into(Oid),
+    OutOf(Oid),
 }
 
 impl Reach {
-    pub fn keep(&mut self, oid: Oid) {
-        if self.kept.insert(oid) {
-            self.pending.push(oid);
+    pub fn over(unsettled: BTreeMap<Oid, Vec<Oid>>) -> Reach {
+        Reach {
+            unsettled,
+            reached: BTreeSet::new(),
         }
     }
 
-    pub fn next(&mut self, limit: usize) -> Vec<Oid> {
-        let at = self.pending.len().saturating_sub(limit);
-        self.pending.split_off(at)
-    }
-
-    // Puts back the objects of a batch the answer did not come to.
-    pub fn again(&mut self, rest: impl IntoIterator<Item = Oid>) {
-        self.pending.extend(rest);
-    }
-
-    pub fn resumed(walks: impl IntoIterator<Item = (Vec<Oid>, Vec<Oid>)>) -> Reach {
-        let mut kept = BTreeSet::new();
-        let mut asked = BTreeSet::new();
-        for (batch, children) in walks {
-            asked.extend(batch.iter().copied());
-            kept.extend(batch);
-            kept.extend(children);
+    pub fn from(&mut self, roots: impl IntoIterator<Item = Oid>) -> Vec<Oid> {
+        let mut path: Vec<Step> = roots.into_iter().map(Step::Into).collect();
+        let mut found = Vec::new();
+        while let Some(step) = path.pop() {
+            let oid = match step {
+                Step::Into(oid) => oid,
+                Step::OutOf(oid) => {
+                    found.push(oid);
+                    continue;
+                }
+            };
+            let Some(named) = self.unsettled.get(&oid) else {
+                continue;
+            };
+            let is_first = self.reached.insert(oid);
+            if is_first {
+                path.push(Step::OutOf(oid));
+                path.extend(named.iter().copied().map(Step::Into));
+            }
         }
-        let pending = kept.difference(&asked).copied().collect();
-        Reach { kept, pending }
+        found
     }
 
-    pub fn found(&mut self, children: impl IntoIterator<Item = Oid>) {
-        for child in children {
-            self.keep(child);
-        }
+    pub fn the_rest(mut self) -> Vec<Oid> {
+        let left: Vec<Oid> = self.unsettled.keys().copied().collect();
+        self.from(left)
     }
 
-    pub fn reaches(&self, oid: &Oid) -> bool {
-        self.kept.contains(oid)
-    }
-
-    pub fn walked(&self) -> bool {
-        self.pending.is_empty()
-    }
-
-    pub fn unreached<'a>(&self, held: impl IntoIterator<Item = &'a Oid>) -> Vec<Oid> {
-        held.into_iter()
-            .filter(|oid| !self.reaches(oid))
-            .copied()
-            .collect()
-    }
-}
-
-pub enum Next {
-    Done,
-    Again,
-}
-
-pub struct Round {
-    pub open: bool,
-    pub stale: bool,
-    pub cleared: bool,
-}
-
-impl Round {
-    pub fn next<E>(&self, stepped: Result<(), E>) -> Result<Next, E> {
-        match stepped {
-            _ if !self.open => Ok(Next::Done),
-            Err(_) if self.stale => Ok(Next::Again),
-            Err(refused) => Err(refused),
-            Ok(()) if self.stale || self.cleared => Ok(Next::Again),
-            Ok(()) => Ok(Next::Done),
-        }
+    pub fn has_landed(&self, oid: &Oid) -> bool {
+        let is_settled = !self.unsettled.contains_key(oid);
+        is_settled || self.reached.contains(oid)
     }
 }
 

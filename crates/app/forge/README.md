@@ -256,7 +256,8 @@ query gets a test there.
 
 One cost follows a folder's width: a tree names all that stands in its folder, and a push asks after
 each name it is to hold. `OBJECTS` answers that with one row a name (two for an object in a pack), and
-nothing looks at the objects themselves. And where a branch left its target is looked up by jumps
+nothing looks at the objects themselves. While a collection is open, `UNSETTLED` is asked as well, and
+each name found there is written again with the block that named it. And where a branch left its target is looked up by jumps
 ("How a long history is read"), a row or two more where the target is twice as long.
 
 Where anything else grows, keep a row of what it looks up, as the listings below do, rather than a
@@ -773,9 +774,8 @@ stretches by rows it keeps of each commit, which `src/placing.rs` writes and `sr
 - **A commit's spine** is the way down from it that goes on, at each merge, to the parent that holds the
   most commits. That is the target's own line, whichever of a merge's parents it was pushed as. `SPINES`
   holds each commit's place on it: its depth, the commit below, one further down to jump to, how many
-  commits it holds in all, what it brought in, and a rank above that of every commit it stands on. Two ways
-  down are followed to where they meet by the jumps, so that takes some tens of rows on a spine of a million
-  commits.
+  commits it holds in all and what it brought in. Two ways down are followed to where they meet by the
+  jumps, so that takes some tens of rows on a spine of a million commits.
 - **What a commit brought in** is a merge's other sides, or what a squash or a rebase was made from. A
   branch can stand on any commit of it, so `BROUGHT_BY` leads from the first commits of it, those with no
   parent in it, to the commit of the spine that brought them. Every walk down such a side ends at one.
@@ -800,9 +800,9 @@ same edits may conflict.
   there is read whole.
 - **Every commit another one stands on has its place first and loses it last**, but for those under a start,
   so forge gives places down to the first commit that has one and looks no further. A collection lets go of
-  places from the highest rank down. Stopped between two pages it leaves no gap, and a commit that is pushed
-  again gets its place again with all that went. A way down that lacks a place all the same is read whole,
-  never as a history of its own.
+  a commit and its place together, before all the commit names. Stopped between two pages it leaves no gap,
+  and a commit that is pushed again gets its place again with all that went. A way down that lacks a place
+  all the same is read whole, never as a history of its own.
 - **A commit gets its place in forge's own run a block later** (`CarryOn`), parents first: `TO_PLACE` holds
   what waits, the new head of a branch and each commit forge makes, and `PLACING` how far down an
   unfinished run came. A push or a merge stands though the scheduler refuses that run, and what waits gets its
@@ -819,21 +819,26 @@ same edits may conflict.
 
 ### Collecting objects no root reaches
 
-A collection lets go of forge's hold on every git object no root reaches, and no block of
-forge's walks for it. Deleting a ref (`DeleteBranch`, `Prune`, a merge that lands its change, a
-push that deletes one) only counts it in `UNREACHED.gone`. The work is done outside consensus by forge's node code
-(`src/halo.rs`, in forge's own wasm through `export_halo!`) on a node forge is placed on: it
-follows `UNREACHED` and `NEWEST_NAMED`, sends `Unreached { step: Open }` once a ref went since
-the last collection closed, reads every root, walks from them by asking forge `Reaches` as a
-query on its own node, lists `SPINES` and `OBJECTS`, and sends `Let` pages of the objects no root reaches,
-then `Close`. Only a node the validators' vote placed forge on sends a step: halo's placement of
+A collection lets go of forge's hold on every git object no root reaches. It walks what has not
+landed yet and not what forge ever held, and no block of forge's walks for it. Deleting a ref
+(`DeleteBranch`, `Prune`, a merge that lands its change, a push that deletes one) or giving up a
+stage only counts it for its repository in `ROOTS_GONE`. The work is done outside consensus by
+forge's node code (`src/halo.rs`, in forge's own wasm through `export_halo!`) on a node forge is
+placed on. It follows `UNREACHED`, `ROOTS_GONE` and `SORTED`, one run at a time (halo's `hold`), and
+each run does one thing: it sends `Unreached { step: Open }` once a root went since the last
+collection closed, or takes the open collection to its `Close`. It sends each step with halo's
+`land`, which answers once forge has taken or refused it. A refused step ends the run, the halo runs
+it again, and that run reads forge anew, so a node that restarts loses no more than one walk. A refusal
+no new read mends, `unauthorized`, a step past what the network lets a run spend (`trap`, `capacity`) or
+an object forge holds and this node cannot read (`corrupt`), leaves the collection until something the
+node follows changes. Only a node the validators' vote placed forge on sends a step: halo's placement of
 forge on the signer's node (`halo_queue::placed_on`) must name as its `by` the account the vote
 acts as, the system account of the program in the validators role (identity `OfProgram`), and
 halo's `Hosting` for that node must still say the chain places on it (`chain_places`): an owner
 who detaches a node keeps the slot's `by` but takes away the vote's power to unplace it, so the
 vote's trust ends with the detach. A node's key is never a validator's consensus key (a validator's own process runs no placed code),
 so the vote's placement is the fact that chooses the node. Any other signer, a node its owner
-placed forge on for itself included, is refused `unauthorized`. Such a node submits only while
+placed forge on for itself included, is refused `unauthorized`. Such a node sends steps only while
 halo's `grants` row for forge names `submit`, which the validators' vote sets. A forge where no ref
 goes, or that is placed on no node, does no collecting.
 
@@ -854,11 +859,29 @@ stay after its branch is deleted and its objects are collected. A merged change 
 found it as its target head, so the diff is the commit the merge landed. A status is no root:
 its row stays readable, and its commit stays only while one of the roots above reaches it.
 
-`OBJECTS` holds every object forge holds, by oid: a push's flush adds what it stores, leaves
-alone what `OBJECTS` or `PLACES` lists already (it names it for an open collection all the same),
-and the
-collection forge once ran in its own blocks added what it walked. An object stored before the
-set existed that no such walk reached stays held.
+`OBJECTS` holds every object forge holds, by oid: a push's flush adds what it stores and leaves
+alone what `OBJECTS` or `PLACES` lists already. An object stored before the set existed is listed as
+forge first meets it: as a root, as what a pushed or a made object names, or in a node's walk. So is one
+that forge reads and only another program, or an upload in the blobs program's custody, holds. forge takes
+a hold of its own as it lists it: a row of `OBJECTS` says that forge holds the object. It also writes the
+`LINKS` row of a commit or a tag, as for one that is pushed: `Settle` reads there which parents stay.
+
+Some roots never go: the head of a repository only moves forward, and a merged change stays merged.
+What they reach is settled, and a collection walks only the rest (`src/unsettled.rs`):
+
+- `UNSETTLED` holds each object from the block that stores it until `Settle` or `Let` names it, with
+  the height it was last named at: stored, or named while a collection is open by whoever wrote a
+  root (a ref set, a change or a review saved, a squash staged) or an object that names it (a push,
+  which asks `has` of each, and what forge makes itself, `ObjectWriter::make`). While none is open a
+  name writes nothing.
+- `STAYING` holds a root that stays and is not settled: what a change landed as, and a parent of a
+  settled commit that forge lacks or has not settled, as beneath a shallow push.
+- Whatever a settled object names is therefore settled or in `STAYING`, so a walk stops at each
+  object `UNSETTLED` doesn't hold.
+- `SORTED` says whether `UNSETTLED` leaves out only what stays. It is in doubt from `doubted`: when a
+  head is deleted or moved to a commit that doesn't reach where it was, when a repository opens on
+  another branch, when an object held and never listed turns up, when `Unsettle` takes one back, and on
+  the rows of a build that kept none of this. A doubt ends at the `Close` of a collection opened after it.
 
 `PLACES` sits at `e/`, the prefix the merge queue's `QUEUE` was declared at (change 92) and
 retired from with its rows left in place (change 727) before `PLACES` took it (change 784).
@@ -866,46 +889,48 @@ A retired table's prefix therefore goes into `tables::RETIRED_PREFIXES` and is n
 again; the contract's test refuses a declared key that equals another declared or retired one, or
 lies under the prefix of a declared or retired map or set.
 
-The node reads at moving heights, so no step rests on one snapshot. While a collection is open,
-every object a block names (a ref set or deleted, a change saved, a review, a staged merge, an
-admitted pack) goes into `NAMED` at that height, and `NEWEST_NAMED` keeps the newest.
-The node reads the roots, `SPINES` and `OBJECTS` at or after the collection's start, then reads `NAMED`
-again before each page and gives the page as `read` the height that read was made at, and keeps
-what those names reach as well. It keeps its walk in forge's own folder on its node (halo grant
-`workdir`): each `Reaches` batch it asked and the children that answered go in `collect/<n>`,
-and `collect/walk` names the collection's start and how many batches it holds, so a node that
-restarts while the same collection is open replays them and walks on from there. Forge refuses a
-`Let` or `Close` whose `read` is older than `NEWEST_NAMED` (`wrong_state`). The node keeps what
-it walked: it reads only the names after its last read, walks what they reach, and sends what
-is still unreached and still held with the newer `read`, until the collection closes or nothing
-new was named. A step refused while the collection is still open at its start and a block named
-something after `read` starts the next round with what the node walked; any other refusal ends
-the pass. So what a block named after the node read is never let go of, and a busy forge
-costs a walk of its new names, not a new walk. An object `OBJECTS` or `PLACES` lists that the
-node cannot read fails `Reaches`, so the pass stops rather than read it as a leaf.
+A collection reads the roots and `UNSETTLED` at one height, `read`, and asks `Reaches` what each
+unsettled object names, which never changes. What the roots that stay reach it settles, each after all
+it names. What the others reach it keeps. The rest it lets go of, each before all it names. Blocks go
+on meanwhile, and what one of them brings back stays: the first object on the way to it that no root
+reached at `read` was named after `read`, by the root or the new object that points at it. That object
+goes on an earlier page than what it names or on the same one, and `Let` refuses a page whole when
+one of its objects was named after `read`. The node then reads all of it again.
+
+While `SORTED` is in doubt nothing goes. The collection walks all forge holds instead, from every root
+and every object of `OBJECTS`: `Unsettle` takes back what the roots that stay don't reach, and `Settle`
+names what they do reach and is unsettled or names what forge lacks, here too each after all it names, so
+that a `Close` another node sends between two pages leaves nothing settled above what may go. Its own
+`Close` ends the doubt and leaves the gone count as it was, so that the next collection lets go. An object
+`Unsettle` takes back is a doubt itself: a walk from before that step, another node's or one a restart cut
+off, may have found that it stays and settled what names it. A collection a doubt came up in is closed and
+another opened, so the one that ends a doubt found nothing to take back. An object `OBJECTS` or `PLACES`
+lists that the node cannot read fails `Reaches`, so the pass stops rather than read it as a leaf.
 
 The steps of `Unreached { step }`, each from a node the validators' vote placed forge on:
 
-- `Open` starts a collection at this height (`open.at`) with the gone count it covers
-  (`open.gone`); refused `wrong_state` while one is open or when no ref went since the last one
-  closed.
-- `Let { base, read, oids, unstaged }` takes each of `oids` forge holds out of `OBJECTS` and,
-  for a loose git object, releases forge's hold with `blob_release`, counted with its bytes;
-  each stage of `unstaged` that lapsed is dropped. An object's `LINKS` and `MADE_FROM` rows go with it,
-  and a commit's place on its spine, which goes also where the commit itself stays in a pack. The node
-  sends the commits that have a place first, a commit before what it stands on, then the rest. At most
-  `Bounds.push_walk` of the two a page; forge's node code sends 1,500 at most, which fits what
-  a network founded with the default limits lets a run spend.
-  Pack blobs and their `PLACES` rows are not released.
-- `Close { base, read }` removes `Bounds.push_walk` rows of `NAMED` a step and closes the
-  collection once none is left, so `done` covers the gone count it opened with.
+- `Open` starts a collection at this height (`open.at`): it takes the counts of `ROOTS_GONE` into
+  `gone`, the count it covers (`open.gone`); refused `wrong_state` while one is open or when no root
+  went since the last one closed.
+- `Settle { base, oids }` takes each of `oids` forge holds out of `UNSETTLED` and `STAYING`.
+- `Let { base, read, oids, unstaged }` takes each of `oids` that is unsettled out of `OBJECTS` and
+  releases forge's hold with `blob_release`, counted with its bytes, and drops each stage of
+  `unstaged`. An object's `UNSETTLED`, `LINKS` and `MADE_FROM` rows and a commit's place on its spine
+  go with it. Pack blobs and their `PLACES` rows are not released. Refused `wrong_state` in doubt.
+- `Unsettle { base, oids }` puts each of `oids` forge holds into `UNSETTLED`, a doubt where one was
+  settled. Refused `wrong_state` unless in doubt.
+- `Close { base, read }` closes the collection, so `done` covers the gone count it opened with, unless
+  it was in doubt.
+- A page holds at most `Bounds.push_walk` objects and stages; forge's node code sends 100 at most, since
+  the next block waits while a block commits the rows a step writes and takes out (`crates/sdk/moves/README.md`,
+  how to size a page). A page of 1,500 still fits what the default limits let a run spend.
 - `base` must be the open collection's start, and `read` at or after it and no later than the
   step's block.
 - A tool commit (`Tool`) lets go of the pack it put once its `Push` stored the pack's objects.
 
 `Reaches { oids }` answers what each object names, at most `Bounds.push_walk` of them. Where they
 are past what one question reads it answers the first of them, one at least, and its asker sends
-the rest again. `Unreached` answers the collection's state with `NEWEST_NAMED`. `Commits { packed, after, limit }`
+the rest again. `Unreached` answers the collection's state. `Commits { packed, after, limit }`
 pages every commit forge holds in oid order, the loose ones from `OBJECTS` or, with `packed`,
 the packed ones from `PLACES`, each with its parents, author, author time and summary line:
 `limit` objects a page, at most `Bounds.push_walk` and fewer where they are past what one question
@@ -1212,9 +1237,9 @@ past the budget as full ones. Three rules keep forge inside it:
   `capacity`. `Bounds` cannot hold this number: a founding fixes them, and core's price is not the
   founding's.
 - A push counts on the same `BUDGET` what each object and each ref costs to take, and ends its run
-  there (`Receive`). An object costs what storing it writes (`OBJECT_STORED`: its blob put, its row and
-  the two of its stage; a row more for the link of a commit or a tag, and one while a collection is
-  open) and its bytes: those its entry in the pack unpacks to (`BYTE_INFLATED`), those it is made of,
+  there (`Receive`). An object costs what storing it writes (`OBJECT_STORED`: its blob put, its row,
+  its row in `UNSETTLED` and the two of its stage; a row more for the link of a commit or a tag, and one
+  for each unsettled object it names while a collection is open) and its bytes: those its entry in the pack unpacks to (`BYTE_INFLATED`), those it is made of,
   which are hashed and handed over (`BYTE_MADE`, and `TREE_BYTE_MORE` for the ids a tree names), and
   those of the delta's base it is made from (`BASE_BYTE`). Every run reads the whole pack
   (`PACK_BYTE_READ`). A ref (`REF_MOVED`) costs its rows, and what the programs told of it spend of

@@ -206,7 +206,7 @@ pub fn all_ids(store: &MemoryObjects) -> Vec<Oid> {
     store.ids().copied().collect()
 }
 
-fn names(store: &MemoryObjects, id: &Oid) -> Vec<Oid> {
+pub fn names(store: &MemoryObjects, id: &Oid) -> Vec<Oid> {
     let object = store.get(id).unwrap().unwrap();
     match object.kind {
         Kind::Commit => {

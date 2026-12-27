@@ -12,10 +12,11 @@ use ::program::{
 };
 use gitcore::merge::{Base, Merge, Reach};
 use gitcore::walk::{ReadOnce, Verdict as Reached, is_ancestor};
-use gitcore::{Commit, Hash, Kind, Link, Object, Objects, Oid, Signature, WriteObjects};
+use gitcore::{Commit, Hash, Kind, Link, Object, Objects, Oid, Signature};
 
+use crate::collect::oid_from;
 use crate::made_from::ThroughSquashes;
-use crate::objects::{ObjectStore, ObjectWriter, object_not_held};
+use crate::objects::{ObjectStore, ObjectWriter, object_not_held, stored};
 use crate::ops::{cap, reach, refusal_of, require_named};
 use crate::spine::{Reads, Shortened};
 use crate::state::{
@@ -381,10 +382,7 @@ fn reaches_the_target(
     (result, target): (Oid, Oid),
 ) -> Result<(), Error> {
     let walk = cap(load_bounds(ctx)?.log_walk);
-    let store = ObjectStore::new(ctx);
-    let history = Shortened::between(store, Reads::AsGit, &[result], &[target], walk);
-    let history = ReadOnce::of(history.map_err(refusal_of)?);
-    match is_ancestor(&history, &target, &result, walk).map_err(refusal_of)? {
+    match goes_on_from(ctx, (result, target), walk)? {
         Reached::Yes => Ok(()),
         Reached::No => Err(wrong_state(format!(
             "result {} does not hold {} of {repo} as it is, {}, so merging it would drop what is there: SquashMerge builds the merge itself, or push a merge of the two and give that commit",
@@ -398,6 +396,17 @@ fn reaches_the_target(
             String::from_utf8_lossy(into)
         ))),
     }
+}
+
+pub(crate) fn goes_on_from(
+    ctx: &QueryCtx,
+    (result, target): (Oid, Oid),
+    walk: usize,
+) -> Result<Reached, Error> {
+    let store = ObjectStore::new(ctx);
+    let history = Shortened::between(store, Reads::AsGit, &[result], &[target], walk);
+    let history = ReadOnce::of(history.map_err(refusal_of)?);
+    is_ancestor(&history, &target, &result, walk).map_err(refusal_of)
 }
 
 pub(crate) fn require_review(
@@ -778,9 +787,10 @@ fn write_made(
     made_from: MadeFrom,
 ) -> Result<Oid, Error> {
     let bounds = load_bounds(ctx)?;
-    let mut objects = ObjectWriter::new(ctx, hash);
+    let mut objects = ObjectWriter::new(ctx, hash)?;
     let body = commit.serialize();
     let id = gitcore::oid_of(hash, Kind::Commit, &body).map_err(refusal_of)?;
+    let is_new = !stored(ctx, &id)?;
     let made = merge
         .objects
         .into_iter()
@@ -793,12 +803,15 @@ fn write_made(
                 bounds.max_object_size
             )));
         }
-        objects.keep(oid, object).map_err(refusal_of)?;
+        objects.make(oid, object).map_err(refusal_of)?;
+    }
+    if let Some(rebased) = made_from.rebased.as_deref().and_then(oid_from) {
+        objects.has(&rebased).map_err(refusal_of)?;
     }
     objects.flush()?;
     let made = id.as_bytes().to_vec();
-    let is_one_of_them = made_from.commits.contains(&made);
-    if !is_one_of_them {
+    let is_made_here = is_new && !made_from.commits.contains(&made);
+    if is_made_here {
         MADE_FROM.put(ctx, &made, &made_from);
     }
     crate::placing::queue(ctx, &id)?;

@@ -1,13 +1,13 @@
-//! Collection of the objects no root reaches, worked out off chain: a deleted ref counts in
-//! `UNREACHED`, a node forge is placed on opens a collection and walks the roots itself (`halo`),
-//! and forge lets go of what it found, refusing a page read before an object was named again.
+//! Collection of the objects no root reaches: a deleted ref counts in `ROOTS_GONE`, a node forge is
+//! placed on walks what is not settled off chain (`halo`, `unsettled`), and forge lets go of what it
+//! found there, refusing a page with an object named after it was read.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
-use gitcore::{Commit, Hash, Kind, Link, Objects, Oid, Tree};
+use gitcore::{Commit, Hash, Kind, Link, Objects, Oid};
 
-use crate::objects::{Held, ObjectStore, blob_id_of, oid_of, row_of};
+use crate::objects::{Held, ObjectStore, blob_id_of, names_of, oid_of, row_of};
 use crate::state::{
-    LINKS, MADE_FROM, NAMED, NEWEST_NAMED, OBJECTS, PLACES, STAGED, STAGED_BY, STAGED_IN,
-    UNREACHED, load_bounds, storage,
+    LINKS, MADE_FROM, OBJECTS, PLACES, ROOTS_GONE, STAGED, STAGED_BY, STAGED_IN, UNREACHED,
+    UNSETTLED, load_bounds, storage,
 };
 use crate::{
     Change, ChangeState, Collecting, HeldCommit, Principal, Review, Revision, Unreached,
@@ -47,8 +47,10 @@ pub(crate) fn hex_roots<'a>(hexes: impl IntoIterator<Item = &'a Option<String>>)
         .collect()
 }
 
-pub(crate) fn root_gone(ctx: &ExecCtx) -> Result<(), Error> {
-    UNREACHED.update(ctx, |unreached| unreached.gone += 1)?;
+pub(crate) fn root_gone(ctx: &ExecCtx, repo: &str) -> Result<(), Error> {
+    let repo = repo.to_owned();
+    let gone = ROOTS_GONE.get(ctx, &repo)?.unwrap_or(0);
+    ROOTS_GONE.put(ctx, &repo, &(gone + 1));
     Ok(())
 }
 
@@ -57,22 +59,14 @@ pub(crate) fn is_open(ctx: &QueryCtx) -> Result<bool, Error> {
     Ok(unreached.is_some_and(|unreached| unreached.open.is_some()))
 }
 
-pub(crate) fn reached(ctx: &ExecCtx, oids: &[Oid]) -> Result<(), Error> {
-    let nobody_asks = oids.is_empty() || !is_open(ctx)?;
-    if nobody_asks {
-        return Ok(());
-    }
-    let height = ctx.env().height;
-    for oid in oids {
-        NAMED.insert(ctx, &(height, oid.as_bytes().to_vec()));
-    }
-    NEWEST_NAMED.put(ctx, &height);
-    Ok(())
-}
-
-pub(crate) fn reached_bytes(ctx: &ExecCtx, bytes: &[Option<&[u8]>]) -> Result<(), Error> {
-    let oids: Vec<Oid> = bytes.iter().flatten().filter_map(|b| oid_from(b)).collect();
-    reached(ctx, &oids)
+pub(crate) fn so_far(ctx: &QueryCtx) -> Result<Unreached, Error> {
+    let mut state = UNREACHED.get(ctx)?.unwrap_or_default();
+    state.gone += ROOTS_GONE
+        .all(ctx)?
+        .iter()
+        .map(|(_, gone)| gone)
+        .sum::<u64>();
+    Ok(state)
 }
 
 type Stage = (Vec<u8>, Principal, String);
@@ -93,7 +87,9 @@ fn dropped(ctx: &ExecCtx, stage: Stage) {
 
 pub(crate) fn given_up(ctx: &ExecCtx, by: &Principal, repo: String) -> Result<bool, Error> {
     let bound = load_bounds(ctx)?.push_walk.min(LET_A_RUN);
-    let theirs = STAGED_IN.prefix_of(&(by.clone(), repo)).limit(bound);
+    let theirs = STAGED_IN
+        .prefix_of(&(by.clone(), repo.clone()))
+        .limit(bound);
     let stages = STAGED_IN.scan(ctx, theirs)?;
     let more = stages.len() as u64 == bound;
     if stages.is_empty() {
@@ -102,7 +98,7 @@ pub(crate) fn given_up(ctx: &ExecCtx, by: &Principal, repo: String) -> Result<bo
     for (by, repo, oid) in stages {
         dropped(ctx, (oid, by, repo));
     }
-    root_gone(ctx)?;
+    root_gone(ctx, &repo)?;
     Ok(more)
 }
 
@@ -115,7 +111,8 @@ pub(crate) fn bounded(ctx: &QueryCtx, limit: u64) -> Result<u64, Error> {
 
 pub(crate) fn unreached(ctx: &ExecCtx, step: UnreachedStep) -> Result<Unreached, Error> {
     placed_node(ctx)?;
-    let mut state = UNREACHED.get(ctx)?.unwrap_or_default();
+    let before = UNREACHED.get(ctx)?.unwrap_or_default();
+    let mut state = before.clone();
     match step {
         UnreachedStep::Open => opened(ctx, &mut state)?,
         UnreachedStep::Let {
@@ -125,14 +122,26 @@ pub(crate) fn unreached(ctx: &ExecCtx, step: UnreachedStep) -> Result<Unreached,
             unstaged,
         } => {
             current(ctx, &state, base, read)?;
-            let_go(ctx, &mut state, &oids, &unstaged)?;
+            let_go(ctx, &mut state, read, (&oids, &unstaged))?;
         }
         UnreachedStep::Close { base, read } => {
             current(ctx, &state, base, read)?;
             closed(ctx, &mut state)?;
         }
+        UnreachedStep::Settle { base, oids } => {
+            opened_at(&state, base)?;
+            within_a_page(ctx, oids.len())?;
+            crate::unsettled::settle(ctx, &oids)?;
+        }
+        UnreachedStep::Unsettle { base, oids } => {
+            opened_at(&state, base)?;
+            within_a_page(ctx, oids.len())?;
+            crate::unsettled::unsettle(ctx, &oids)?;
+        }
     }
-    UNREACHED.put(ctx, &state);
+    if state != before {
+        UNREACHED.put(ctx, &state);
+    }
     Ok(state)
 }
 
@@ -166,6 +175,11 @@ fn opened(ctx: &ExecCtx, state: &mut Unreached) -> Result<(), Error> {
             open.at
         )));
     }
+    let bound = load_bounds(ctx)?.push_walk;
+    for (repo, gone) in ROOTS_GONE.batch(ctx, None, bound)?.rows {
+        ROOTS_GONE.remove(ctx, &repo);
+        state.gone += gone;
+    }
     if state.gone == state.done {
         return Err(wrong_state("no root went since the last collection"));
     }
@@ -176,25 +190,32 @@ fn opened(ctx: &ExecCtx, state: &mut Unreached) -> Result<(), Error> {
     Ok(())
 }
 
-fn current(ctx: &ExecCtx, state: &Unreached, base: u64, read: u64) -> Result<(), Error> {
-    let Some(open) = &state.open else {
-        return Err(wrong_state("no collection is open"));
-    };
-    if open.at != base {
-        return Err(wrong_state(format!(
+fn opened_at(state: &Unreached, base: u64) -> Result<(), Error> {
+    match &state.open {
+        None => Err(wrong_state("no collection is open")),
+        Some(open) if open.at != base => Err(wrong_state(format!(
             "the open collection began at {}, not at {base}",
             open.at
-        )));
+        ))),
+        Some(_) => Ok(()),
     }
+}
+
+fn current(ctx: &ExecCtx, state: &Unreached, base: u64, read: u64) -> Result<(), Error> {
+    opened_at(state, base)?;
     if read < base || read > ctx.env().height {
         return Err(invalid(format!(
             "read {read} is not between the collection's base {base} and this block"
         )));
     }
-    let newest = NEWEST_NAMED.get(ctx)?.unwrap_or(0);
-    if newest > read {
-        return Err(wrong_state(format!(
-            "an object was named at {newest}, after this page was read at {read}"
+    Ok(())
+}
+
+fn within_a_page(ctx: &ExecCtx, asked: usize) -> Result<(), Error> {
+    let bound = load_bounds(ctx)?.push_walk;
+    if asked as u64 > bound {
+        return Err(invalid(format!(
+            "a page holds at most {bound} objects and stages, not {asked}"
         )));
     }
     Ok(())
@@ -203,24 +224,20 @@ fn current(ctx: &ExecCtx, state: &Unreached, base: u64, read: u64) -> Result<(),
 fn let_go(
     ctx: &ExecCtx,
     state: &mut Unreached,
-    oids: &[Vec<u8>],
-    unstaged: &[Vec<u8>],
+    read: u64,
+    (oids, unstaged): (&[Vec<u8>], &[Vec<u8>]),
 ) -> Result<(), Error> {
-    let bound = load_bounds(ctx)?.push_walk;
-    let asked = (oids.len() + unstaged.len()) as u64;
-    if asked > bound {
-        return Err(invalid(format!(
-            "a page lets go of at most {bound} objects and stages, not {asked}"
-        )));
-    }
+    within_a_page(ctx, oids.len() + unstaged.len())?;
+    crate::unsettled::told_apart(ctx)?;
     for bytes in oids {
-        crate::placing::let_go(ctx, bytes)?;
-        if !OBJECTS.has(ctx, bytes) {
+        if !crate::unsettled::may_go(ctx, bytes, read)? {
             continue;
         }
+        UNSETTLED.remove(ctx, bytes);
         OBJECTS.remove(ctx, bytes);
         LINKS.remove(ctx, bytes);
         MADE_FROM.remove(ctx, bytes);
+        crate::placing::let_go(ctx, bytes)?;
         let Some(id) = oid_from(bytes).map(|oid| blob_id_of(&oid)) else {
             continue;
         };
@@ -234,7 +251,9 @@ fn let_go(
         state.released += 1;
         state.released_bytes += header.len;
     }
+    let bound = load_bounds(ctx)?.push_walk;
     for bytes in unstaged {
+        crate::unsettled::may_go(ctx, bytes, read)?;
         STAGED.remove(ctx, bytes);
         let theirs = STAGED_BY.prefix_of(bytes).limit(bound);
         for stage in STAGED_BY.scan(ctx, theirs)? {
@@ -245,15 +264,10 @@ fn let_go(
 }
 
 fn closed(ctx: &ExecCtx, state: &mut Unreached) -> Result<(), Error> {
-    let bound = load_bounds(ctx)?.push_walk;
-    let page = NAMED.batch(ctx, None, bound)?;
-    for (named, ()) in &page.rows {
-        NAMED.remove(ctx, named);
-    }
-    if page.next.is_some() {
+    let Some(open) = state.open.take() else {
         return Ok(());
-    }
-    if let Some(open) = state.open.take() {
+    };
+    if crate::unsettled::covered(ctx, open.at)? {
         state.done = open.gone;
     }
     Ok(())
@@ -360,7 +374,7 @@ pub(crate) fn link_page(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<
     Ok(Some(abi::encode(&after)))
 }
 
-fn linked(ctx: &ExecCtx, store: &ObjectStore, oid: &Oid) {
+pub(crate) fn linked(ctx: &ExecCtx, store: &ObjectStore, oid: &Oid) {
     let names_another = store
         .header(oid)
         .is_ok_and(|header| matches!(header.kind.as_str(), "commit" | "tag"));
@@ -435,9 +449,8 @@ fn children(ctx: &QueryCtx, store: &ObjectStore, oid: &Oid) -> Result<Vec<Oid>, 
         },
         Kind::Tree => {
             let object = store.get(oid).map_err(unread)?;
-            let body = object.map(|object| object.body).unwrap_or_default();
-            let tree = Tree::parse(&body, oid.hash()).map_err(unread)?;
-            tree.entries.into_iter().map(|entry| entry.id).collect()
+            let named = object.map(|object| names_of(&object, oid.hash()));
+            named.transpose().map_err(unread)?.unwrap_or_default()
         }
     };
     found.extend(base);

@@ -1,7 +1,6 @@
 //! Gives each commit its place on its spine, parents before children, in forge's own run a block after
 //! a ref first reaches it. A place rests on the commit's own history alone, so it never changes.
 use std::cell::Cell;
-use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::vec::IntoIter;
 
@@ -50,18 +49,6 @@ pub(crate) fn let_go(ctx: &ExecCtx, id: &[u8]) -> Result<(), Error> {
         BROUGHT_BY.remove(ctx, &(bytes_of(start), id.clone()));
     }
     Ok(())
-}
-
-pub(crate) fn children_first(
-    mut places: Vec<(Vec<u8>, OnSpine)>,
-    mut others: Vec<Vec<u8>>,
-) -> Vec<Oid> {
-    places.sort_by_key(|(_, row)| Reverse(row.rank));
-    let mut ids: Vec<Vec<u8>> = places.into_iter().map(|(id, _)| id).collect();
-    let placed: BTreeSet<Vec<u8>> = ids.iter().cloned().collect();
-    others.retain(|id| !placed.contains(id));
-    ids.append(&mut others);
-    ids.iter().filter_map(|id| oid_from(id)).collect()
 }
 
 fn bytes_of(id: &BlobId) -> Vec<u8> {
@@ -240,15 +227,6 @@ impl Placing<'_> {
         Ok(commit.parents.iter().copied().chain(rebased).collect())
     }
 
-    fn rank_of(&self, stands_on: &[Oid]) -> gitcore::Result<u64> {
-        let mut rank = 0;
-        for under in stands_on {
-            let row = self.store.on_spine(under)?;
-            rank = rank.max(row.map_or(0, |row| row.rank + 1));
-        }
-        Ok(rank)
-    }
-
     fn lacks_a_parent(&self, id: &Oid) -> gitcore::Result<bool> {
         match self.store.linked(id)? {
             Some(Link::Commit(commit)) => {
@@ -271,7 +249,6 @@ impl Placing<'_> {
         let Some(below) = below else {
             return Ok(None);
         };
-        let rank = self.rank_of(&sides)?;
         sides.retain(|side| *side != below.id);
         let of_git: Vec<Oid> = (sides.iter().copied())
             .filter(|side| commit.parents.contains(side))
@@ -285,7 +262,6 @@ impl Placing<'_> {
         };
         let starts = for_a_merge.starts.union(&as_git.starts);
         Ok(Some(OnSpine {
-            rank,
             depth: below.row.depth + 1,
             below: Some(blob_id_of(&below.id)),
             jump: self.jump_from(&below)?,
@@ -369,7 +345,6 @@ impl Placing<'_> {
             return Ok(());
         };
         let row = OnSpine {
-            rank: self.rank_of(&self.stands_on(&id, &commit)?)?,
             depth: 0,
             below: None,
             jump: blob_id_of(&id),

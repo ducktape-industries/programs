@@ -104,9 +104,10 @@ pub const PLACING: Map<u64, Vec<u8>> = Map::new("spine-path/");
 pub const PLACED_TO: Item<PlacedTo> = Item::new("spine-placed-to");
 // The collection forge's node works out off chain: refs gone, the open one, what it let go of.
 pub const UNREACHED: Item<Unreached> = Item::new("unreached");
-// Each object named while a collection was open, by the height it was named at.
-pub const NAMED: Set<(u64, Vec<u8>)> = Set::new("unreached-named/");
-pub const NEWEST_NAMED: Item<u64> = Item::new("unreached-newest");
+pub const ROOTS_GONE: Map<String, u64> = Map::new("collect-gone/");
+pub const UNSETTLED: Map<Vec<u8>, u64> = Map::new("collect-unsettled/");
+pub const STAYING: Set<Vec<u8>> = Set::new("collect-staying/");
+pub const SORTED: Item<Sorted> = Item::new("collect-sorted");
 pub const MERGE_LINE: Map<(String, Vec<u8>, u64), MergeWaiting> = Map::new("merge-line/");
 pub const MERGE_PLACE: Map<(String, u64), (Vec<u8>, u64)> = Map::new("merge-place/");
 pub const MERGE_LEFT: Map<(String, u64), MergeLeft> = Map::new("merge-left/");
@@ -169,10 +170,23 @@ pub struct MadeFrom {
     pub commits: Vec<Vec<u8>>,
 }
 
-/// A commit's place on the way down through the parents that hold most, its rank above every parent's.
+/// Whether `UNSETTLED` leaves out only what stays: from `doubted` on not, until a collection opened
+/// since has walked all forge holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub struct Sorted {
+    pub doubted: u64,
+    pub walked: Option<u64>,
+}
+
+impl Sorted {
+    pub fn is_whole(&self) -> bool {
+        self.walked.is_some_and(|walked| walked >= self.doubted)
+    }
+}
+
+/// A commit's place on the way down through the parents that hold most.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct OnSpine {
-    pub rank: u64,
     pub depth: u64,
     pub below: Option<BlobId>,
     pub jump: BlobId,
@@ -227,7 +241,7 @@ impl Kind for SettingsCustody {
     const KIND: &'static str = "forge.settings";
 }
 
-pub const RETIRED_PREFIXES: [&str; 16] = [
+pub const RETIRED_PREFIXES: [&str; 18] = [
     "ci-",
     "collect-again",
     "collect-frontier/",
@@ -241,6 +255,8 @@ pub const RETIRED_PREFIXES: [&str; 16] = [
     "q/",
     "queue-seq",
     "system-message-seq",
+    "unreached-named/",
+    "unreached-newest",
     "x/",
     "y/",
     "z/",

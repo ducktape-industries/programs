@@ -380,6 +380,20 @@ pub fn describe(op: &Op) -> Description {
                     "Close the collection",
                     vec![field("base", Value::count(*base))],
                 ),
+                crate::UnreachedStep::Settle { base, oids } => (
+                    "Settle objects a commit that stays reaches",
+                    vec![
+                        field("base", Value::count(*base)),
+                        field("objects", Value::count(oids.len() as u64)),
+                    ],
+                ),
+                crate::UnreachedStep::Unsettle { base, oids } => (
+                    "Take objects back into what a collection walks",
+                    vec![
+                        field("base", Value::count(*base)),
+                        field("objects", Value::count(oids.len() as u64)),
+                    ],
+                ),
             };
             return Description {
                 title: title.into(),

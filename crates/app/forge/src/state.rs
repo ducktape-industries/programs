@@ -148,7 +148,7 @@ pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Res
     let head_moved = old.as_deref() != Some(target.as_bytes());
     crate::listing::ref_moves(ctx, name, reference, old.is_some(), true)?;
     REFS.put(ctx, &key, &target.as_bytes().to_vec());
-    crate::collect::reached_bytes(ctx, &[old.as_deref(), Some(target.as_bytes())])?;
+    crate::unsettled::named(ctx, [target])?;
     moved(ctx, name, reference, old, Some(target.to_hex()))?;
     if head_moved {
         crate::placing::queue(ctx, target)?;
@@ -164,8 +164,7 @@ pub fn delete_ref(ctx: &ExecCtx, name: &str, reference: &[u8]) -> Result<(), Err
     remember_initial_ref(ctx, &key, &old);
     crate::listing::ref_moves(ctx, name, reference, old.is_some(), false)?;
     REFS.remove(ctx, &key);
-    crate::collect::reached_bytes(ctx, &[old.as_deref()])?;
-    crate::collect::root_gone(ctx)?;
+    crate::collect::root_gone(ctx, name)?;
     moved(ctx, name, reference, old, None)?;
     crate::line::target_moved(ctx, name, reference)
 }
@@ -315,7 +314,11 @@ pub fn save_change(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Err
         involve(ctx, principal, repo, change.n);
     }
     CHANGES.put(ctx, &row, change);
-    crate::collect::reached(ctx, &crate::collect::change_roots(change))
+    let roots = crate::collect::change_roots(change);
+    if change.state == ChangeState::Merged {
+        crate::unsettled::stays(ctx, &roots)?;
+    }
+    crate::unsettled::named(ctx, &roots)
 }
 
 pub fn index_open_changes_by_source_once(ctx: &ExecCtx, repo: &str) -> Result<(), Error> {
@@ -399,7 +402,7 @@ pub fn save_review(ctx: &ExecCtx, repo: &str, n: u64, review: &Review) -> Result
     REVIEWS.put(ctx, &(repo.to_owned(), n, review.id), review);
     AUTHORED.insert(ctx, &(repo.to_owned(), n, review.author.clone(), review.id));
     involve(ctx, &review.author, repo, n);
-    crate::collect::reached(ctx, &crate::collect::review_roots(review))
+    crate::unsettled::named(ctx, &crate::collect::review_roots(review))
 }
 
 pub fn review_asked(ctx: &QueryCtx, repo: &str, n: u64, id: u64) -> Result<Review, Error> {

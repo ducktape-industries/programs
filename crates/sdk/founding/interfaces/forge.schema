@@ -3354,10 +3354,6 @@
           "fields": {
             "named_fields": [
               [
-                "rank",
-                "u64"
-              ],
-              [
                 "depth",
                 "u64"
               ],
@@ -10161,6 +10157,25 @@
       }
     ],
     [
+      "Sorted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "doubted",
+                "u64"
+              ],
+              [
+                "walked",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Stage",
       {
         "enum": {
@@ -10619,12 +10634,20 @@
                 "Unreached"
               ],
               [
-                "unreached-named/",
+                "collect-gone/",
+                "u64"
+              ],
+              [
+                "collect-unsettled/",
+                "u64"
+              ],
+              [
+                "collect-staying/",
                 "()"
               ],
               [
-                "unreached-newest",
-                "u64"
+                "collect-sorted",
+                "Sorted"
               ],
               [
                 "headed/",
@@ -11207,6 +11230,16 @@
               2,
               "Close",
               "UnreachedStep__Close"
+            ],
+            [
+              3,
+              "Settle",
+              "UnreachedStep__Settle"
+            ],
+            [
+              4,
+              "Unsettle",
+              "UnreachedStep__Unsettle"
             ]
           ]
         }
@@ -11263,6 +11296,44 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "UnreachedStep__Settle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "base",
+                "u64"
+              ],
+              [
+                "oids",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UnreachedStep__Unsettle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "base",
+                "u64"
+              ],
+              [
+                "oids",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -12002,6 +12073,14 @@
               ],
               [
                 "commits on their spines",
+                "()"
+              ],
+              [
+                "names noted while a collection was open let go",
+                "()"
+              ],
+              [
+                "objects to sort into those that stay and those that may go",
                 "()"
               ]
             ]

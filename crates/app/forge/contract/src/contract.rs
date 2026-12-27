@@ -216,7 +216,7 @@ pub enum Op {
         after: Option<Vec<u8>>,
         limit: u64,
     },
-    #[tool_op(ends = at_once, description = "A step of a collection of the objects no forge root reaches, which a node forge is placed on works out off chain; only a node the validators' vote placed forge on sends one (halo's placement of forge on the signer's node was made by the vote). Open starts a collection once a ref was deleted since the last one closed. Let lets go of forge's hold on each object of oids forge holds and drops the stages of each object of unstaged, which a ref reaches, at most push_walk of them a page. Close clears the objects named while the collection was open, push_walk a step, and closes it once none is left. Let and Close name the collection by base, the height it opened at, and are refused when an object was named after read, the height the node read the names at. Returns the collection's state.", returns = Unreached, example = crate::examples::unreached)]
+    #[tool_op(ends = at_once, description = "A step of a collection of the objects no forge root reaches, which a node forge is placed on works out off chain; only a node the validators' vote placed forge on sends one (halo's placement of forge on the signer's node was made by the vote). Open starts a collection once a ref was deleted since the last one closed. An object is unsettled from the block that stores it until Settle names it: one the head of a repository or what a merged change landed as reaches, so no collection walks it again. Let lets go of forge's hold on each unsettled object of oids, one no root reaches, and drops the stages of each object of unstaged, which another root reaches; it is refused whole when a block named one of them after read, the height the node read forge at. Close ends the collection. While what stays is in doubt, as after a push moved a head back or on rows an earlier build kept, Let is refused: Settle and Unsettle then sort all forge holds, the Close of a collection in which Unsettle took nothing back ends the doubt, and the next collection lets go. Each step names the collection by base, the height it opened at, and holds at most push_walk objects. Returns the collection's state.", returns = Unreached, example = crate::examples::unreached)]
     Unreached { step: UnreachedStep },
     #[tool_op(ends = at_once, description = "What the ownership role tells forge when an item of forge's is handed over: forge reads the repository's owner again from ownership's record and lists the repository under them. An event about any other item changes nothing. Anyone may, since only the record says whose it is.", example = crate::examples::transferred)]
     Transferred { event: ownership_contract::KeyEvent } = 53,
@@ -687,7 +687,7 @@ pub enum Query {
     #[tool_query(description = "The objects each of oids names, in order: a commit's tree and parents and, where Rebase made it, the head it was rebased from, a tree's entries, a tag's object, and a packed object's delta base; none for a blob or an object forge does not hold. At most push_walk oids, and the answer may come to the first of them alone, one at least, where the rest are past what one question reads: ask for those again. An object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::reaches)]
     Reaches { oids: Vec<Vec<u8>> } = 52,
     #[ask(Reply::Unreached { height: u64, unreached: Unreached, newest_named: Option<u64> })]
-    #[tool_query(description = "The collection of the objects no forge root reaches: refs deleted so far (gone), how many of those the last closed collection covered (done), the open one's start and its gone count, the objects let go of and their bytes, and the newest height an object was named at while one was open.", example = crate::examples::unreached_state)]
+    #[tool_query(description = "The collection of the objects no forge root reaches: refs deleted so far (gone), how many of those the last closed collection covered (done), the open one's start and its gone count, and the objects let go of and their bytes. newest_named is always null: an object named while a collection is open keeps that height itself.", example = crate::examples::unreached_state)]
     Unreached,
     #[ask(Reply::Commits { height: u64, commits: Vec<HeldCommit>, next: Option<Vec<u8>> })]
     #[tool_query(description = "Every commit forge holds, a page at a time in oid order: the loose ones (packed false, the objects a flush stored) or the packed ones (packed true, the objects of the packs forge holds), each with its parents, author, author time and summary line. A page reads limit objects, at most push_walk or as many as one question reads, and skips what is not a commit; next is the raw key to resume after, null after the last page. An object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::commits)]
@@ -1195,6 +1195,14 @@ pub enum UnreachedStep {
     Close {
         base: u64,
         read: u64,
+    },
+    Settle {
+        base: u64,
+        oids: Vec<Vec<u8>>,
+    },
+    Unsettle {
+        base: u64,
+        oids: Vec<Vec<u8>>,
     },
 }
 

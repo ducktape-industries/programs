@@ -10,9 +10,11 @@ use program::{ExecCtx, MockHost};
 use super::{Reads, Shortened};
 use crate::Bounds;
 use crate::apart::{Apart, apart};
+use crate::collect::oid_from;
 use crate::made_from::ThroughSquashes;
 use crate::objects::{ObjectStore, blob_id_of, oid_of};
-use crate::placing::{children_first, has_more, let_go, page, queue};
+use crate::placing::{has_more, let_go, page, queue};
+use crate::reach::Reach;
 use crate::state::{BOUNDS, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, PLACED_TO, SPINES};
 
 const WALK: usize = 1_000;
@@ -215,27 +217,32 @@ impl Drawn {
         history.reached(tips).unwrap().into_iter().collect()
     }
 
+    fn names(&self) -> BTreeMap<Oid, Vec<Oid>> {
+        let ctx = ctx(&self.whole);
+        let held = (self.links.iter()).filter(|(id, _)| OBJECTS.has(&ctx, &key(id)));
+        let named = held.map(|(id, link)| {
+            let HeldLink::Commit { parents, .. } = link else {
+                return (*id, Vec::new());
+            };
+            let made = MADE_FROM.get(&ctx, &key(id)).unwrap();
+            let rebased = made.and_then(|made| oid_from(&made.rebased?));
+            (*id, parents.iter().map(oid_of).chain(rebased).collect())
+        });
+        named.collect()
+    }
+
     fn collect(&mut self, percent: usize) -> Vec<Oid> {
         let tips: Vec<Oid> = (0..4).map(|_| self.any()).collect();
         self.commits = self.reached(&tips);
-        let mut gone = {
-            let ctx = ctx(&self.placed);
-            children_first(SPINES.all(&ctx).unwrap(), OBJECTS.all(&ctx).unwrap())
-        };
-        gone.retain(|id| !self.commits.contains(id));
+        let mut reach = Reach::over(self.names());
+        reach.from(self.commits.iter().copied());
+        let mut gone = reach.the_rest();
+        gone.reverse();
         gone.truncate(gone.len() * percent / 100);
-        let in_packs: BTreeSet<Oid> = (gone.iter().copied())
-            .filter(|_| self.draw.of(20))
-            .collect();
         for host in [&self.placed, &self.whole] {
             let ctx = ctx(host);
             for commit in &gone {
                 let_go(&ctx, &key(commit)).unwrap();
-                let was_made_here = MADE_FROM.has(&ctx, &key(commit));
-                let stays = in_packs.contains(commit) && !was_made_here;
-                if stays {
-                    continue;
-                }
                 OBJECTS.remove(&ctx, &key(commit));
                 LINKS.remove(&ctx, &key(commit));
                 MADE_FROM.remove(&ctx, &key(commit));
