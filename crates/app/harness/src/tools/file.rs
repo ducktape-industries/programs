@@ -24,10 +24,12 @@ use crate::{PART, ToolKind, ToolSource};
 mod brought;
 mod flow;
 mod folder;
+mod shown;
 
 pub(crate) use brought::{BROUGHT, Brought};
 pub(crate) use folder::FOLDERS;
 use folder::ToolRead;
+pub(crate) use shown::{Found, Kept, Shown};
 
 pub(crate) const SHARED: &str = "/shared/tools";
 
@@ -220,14 +222,12 @@ impl Sends {
 
 pub(crate) struct FileTool {
     pub name: String,
-    pub doing: String,
-    pub icon: Option<String>,
+    pub shown: Shown,
     pub description: String,
     input: BTreeMap<String, Field>,
     steps: Vec<Checked>,
     flow: flow::Block,
     returns: Option<Returned>,
-    pub answer: super::Answer,
 }
 
 impl FileTool {
@@ -614,19 +614,23 @@ fn made(
     }
     let only_says_it_started =
         written.answer == super::Answer::Result && steps.iter().any(Checked::streams);
-    Ok(FileTool {
+    let shown = Shown {
         doing: (written.doing).unwrap_or_else(|| undescribed(&written.name, &steps)),
         icon: written.icon,
+        kind: steps.iter().map(|step| step.sends.kind()).max(),
+        answer: match only_says_it_started {
+            true => super::Answer::Started,
+            false => written.answer,
+        },
+    };
+    Ok(FileTool {
         name: written.name,
+        shown,
         description: written.description,
         input: written.input,
         steps,
         flow,
         returns,
-        answer: match only_says_it_started {
-            true => super::Answer::Started,
-            false => written.answer,
-        },
     })
 }
 
@@ -957,6 +961,11 @@ impl Loaded {
                 schema,
                 kind,
             } => Ok((description, schema, kind)),
+            ToolRead::OfferedShown {
+                description,
+                schema,
+                shown,
+            } => Ok((description, schema, shown.kind)),
             ToolRead::LeftOut { why } => Err(why),
         };
         let told = told.and_then(|(description, schema, kind)| {
@@ -1139,10 +1148,6 @@ impl FileTool {
         self.steps
             .iter()
             .all(|step| matches!(step.sends, Sends::Query(_)))
-    }
-
-    pub(crate) fn kind(&self) -> Option<ToolKind> {
-        self.steps.iter().map(|step| step.sends.kind()).max()
     }
 }
 

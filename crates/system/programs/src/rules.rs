@@ -17,12 +17,12 @@ use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Renamed, Set
 
 use crate::turns::{self, NEEDS, NeedsOf, Order};
 use crate::{
-    Asked, Before, Built, Carried, Change, ChangeEnded, CodeSection, Entry, Founding, Genesis,
-    Holder, Landed, NOTICE, Needs, Op, Pending, Preparation, Provenance, Running, Scheduled,
-    Section, SectionLayout, Sectioned, Source, Standing, Step, Unlanded, View, Why, Written,
-    address_of, as_handed, held_code, holds, name_in, role_bound, settled,
+    Asked, Before, Built, Carried, Change, ChangeEnded, Entry, Founding, Genesis, Holder, Landed,
+    NOTICE, Needs, Op, Pending, Preparation, Provenance, Running, Scheduled, Section, Sectioned,
+    Source, Standing, Step, Unlanded, View, Why, Written, address_of, as_handed, held_code, holds,
+    name_in, role_bound, settled,
 };
-use crate::{announced, held, readers::Shown};
+use crate::{announced, held, laid, readers::Shown};
 use programs_contract::tables::{PROGRAMS, ROLES};
 use programs_contract::the_votes_alone;
 use scheduler_contract::run_apart;
@@ -1136,7 +1136,9 @@ fn leave_out(ctx: &ExecCtx, height: u64, change: Change, why: &Error) -> Result<
         stays: code_under(&stored(ctx)?, &program),
         by: None,
         asked: Some(now),
-        source: change.code().map(|code| provenance(ctx, code)),
+        source: (change.code())
+            .map(|code| provenance(ctx, &program, code))
+            .transpose()?,
         program,
         change,
         why: Why::Refused(abi::Refusal::new(&why.code, &why.message)),
@@ -1346,7 +1348,9 @@ fn unlanded(ctx: &ExecCtx, at: &At, live: &Roster, why: Why) -> Result<(), Error
         stays: code_under(live, &at.1),
         by: BY.get(ctx, at)?,
         asked: ASKED.get(ctx, at)?,
-        source: change.code().map(|code| provenance(ctx, code)),
+        source: (change.code())
+            .map(|code| provenance(ctx, &at.1, code))
+            .transpose()?,
         change,
         why,
     };
@@ -1498,7 +1502,7 @@ pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
     for (at, change) in SCHEDULE.all(ctx)? {
         held::waits(ctx, &at, &change)?;
     }
-    Ok(())
+    laid::what_runs(ctx)
 }
 
 pub(crate) fn told(ctx: &ExecCtx, told: Ask) -> Result<(), Error> {
@@ -1578,6 +1582,7 @@ pub(crate) fn code_brought(change: &Change) -> Option<BlobId> {
 
 fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> {
     index_names(ctx)?;
+    laid::what_runs(ctx)?;
     let taken = taken_in(ctx)?;
     let nothing_new = taken >= height;
     if nothing_new {
@@ -1663,6 +1668,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     }
     write(ctx, &before, &after);
     held::landed(ctx, &before, &after)?;
+    laid::landed(ctx, &before, &after);
     for last in newest.values() {
         keep_before(ctx, &before, &after, last)?;
     }
@@ -1751,7 +1757,7 @@ fn landed(ctx: &ExecCtx, at: &At, change: &Change, before: &Roster) -> Result<La
         before: code_under(before, &at.1),
         by: BY.get(ctx, at)?,
         asked: ASKED.get(ctx, at)?,
-        source: code.map(|code| provenance(ctx, code)),
+        source: (code.map(|code| provenance(ctx, &at.1, code))).transpose()?,
     })
 }
 
@@ -2195,26 +2201,27 @@ pub(crate) fn at(ctx: &QueryCtx, height: u64) -> Result<Vec<Entry>, Error> {
 }
 
 pub(crate) fn sources(ctx: &QueryCtx, height: u64) -> Result<Vec<Built>, Error> {
-    let built = at(ctx, height)?.into_iter().map(|entry| Built {
-        source: provenance(ctx, entry.code),
-        program: entry.program,
-        code: entry.code,
+    let built = at(ctx, height)?.into_iter().map(|entry| {
+        Ok(Built {
+            source: provenance(ctx, &entry.program, entry.code)?,
+            program: entry.program,
+            code: entry.code,
+        })
     });
-    Ok(built.collect())
+    built.collect()
 }
 
-fn provenance(ctx: &QueryCtx, code: BlobId) -> Provenance {
+fn provenance(ctx: &QueryCtx, program: &ProgramId, code: BlobId) -> Result<Provenance, Error> {
     use ::program::source::SECTION;
-    match ::program::section::read(ctx, code, SECTION) {
-        Ok(Some(section)) => match abi::decode::<Source>(&section) {
-            Ok(source) => Provenance::Commit(source),
-            Err(_) => {
-                Provenance::Unread(format!("its {SECTION} section is no repository and commit"))
-            }
-        },
-        Ok(None) => Provenance::Unstamped,
-        Err(error) => Provenance::Unread(error.message),
-    }
+    let section = match laid::section(ctx, program, code, SECTION)? {
+        Section::Read(section) => section,
+        Section::Absent => return Ok(Provenance::Unstamped),
+        Section::Unread(why) => return Ok(Provenance::Unread(why)),
+    };
+    Ok(match abi::decode::<Source>(&section) {
+        Ok(source) => Provenance::Commit(source),
+        Err(_) => Provenance::Unread(format!("its {SECTION} section is no repository and commit")),
+    })
 }
 
 pub(crate) fn sections(
@@ -2231,25 +2238,19 @@ pub(crate) fn sections(
     let items = entries
         .items
         .into_iter()
-        .map(|entry| Sectioned {
-            layout: section_layout(ctx, entry.code),
-            program: entry.program,
-            code: entry.code,
+        .map(|entry| {
+            Ok(Sectioned {
+                layout: laid::layout(ctx, &entry.program, entry.code)?,
+                program: entry.program,
+                code: entry.code,
+            })
         })
-        .collect();
+        .collect::<Result<_, Error>>()?;
     Ok(PageResponse {
         height: entries.height,
         items,
         next: entries.next,
     })
-}
-
-pub(crate) fn section_in(ctx: &QueryCtx, code: BlobId, name: &str) -> Section {
-    match ::program::section::read(ctx, code, name) {
-        Ok(Some(section)) => Section::Read(section),
-        Ok(None) => Section::Absent,
-        Err(error) => Section::Unread(error.message),
-    }
 }
 
 pub(crate) fn written(ctx: &QueryCtx, code: BlobId) -> Result<Written, Error> {
@@ -2268,27 +2269,12 @@ pub(crate) fn carried(
     section: &str,
     page: &PageRequest,
 ) -> Result<PageResponse<Carried>, Error> {
-    Ok(running(ctx, page)?.map(|running| Carried {
-        section: section_in(ctx, running.code, section),
-        program: running.program,
-    }))
-}
-
-fn section_layout(ctx: &QueryCtx, code: BlobId) -> SectionLayout {
-    match ::program::section::list(ctx, code) {
-        Ok(Some(customs)) => SectionLayout::Module(
-            customs
-                .into_iter()
-                .map(|custom| CodeSection {
-                    name: custom.name,
-                    offset: custom.offset,
-                    len: custom.len,
-                })
-                .collect(),
-        ),
-        Ok(None) => SectionLayout::NoModule,
-        Err(error) => SectionLayout::Unread(error.message),
-    }
+    running(ctx, page)?.try_map(|running| {
+        Ok(Carried {
+            section: laid::section(ctx, &running.program, running.code, section)?,
+            program: running.program,
+        })
+    })
 }
 
 pub(crate) fn views_at(ctx: &QueryCtx, height: u64) -> Result<Vec<View>, Error> {

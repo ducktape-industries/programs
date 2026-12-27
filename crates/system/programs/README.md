@@ -87,13 +87,14 @@ resumes through `next`; `PageRequest::every()` explicitly requests all entries.
 `SectionLayout::Module` carries names and payload offsets and lengths in each
 code blob's body, `NoModule` means no module header or malformed section
 boundaries, and `Unread` explains a missing blob or unreadable section name.
-Only the selected page's codes are inspected, using header-sized reads and
-section names rather than reading the whole code or its section payloads.
+Where they lie is kept with the program from the block its code lands in (`src/laid.rs`), so
+the answer reads no code; a change that is due and not taken in yet has its own walked, by
+header-sized reads.
 View-only entries remain separate in `Query::Roster`.
 
 `Query::Carried { section, page }` answers the sections themselves, one custom section of each
 running program's code a page of programs at a time, and `CarriedBy { program, sections }` those
-named out of one program's code. Each is read by its header and its own bytes, so a reader that
+named out of one program's code. Each is read by its own bytes alone, so a reader that
 wants what a program is for (`ducktape.tools`), its shapes (`ducktape.schema`) or its guide loads
 no code: connect's MCP door answers `network_schema` from them.
 

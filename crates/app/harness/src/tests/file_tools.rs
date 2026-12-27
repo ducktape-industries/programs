@@ -426,6 +426,52 @@ fn a_model_call_reads_no_tool_file_again_until_its_folder_changes() {
     );
 }
 
+#[test]
+fn what_a_conversation_called_is_told_from_the_tools_kept_and_opens_no_file() {
+    let world = tooled();
+    let chain = &world.chain;
+    let named = "name = \"forge_merge\"\n";
+    let doing = |words: &str| MERGE.replace(named, &format!("{named}doing = \"{words}\"\n"));
+    let merge_file = "/shared/tools/forge_merge.toml";
+    commit(chain, ADA, merge_file, &doing("merging a change"));
+    commit(chain, ADA, CHANNEL_FILE, CHANNEL);
+    let thread = world.opened("m1", "merge things", Some(WINDOW));
+    let from = frames(chain, thread).len() as u64 + 1;
+    let calls = ["forge_merge", "channel_name", "gone"];
+    let calls = calls.map(|tool| gists::uses(tool, tool, json!({})));
+    gists::kept(chain, thread, vec![gists::turn(calls.into())]);
+    let told = |merging: &str| {
+        let told = gists::told(chain, thread, from);
+        let writes = Some(ToolKind::Writes);
+        let looks = Some(ToolKind::Looks);
+        let called = vec![
+            gists::called("forge_merge", 0, merging, writes),
+            gists::called("channel_name", 0, "using channel name", looks),
+            gists::called("gone", 0, "gone", None),
+        ];
+        assert_eq!(told, [called]);
+    };
+    let host = chain.host(PROGRAM);
+    let opened = || host.borrow().work.blob_gets;
+    let before = opened();
+    told("merging a change");
+    assert_eq!(opened(), before, "a look opened a tool file");
+
+    let shared = crate::tools::file::SHARED.to_owned();
+    let folders = crate::tools::file::FOLDERS;
+    {
+        let ctx = host.exec(chain.env(PROGRAM));
+        let mut kept = folders.get(&ctx, &shared).unwrap().unwrap();
+        kept.roster.clear();
+        folders.put(&ctx, &shared, &kept);
+    }
+    told("merging a change");
+    assert_eq!(opened(), before, "a deploy made a look open a tool file");
+
+    commit(chain, ADA, merge_file, &doing("landing a change"));
+    told("landing a change");
+}
+
 fn removed(chain: &MockChain, path: &str) {
     let base = match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
         files::Reply::Head(head) => head.map(|row| row.id),

@@ -778,6 +778,55 @@
       }
     ],
     [
+      "Answer",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Result",
+              "Answer__Result"
+            ],
+            [
+              1,
+              "Nil",
+              "Answer__Nil"
+            ],
+            [
+              2,
+              "Started",
+              "Answer__Started"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Answer__Nil",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Answer__Result",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Answer__Started",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Answerer",
       {
         "struct": {
@@ -16508,6 +16557,33 @@
       }
     ],
     [
+      "Shown",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "doing",
+                "String"
+              ],
+              [
+                "icon",
+                "Option<String>"
+              ],
+              [
+                "kind",
+                "Option<ToolKind>"
+              ],
+              [
+                "answer",
+                "Answer"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ShownPicture",
       {
         "struct": {
@@ -18806,6 +18882,11 @@
               2,
               "OfferedAs",
               "ToolRead__OfferedAs"
+            ],
+            [
+              3,
+              "OfferedShown",
+              "ToolRead__OfferedShown"
             ]
           ]
         }
@@ -18862,6 +18943,29 @@
               [
                 "kind",
                 "Option<ToolKind>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolRead__OfferedShown",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "description",
+                "String"
+              ],
+              [
+                "schema",
+                "String"
+              ],
+              [
+                "shown",
+                "Shown"
               ]
             ]
           }

@@ -1,5 +1,6 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
+use crate::laid::{ALL_LAID, LAID};
 use crate::rules::{
     ASKED, BEFORE, BRINGS, BY, CALLED, FOLDED, HOOKS, INDEXED, LANDED, NAMES, NAMESPACES, OWNERS,
     PREPARED, RENAMED, SCHEDULE, TOLD, TOUCHING, TURN, UNLANDED, UNLANDED_SO_FAR, UPDATERS, VIEWS,
@@ -38,4 +39,6 @@ pub(crate) const TABLES: &[Table] = &[
     WAITING_KEPT.table(),
     TURN.table(),
     PREPARED.table(),
+    LAID.table(),
+    ALL_LAID.table(),
 ];

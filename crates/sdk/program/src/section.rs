@@ -31,6 +31,11 @@ pub fn read(ctx: &QueryCtx, code: BlobId, name: &str) -> Result<Option<Vec<u8>>,
     }
 }
 
+/// The payload that lies at `offset` in the code, as [`list`] says.
+pub fn at(ctx: &QueryCtx, code: BlobId, offset: u64, len: u64) -> Result<Vec<u8>, Error> {
+    reader(ctx, code)(offset, len)
+}
+
 pub fn find<'m>(module: &'m [u8], name: &str) -> Option<&'m [u8]> {
     let mut rest = module.strip_prefix(MODULE)?;
     while let Some((&id, after)) = rest.split_first() {

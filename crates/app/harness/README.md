@@ -2124,7 +2124,10 @@ answered, each once and under the id its program runs under now (`runs_as`), whi
 made so far. No tool input, no result and no private text crosses, and what the agent does for its own
 affairs (its topic and bookings) is left out, so a reader can
 go back over a long piece of work to the ask that began it. The words are the tools' of today, whenever
-the call was made.
+the call was made. Those of a tool file come of its text alone, so they are found in what a model call
+last kept of the files (`tool-folder/`, `brought-tools`, `src/tools/file/shown.rs`): a look at a
+conversation opens no tool file and reads no program's schema, however many calls it tells, and only a
+file changed since is read there and then.
 
 Two of harness's own rules cross with them, so no reader guesses at either. An ask names every place where
 a post answers it (`answered_at`, by the rule that closes its line of `Owed`, `src/owed.rs`), and none

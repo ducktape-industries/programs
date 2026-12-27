@@ -321,9 +321,20 @@ pub(crate) fn find(name: &str) -> Option<&'static Entry> {
     CATALOG.iter().find(|entry| entry.name == name)
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Deserialize,
+    borsh::BorshSerialize,
+    borsh::BorshDeserialize,
+    borsh::BorshSchema,
+)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum Answer {
+pub enum Answer {
     #[default]
     Result,
     Nil,
@@ -339,7 +350,7 @@ const DETACH: &str = "true to go on once the other calls answer, without waiting
 
 pub(crate) fn answer(ctx: &dyn Keeps, agent: AccountNumber, name: &str) -> Answer {
     match resolve(ctx, agent, name) {
-        Ok(Some(tool)) => tool.answer(),
+        Ok(Some(tool)) => tool.known().answer(),
         Ok(None) | Err(_) => Answer::Result,
     }
 }
@@ -437,37 +448,76 @@ pub(crate) enum Resolved {
 }
 
 impl Resolved {
+    pub fn known(&self) -> Known {
+        match self {
+            Resolved::Native(entry) => Known::Native(entry),
+            Resolved::File(file) => Known::File(file.shown.clone()),
+        }
+    }
+
+    pub fn does(&self, input: &Value) -> Does {
+        self.known().does(input)
+    }
+}
+
+/// A tool as those who follow its agent are told of a call of it, without what running it takes.
+pub(crate) enum Known {
+    Native(&'static Entry),
+    File(file::Shown),
+}
+
+impl Known {
     pub fn does(&self, input: &Value) -> Does {
         match self {
-            Resolved::Native(entry) => Does {
+            Known::Native(entry) => Does {
                 words: interface::doing_in(entry.name, input)
                     .unwrap_or_else(|| entry.doing.to_owned()),
                 ..entry.does()
             },
-            Resolved::File(file) => Does {
-                words: file.doing.clone(),
-                kind: file.kind(),
-                icon: file.icon.clone(),
+            Known::File(shown) => Does {
+                words: shown.doing.clone(),
+                kind: shown.kind,
+                icon: shown.icon.clone(),
             },
         }
     }
 
     pub fn kind(&self) -> Option<ToolKind> {
         match self {
-            Resolved::Native(entry) => entry.kind,
-            Resolved::File(file) => file.kind(),
+            Known::Native(entry) => entry.kind,
+            Known::File(shown) => shown.kind,
         }
     }
 
     pub fn answer(&self) -> Answer {
         match self {
-            Resolved::Native(entry) => entry.answer,
-            Resolved::File(file) => file.answer,
+            Known::Native(entry) => entry.answer,
+            Known::File(shown) => shown.answer,
         }
     }
 
     pub fn is_own_affair(&self) -> bool {
-        matches!(self, Resolved::Native(entry) if entry.own_affair)
+        matches!(self, Known::Native(entry) if entry.own_affair)
+    }
+}
+
+// the tool `name` is to who follows `agent`: as harness keeps it, else as `resolve` finds it
+pub(crate) fn known<'k>(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    kept: impl FnOnce() -> &'k file::Kept,
+    name: &str,
+) -> Option<Known> {
+    if let Some(entry) = find(name) {
+        return Some(Known::Native(entry));
+    }
+    match kept().find(name) {
+        file::Found::Shown(shown) => Some(Known::File(shown.clone())),
+        file::Found::NoTool => None,
+        file::Found::NotKept => {
+            let resolved = resolve(ctx, agent, name).ok().flatten();
+            resolved.map(|tool| tool.known())
+        }
     }
 }
 

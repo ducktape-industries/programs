@@ -5,6 +5,7 @@ mod access;
 mod as_one;
 mod held;
 mod labels;
+mod laid;
 mod landed;
 mod lands;
 mod namespaces;

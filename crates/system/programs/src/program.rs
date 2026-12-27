@@ -11,11 +11,11 @@ use crate::rules::{
     landed_page, lands, let_update, lets_update, listed_views, name_label, needs, own,
     own_namespace, preparations, prepared, program_at, renames_at, roles_at, running,
     schedule_after, schedule_over, schedule_over_in, schedule_together, schedule_told,
-    scheduled_page, section_in, sections, signers, sources, standing, told, unlanded_page,
-    upgraded, version_at, views_at, waiting, written,
+    scheduled_page, sections, signers, sources, standing, told, unlanded_page, upgraded,
+    version_at, views_at, waiting, written,
 };
 use crate::turns::land_as_one;
-use crate::{Genesis, Op, Open, PROGRAM, Query, Reply};
+use crate::{Entry, Genesis, Op, Open, PROGRAM, Query, Reply, laid};
 
 pub struct Programs;
 
@@ -205,8 +205,12 @@ impl Program for Programs {
             Query::CarriedBy { program, sections } => {
                 let entry = program_at(ctx, height, program)?;
                 let entry = entry.filter(|entry| shown.reads(&entry.program));
-                let read = |code| sections.iter().map(move |name| section_in(ctx, code, name));
-                Reply::CarriedBy(entry.map(|entry| read(entry.code).collect()))
+                let read = entry.map(|Entry { program, code, .. }| {
+                    let named = sections.iter();
+                    let read = named.map(|name| laid::section(ctx, &program, code, name));
+                    read.collect::<Result<_, Error>>()
+                });
+                Reply::CarriedBy(read.transpose()?)
             }
             Query::LinkPreviews(ask) => {
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {

@@ -4,6 +4,7 @@
 mod announced;
 mod held;
 mod kept;
+mod laid;
 mod program;
 mod readers;
 mod rules;

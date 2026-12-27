@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(BlobId, SectionLayout)",
+      {
+        "tuple": {
+          "elements": [
+            "BlobId",
+            "SectionLayout"
+          ]
+        }
+      }
+    ],
+    [
       "(String, String)",
       {
         "tuple": {
@@ -3099,6 +3110,14 @@
               [
                 "d/",
                 "()"
+              ],
+              [
+                "laid/",
+                "(BlobId, SectionLayout)"
+              ],
+              [
+                "all-laid",
+                "bool"
               ]
             ]
           }

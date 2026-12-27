@@ -1,6 +1,7 @@
 //! A conversation's frames as their gists (`harness_contract::Gist`): each tool called says what it
 //! does as `TurnsNow` has it, a `gather` is the calls it holds, and what an agent does to keep its
 //! own affairs (its topic, its waits, its bookings) is not told.
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
@@ -10,7 +11,7 @@ use serde_json::Value;
 
 use crate::public_activity::Does;
 use crate::state::{CALL_ENDS, CALL_POSITIONS, CALLS, FRAMES, POST_ORIGINS, THREADS};
-use crate::tools::{self, Answer, Resolved};
+use crate::tools::{self, Answer, Known, file};
 use crate::{
     Asked, Body, CallState, Frame, Gist, GistPart, GistTold, PageRequest, PageResponse, PageRows,
     Place, RefusedCall, Said, Since, Stretch, ThreadRow, ToolKind,
@@ -133,7 +134,8 @@ pub(crate) struct Toolbox<'a> {
     ctx: &'a QueryCtx,
     pub(crate) thread: u64,
     agent: Option<u64>,
-    known: BTreeMap<String, Option<Resolved>>,
+    kept: OnceCell<file::Kept>,
+    known: BTreeMap<String, Option<Known>>,
     runs_as: BTreeMap<(String, String), Option<String>>,
 }
 
@@ -143,6 +145,7 @@ impl<'a> Toolbox<'a> {
             ctx,
             thread,
             agent: THREADS.get(ctx, &thread)?.map(|row| row.agent),
+            kept: OnceCell::new(),
             known: BTreeMap::new(),
             runs_as: BTreeMap::new(),
         })
@@ -153,16 +156,21 @@ impl<'a> Toolbox<'a> {
             ctx,
             thread: owner.id,
             agent: Some(owner.agent),
+            kept: OnceCell::new(),
             known: BTreeMap::new(),
             runs_as: BTreeMap::new(),
         }
     }
 
-    fn tool(&mut self, name: &str) -> Option<&Resolved> {
-        let (ctx, agent) = (self.ctx, self.agent);
+    fn tool(&mut self, name: &str) -> Option<&Known> {
+        let (ctx, agent, kept) = (self.ctx, self.agent, &self.kept);
         let known = self.known.entry(name.to_owned());
-        let found = known.or_insert_with(|| tools::resolve(ctx, agent?, name).ok().flatten());
-        found.as_ref()
+        let known = known.or_insert_with(|| {
+            let agent = agent?;
+            let kept = || kept.get_or_init(|| file::Kept::of(ctx, agent));
+            tools::known(ctx, agent, kept, name)
+        });
+        known.as_ref()
     }
 
     fn does(&mut self, name: &str, input: &Value) -> Does {
@@ -350,7 +358,7 @@ impl<'a> Toolbox<'a> {
                     false => Answer::Result,
                 }
             }
-            _ => self.tool(name).map_or(Answer::Result, Resolved::answer),
+            _ => self.tool(name).map_or(Answer::Result, Known::answer),
         };
         match answer {
             Answer::Started if tools::detached(input) => Answer::Result,
@@ -393,7 +401,7 @@ impl<'a> Toolbox<'a> {
                 text,
             });
         }
-        if self.tool(name).is_some_and(Resolved::is_own_affair) {
+        if self.tool(name).is_some_and(Known::is_own_affair) {
             return None;
         }
         let Does {
@@ -504,7 +512,7 @@ impl<'a> Toolbox<'a> {
         if !text.contains(LINK) {
             return Vec::new();
         }
-        let writes = self.tool(tool).and_then(Resolved::kind) == Some(ToolKind::Writes);
+        let writes = self.tool(tool).and_then(Known::kind) == Some(ToolKind::Writes);
         if !writes {
             return Vec::new();
         }

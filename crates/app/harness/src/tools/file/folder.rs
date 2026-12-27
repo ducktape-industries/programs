@@ -3,7 +3,7 @@
 use ::program::{BlobId, Error, QueryCtx, unexpected_reply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use super::{FileTool, Keeps, Schemas, checked, listed};
+use super::{FileTool, Keeps, Schemas, Shown, checked, listed};
 use crate::ToolKind;
 
 pub(crate) const FOLDERS: store::Map<String, ToolFolder> = store::Map::new("tool-folder/");
@@ -23,11 +23,12 @@ pub struct ToolFile {
     pub read: ToolRead,
 }
 
-/// What a model is told of a tool file (its schema as JSON) and the kind of act a call of it is, or
-/// why the file is left out.
+/// What a model is told of a tool file (its schema as JSON) and how a call of it is shown, or why the
+/// file is left out.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum ToolRead {
-    /// As it was kept before a tool's kind was: what runs has changed since, so it is read anew.
+    /// As it was kept before a tool's kind was, and `OfferedAs` before the rest of how a call is shown:
+    /// what runs has changed since, so a model call reads the file anew.
     Offered {
         description: String,
         schema: String,
@@ -40,15 +41,20 @@ pub enum ToolRead {
         schema: String,
         kind: Option<ToolKind>,
     },
+    OfferedShown {
+        description: String,
+        schema: String,
+        shown: Shown,
+    },
 }
 
 impl ToolRead {
     pub(super) fn of(checked: Result<FileTool, String>) -> ToolRead {
         match checked {
-            Ok(tool) => ToolRead::OfferedAs {
-                kind: tool.kind(),
-                schema: crate::tools::offered(tool.schema(), tool.answer).to_string(),
+            Ok(tool) => ToolRead::OfferedShown {
+                schema: crate::tools::offered(tool.schema(), tool.shown.answer).to_string(),
                 description: tool.description,
+                shown: tool.shown,
             },
             Err(why) => ToolRead::LeftOut { why },
         }
@@ -61,7 +67,8 @@ enum Stands {
     Changed { snapshot: BlobId, tree: BlobId },
 }
 
-fn stands(ctx: &QueryCtx, folder: &str, roster: &[(String, BlobId)]) -> Result<Stands, Error> {
+// the snapshot and the tree a folder is at now; none where it is not there
+fn now(ctx: &QueryCtx, folder: &str) -> Result<Option<(BlobId, BlobId)>, Error> {
     let asked = files_contract::Query::Stat {
         path: folder.to_owned(),
         at: None,
@@ -70,9 +77,23 @@ fn stands(ctx: &QueryCtx, folder: &str, roster: &[(String, BlobId)]) -> Result<S
         files_contract::Reply::Stat { snapshot, entry } => (snapshot, entry),
         other => return Err(unexpected_reply(files_contract::PROGRAM, "Stat", &other)),
     };
-    let (Some(snapshot), Some(files_contract::Node::Dir { tree, .. })) =
-        (snapshot, entry.map(|entry| entry.node))
-    else {
+    Ok(match (snapshot, entry.map(|entry| entry.node)) {
+        (Some(snapshot), Some(files_contract::Node::Dir { tree, .. })) => Some((snapshot, tree)),
+        _ => None,
+    })
+}
+
+// the folder's files as kept of the tree it is at, whatever ran then; none where that one is not kept
+pub(super) fn kept_now(ctx: &QueryCtx, folder: &str) -> Result<Option<Vec<ToolFile>>, Error> {
+    let Some((_, tree)) = now(ctx, folder)? else {
+        return Ok(Some(Vec::new()));
+    };
+    let kept = FOLDERS.get(ctx, &folder.to_owned())?;
+    Ok(kept.filter(|kept| kept.tree == tree).map(|kept| kept.files))
+}
+
+fn stands(ctx: &QueryCtx, folder: &str, roster: &[(String, BlobId)]) -> Result<Stands, Error> {
+    let Some((snapshot, tree)) = now(ctx, folder)? else {
         return Ok(Stands::Absent);
     };
     let kept = FOLDERS.get(ctx, &folder.to_owned())?;
