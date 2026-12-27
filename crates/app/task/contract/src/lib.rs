@@ -2,11 +2,13 @@
 //! it keeps, for whoever speaks to it without its code.
 mod discussed;
 mod examples;
+mod recommended;
 
 pub use ::program::AccountNumber;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use discussed::{TASK, resource, task_talked_in};
+pub use recommended::{AnswerPart, Recommendation, Recommended};
 pub use store::progress::StageMark;
 pub use store::{PageRequest, PageResponse, PageRows};
 
@@ -265,7 +267,7 @@ pub enum Op {
     } = 19,
     #[tool_op(ends = at_once, description = "From the program filling the hierarchy role alone: a task, by the rest of its address, went into or came out of a Personal Workspace, so task tells conversations again who reads it.", example = crate::examples::kept)]
     Kept { rest: String } = 21,
-    #[tool_op(ends = at_once, description = "Make a task wait on one of its links, linking it first: a duck:// address of this network, and awaited, when given, the account whose own act there (a reply in a linked thread or page, a review) ends the wait. The task becomes waiting, on this in place of all it waited on; await_also adds one beside those. The wait ends when the link's own program announces that what one waits for there came (a change merged or closed, a check or run ended, every check of a commit ended, a task finished, a branch or file moved), whoever did it, or when awaited acts there. A review, or a change that leaves its merge line, is told to the owner of a task that links the change and ends no wait: name the reviewer as awaited to wait for the review itself. To ask a person something and have them answer inside the task, write the question in the task's own conversation, say it in NOW, which is what their list of tasks shows them, and wait on that message's link with them as awaited: their next post anywhere in that conversation ends the wait. Such a link stays out of the task's links, and without awaited it is refused. Once its wait ends the task is active again by itself, unless it still waits on something else: at once where its owner is a person or it has none, and where its owner is an agent once harness has taken what tells it (harness Tell); when harness takes nothing the wait stays, marked unwoken, for a person to see. Moving the task out of waiting, or unlinking the link, drops the wait there. A finished task and an address of another network are refused, and so is a wait nothing would end, saying why: what one waits for there came already (the refusal says what came, so go on from it), only an account's act ends a wait there and awaited names nobody (a chat message, a page), or the link's program announces nothing at that address (its link_ends query says at which it does: forge at <repo>/change/<n>, at <repo>/commit/<commit> for all its checks and at <repo>/commit/<commit>/check/<context> for one, forge-ci at check/<n>, compute at run/<n>). Each change is a step. Anyone.", example = crate::examples::await_on)]
+    #[tool_op(ends = at_once, description = "Make a task wait on one of its links, linking it first: a duck:// address of this network, and awaited, when given, the account whose own act there (a reply in a linked thread or page, a review) ends the wait. The task becomes waiting, on this in place of all it waited on; await_also adds one beside those. The wait ends when the link's own program announces that what one waits for there came (a change merged or closed, a check or run ended, every check of a commit ended, a task finished, a branch or file moved), whoever did it, or when awaited acts there. A review, or a change that leaves its merge line, is told to the owner of a task that links the change and ends no wait: name the reviewer as awaited to wait for the review itself. To ask a person something and have them answer inside the task, write the question in the task's own conversation, say it in NOW, which is what their list of tasks shows them, and wait on that message's link with them as awaited: their next post anywhere in that conversation ends the wait. Then recommend says what you would have them answer, so one press on the card their list of tasks shows them answers it. Such a link stays out of the task's links, and without awaited it is refused. Once its wait ends the task is active again by itself, unless it still waits on something else: at once where its owner is a person or it has none, and where its owner is an agent once harness has taken what tells it (harness Tell); when harness takes nothing the wait stays, marked unwoken, for a person to see. Moving the task out of waiting, or unlinking the link, drops the wait there. A finished task and an address of another network are refused, and so is a wait nothing would end, saying why: what one waits for there came already (the refusal says what came, so go on from it), only an account's act ends a wait there and awaited names nobody (a chat message, a page), or the link's program announces nothing at that address (its link_ends query says at which it does: forge at <repo>/change/<n>, at <repo>/commit/<commit> for all its checks and at <repo>/commit/<commit>/check/<context> for one, forge-ci at check/<n>, compute at run/<n>). Each change is a step. Anyone.", example = crate::examples::await_on)]
     Await {
         task: TaskId,
         link: String,
@@ -313,6 +315,13 @@ pub enum Op {
         task: TaskId,
         link: String,
         awaited: Option<AccountNumber>,
+    },
+    #[tool_op(ends = at_once, description = "Say what you recommend answering to a question a task waits on, so the account it waits for answers with one press on the card at the head of their list of tasks. Send it right after await, on the same task and link. answer is the whole answer in their words and their language, as they would write it: the button says it, and pressing it posts exactly that, as their own message, where an answer at that link is said, which ends the wait as if they had typed it. NOW asks the question, the card shows the pictures the message at the link carries, and they can still write something else. parts are for an answer they may give in part, such as several things to go ahead with at once: each is ticked or left out on the card, and the post is then the answer and under it every part on a line of its own, ✓ before a part they took and ✗ before one they left out, so do what is marked ✓ alone. can_be_undone is false for an answer, or a part, that nobody can take back once you act on it (something deleted, sent outside, paid): such an answer is slid rather than pressed, and such a part stands apart and left out until they tick it. recommended null takes it back. over is what you read there, whole, as recommendations answered it (null for none): where someone wrote another since, this is refused stale, saying who and what stands, so nobody's part is lost. It goes as its wait ends or is made anew. Refused where the task waits at that link for nobody's answer, for a blank answer or part, for two parts of one name, and at a link where the task would not hear an answer posted there, such as another task's: wait on the message that asks. No step: writes nothing when it is unchanged. Anyone.", example = crate::examples::recommend)]
+    Recommend {
+        task: TaskId,
+        link: String,
+        recommended: Option<Recommended>,
+        over: Option<Recommended>,
     },
 }
 
@@ -478,6 +487,12 @@ pub enum Query {
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: <n> Comes while the task is open and Came once it is done or cancelled. Null for a path where nothing ends a wait. An omitted limit answers one path. A task kept in a Personal Workspace is announced nowhere and answers null.", example = crate::examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds),
+    #[ask(Reply::Recommendations(PageResponse<(TaskId, Open<Recommendation>)>))]
+    #[tool_query(description = "What is recommended answering to the questions the tasks given wait on, in their order, a page of tasks at a time: the link the question waits at, the answer with its parts, and who wrote it when. A wait nothing is recommended for, or that is over, is left out.", example = crate::examples::recommendations)]
+    Recommendations {
+        tasks: Vec<TaskId>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -511,6 +526,7 @@ pub enum Reply {
     LinkGlances(::store::glance::Glances),
     FinishedAt(PageResponse<(TaskId, Status, u64)>),
     LinkEnds(::store::ends::Endings),
+    Recommendations(PageResponse<(TaskId, Open<Recommendation>)>),
 }
 
 #[test]
@@ -549,6 +565,7 @@ fn op_variants_only_append() {
             "WriteStages",
             "ReachNamedStage",
             "AwaitAlso",
+            "Recommend",
         ]
     );
 }
@@ -596,7 +613,8 @@ fn query_and_reply_variants_only_append() {
             "LinkGlances",
             "FinishedBetween",
             "Search",
-            "LinkEnds"
+            "LinkEnds",
+            "Recommendations"
         ]
     );
     assert_eq!(
@@ -631,7 +649,8 @@ fn query_and_reply_variants_only_append() {
             "LinkSaid",
             "LinkGlances",
             "FinishedAt",
-            "LinkEnds"
+            "LinkEnds",
+            "Recommendations"
         ]
     );
 }

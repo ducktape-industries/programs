@@ -1832,6 +1832,7 @@ where
     lit: bool,
     small: bool,
     flush: bool,
+    wraps: bool,
     busy: bool,
     result: Option<(AnswerWords, Option<Answered>)>,
     turns: Vec<&'static str>,
@@ -1867,6 +1868,7 @@ where
         lit: false,
         small: false,
         flush: false,
+        wraps: false,
         busy: false,
         result: None,
         turns: Vec::new(),
@@ -1937,6 +1939,11 @@ where
         self.flush = true;
         self
     }
+    /// A label that is a sentence: it stands on as many lines as the button's room gives it.
+    pub fn wraps(mut self) -> Self {
+        self.wraps = true;
+        self
+    }
     /// An op in flight (`Button.tsx:20-21`): the click is dropped, the
     /// button says it is busy and the in-progress mark moves beside its
     /// label, as the Expo kit's spinner does. Under a finger it keeps its
@@ -1983,6 +1990,11 @@ where
                 let stem = stem(self.turns.iter().copied());
                 morphed(&self.turns, at, stem, self.label_type().size).into_any_element()
             }
+            None if self.wraps => div()
+                .min_w_0()
+                .text_center()
+                .child(self.label.clone())
+                .into_any_element(),
             None => self.label.clone().into_any_element(),
         }
     }

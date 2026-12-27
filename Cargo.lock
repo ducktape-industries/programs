@@ -10614,6 +10614,8 @@ dependencies = [
  "conversations-contract",
  "ducklink",
  "error",
+ "file-reads",
+ "files-contract",
  "forge",
  "forge-contract",
  "futures",

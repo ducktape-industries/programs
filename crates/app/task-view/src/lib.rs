@@ -1,6 +1,7 @@
 //! Tasks: what waits on the reader, what is under way and who is at it now, what waits, what is not
 //! started and what was finished in the last day; and the task opened or being made. An opened one
 //! says whose turn it is over one flow of all that was told of it, answered in the same place.
+mod answering;
 mod card;
 mod day;
 mod detail;
@@ -18,6 +19,7 @@ mod list;
 mod making;
 mod measures;
 mod notifier;
+mod offered;
 mod opened;
 mod out;
 mod panes;

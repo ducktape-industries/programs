@@ -37,9 +37,11 @@ pub(crate) fn all(ctx: &QueryCtx, id: TaskId) -> Result<Vec<Wait>, Error> {
 }
 
 fn keep(ctx: &ExecCtx, id: TaskId, mut waits: Vec<Wait>) -> Result<(), Error> {
-    for account in all(ctx, id)?.into_iter().filter_map(|wait| wait.awaited) {
+    let before = all(ctx, id)?;
+    for account in before.iter().filter_map(|wait| wait.awaited) {
         AWAITED.remove(ctx, &(account, id));
     }
+    crate::recommended::forget_over(ctx, id, &before, &waits);
     for (place, _) in MORE_WAITS.scan(ctx, MORE_WAITS.prefix_of(&id))? {
         MORE_WAITS.remove(ctx, &place);
     }

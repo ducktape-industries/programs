@@ -147,7 +147,7 @@ fn titled(title: String) -> Result<String, Error> {
     Ok(title)
 }
 
-fn address(ctx: &QueryCtx, link: String) -> Result<String, Error> {
+pub(crate) fn address(ctx: &QueryCtx, link: String) -> Result<String, Error> {
     let link = link.trim().to_owned();
     match ducklink::Link::parse(&link) {
         Ok(_) => Ok(link),

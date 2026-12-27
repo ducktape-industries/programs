@@ -5,7 +5,7 @@ use view::design::{Ladder, Rim, Type, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Stateful};
 use working_view::aloud;
-use working_view::asks::{Asks, asks};
+use working_view::asks::{Asks, Under, asks};
 use working_view::day::{Column, Day, day};
 use working_view::lists::{Look, Sizes, is_wide, section_head, tool_card};
 
@@ -311,6 +311,7 @@ impl Front {
             hand: &self.hand,
             laid: self.laid,
             room: look.sizes.cards_room(across, self.read.asks.len()),
+            under: Under::default(),
         };
         asks(shown, ASKED, look, cx)
     }

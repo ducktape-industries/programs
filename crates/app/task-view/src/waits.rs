@@ -1,13 +1,16 @@
 //! What a task waits on, in words a person reads: someone's answer, another task, a place, or nothing,
-//! which reads as stopped. Those waiting on the reader's own answer lead the list.
+//! which reads as stopped. Those waiting on the reader's own answer lead the list, and the one told
+//! shows the pictures it was asked with.
 use view::labels::Labels;
 use view::prelude::*;
 use working_view::asks::{Ask, Asked, AskedHand, Pressed, icon_of};
 
+use crate::answering::{Answering, QuestionId};
 use crate::list::{List, Says};
-use crate::read::read_yours;
+use crate::read::{Pictured, Question, read_pictures, read_yours};
 use crate::words::{change_named, is_within_the_task, on_one_line};
 use crate::{Row, Tasks, Wait, Word};
+use ::task_contract::Recommended;
 
 pub(crate) const NOTHING_SAID: &str = "Nothing says what it waits for.";
 
@@ -102,17 +105,38 @@ pub(crate) fn says(view: &List, row: &Row) -> Says {
     }
 }
 
+/// What stands under the question told: the answer recommended to it as the reader was first shown
+/// it, which nothing its asker does changes under their hand, and the pictures it was asked with.
+#[derive(Default)]
+pub(crate) struct Shown {
+    pub(crate) question: Option<QuestionId>,
+    pub(crate) recommended: Option<Recommended>,
+    pub(crate) pictures: Reread<Vec<Pictured>>,
+}
+
 /// The tasks waiting on the reader's own answer, as the head of the list asks for it.
 #[derive(Default)]
 pub(crate) struct Yours {
-    read: Reread<Vec<Row>>,
+    read: Reread<Vec<Question>>,
     pub(crate) asks: Vec<Ask>,
     pub(crate) hand: AskedHand,
+    pub(crate) shown: Shown,
+    pub(crate) answering: Answering,
 }
 
 impl Yours {
-    pub(crate) fn rows(&self) -> &[Row] {
+    fn questions(&self) -> &[Question] {
         self.read.ready().map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn rows(&self) -> impl ExactSizeIterator<Item = &Row> {
+        self.questions().iter().map(|question| &question.row)
+    }
+
+    /// The question told, and its place among them.
+    pub(crate) fn told(&self) -> Option<(usize, &Question)> {
+        let at = self.hand.place(self.asks.iter().map(|ask| &ask.id));
+        Some((at, self.questions().get(at)?))
     }
 
     pub(crate) fn failed(&self) -> Option<&Error> {
@@ -120,7 +144,7 @@ impl Yours {
     }
 
     pub(crate) fn has(&self, task: u32) -> bool {
-        self.rows().iter().any(|row| row.id == task)
+        self.rows().any(|row| row.id == task)
     }
 }
 
@@ -171,13 +195,52 @@ impl List {
         }
     }
 
-    pub(crate) fn settle_yours(&mut self) {
-        let asks = self.yours.rows().iter().map(|row| self.ask_of(row));
+    pub(crate) fn settle_yours(&mut self, cx: &mut Context<Self>) {
+        let asks = self.yours.rows().map(|row| self.ask_of(row));
         self.yours.asks = asks.collect();
+        if let Some(questions) = self.yours.read.ready() {
+            self.yours.answering.keep_those_of(questions);
+        }
+        self.show_the_one_told(cx);
     }
 
-    fn pressed_yours(&mut self, pressed: Pressed, cx: &mut Context<Self>) {
-        let row = |at: usize| self.yours.rows().get(at);
+    fn show_the_one_told(&mut self, cx: &mut Context<Self>) {
+        let told = self.yours.told().filter(|_| !self.yours_laid);
+        let told = told.map(|(_, question)| question);
+        let question = told.and_then(QuestionId::of);
+        let stands = told.and_then(|question| question.recommended.clone());
+        if self.yours.shown.question != question {
+            self.yours.shown = Shown {
+                question,
+                ..Shown::default()
+            };
+            self.read_its_pictures(cx);
+        }
+        let first = self.yours.shown.recommended.take();
+        self.yours.shown.recommended = first.filter(|_| stands.is_some()).or(stands);
+    }
+
+    /// The answer recommended now, in place of the one the reader was first shown.
+    pub(crate) fn show_what_changed(&mut self, cx: &mut Context<Self>) {
+        self.yours.shown.recommended = None;
+        cx.notify();
+    }
+
+    pub(crate) fn read_its_pictures(&mut self, cx: &mut Context<Self>) {
+        let Some(question) = &self.yours.shown.question else {
+            return;
+        };
+        let link = question.link().to_owned();
+        cx.reread(
+            self,
+            |list| &mut list.yours.shown.pictures,
+            move |_, reading| read_pictures(reading.host(), link),
+            Self::read_its_pictures,
+        );
+    }
+
+    pub(crate) fn pressed_yours(&mut self, pressed: Pressed, cx: &mut Context<Self>) {
+        let row = |at: usize| self.yours.rows().nth(at);
         match pressed {
             Pressed::Lay => {
                 self.yours_laid = !self.yours_laid;

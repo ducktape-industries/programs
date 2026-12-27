@@ -537,6 +537,46 @@ fn a_glance_counts_what_waits_on_whoever_reads_it_and_not_what_is_kept_from_them
 }
 
 #[test]
+fn an_answer_recommended_on_a_kept_task_is_written_and_read_by_its_owner_alone() {
+    let host = host_that_links();
+    send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
+    let as_one_that_links = |account: u64, op: Op| {
+        let env = MockHost::env(PROGRAM).signed(key(account), Some(account));
+        host.attempt(|| Task::execute(&host.exec(that_links(env)), op))
+    };
+    let link = crate::tests::MESSAGE;
+    let waits = Op::Await {
+        task: 1,
+        link: link.into(),
+        awaited: Some(ORTHORY),
+    };
+    as_one_that_links(ORTHORY, waits).unwrap();
+    let recommend = || Op::Recommend {
+        task: 1,
+        link: link.into(),
+        recommended: Some(Recommended {
+            answer: "Yes".into(),
+            can_be_undone: true,
+            parts: Vec::new(),
+        }),
+        over: None,
+    };
+    assert!(as_one_that_links(TECH, recommend()).is_err());
+    as_one_that_links(ORTHORY, recommend()).unwrap();
+    let told = |account: u64| {
+        let asked = Query::Recommendations {
+            tasks: vec![1],
+            page: PageRequest::every(),
+        };
+        let Reply::Recommendations(listed) = ask(&host, account, asked).unwrap() else {
+            panic!("recommendations");
+        };
+        listed.items.len()
+    };
+    assert_eq!((told(ORTHORY), told(TECH)), (1, 0));
+}
+
+#[test]
 fn nothing_ends_a_wait_on_a_kept_task_whose_status_is_announced_to_no_one() {
     let host = host();
     for _ in 0..2 {

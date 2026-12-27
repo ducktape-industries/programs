@@ -1,6 +1,6 @@
 //! A working value of each task op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Op, PageRequest, Query, StageMark, Stages, Status};
+use crate::{AnswerPart, Op, PageRequest, Query, Recommended, StageMark, Stages, Status};
 
 fn first_page() -> PageRequest {
     PageRequest {
@@ -98,6 +98,33 @@ pub(crate) fn await_also() -> Op {
         task: 1638,
         link: "duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/2400".into(),
         awaited: None,
+    }
+}
+
+pub(crate) fn recommend() -> Op {
+    let part = |name: &str, can_be_undone| AnswerPart {
+        name: name.into(),
+        can_be_undone,
+    };
+    Op::Recommend {
+        task: 1638,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/task/1638/4".into(),
+        recommended: Some(Recommended {
+            answer: "Go ahead with the ones I ticked".into(),
+            can_be_undone: true,
+            parts: vec![
+                part("Videos play in place", true),
+                part("Delete the old player's files", false),
+            ],
+        }),
+        over: None,
+    }
+}
+
+pub(crate) fn recommendations() -> Query {
+    Query::Recommendations {
+        tasks: vec![1638],
+        page: first_page(),
     }
 }
 

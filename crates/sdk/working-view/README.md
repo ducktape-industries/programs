@@ -48,6 +48,8 @@ What an agent is doing in a conversation, and beside which message: what every c
   `Pressed`. The one told is as tall as its own words and the cards stand right under it. While a hand is on
   the cards its title and what stands about it keep the lines they had as the hand came, a longer one ending
   in an ellipsis, so nothing moves under the hand; as it goes they take their own room and the cards slide to it.
+  `under` takes what a view draws below all of it for the one told, such as the answer it recommends: it stands
+  under the cards, so its height never moves them, and where it `leads` the card's own button steps back.
 - `day` (`src/day.rs`): an amount an hour or a day as a column each, which a hand slides over, a finger or the
   arrows too. A `Column` holds how much it stands for, what is told of it and its name, and one with its
   amount over it has its name under it at all times; the view shows what came of the one told.

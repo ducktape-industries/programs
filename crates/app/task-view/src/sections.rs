@@ -198,7 +198,7 @@ impl List {
                 },
                 None => Beside::Nothing,
             },
-            Word::Waiting if !self.yours.rows().is_empty() => Beside::SomeAreYours,
+            Word::Waiting if self.yours.rows().len() > 0 => Beside::SomeAreYours,
             _ => Beside::Nothing,
         }
     }

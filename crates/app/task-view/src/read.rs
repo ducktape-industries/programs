@@ -1,19 +1,23 @@
 //! What the view reads: the tasks of one status, those waiting on an account, those done in a day and
 //! those some words find, a waiting one with its wait; how many each status holds; and of an opened
-//! task its row, stages, brief, links, participants, sessions, steps, who spoke and who asked.
+//! task its row, stages, brief, links, participants, sessions, steps, who spoke and who asked. With
+//! what waits on the reader comes the answer recommended to it, and the pictures its question carries.
 use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use conversations_contract::frame::RowsAsk;
-use conversations_contract::{Address, MsgRow};
+use conversations_contract::message::{Attachment, Block};
+use conversations_contract::{Address, MsgRow, every_block};
 use harness_contract::BoundConversation;
+use view::file_preview::{Shows, is_picture};
+use view::pictures::{Picture, picture_in_chunks};
 use view::prelude::*;
 use view::renamed::Names;
 
 use crate::words::on_this_chain;
 use crate::{Head, PAGE, Row, Said, StageRow, Wait, Word};
-use ::task_contract::{PageRequest, PageResponse, Status, Step, TaskRow};
+use ::task_contract::{PageRequest, PageResponse, Recommended, Status, Step, TaskRow};
 
 type Page<T> = (Vec<T>, Option<Vec<u8>>);
 
@@ -125,11 +129,80 @@ async fn with_waits(
     Ok(tasks.into_iter().map(whole).collect())
 }
 
-pub(crate) async fn read_yours(host: Host, account: u64) -> Result<Vec<Row>, Error> {
+/// A task that waits on the reader's own answer, and the answer recommended to them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Question {
+    pub(crate) row: Row,
+    pub(crate) recommended: Option<Recommended>,
+}
+
+type Answers = HashMap<(u32, String), Recommended>;
+
+async fn every_answer(host: &Host, tasks: Vec<u32>) -> Result<Answers, Error> {
+    if tasks.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let every = host.query_all(|page| ::task_contract::ask::Recommendations {
+        tasks: tasks.clone(),
+        page,
+    });
+    let told = every.await?.into_iter().filter_map(|(task, told)| {
+        let told = told.read()?;
+        Some(((task, told.link), told.recommended))
+    });
+    Ok(told.collect())
+}
+
+pub(crate) async fn read_yours(host: Host, account: u64) -> Result<Vec<Question>, Error> {
     let every = host.query_all(|page| ::task_contract::ask::AwaitedBy { account, page });
     let mut yours = with_waits(&host, every.await?, Some(account)).await?;
     yours.sort_by_key(|row| Reverse(row.id));
-    Ok(yours)
+    let tasks = yours.iter().map(|row| row.id).collect();
+    let mut answers = every_answer(&host, tasks).await?;
+    let question = |row: Row| {
+        let wait = row.wait.as_ref();
+        let recommended = wait.and_then(|wait| answers.remove(&(row.id, wait.link.clone())));
+        Question { row, recommended }
+    };
+    Ok(yours.into_iter().map(question).collect())
+}
+
+/// A picture a question came with, by its file's name: none where it can't be read or drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Pictured {
+    pub(crate) name: String,
+    pub(crate) picture: Option<Picture>,
+}
+
+async fn drawn(host: &Host, file: &Attachment) -> Result<Option<Picture>, Error> {
+    let attached = conversations_contract::ask::Attached {
+        path: file.path.clone(),
+        snapshot: file.snapshot,
+    };
+    let Some(blob) = host.query(attached).await? else {
+        return Ok(None);
+    };
+    let held = file_reads::whole(host, &blob).await?;
+    picture_in_chunks(host, &file_reads::blobs(&held), Shows::default()).await
+}
+
+/// The pictures the message at a link carries, in their order.
+pub(crate) async fn read_pictures(host: Host, link: String) -> Result<Vec<Pictured>, Error> {
+    let message = message_at(&host, &link).await?;
+    let blocks = message.map_or_else(Vec::new, |message| message.blocks);
+    let mut pictures = Vec::new();
+    for block in every_block(&blocks) {
+        let Block::Attachment(file) = block else {
+            continue;
+        };
+        if is_picture(&file.content_type, &file.name) {
+            pictures.push(Pictured {
+                name: file.name.clone(),
+                picture: drawn(&host, file).await?,
+            });
+        }
+    }
+    Ok(pictures)
 }
 
 async fn past_empty_pages<T>(

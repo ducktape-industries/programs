@@ -132,6 +132,9 @@ impl Program for Task {
                 Reply::MayPost(may_post(ctx, &kind, &id, &sender)?)
             }
             Query::Waits { tasks, page } => Reply::Waits(crate::waits::waits(ctx, &tasks, &page)?),
+            Query::Recommendations { tasks, page } => {
+                Reply::Recommendations(crate::recommended::recommendations(ctx, &tasks, &page)?)
+            }
             Query::AwaitedBy { account, page } => {
                 Reply::Tasks(crate::waits::awaited_by(ctx, account, &page)?)
             }
@@ -232,6 +235,12 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             link,
             awaited,
         } => await_on(ctx, task, link, awaited, true),
+        Op::Recommend {
+            task,
+            link,
+            recommended,
+            over,
+        } => crate::recommended::recommend(ctx, task, link, recommended, over),
         Op::Announced(activity) => announced(ctx, activity),
         Op::SetStages { task, stages, at } => set_stages(ctx, task, stages, at),
         Op::ReachStage { task, at } => reach_stage(ctx, task, at),

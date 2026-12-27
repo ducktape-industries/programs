@@ -462,3 +462,54 @@ fn a_stage_reached_by_its_place_in_a_list_someone_replaced_is_refused() {
     in_block(&host, 82, TECH, reach(3, None)).unwrap();
     assert_eq!(names(&host).1, 3);
 }
+
+fn recommend(parts: &[&str], over: Option<Recommended>) -> Op {
+    Op::Recommend {
+        task: 1104,
+        link: MESSAGE.into(),
+        recommended: Some(in_parts(parts)),
+        over,
+    }
+}
+
+fn in_parts(parts: &[&str]) -> Recommended {
+    let part = |name: &&str| AnswerPart {
+        name: (*name).into(),
+        can_be_undone: true,
+    };
+    Recommended {
+        answer: "Go ahead".into(),
+        can_be_undone: true,
+        parts: parts.iter().map(part).collect(),
+    }
+}
+
+#[test]
+fn a_part_two_add_to_one_recommended_answer_is_never_lost() {
+    for (first, second) in [("Undo", "Search"), ("Search", "Undo")] {
+        let host = host_numbered_from(1104);
+        open_linking(&host, MESSAGE);
+        in_block(&host, 80, TECH, wait_on(MESSAGE, Some(ORTHORY))).unwrap();
+        in_block(&host, 81, TECH, recommend(&[first], None)).unwrap();
+        in_block(&host, 81, REVIEWER, recommend(&[first], None)).unwrap();
+        let blind = recommend(&[second], None);
+        let says = ["account 21", "at height 81", "Go ahead", first];
+        refused(&host, 81, REVIEWER, blind, STALE, &says);
+        let both = recommend(&[first, second], Some(in_parts(&[first])));
+        in_block(&host, 82, REVIEWER, both).unwrap();
+        let take_back = |over| Op::Recommend {
+            task: 1104,
+            link: MESSAGE.into(),
+            recommended: None,
+            over,
+        };
+        let from_before = take_back(Some(in_parts(&[first])));
+        refused(&host, 83, TECH, from_before, STALE, &[first, second]);
+        let stands = Some(in_parts(&[first, second]));
+        in_block(&host, 83, TECH, take_back(stands.clone())).unwrap();
+        in_block(&host, 83, REVIEWER, take_back(stands.clone())).unwrap();
+        let onto_nothing = recommend(&["Third"], stands);
+        let says = ["nothing is recommended"];
+        refused(&host, 83, REVIEWER, onto_nothing, STALE, &says);
+    }
+}

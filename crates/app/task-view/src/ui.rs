@@ -15,7 +15,7 @@ use crate::list::{Began, List};
 use crate::panes::{Details, Panes};
 use crate::sections::{Beside, CLOSED, Section};
 use crate::task_row::{self, Drawn};
-use crate::{Tasks, Word, card, day, detail, find, making, waits};
+use crate::{Tasks, Word, card, day, detail, find, making, offered, waits};
 
 pub(crate) fn caption(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     div()
@@ -145,7 +145,7 @@ fn yours(view: &List, room: Rems, look: &Look, cx: &mut Context<List>) -> Option
         let retry = cx.listener(|view: &mut List, _: &ClickEvent, _, cx| view.read_yours(cx));
         return Some(refused("asks", refusal, look, retry));
     }
-    let ages = view.yours.rows().iter().map(|row| {
+    let ages = view.yours.rows().map(|row| {
         let since = row.wait.as_ref().map_or(row.updated, |wait| wait.since);
         design::aged("ago", since, crate::words::long_ago).into_any_element()
     });
@@ -155,6 +155,7 @@ fn yours(view: &List, room: Rems, look: &Look, cx: &mut Context<List>) -> Option
         laid: view.yours_laid,
         ages: ages.collect(),
         room,
+        under: offered::under(view, look, cx),
     };
     asks(shown, waits::ASKED, look, cx)
 }

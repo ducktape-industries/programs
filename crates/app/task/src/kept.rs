@@ -47,6 +47,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::NewestInStatus { .. }
         | Query::Numbered { .. }
         | Query::Waits { .. }
+        | Query::Recommendations { .. }
         | Query::AwaitedBy { .. }
         | Query::ParticipantsOf { .. }
         | Query::Linking { .. }
@@ -75,6 +76,9 @@ pub(crate) fn reply_shown(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> 
         Reply::Tasks(listed) => Reply::Tasks(shown_of(ctx, listed)?),
         Reply::Waits(waits) => {
             Reply::Waits(KEEPERS.only_shown(ctx, waits, |(task, _)| (*task).into())?)
+        }
+        Reply::Recommendations(told) => {
+            Reply::Recommendations(KEEPERS.only_shown(ctx, told, |(task, _)| (*task).into())?)
         }
         Reply::AccountsOf(people) => {
             Reply::AccountsOf(KEEPERS.only_shown(ctx, people, |(task, _)| (*task).into())?)
@@ -155,6 +159,7 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::Hand { task, .. }
         | Op::Await { task, .. }
         | Op::AwaitAlso { task, .. }
+        | Op::Recommend { task, .. }
         | Op::SetStages { task, .. }
         | Op::WriteStages { task, .. }
         | Op::ReachStage { task, .. }

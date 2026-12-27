@@ -1,0 +1,329 @@
+//! What stands under the question told on a card: the pictures it was asked with, the parts of the
+//! answer recommended to it and that answer in one press, slid where nobody can take it back. All of
+//! it comes at once, when the pictures are read, and what its asker changes since waits for a press,
+//! so nobody answers with words they never saw.
+use view::design::{Kind, Ladder, Says, rem, space};
+use view::prelude::*;
+use view::{Div, FontWeight, Rems, Stateful};
+use working_view::asks::{Pressed, Under};
+use working_view::lists::Look;
+
+use crate::answering::{Offer, Stands};
+use crate::list::List;
+use crate::read::Pictured;
+
+const SLIDE: Says = Says {
+    slide: "Slide to answer",
+    done: "Answering",
+    glyph: "check",
+};
+const FOR_GOOD: &str = "Can’t be undone";
+const CHANGED: &str = "Show what changed";
+const WIDEST_PICTURE: f32 = 400.;
+const WIDEST_ANSWER: Rems = rem(420.);
+
+pub(crate) fn under(view: &List, look: &Look, cx: &mut Context<List>) -> Under {
+    let told = view.yours.told().filter(|_| !view.yours_laid);
+    let Some((at, question)) = told else {
+        return Under::default();
+    };
+    let offer = Offer::of(&view.yours, question);
+    let leads = offer.is_some();
+    let Some(asked_with) = asked_with(view, at, look, cx) else {
+        let drawn = Vec::new();
+        return Under { drawn, leads };
+    };
+    let parts = offer
+        .as_ref()
+        .and_then(|offer| parts(view, offer, look, cx));
+    let answer = offer.as_ref().map(|offer| answer(view, offer, look, cx));
+    let drawn = asked_with.into_iter().chain(parts).chain(answer);
+    Under {
+        drawn: drawn.collect(),
+        leads,
+    }
+}
+
+/// None while they are read.
+fn asked_with(
+    view: &List,
+    at: usize,
+    look: &Look,
+    cx: &mut Context<List>,
+) -> Option<Option<AnyElement>> {
+    let read = &view.yours.shown.pictures;
+    if let Some(refusal) = read.failed() {
+        let retry = cx.listener(|view: &mut List, _: &ClickEvent, _, cx| {
+            view.read_its_pictures(cx);
+        });
+        let said = design::sentence(refusal);
+        let refused = design::refused("asks-pictures", said, &look.ladder, &look.theme, retry);
+        return Some(Some(refused.into_any_element()));
+    }
+    let pictures = read.ready()?;
+    if pictures.is_empty() {
+        return Some(None);
+    }
+    let pictures = (pictures.iter().enumerate())
+        .map(|(n, held)| picture(n, held, at, look, cx))
+        .collect::<Vec<_>>();
+    let line = div()
+        .id("asks-pictures")
+        .flex()
+        .gap(space::SM)
+        .overflow_x_scroll()
+        .children(pictures);
+    Some(Some(line.into_any_element()))
+}
+
+fn picture(
+    n: usize,
+    held: &Pictured,
+    at: usize,
+    look: &Look,
+    cx: &mut Context<List>,
+) -> Stateful<Div> {
+    let Look { ladder, theme, .. } = look;
+    let opens = cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| {
+        view.pressed_yours(Pressed::Answer(at), cx);
+    });
+    let high: f32 = match ladder.touch {
+        true => 150.,
+        false => 132.,
+    };
+    let not_shown = {
+        let (said, theme) = (format!("{} can’t be shown here", held.name), *theme);
+        move || design::quiet(said.clone(), &theme).p(space::SM)
+    };
+    let drawn = match &held.picture {
+        Some(picture) => {
+            let (wide, high) = view::picture::fit(picture.size, (WIDEST_PICTURE, high));
+            let ground = theme.surface;
+            blob_img(picture.blobs.clone())
+                .w(rem(f64::from(wide)))
+                .h(rem(f64::from(high)))
+                .max_w_full()
+                .object_fit(ObjectFit::Contain)
+                .with_loading(move || div().size_full().bg(ground).into_any_element())
+                .with_fallback(move || not_shown().into_any_element())
+                .into_any_element()
+        }
+        None => not_shown().into_any_element(),
+    };
+    let tile = div()
+        .id(format!("asks-picture-{n}"))
+        .flex_none()
+        .max_w_full()
+        .border_1()
+        .border_color(theme.border)
+        .cursor_pointer()
+        .role(Role::Button)
+        .aria_label(held.name.clone())
+        .aria_description("Opens where it was asked")
+        .focusable()
+        .on_click(opens)
+        .child(drawn);
+    design::focus_shown(design::pressed(tile, ladder), theme, |style| style)
+}
+
+fn for_good(look: &Look) -> Div {
+    div()
+        .text_type(look.sizes.small)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(look.theme.danger)
+        .child(FOR_GOOD)
+}
+
+fn parts(
+    view: &List,
+    offer: &Offer<'_>,
+    look: &Look,
+    cx: &mut Context<List>,
+) -> Option<AnyElement> {
+    let stands = view.yours.answering.stands(offer.question);
+    let is_given = matches!(stands, Stands::Sent { .. } | Stands::Answered(_));
+    let lines: Vec<_> = (0..offer.parts.len())
+        .map(|n| part(n, offer, is_given, look, cx))
+        .collect();
+    let has_parts = !lines.is_empty();
+    has_parts.then(|| {
+        div()
+            .id("asks-parts")
+            .role(Role::Group)
+            .aria_label("What to answer for")
+            .flex()
+            .flex_col()
+            .children(lines)
+            .into_any_element()
+    })
+}
+
+fn part(
+    n: usize,
+    offer: &Offer<'_>,
+    is_given: bool,
+    look: &Look,
+    cx: &mut Context<List>,
+) -> Stateful<Div> {
+    let Look { ladder, theme, .. } = look;
+    let (part, taken) = offer.parts[n];
+    let (question, name) = (offer.question.clone(), part.name.clone());
+    let ticked = cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| {
+        view.tick(&question, &name, !taken, cx);
+    });
+    let ink = match taken {
+        true => theme.foreground,
+        false => theme.muted,
+    };
+    let words = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .child(div().text_color(ink).child(part.name.clone()))
+        .children((!part.can_be_undone).then(|| for_good(look)));
+    let line = div()
+        .id(format!("asks-part-{n}"))
+        .flex()
+        .items_center()
+        .gap(rem(10.))
+        .min_h(ladder.hit)
+        .py(space::XS)
+        .text_type(ladder.body)
+        .role(Role::CheckBox)
+        .aria_label(part.name.clone())
+        .when(!part.can_be_undone, |line| line.aria_description(FOR_GOOD))
+        .aria_toggled(taken.into())
+        .child(design::tick(taken, theme))
+        .child(words);
+    match is_given {
+        true => line.aria_disabled(true),
+        false => {
+            let line = design::pressed_row(line.cursor_pointer(), ladder)
+                .focusable()
+                .on_click(ticked);
+            design::focus_shown(line, theme, |style| style)
+        }
+    }
+}
+
+fn answer(view: &List, offer: &Offer<'_>, look: &Look, cx: &mut Context<List>) -> AnyElement {
+    let Look {
+        sizes,
+        ladder,
+        theme,
+    } = look;
+    let stands = view.yours.answering.stands(offer.question);
+    let (is_sent, refused) = match stands {
+        Stands::Answered(said) => return answered(said.as_deref(), look).into_any_element(),
+        Stands::Sent { .. } => (true, None),
+        Stands::Refused(said) => (false, Some(said.clone())),
+        Stands::Asked => (false, None),
+    };
+    let is_for_good = offer.says_something() && !offer.can_be_undone();
+    let gives = match (offer.has_changed && !is_sent, is_for_good) {
+        (true, _) => vec![changed(look, cx)],
+        (false, true) => slid(view, offer, is_sent, look, cx),
+        (false, false) => vec![pressed(offer, is_sent, look, cx)],
+    };
+    let refused = refused.map(|said| {
+        let line = div()
+            .id("asks-recommended-refused")
+            .text_type(sizes.now)
+            .text_color(theme.danger)
+            .child(said);
+        design::alerted(line)
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::SM)
+        .when(!ladder.touch, |answer| answer.max_w(WIDEST_ANSWER))
+        .children(gives)
+        .children(refused)
+        .into_any_element()
+}
+
+fn gives(offer: &Offer<'_>) -> impl Fn(&mut List, &mut Context<List>) + use<> {
+    let (question, lines) = (offer.question.clone(), offer.lines());
+    move |view: &mut List, cx: &mut Context<List>| view.answer(&question, lines.clone(), cx)
+}
+
+fn pressed(offer: &Offer<'_>, is_sent: bool, look: &Look, cx: &mut Context<List>) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let gives = gives(offer);
+    let click = cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| gives(view, cx));
+    let said = offer.recommended.answer.clone();
+    let button = design::button("asks-recommended", said.clone(), ladder, theme, click)
+        .named(format!("Answer “{said}”"))
+        .wraps()
+        .kind(Kind::Primary)
+        .busy(is_sent)
+        .enabled(offer.says_something());
+    in_its_place(button, ladder)
+}
+
+/// Stands where the answer did, so a press meant for that one sends nothing.
+fn changed(look: &Look, cx: &mut Context<List>) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let shows = cx.listener(|view: &mut List, _: &ClickEvent, _, cx| view.show_what_changed(cx));
+    let button = design::button("asks-recommended", CHANGED, ladder, theme, shows);
+    in_its_place(button.kind(Kind::Outline), ladder)
+}
+
+fn in_its_place(button: impl IntoElement, ladder: &Ladder) -> AnyElement {
+    div()
+        .max_w_full()
+        .when(!ladder.touch, Styled::self_start)
+        .child(button)
+        .into_any_element()
+}
+
+fn slid(
+    view: &List,
+    offer: &Offer<'_>,
+    is_sent: bool,
+    look: &Look,
+    cx: &mut Context<List>,
+) -> Vec<AnyElement> {
+    let Look { ladder, theme, .. } = look;
+    let said = div()
+        .text_type(ladder.body)
+        .font_weight(FontWeight::MEDIUM)
+        .child(format!("“{}”", offer.recommended.answer));
+    let gives = gives(offer);
+    let track = design::slide_to(
+        "asks-slide",
+        SLIDE,
+        (view.yours.answering.slid, is_sent),
+        ladder,
+        theme,
+        cx,
+        |view| &mut view.yours.answering.slid,
+        move |view, _, cx| gives(view, cx),
+    );
+    vec![
+        said.into_any_element(),
+        for_good(look).into_any_element(),
+        track,
+    ]
+}
+
+fn answered(said: Option<&str>, look: &Look) -> Stateful<Div> {
+    let Look { ladder, theme, .. } = look;
+    let words = match said {
+        Some(said) => format!("You answered “{said}”"),
+        None => "You answered this already".to_owned(),
+    };
+    let line = div()
+        .id("asks-answered")
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .min_h(ladder.hit)
+        .text_type(ladder.body)
+        .text_color(theme.muted)
+        .child(design::icon("check", ladder.icon_row).text_color(theme.success))
+        .child(div().flex_1().min_w_0().child(words));
+    design::announced(line)
+}

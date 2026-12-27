@@ -11,6 +11,7 @@ mod kept;
 mod nows;
 mod panels;
 mod program;
+mod recommended;
 mod rules;
 mod said;
 mod search;
@@ -108,6 +109,30 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::AwaitAlso { task, link, .. } => (
             format!("Make task {task} wait on one more link"),
             vec![field("link", Value::text(link.clone()))],
+        ),
+        Op::Recommend {
+            task,
+            recommended: Some(recommended),
+            ..
+        } => {
+            let parts: Vec<&str> = (recommended.parts.iter())
+                .map(|part| part.name.as_str())
+                .collect();
+            (
+                format!("Recommend an answer to what task {task} asks"),
+                vec![
+                    field("answer", Value::text(recommended.answer.clone())),
+                    field("parts", Value::text(parts.join(", "))),
+                ],
+            )
+        }
+        Op::Recommend {
+            task,
+            recommended: None,
+            ..
+        } => (
+            format!("Take back the answer recommended to what task {task} asks"),
+            Vec::new(),
         ),
         Op::Announced(activity) => (
             format!("Hear activity {}", activity.n),

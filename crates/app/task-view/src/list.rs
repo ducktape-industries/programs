@@ -160,7 +160,7 @@ impl List {
 
     fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.show_labels(cx);
-        self.settle_yours();
+        self.settle_yours(cx);
         self.settle_the_day(cx);
         self.lay();
     }

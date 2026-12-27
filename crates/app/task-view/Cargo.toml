@@ -25,6 +25,8 @@ chat-contract = { path = "../chat/contract" }
 forge-contract = { path = "../forge/contract" }
 harness-contract = { path = "../harness/contract" }
 working-view = { path = "../../sdk/working-view" }
+# reads the pictures a question came with
+file-reads = { path = "../../lib/file-reads" }
 # draws the brief, which is written in message markdown
 markdown = { path = "../../sdk/markdown" }
 futures.workspace = true
@@ -38,6 +40,8 @@ task = { path = "../task" }
 identity = { path = "../../system/identity" }
 conversations = { path = "../conversations" }
 forge = { path = "../forge" }
+# the fake host answers which blobs hold a picture's file
+files-contract = { path = "../files/contract" }
 harness = { path = "../harness" }
 # the fake host answers the program lookups a link's label reads
 programs-contract = { path = "../../system/programs/contract" }

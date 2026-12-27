@@ -12,6 +12,7 @@ use subscriptions_contract::{Announcement, Op as Subscribing};
 use crate::*;
 
 mod ends;
+mod recommended;
 mod story;
 mod two_writers;
 

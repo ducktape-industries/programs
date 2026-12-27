@@ -1,12 +1,15 @@
 //! Every table task keeps: tasks by number, each one's links, steps, NOWs, brief, stages and people,
 //! the indexes its listings page over, how many each status holds, the messages linked, the open ones
-//! listening at each subscribed address, waits, each account's tasks as its panels read them, the
-//! words a search finds them by, and what the programs its rows name became.
+//! listening at each subscribed address, waits and the answers recommended to them, each account's
+//! tasks as its panels read them, the words a search finds them by, and what the programs its rows
+//! name became.
 use hierarchy_contract::keeping::Keepers;
 use store::{Item, Map, Renamed, Set};
 
 use crate::said::Place;
-use crate::{AccountNumber, BriefRow, Stages, Stamp, Status, Step, TaskId, TaskRow, Wait};
+use crate::{
+    AccountNumber, BriefRow, Recommendation, Stages, Stamp, Status, Step, TaskId, TaskRow, Wait,
+};
 
 pub const TASKS: Map<TaskId, TaskRow> = Map::new("t/");
 pub const NEXT: Item<TaskId> = Item::new("next");
@@ -32,6 +35,7 @@ pub const TELLING: Map<u64, (TaskId, bool)> = Map::new("wt/");
 pub const TOLD_OF: Map<u64, Vec<String>> = Map::new("we/");
 pub const SHELVES: Set<(AccountNumber, u8, u64, TaskId)> = Set::new("sh/");
 pub const SHELVED: Item<Option<Vec<u8>>> = Item::new("shelved");
+pub const RECOMMENDED: Map<(TaskId, String), Recommendation> = Map::new("wr/");
 pub const STAGES: Map<TaskId, Stages> = Map::new("sg/");
 pub const FINISHED: Set<(AccountNumber, u64, TaskId)> = Set::new("f/");
 pub const FINISHED_BY_TIME: Map<(u64, TaskId), Status> = Map::new("fa/");
@@ -70,6 +74,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     AWAITED.table(),
     TELLING.table(),
     TOLD_OF.table(),
+    RECOMMENDED.table(),
     SHELVES.table(),
     SHELVED.table(),
     STAGES.table(),

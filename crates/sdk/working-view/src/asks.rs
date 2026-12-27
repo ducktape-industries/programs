@@ -1,5 +1,6 @@
 //! What waits on the reader, at the head of a list: a hand of cards with one told whole over it, or a
-//! line each. The view that keeps the list says what each asks and does what is pressed.
+//! line each. The view that keeps the list says what each asks, does what is pressed and draws under
+//! the one told what else it has of it.
 use std::cell::Cell;
 
 use view::design::{Hand, HandOver, Kind, Moves, Type, rem, space};
@@ -10,6 +11,7 @@ use crate::lists::{Look, Sizes};
 
 const CARD_RISES: f64 = 6.;
 const AN_ICON_FITS: Rems = rem(16.);
+const APART: Rems = rem(14.);
 
 pub const TOLD: &str = "asks-told";
 
@@ -172,14 +174,23 @@ impl<V> Clone for Asked<V> {
 
 impl<V> Copy for Asked<V> {}
 
+/// What the view that keeps the list draws under the one told, where nothing over the hand moves as it
+/// comes, and whether it is answered there: `Answer` steps back then, so one button leads.
+#[derive(Default)]
+pub struct Under {
+    pub drawn: Vec<AnyElement>,
+    pub leads: bool,
+}
+
 /// What stands at the head: the asks and how old each is, the hand over them, whether they are laid
-/// out, and the room their cards have.
+/// out, the room their cards have, and what stands under the one told.
 pub struct Asks<'a> {
     pub asks: &'a [Ask],
     pub ages: Vec<AnyElement>,
     pub hand: &'a AskedHand,
     pub laid: bool,
     pub room: Rems,
+    pub under: Under,
 }
 
 pub fn asks<V: 'static>(
@@ -343,8 +354,12 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
     };
     let goes = answer();
     let leads = shown.asks[at].answers.clone();
+    let kind = match shown.under.leads {
+        true => Kind::Outline,
+        false => Kind::Primary,
+    };
     let answer = design::button("asks-answer", "Answer", ladder, theme, answer())
-        .kind(Kind::Primary)
+        .kind(kind)
         .leads_to(leads.clone());
     let answer = div()
         .flex_none()
@@ -389,6 +404,9 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
         .flex_col()
         .child(cards)
         .child(design::pressed(waits, ladder));
+    let under = shown.under.drawn;
+    let under =
+        (!under.is_empty()).then(|| div().flex().flex_col().gap(APART).pt(APART).children(under));
     div()
         .flex()
         .flex_col()
@@ -396,6 +414,7 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
         .pb(sizes.under_asked)
         .child(words)
         .child(under_the_words)
+        .child(design::unfolded("asks-under-one", under))
 }
 
 fn cards<V: 'static>(

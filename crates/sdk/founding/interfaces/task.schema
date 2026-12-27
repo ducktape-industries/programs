@@ -118,6 +118,17 @@
       }
     ],
     [
+      "(u32, Open<Recommendation>)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "Open<Recommendation>"
+          ]
+        }
+      }
+    ],
+    [
       "(u32, Status, u64)",
       {
         "tuple": {
@@ -261,6 +272,25 @@
               [
                 "event",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AnswerPart",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "can_be_undone",
+                "bool"
               ]
             ]
           }
@@ -1235,6 +1265,11 @@
               30,
               "AwaitAlso",
               "Op__AwaitAlso"
+            ],
+            [
+              31,
+              "Recommend",
+              "Op__Recommend"
             ]
           ]
         }
@@ -1511,6 +1546,33 @@
               [
                 "at",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Recommend",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "link",
+                "String"
+              ],
+              [
+                "recommended",
+                "Option<Recommended>"
+              ],
+              [
+                "over",
+                "Option<Recommended>"
               ]
             ]
           }
@@ -1815,6 +1877,19 @@
       }
     ],
     [
+      "Open<Recommendation>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Stages>",
       {
         "sequence": {
@@ -2035,6 +2110,26 @@
               1,
               "Some",
               "Over"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Recommended>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Recommended"
             ]
           ]
         }
@@ -2413,6 +2508,29 @@
               [
                 "items",
                 "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(u32, Open<Recommendation>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(u32, Open<Recommendation>)>"
               ],
               [
                 "next",
@@ -3171,6 +3289,11 @@
               38,
               "LinkEnds",
               "Query__LinkEnds"
+            ],
+            [
+              39,
+              "Recommendations",
+              "Query__Recommendations"
             ]
           ]
         }
@@ -3684,6 +3807,25 @@
       }
     ],
     [
+      "Query__Recommendations",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tasks",
+                "Vec<u32>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__River",
       {
         "struct": {
@@ -3820,6 +3962,52 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Recommendation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "String"
+              ],
+              [
+                "recommended",
+                "Recommended"
+              ],
+              [
+                "at",
+                "Stamp"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Recommended",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "answer",
+                "String"
+              ],
+              [
+                "can_be_undone",
+                "bool"
+              ],
+              [
+                "parts",
+                "Vec<AnswerPart>"
+              ]
             ]
           }
         }
@@ -3965,6 +4153,11 @@
               29,
               "LinkEnds",
               "Reply__LinkEnds"
+            ],
+            [
+              30,
+              "Recommendations",
+              "Reply__Recommendations"
             ]
           ]
         }
@@ -4229,6 +4422,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Open<Panel>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Recommendations",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(u32, Open<Recommendation>)>"
             ]
           }
         }
@@ -4756,6 +4961,10 @@
                 "Vec<String>"
               ],
               [
+                "wr/",
+                "Recommendation"
+              ],
+              [
                 "sh/",
                 "()"
               ],
@@ -5046,6 +5255,19 @@
       }
     ],
     [
+      "Vec<(u32, Open<Recommendation>)>",
+      {
+        "sequence": {
+          "elements": "(u32, Open<Recommendation>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u32, Status, u64)>",
       {
         "sequence": {
@@ -5076,6 +5298,19 @@
       {
         "sequence": {
           "elements": "(u32, Wait)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<AnswerPart>",
+      {
+        "sequence": {
+          "elements": "AnswerPart",
           "length_range": {
             "end": 4294967295,
             "start": 0
