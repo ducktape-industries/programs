@@ -470,6 +470,77 @@ fn a_device_that_goes_takes_its_person_out_only_where_they_are_in_from_no_other(
     );
 }
 
+fn from(window: &str) -> Op {
+    Op::JoinFrom {
+        call: CALL.into(),
+        node: [7; 32],
+        window: window.into(),
+    }
+}
+
+fn gone(window: &str) -> Op {
+    Op::LeaveFrom {
+        call: CALL.into(),
+        window: window.into(),
+    }
+}
+
+#[test]
+fn a_window_that_goes_ends_no_call_its_device_joined_again_from_another_since() {
+    let mut line = Line::default();
+    line.start(ADA, &[]);
+    line.ok(ADA, from("first"));
+    line.ok(ADA, from("second"));
+    line.ok(ADA, gone("first"));
+    line.ok(ADA, gone("first"));
+    assert_eq!(line.call().joined, [ADA], "in it from the second");
+    assert_eq!(line.call().ended, None);
+    line.ok(ADA, gone("second"));
+    assert!(line.call().ended.is_some(), "the window she was in it from");
+}
+
+#[test]
+fn a_window_that_goes_takes_its_person_out_before_its_join_landed_too() {
+    let mut line = Line::default();
+    line.start(ADA, &[]);
+    line.ok(ADA, gone("first"));
+    assert!(line.call().ended.is_some(), "her Start was that window's");
+}
+
+#[test]
+fn a_window_that_goes_leaves_its_person_in_from_their_other_device() {
+    let mut line = Line::default();
+    line.start(ADA, &[BO]);
+    line.ok(BO, from("desk"));
+    line.send_from(1, BO, from("phone")).unwrap();
+    line.ok(BO, gone("desk"));
+    assert_eq!(line.call().joined, [ADA, BO]);
+    line.ok(BO, from("desk"));
+    line.ok(BO, gone("desk"));
+    assert_eq!(line.call().joined, [ADA, BO], "said of its second stay too");
+    line.send_from(1, BO, gone("phone")).unwrap();
+    assert_eq!(line.call().joined, [ADA]);
+}
+
+#[test]
+fn a_window_said_to_be_gone_late_takes_no_knock_back() {
+    let mut line = Line::default();
+    line.start(ADA, &[]);
+    line.ok(BO, Op::Knock { call: CALL.into() });
+    line.ok(BO, gone("first"));
+    assert_eq!(line.knocks().len(), 1, "still at the door");
+}
+
+#[test]
+fn a_windows_name_is_checked_before_anyone_is_in() {
+    let mut line = Line::default();
+    line.start(ADA, &[BO]);
+    for name in ["", "a window", &"w".repeat(crate::MAX_CALL_ID + 1)] {
+        assert_eq!(line.refused(BO, from(name)), code::INVALID_INPUT);
+    }
+    assert_eq!(line.call().joined, [ADA]);
+}
+
 #[test]
 fn the_last_one_out_ends_the_call_and_every_row_goes() {
     let mut line = Line::default();

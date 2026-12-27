@@ -204,6 +204,21 @@ pub(crate) fn leave_here() -> Op {
     Op::LeaveHere { call: call() }
 }
 
+pub(crate) fn join_from() -> Op {
+    Op::JoinFrom {
+        call: call(),
+        node: [7; 32],
+        window: "window-1".into(),
+    }
+}
+
+pub(crate) fn leave_from() -> Op {
+    Op::LeaveFrom {
+        call: call(),
+        window: "window-1".into(),
+    }
+}
+
 pub(crate) fn announced() -> Op {
     Op::Announced(subscriptions_contract::Announcement {
         n: 7,

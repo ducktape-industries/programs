@@ -137,7 +137,7 @@ pub(super) fn invite(
 }
 
 pub(super) fn link_control(view: &Huddle) -> (&'static str, &'static str, &'static str) {
-    match view.call.is_some() {
+    match view.call.is_some() | view.is_starting_a_call() {
         true => (COPY_LINK, LINK, words::COPY_LINK),
         false => ("huddle-start", START, words::START_CALL),
     }
@@ -154,6 +154,12 @@ pub(super) fn link_or_start(
 ) -> Stateful<Div> {
     let theme = *theme;
     let (id, icon, label) = link_control(view);
+    let press = cx.listener(
+        |view: &mut Huddle, _: &ClickEvent, _, cx| match view.call.is_some() {
+            true => view.copy_link(cx),
+            false => view.start_alone(cx),
+        },
+    );
     div()
         .id(id)
         .flex_none()
@@ -165,15 +171,14 @@ pub(super) fn link_or_start(
         .border_1()
         .border_color(theme.border_strong)
         .text_color(theme.foreground)
-        .hover(move |style| style.bg(theme.surface))
         .role(Role::Button)
-        .focusable()
-        .on_click(cx.listener(
-            |view: &mut Huddle, _: &ClickEvent, _, cx| match view.call.is_some() {
-                true => view.copy_link(cx),
-                false => view.start_alone(cx),
-            },
-        ))
+        .map(|button| match view.is_starting_a_call() {
+            true => button.opacity(0.5).aria_disabled(true),
+            false => button
+                .hover(move |style| style.bg(theme.surface))
+                .focusable()
+                .on_click(press),
+        })
         .child(design::done_icon(
             icon,
             words::LINK_COPIED,

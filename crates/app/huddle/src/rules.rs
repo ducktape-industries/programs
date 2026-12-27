@@ -15,7 +15,7 @@ use crate::heard::announce_progress;
 use awaits_contract::WorkEnd;
 
 use crate::state::{
-    ANSWERED, ANSWERS, ASKS, CALLS, DEVICES, HERE, KNOCKS, MINE, OUT, PLACES, PUBLIC, spot,
+    ANSWERED, ANSWERS, ASKS, CALLS, DEVICES, HERE, KNOCKS, MINE, OUT, PLACES, PUBLIC, WINDOWS, spot,
 };
 use crate::{
     Answer, Ask, Asking, Call, Invitee, KNOCK_MS, Knock, Knocker, LET_IN_MS, MAX_CALL_ID,
@@ -40,7 +40,7 @@ fn started(
     invited: Vec<u64>,
     now: u64,
 ) -> Result<Vec<u64>, Error> {
-    valid_id(&id)?;
+    valid_id("a call id", &id)?;
     if let Some(there) = CALLS.get(ctx, &id)? {
         return Err(already_exists(taken(&id, &there, me)));
     }
@@ -241,6 +241,24 @@ pub(crate) fn join(
     Ok(())
 }
 
+pub(crate) fn join_from(
+    ctx: &ExecCtx,
+    me: u64,
+    id: String,
+    node: [u8; 32],
+    window: String,
+) -> Result<(), Error> {
+    valid_id("a window's name", &window)?;
+    let device = ctx.env().signer()?;
+    join(ctx, me, id.clone(), Some(node))?;
+    let row = (id, me);
+    let mut windows = WINDOWS.get(ctx, &row)?.unwrap_or_default();
+    windows.retain(|(joined, _)| *joined != device);
+    windows.push((device, window));
+    WINDOWS.put(ctx, &row, &windows);
+    Ok(())
+}
+
 pub(crate) fn leave(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), Error> {
     let mut call = open(ctx, &id)?;
     if call.over() {
@@ -290,7 +308,30 @@ pub(crate) fn leave_here(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result
         return leave(ctx, me, id, now);
     }
     DEVICES.put(ctx, &row, &devices);
+    let mut windows = WINDOWS.get(ctx, &row)?.unwrap_or_default();
+    windows.retain(|(joined, _)| *joined != device);
+    WINDOWS.put(ctx, &row, &windows);
     Ok(())
+}
+
+pub(crate) fn leave_from(
+    ctx: &ExecCtx,
+    me: u64,
+    id: String,
+    window: String,
+    now: u64,
+) -> Result<(), Error> {
+    let device = ctx.env().signer()?;
+    let row = (id.clone(), me);
+    let devices = DEVICES.get(ctx, &row)?.unwrap_or_default();
+    let windows = WINDOWS.get(ctx, &row)?.unwrap_or_default();
+    let joined_from = windows.iter().find(|(joined, _)| *joined == device);
+    let is_from_another = joined_from.is_some_and(|(_, last)| *last != window);
+    let is_gone_already = is_from_another || !devices.contains(&device);
+    match is_gone_already {
+        true => Ok(()),
+        false => leave_here(ctx, me, id, now),
+    }
 }
 
 pub(crate) fn take_out(
@@ -554,7 +595,7 @@ pub(crate) fn run_out(ctx: &ExecCtx, id: String, account: u64, booked: Ask) -> R
 
 /// A call id as a room and a link segment take it: 1 to [`MAX_CALL_ID`]
 /// bytes of ASCII letters, digits, `-` and `_` (what the view SDK's `fresh_id` mints).
-fn valid_id(id: &str) -> Result<(), Error> {
+fn valid_id(what: &str, id: &str) -> Result<(), Error> {
     let fits = (1..=MAX_CALL_ID).contains(&id.len());
     let plain = id
         .bytes()
@@ -562,7 +603,7 @@ fn valid_id(id: &str) -> Result<(), Error> {
     match fits && plain {
         true => Ok(()),
         false => Err(invalid(format!(
-            "a call id is 1 to {MAX_CALL_ID} letters, digits, - and _"
+            "{what} is 1 to {MAX_CALL_ID} letters, digits, - and _"
         ))),
     }
 }
@@ -815,6 +856,7 @@ fn stand(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
     through_any(ctx, id, account);
     MINE.remove(ctx, &(account, call.started, id.to_owned()));
     DEVICES.remove(ctx, &(id.to_owned(), account));
+    WINDOWS.remove(ctx, &(id.to_owned(), account));
 }
 
 fn tell_door(ctx: &ExecCtx, id: &str, call: &Call) -> Result<(), Error> {

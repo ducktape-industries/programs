@@ -156,7 +156,7 @@ pub struct Huddle {
     #[serde(skip)]
     pub(crate) screen_hosted: bool,
     #[serde(skip)]
-    pub(crate) agent_hosted: Option<bool>,
+    pub(crate) agent_hosted: bool,
     #[serde(skip)]
     pub(crate) speech: view::Running,
     #[serde(skip)]
@@ -196,6 +196,8 @@ pub struct Huddle {
     /// The call the room is in.
     #[serde(skip)]
     pub(crate) call: Option<Call>,
+    #[serde(skip)]
+    pub(crate) window: Option<String>,
     #[serde(skip)]
     pub(crate) lend: Option<call::Lend>,
     /// The call you stand at the door of: a link to a call you were not
@@ -306,9 +308,8 @@ impl View for Huddle {
             let hosted = hosted.ok().flatten();
             let hosts = |has: fn(&Hosted) -> bool| hosted.as_ref().is_some_and(has);
             view.screen_hosted = hosts(|hosted| hosted.draws(NodeKind::Screen));
-            view.agent_hosted = Some(hosts(|hosted| {
-                hosted.has(VoiceLendRoom::KIND) && hosted.has(FramingGiven::KIND)
-            }));
+            view.agent_hosted =
+                hosts(|hosted| hosted.has(VoiceLendRoom::KIND) && hosted.has(FramingGiven::KIND));
             cx.notify();
         })
         .detach();
@@ -826,8 +827,7 @@ impl Huddle {
         self.monitor = false;
         self.menu = None;
         self.count_seconds(cx);
-        cx.host()
-            .notify::<HostTitle>(words::in_the_room(self.people_here()));
+        self.titles_the_room(cx);
         cx.notify();
     }
 
@@ -966,23 +966,30 @@ impl Huddle {
         self.close_menu(cx)
     }
 
-    /// `kind`'s pick set to `id` (`None`: the system's default): its piece
-    /// opens again on it, and a microphone or a speaker picked ends the
-    /// live loop and a recording, as muting does.
     fn set_pick(&mut self, kind: Kind, id: Option<String>) {
         match kind {
             Kind::Camera => {
+                let is_another = self.camera != id;
                 self.camera = id;
-                self.camera_state = MediaState::default();
-                return;
+                if is_another {
+                    self.camera_state = MediaState::default();
+                }
             }
-            Kind::Microphone => self.microphone = id,
-            Kind::Speaker => self.speaker = id,
-            Kind::Person => return,
+            Kind::Microphone => {
+                let is_another = self.microphone != id;
+                self.microphone = id;
+                self.monitor = false;
+                if is_another {
+                    self.mic_state = MediaState::default();
+                    self.recording_since = None;
+                }
+            }
+            Kind::Speaker => {
+                self.speaker = id;
+                self.monitor = false;
+            }
+            Kind::Person => {}
         }
-        self.mic_state = MediaState::default();
-        self.monitor = false;
-        self.recording_since = None;
     }
 
     /// The rows of menu `which`: each kind's devices in turn, in its order.

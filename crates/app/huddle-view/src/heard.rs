@@ -58,8 +58,8 @@ fn moved(view: &Huddle) -> Option<Said> {
     let moved = call.moved.as_ref()?;
     let name = view.name_read(moved.who)?;
     let said = match moved.what {
-        call::Move::Came => words::came(&name, call.count()),
-        call::Move::Left => words::left(&name, call.count()),
+        call::Move::Came => words::came(&name, call.count_besides(moved.who) + 1),
+        call::Move::Left => words::left(&name, call.count_besides(moved.who)),
         call::Move::Shares => words::shares(&name),
         call::Move::SharesNoMore => words::shares_no_more(&name),
         call::Move::AgentCame => words::agent_came(&name),

@@ -172,6 +172,7 @@ fn active(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Them
 fn public(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Div {
     let head = design::section_head("huddle-public-head", "Public huddles", ladder, theme);
     let rows: Vec<_> = (view.entry.rooms.iter().flat_map(Paged::rows))
+        .filter(|room| !view.entry.leaving.contains(&room.id))
         .map(|room| room_row(view, room, cx, ladder, theme))
         .collect();
     div()
@@ -190,11 +191,12 @@ fn room_row(
 ) -> Stateful<Div> {
     let id = room.id.clone();
     let creator = view.name(room.creator);
-    let title = (room.title.clone()).unwrap_or_else(|| format!("{creator}'s huddle"));
+    let title = (room.title.clone()).unwrap_or_else(|| words::room_title(None, &creator));
     let caption = format!("{creator} · {} joined", room.participants);
     let touch = ladder.touch;
+    let held = Held::Public(room.clone());
     let join = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
-        let (id, held) = (id.clone(), Held::Public);
+        let (id, held) = (id.clone(), held.clone());
         prepare(view, Intent::Join { id, held }, touch, window, cx);
     });
     let id = format!("huddle-public-join-{}", room.id);
@@ -209,7 +211,7 @@ fn room_row(
             .child(design::row_caption(caption, ladder, theme)),
         )
         .child(
-            design::button(id, "Join", ladder, theme, join)
+            design::button(id, words::JOIN, ladder, theme, join)
                 .named(name)
                 .enabled(view.session.account.is_some()),
         )
@@ -222,10 +224,11 @@ fn standing(
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
     let rooms = view.entry.rooms.as_ref();
-    let loading = reading(rooms);
+    let comes_after_a_leave = view.session.connected & rooms.is_none();
+    let loading = comes_after_a_leave | reading(rooms);
     let line = match rooms {
+        _ if loading => words::READING_ROOMS,
         None => "Connect to browse public huddles.",
-        Some(_) if loading => words::READING_ROOMS,
         Some(rooms) if matches!(rooms.further(), Further::Refused(_)) => return None,
         Some(rooms) => match rooms.failed().or(rooms.refused()) {
             Some(refusal) => {

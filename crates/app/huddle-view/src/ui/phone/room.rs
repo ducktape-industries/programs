@@ -126,7 +126,7 @@ fn link_or_start(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    let (id, glyph, name) = match view.call.is_some() {
+    let (id, glyph, name) = match view.call.is_some() | view.is_starting_a_call() {
         true => (COPY_LINK, LINK, words::COPY_LINK),
         false => ("huddle-start", START, words::START_CALL),
     };
@@ -145,6 +145,7 @@ fn link_or_start(
         theme,
         press,
     )
+    .enabled(!view.is_starting_a_call())
 }
 
 fn card(
@@ -429,12 +430,15 @@ fn tile(
         .children((view.speaks().filter(|_| !off)).map(|speaks| people::ring(speaks, theme)))
         .when(alone, |tile| {
             tile.child(parts::chip(view, speaking, ladder, theme))
-                .when(!view.away(), |tile| tile.child(solo(view, ladder)))
+                .children(
+                    ((view.said_with_no_one_heard()).filter(|_| !view.away()))
+                        .map(|alone| solo(alone, ladder)),
+                )
         })
 }
 
 /// The room says when no one else is in it.
-fn solo(view: &Huddle, ladder: &Ladder) -> Div {
+fn solo(alone: String, ladder: &Ladder) -> Div {
     div()
         .map(|line| match ladder.narrow {
             true => line.relative().mt_auto().p(design::space::SM),
@@ -456,7 +460,7 @@ fn solo(view: &Huddle, ladder: &Ladder) -> Div {
                 .text_color(white())
                 .text_type(ladder.caption)
                 .text_center()
-                .child(words::solo(view.call.is_some())),
+                .child(alone),
         )
 }
 

@@ -2,13 +2,13 @@
 use std::collections::BTreeSet;
 
 use crate::{Huddle, Screen, words};
-use huddle_contract::{Place, Which};
+use huddle_contract::{Place, PublicRoom, Which};
 use view::Paged;
 use view::prelude::*;
 
 #[derive(Default)]
 pub(crate) struct Entry {
-    pub(crate) rooms: Option<Paged<huddle_contract::PublicRoom, Huddle>>,
+    pub(crate) rooms: Option<Paged<PublicRoom, Huddle>>,
     active: Reread<Vec<huddle_contract::Listed>>,
     /// The calls whose Leave has not ended yet: `active` still counts you in them.
     pub(crate) leaving: BTreeSet<String>,
@@ -41,9 +41,9 @@ pub(crate) enum Intent {
 }
 
 /// How a huddle to join is held, by which its check names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Held {
-    Public,
+    Public(PublicRoom),
     Room,
     Thread,
     /// One you are in, started by this account.
@@ -68,8 +68,7 @@ impl Huddle {
         self.hang_up(cx);
         self.leave_door(cx);
         self.entry.intent = Some(intent);
-        self.screen = Screen::Check;
-        self.follow_entry(cx);
+        self.turns_to_a_check(cx);
         self.list(cx);
         cx.notify();
     }
@@ -86,14 +85,19 @@ impl Huddle {
         }
     }
 
-    /// What a press of the check's way in does, as its title and its button both say it.
+    pub(crate) fn turns_to_a_check(&mut self, cx: &mut Context<Self>) {
+        self.call_note = None;
+        self.screen = Screen::Check;
+        self.follow_entry(cx);
+    }
+
     pub(crate) fn way_in(&self) -> String {
         match &self.entry.intent {
             None | Some(Intent::Private) => words::START_PRIVATE.to_owned(),
             Some(Intent::NewPublic) => words::START_PUBLIC.to_owned(),
             Some(Intent::Place(place)) => words::start_in(place),
             Some(Intent::Join { held, .. }) => match held {
-                Held::Public => words::JOIN_PUBLIC.to_owned(),
+                Held::Public(room) => words::join_room(&self.room_title(room)),
                 Held::Room => words::JOIN_IN_ROOM.to_owned(),
                 Held::Thread => words::JOIN_IN_THREAD.to_owned(),
                 Held::Yours(caller) => words::return_to(&self.name(*caller)),
@@ -101,18 +105,33 @@ impl Huddle {
         }
     }
 
+    pub(crate) fn room_title(&self, room: &PublicRoom) -> String {
+        words::room_title(room.title.as_deref(), &self.name(room.creator))
+    }
+
     /// [`way_in`](Self::way_in) as the check draws it: nothing while the name in it is being read.
     pub(crate) fn way_in_drawn(&self) -> String {
-        let caller = match &self.entry.intent {
-            Some(Intent::Join {
-                held: Held::Yours(caller),
-                ..
-            }) => Some(*caller),
-            _ => None,
+        let named = match &self.entry.intent {
+            Some(Intent::Join { held, .. }) => match held {
+                Held::Yours(caller) => Some(*caller),
+                Held::Public(room) => Some(room.creator),
+                Held::Room | Held::Thread => None,
+            },
+            Some(Intent::Private | Intent::NewPublic | Intent::Place(_)) | None => None,
         };
-        match caller.is_some_and(|caller| self.name_read(caller).is_none()) {
+        match named.is_some_and(|account| self.name_read(account).is_none()) {
             true => String::new(),
             false => self.way_in(),
+        }
+    }
+
+    pub(crate) fn way_in_on_the_button(&self) -> String {
+        match &self.entry.intent {
+            Some(Intent::Join {
+                held: Held::Public(_),
+                ..
+            }) => words::JOIN.to_owned(),
+            _ => self.way_in_drawn(),
         }
     }
 
@@ -128,7 +147,9 @@ impl Huddle {
             self.entry.active = Reread::default();
             return;
         }
-        if self.screen != Screen::Entry {
+        let still_counts_you_in_what_you_left = !self.entry.leaving.is_empty();
+        let is_drawn = self.screen == Screen::Entry;
+        if still_counts_you_in_what_you_left | !is_drawn {
             if let Some(rooms) = &mut self.entry.rooms {
                 rooms.rest();
             }
@@ -170,7 +191,7 @@ impl Huddle {
     }
 }
 
-fn public_rooms(cx: &mut Context<Huddle>) -> Paged<huddle_contract::PublicRoom, Huddle> {
+fn public_rooms(cx: &mut Context<Huddle>) -> Paged<PublicRoom, Huddle> {
     Paged::new(
         |reading, after| {
             let page = reading.host().query(huddle_contract::ask::PublicRooms {

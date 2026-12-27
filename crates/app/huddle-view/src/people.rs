@@ -11,7 +11,7 @@ use view::{Div, Stateful, accesskit, relative};
 use huddle_contract::words::Fragment;
 
 use crate::Huddle;
-use crate::call::{Lend, LendStage, Piece};
+use crate::call::{Call, Lend, LendStage, Piece};
 use crate::look::{self, SPEAKING, black, glass, white};
 use crate::ui::{STRIP_ROOM, f};
 use crate::words;
@@ -139,7 +139,7 @@ pub(crate) fn agents(
     });
     let mine = match &view.lend {
         Some(lend) => Some(your_agent(lend, compact, cx, theme).into_any_element()),
-        None if has_no_voice & view.speech.runs() => {
+        None if has_no_voice & view.speech.runs() & view.agent_hosted => {
             Some(call_agent(call.is_some(), cx, theme).into_any_element())
         }
         None => None,
@@ -518,11 +518,23 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
         .map(|call| call.order())
         .unwrap_or_default();
     others.sort_unstable();
-    let line = |key: String, face: Div, name: String| {
+    let not_heard = (view.call.as_ref()).map_or_else(Vec::new, Call::joined_and_not_heard);
+    let line = |key: String, face: Div, name: String, missing: Option<&'static str>| {
+        let read = match missing {
+            Some(missing) => format!("{name}, {}", missing.to_lowercase()),
+            None => name.clone(),
+        };
+        let missing = missing.map(|missing| {
+            div()
+                .flex_none()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(missing)
+        });
         div()
             .id(SharedString::from(format!("huddle-here-{key}")))
             .role(Role::ListItem)
-            .aria_label(name.clone())
+            .aria_label(read)
             .map(|line| design::tall(line, ladder.row, ladder))
             .flex_none()
             .px(design::space::MD)
@@ -532,12 +544,17 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
             .text_type(ladder.body)
             .child(face)
             .child(div().min_w_0().truncate().child(name))
+            .children(missing)
     };
     let faces = view.accounts.faces();
-    let seen: Vec<_> = (others.into_iter())
-        .map(|who| {
+    let connected = others.into_iter().map(|who| (who, None));
+    let why = view.hears_the_call().then_some(words::NOT_CONNECTED);
+    let missing = not_heard.into_iter().map(|who| (who, why));
+    let seen: Vec<_> = (connected.chain(missing))
+        .map(|(who, missing)| {
             let face = design::face(faces.of(who), ladder.avatar, theme);
-            view.once_named(line(who.to_string(), face, view.name(who)), who)
+            let line = line(who.to_string(), face, view.name(who), missing);
+            view.once_named(line, who)
         })
         .collect();
     let yours = match view.session.account {
@@ -551,5 +568,5 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
         .flex()
         .flex_col()
         .children(seen)
-        .child(line("you".to_owned(), yours, words::YOU.to_owned()))
+        .child(line("you".to_owned(), yours, words::YOU.to_owned(), None))
 }

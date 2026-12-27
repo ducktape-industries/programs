@@ -28,8 +28,15 @@ pub(crate) fn public_rooms(count: usize) -> String {
     }
 }
 
+pub(crate) const JOIN: &str = "Join";
 pub(crate) fn join_room(title: &str) -> String {
     format!("Join {title}")
+}
+pub(crate) fn room_title(title: Option<&str>, creator: &str) -> String {
+    match title {
+        Some(title) => format!("{title} by {creator}"),
+        None => format!("{creator}'s huddle"),
+    }
 }
 
 /// The window's title in the room: just you, or how many are in it.
@@ -101,7 +108,6 @@ pub(crate) const TO_JOIN: &str = "start or join a huddle";
 /// Into the room, by what a press there starts or joins.
 pub(crate) const START_PUBLIC: &str = "Start a public huddle";
 pub(crate) const START_PRIVATE: &str = "Start a private huddle";
-pub(crate) const JOIN_PUBLIC: &str = "Join a public huddle";
 pub(crate) const JOIN_IN_ROOM: &str = "Join the huddle in the room";
 pub(crate) const JOIN_IN_THREAD: &str = "Join the huddle in the thread";
 pub(crate) fn start_in(place: &huddle_contract::Place) -> String {
@@ -126,6 +132,15 @@ pub(crate) fn solo(call: bool) -> &'static str {
         true => "Only you are here. Invite someone, or copy the link.",
     }
 }
+
+pub(crate) fn not_connected_yet(names: &[String]) -> Option<String> {
+    let are = match names {
+        [_] => "is",
+        _ => "are",
+    };
+    listed(names).map(|names| format!("{names} joined, but {are} not connected yet."))
+}
+pub(crate) const NOT_CONNECTED: &str = "Not connected";
 
 /// What fixes a device's trouble.
 pub(crate) const OPEN_SETTINGS: &str = "Open Settings";
@@ -156,9 +171,6 @@ fn named(device: Device) -> &'static str {
 pub(crate) const UNSUPPORTED: &str = "No camera or microphone in this build";
 pub(crate) const UNSUPPORTED_DETAIL: &str = "This copy of Ducktape was built without camera and \
      microphone support, so a huddle has nothing to carry. Install a full build.";
-
-pub(crate) const AGENT_NEEDS_UPDATE: &str =
-    "This app is too old to call an agent into a huddle: update it and call again";
 
 /// The room's clock, and who is in the room.
 pub(crate) fn in_room(clock: &str, people: usize) -> String {

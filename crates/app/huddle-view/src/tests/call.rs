@@ -36,6 +36,8 @@ const BO: u64 = 3;
 const MINTED: &str = "call-18181818181818181818181818181818";
 const ADAS: &str = "call-ada";
 
+const WINDOW: &str = "window-18181818181818181818181818181818";
+
 const KNOCK_SECS: u64 = huddle::KNOCK_MS / 1000;
 
 /// The chain as the view reads it, the ops it sent, and the feeds the test
@@ -72,10 +74,25 @@ fn run(chain: &MockHost, now: u64, who: u64, op: Op) -> Result<(), view::host::E
 
 /// How the view joins `call` on the node [`hosted`] is connected to.
 fn joined(call: &str) -> Op {
-    Op::JoinThrough {
+    Op::JoinFrom {
         call: call.into(),
         node: [7; 32],
+        window: WINDOW.into(),
     }
+}
+
+fn gone_from(call: &str) -> Op {
+    Op::LeaveFrom {
+        call: call.into(),
+        window: WINDOW.into(),
+    }
+}
+
+fn named(call: &str) -> Result<crate::call::Named, view::host::Error> {
+    Ok(crate::call::Named {
+        call: call.into(),
+        window: WINDOW.into(),
+    })
 }
 
 /// The view open in the desk's pane, the reader seated, over a chain with
@@ -300,7 +317,7 @@ impl Line {
     fn joins(&self) -> usize {
         let sent = self.sent.borrow();
         sent.iter()
-            .filter(|op| matches!(op, Op::Join { .. } | Op::JoinThrough { .. }))
+            .filter(|op| matches!(op, Op::Join { .. } | Op::JoinFrom { .. }))
             .count()
     }
 
@@ -934,10 +951,8 @@ fn a_shared_screens_sound_plays_while_its_track_is_up() {
     assert_eq!(line.pieces().voices, ["mic/2"]);
 }
 
-/// A second microphone track up turns "only you" into "· 2": a voice for
-/// them, a tile with their face, and with their camera up their picture.
 #[test]
-fn a_second_voice_turns_only_you_into_two() {
+fn someone_who_joined_is_counted_and_named_before_their_voice_is_up() {
     let mut line = line(false);
     line.block(
         ADA,
@@ -951,7 +966,18 @@ fn a_second_voice_turns_only_you_into_two() {
     let tracks = line.tracks();
     // your own track, announced to you too, is not another person
     line.arrives(&tracks, ME);
-    assert!(line.cx.has_text("00:00 \u{b7} only you"));
+    assert!(line.cx.has_text("00:00 \u{b7} 2"), "{:?}", line.cx.texts());
+    assert!(line.cx.find("huddle-solo").is_none(), "you connect yet");
+    let key = mic(&line);
+    line.tell(&key, up());
+    let not_connected = "ada joined, but is not connected yet.";
+    assert!(line.cx.has_text(not_connected), "{:?}", line.cx.texts());
+    line.cx.simulate_click("huddle-count");
+    assert_eq!(
+        line.cx.interactivity("huddle-here-2").aria.label.as_deref(),
+        Some("ada, not connected")
+    );
+    line.cx.simulate_key_down("huddle-menu", "escape");
     line.arrives(&tracks, ADA);
     assert!(line.cx.has_text("00:00 \u{b7} 2"), "{:?}", line.cx.texts());
     assert!(line.cx.find("huddle-solo").is_none(), "not alone");
@@ -964,10 +990,13 @@ fn a_second_voice_turns_only_you_into_two() {
         line.cx.interactivity("huddle-count").aria.label.as_deref(),
         Some("2 in the huddle")
     );
-    // she goes: only you again
     line.announce(&tracks, "mic/2".into(), ADA, false);
-    assert!(line.cx.has_text("00:00 \u{b7} only you"));
     assert!(line.pieces().voices.is_empty());
+    assert!(line.cx.has_text(not_connected), "her way broke");
+    line.block(ADA, Op::Leave { call: ADAS.into() });
+    assert!(line.cx.has_text("00:00 \u{b7} only you"), "she left");
+    let alone = "Only you are here. Invite someone, or copy the link.";
+    assert!(line.cx.has_text(alone), "{:?}", line.cx.texts());
 }
 
 /// The main tile (the stage's first) goes to who speaks and stays theirs
@@ -1073,6 +1102,45 @@ fn a_phones_count_opens_the_names_of_everyone_here() {
     line.cx.simulate_back();
     assert!(line.cx.find("huddle-here").is_none());
     assert!(line.cx.find("huddle-more").is_some(), "still in the call");
+}
+
+#[test]
+fn what_an_ended_call_said_is_not_on_the_check_of_the_next() {
+    for touch in [false, true] {
+        for next in ["huddle-create-public", "huddle-check-private"] {
+            let (mut line, tracks, _) = in_adas_call(touch);
+            line.block(ADA, Op::End { call: ADAS.into() });
+            tracks.refuse("not_granted", "the grant was taken back");
+            line.cx.run_until_parked();
+            assert!(line.cx.has_text("The call ended."));
+            line.cx.simulate_click(next);
+            line.cx.run_until_parked();
+            assert!(line.cx.find("huddle-join").is_some());
+            assert!(!line.cx.has_text("The call ended."), "{next}");
+        }
+    }
+}
+
+#[test]
+fn what_an_ended_call_said_is_not_at_the_door_of_the_next() {
+    const BOS: &str = "call-bo";
+    for touch in [false, true] {
+        let (mut line, tracks, _) = in_adas_call(touch);
+        line.block(ADA, Op::End { call: ADAS.into() });
+        tracks.refuse("not_granted", "the grant was taken back");
+        line.cx.run_until_parked();
+        assert!(line.cx.has_text("The call ended."));
+        let alone = Op::Start {
+            call: BOS.into(),
+            invited: vec![],
+        };
+        line.block(BO, alone);
+        line.route.send(format!("call/{BOS}"));
+        line.cx.run_until_parked();
+        let texts = line.cx.texts();
+        assert!(line.cx.find("huddle-door").is_some(), "{texts:?}");
+        assert!(!line.cx.has_text("The call ended."), "{texts:?}");
+    }
 }
 
 /// The node ends the room's track list `not_granted` (the caller ended
@@ -1588,7 +1656,7 @@ fn the_host_holds_your_leave_as_long_as_you_are_in_a_call() {
     assert_eq!(farewell(&line), None, "a ring is no call you are in");
     line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
     line.cx.run_until_parked();
-    assert_eq!(farewell(&line), Some(Op::LeaveHere { call: ADAS.into() }));
+    assert_eq!(farewell(&line), Some(gone_from(ADAS)));
     line.cx.simulate_click("huddle-leave");
     line.cx.run_until_parked();
     assert_eq!(farewell(&line), None, "you left it yourself");
@@ -1612,10 +1680,11 @@ fn a_start_landing_after_you_left_says_leave() {
     let leave = Op::Leave {
         call: MINTED.into(),
     };
-    let here = Op::LeaveHere {
-        call: MINTED.into(),
-    };
-    assert_eq!(farewell(&line), Some(here), "it is held before Start lands");
+    assert_eq!(
+        farewell(&line),
+        Some(gone_from(MINTED)),
+        "it is held before Start lands"
+    );
     line.cx.update(&view, |view, _, cx| view.leave(cx));
     line.cx.run_until_parked();
     assert_eq!(farewell(&line), None, "taken back once the Leave landed");
@@ -2375,7 +2444,7 @@ fn a_link_to_no_call_leaves_the_one_you_are_starting_to_start() {
     line.route.send("call/nowhere".into());
     line.cx.run_until_parked();
     line.cx.update(&line.view, |view, _, cx| {
-        view.start_minted(start, crate::call::Start::Public, Ok("mine".into()), cx);
+        view.start_minted(start, crate::call::Start::Public, named("mine"), cx);
     });
     line.cx.run_until_parked();
     let id = line.cx.update(&line.view, |view, _, _| {
@@ -2392,12 +2461,12 @@ fn an_obsolete_minted_id_cannot_submit_into_a_new_start() {
         .update(&line.view, |view, _, cx| view.leave_room(cx));
     let new = pending_public_start(&mut line);
     line.cx.update(&line.view, |view, _, cx| {
-        view.start_minted(old, crate::call::Start::Public, Ok("obsolete".into()), cx);
+        view.start_minted(old, crate::call::Start::Public, named("obsolete"), cx);
     });
     line.cx.run_until_parked();
     assert!(line.cx.host().requests::<Submit<Calls>>().is_empty());
     line.cx.update(&line.view, |view, _, cx| {
-        view.start_minted(new, crate::call::Start::Public, Ok("current".into()), cx);
+        view.start_minted(new, crate::call::Start::Public, named("current"), cx);
     });
     line.cx.run_until_parked();
     assert_eq!(
@@ -2420,7 +2489,7 @@ fn an_obsolete_success_leaves_only_its_own_call() {
         view.start_minted(
             old.clone(),
             crate::call::Start::Public,
-            Ok("obsolete".into()),
+            named("obsolete"),
             cx,
         );
     });
@@ -2454,7 +2523,7 @@ fn changing_principal_cancels_pending_start_without_using_the_new_signer() {
         view.start_minted(
             old.clone(),
             crate::call::Start::Public,
-            Ok("obsolete".into()),
+            named("obsolete"),
             cx,
         );
         view.start_finished(old, "obsolete".into(), view::Ended::Applied(Vec::new()), cx);
@@ -2678,9 +2747,10 @@ fn a_call_names_the_node_the_app_is_on_and_the_next_one_once_it_moves() {
         endpoint: "https://second.example".into(),
     });
     line.cx.run_until_parked();
-    let moved = Op::JoinThrough {
+    let moved = Op::JoinFrom {
         call: ADAS.into(),
         node: [8; 32],
+        window: WINDOW.into(),
     };
     assert_eq!(line.sent.borrow().as_slice(), [joined(ADAS), moved]);
 }
@@ -2954,13 +3024,20 @@ fn an_invite_refused_once_you_are_in_another_call_says_nothing_there() {
     });
 }
 
+fn app_calls_agents(line: &mut Line, does: bool) {
+    line.cx.update(&line.view, |view, _, cx| {
+        view.agent_hosted = does;
+        cx.notify();
+    });
+    line.cx.run_until_parked();
+}
+
 fn calls_an_agent(line: &mut Line, route: &str) {
     line.route.send(route.into());
     line.cx.run_until_parked();
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();
-    line.cx
-        .update(&line.view, |view, _, _| view.agent_hosted = Some(true));
+    app_calls_agents(line, true);
     line.cx.simulate_click("huddle-call-agent");
     line.cx.run_until_parked();
 }
@@ -3175,33 +3252,15 @@ fn an_agent_called_into_a_channels_call_asks_in_its_start_posts_thread() {
 }
 
 #[test]
-fn calling_an_agent_on_a_host_too_old_for_its_words_asks_for_an_update() {
+fn an_agent_is_offered_only_where_the_app_can_call_one_and_while_speech_runs() {
     let mut line = line(false);
     line.route.send("place/lobby/7".into());
     line.cx.run_until_parked();
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();
-    line.cx
-        .update(&line.view, |view, _, _| view.agent_hosted = Some(false));
-    line.cx.simulate_click("huddle-call-agent");
-    line.cx.run_until_parked();
-    assert!(
-        line.cx
-            .host()
-            .requests::<view::methods::VoiceLendRoom>()
-            .is_empty()
-    );
-    let note = line.cx.update(&line.view, |view, _, _| view.note());
-    assert_eq!(note.as_deref(), Some(crate::words::AGENT_NEEDS_UPDATE));
-}
-
-#[test]
-fn an_agent_is_called_into_a_huddle_only_while_speech_runs() {
-    let mut line = line(false);
-    line.route.send("place/lobby/7".into());
-    line.cx.run_until_parked();
-    line.cx.simulate_click("huddle-join");
-    line.cx.run_until_parked();
+    app_calls_agents(&mut line, false);
+    assert!(line.cx.find("huddle-call-agent").is_none());
+    app_calls_agents(&mut line, true);
     assert!(line.cx.find("huddle-call-agent").is_some());
     line.cx.host().runs(&[]);
     line.cx.run_until_parked();

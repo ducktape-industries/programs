@@ -76,18 +76,18 @@ fn a_huddle_you_left_is_not_offered_again_while_the_leave_is_on_its_way() {
     line.wrote();
     assert!(line.cx.find("huddle-check-private").is_some());
     assert!(!is_offered_again(&line), "{:?}", line.cx.texts());
-    line.cx
-        .host()
-        .handle::<Submit<Calls>>(|_| Ok(view::testing::applied(Vec::new())));
-    line.cx.host().answer_held::<Submit<Calls>>();
-    line.cx.run_until_parked();
-    assert!(!is_offered_again(&line), "{:?}", line.cx.texts());
     line.block(
         ME,
         Op::Leave {
             call: MINTED.into(),
         },
     );
+    assert!(!is_offered_again(&line), "{:?}", line.cx.texts());
+    line.cx
+        .host()
+        .handle::<Submit<Calls>>(|_| Ok(view::testing::applied(Vec::new())));
+    line.cx.host().answer_held::<Submit<Calls>>();
+    line.cx.run_until_parked();
     assert!(!is_offered_again(&line), "{:?}", line.cx.texts());
 }
 
@@ -146,6 +146,7 @@ fn calling_an_agent_stands_in_its_place_before_the_call_has_started() {
     let mut line = line(false);
     line.cx.host().never::<Submit<Calls>>();
     joined_in_the_lobby(&mut line);
+    app_calls_agents(&mut line, true);
     assert!(disabled(&line.cx, "huddle-call-agent"));
     line.cx
         .host()
@@ -206,6 +207,79 @@ fn says_what_a_press_does(line: &mut Line, words: &str) {
     assert!(line.cx.find("huddle-join").is_some());
 }
 
+fn names_the_public_huddle(line: &mut Line, title: &str) {
+    line.cx.run_until_parked();
+    assert!(line.cx.has_text(title), "{:?}", line.cx.texts());
+    let button = line.cx.interactivity("huddle-join");
+    assert_eq!(button.aria.label.as_deref(), Some(title));
+}
+
+#[test]
+fn a_public_huddle_is_named_with_who_opened_it_before_it_is_joined() {
+    for touch in [false, true] {
+        let mut line = line(touch);
+        let start = Op::StartPublic {
+            call: ADAS.into(),
+            title: Some("The evening round".into()),
+        };
+        line.block(ADA, start);
+        browsing(&mut line);
+        line.cx
+            .simulate_click(&format!("huddle-public-join-{ADAS}"));
+        names_the_public_huddle(&mut line, "Join The evening round by ada");
+    }
+}
+
+#[test]
+fn a_public_huddle_you_left_is_offered_no_more_while_the_leave_is_on_its_way() {
+    for touch in [false, true] {
+        let mut line = line(touch);
+        browsing(&mut line);
+        line.cx.simulate_click("huddle-create-public");
+        line.cx.run_until_parked();
+        line.cx.simulate_click("huddle-join");
+        line.cx.run_until_parked();
+        line.wrote();
+        line.cx.host().never::<Submit<Calls>>();
+        line.cx.simulate_click("huddle-leave");
+        line.wrote();
+        let join = format!("huddle-public-join-{MINTED}");
+        assert!(line.cx.find("huddle-check-private").is_some());
+        assert!(line.cx.find(&join).is_none(), "{:?}", line.cx.texts());
+        line.block(
+            ME,
+            Op::Leave {
+                call: MINTED.into(),
+            },
+        );
+        line.cx
+            .host()
+            .handle::<Submit<Calls>>(|_| Ok(view::testing::applied(Vec::new())));
+        line.cx.host().answer_held::<Submit<Calls>>();
+        line.cx.run_until_parked();
+        assert!(line.cx.find(&join).is_none(), "{:?}", line.cx.texts());
+        let other = Op::StartPublic {
+            call: ADAS.into(),
+            title: None,
+        };
+        line.block(ADA, other);
+        let offered = format!("huddle-public-join-{ADAS}");
+        assert!(line.cx.find(&offered).is_some(), "read again");
+    }
+}
+
+#[test]
+fn a_call_on_its_way_is_not_offered_to_be_started() {
+    for touch in [false, true] {
+        let mut line = line(touch);
+        line.cx.host().never::<Submit<Calls>>();
+        joined_in_the_lobby(&mut line);
+        assert!(line.cx.find("huddle-start").is_none());
+        assert!(disabled(&line.cx, "huddle-copy-link"), "it has no link yet");
+        assert!(line.cx.find("huddle-solo").is_none(), "not yet known");
+    }
+}
+
 #[test]
 fn the_check_says_on_its_title_and_its_button_what_a_press_starts_or_joins() {
     for touch in [false, true] {
@@ -239,10 +313,10 @@ fn the_check_says_on_its_title_and_its_button_what_a_press_starts_or_joins() {
         browsing(&mut line);
         let join = format!("huddle-public-join-{ADAS}");
         line.cx.simulate_click(&join);
-        says_what_a_press_does(&mut line, "Join a public huddle");
+        names_the_public_huddle(&mut line, "Join ada's huddle");
         line.route.send("place/lobby".into());
         says_what_a_press_does(&mut line, "Join the huddle in the room");
         line.route.send(format!("call/{ADAS}"));
-        says_what_a_press_does(&mut line, "Join a public huddle");
+        names_the_public_huddle(&mut line, "Join ada's huddle");
     }
 }

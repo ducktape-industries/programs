@@ -229,7 +229,7 @@ pub enum Op {
     Start { call: String, invited: Vec<u64> },
     #[tool_op(ends = later, description = "Ask `accounts` into a call the sender is in, each rung from now: one asked before rings again, one who declined is asked again, one in the call already is left as they are. An account that is not there or is a program's own is refused by name, and nobody is rung. Its end comes once each one it rang joined, declined, did not answer in time or can no longer, and says so of each.", example = examples::invite)]
     Invite { call: String, accounts: Vec<u64> },
-    #[tool_op(ends = at_once, description = "The sender is in the call: one asked in, one who may post now at the place it is held, anyone where it is public, or its caller where it is held at no place. They stay in it until they Leave, their last device in it says LeaveHere, the caller Ends it or takes them out (TakeOut), or, not asked in, they may no longer post at that place. An app that died says LeaveHere as it next runs, so its person stays in until then. Sent again by one in it already it changes nothing, and is refused only once the call has ended. One the caller took out is refused saying so, until someone in the call asks them in again.", example = examples::join)]
+    #[tool_op(ends = at_once, description = "The sender is in the call: one asked in, one who may post now at the place it is held, anyone where it is public, or its caller where it is held at no place. They stay in it until they Leave, their last device in it is gone (LeaveFrom from the window it joined from, or LeaveHere, which names none), the caller Ends it or takes them out (TakeOut), or, not asked in, they may no longer post at that place. An app that died says so as it next runs, so its person stays in until then. Sent again by one in it already it changes nothing, and is refused only once the call has ended. One the caller took out is refused saying so, until someone in the call asks them in again.", example = examples::join)]
     Join { call: String },
     #[tool_op(ends = at_once, description = "The sender is out of the call, their row taken back; the last one out ends it, and every row goes. A sender who was knocking, not in it, withdraws their knock; let in already, they decline. Out of it already, or the call over, nothing changes. Answers in words that the sender is out and who is still in it.", returns = String, example = examples::leave)]
     Leave { call: String },
@@ -266,6 +266,14 @@ pub enum Op {
     Announced(subscriptions_contract::Announcement),
     #[tool_op(ends = at_once, description = "The device whose key signs this is out of the call: as Leave where no other device of the sender's joined it and has not left it so, and nothing for the others where one did. For a device that goes without its person saying they leave: a window closed, an app that quit or died.", example = examples::leave_here)]
     LeaveHere { call: String },
+    #[tool_op(ends = at_once, description = "The sender is in the call as JoinThrough puts them, from the window `window` of the device whose key signs this: a name the window makes up for itself, of 1 to 64 letters, digits, `-` and `_`. A device is in a call from one window at a time, the one that joined last, so what LeaveFrom says of an earlier one changes nothing. For an app that shows the call in a window that may go without its person saying they leave.", example = examples::join_from)]
+    JoinFrom {
+        call: String,
+        node: [u8; 32],
+        window: String,
+    },
+    #[tool_op(ends = at_once, description = "The window `window` of the device whose key signs this is gone: the device is out of the call as LeaveHere takes it out, unless it joined the call from another window since, or is not in it; then nothing changes. A window's app may say it late, or twice.", example = examples::leave_from)]
+    LeaveFrom { call: String, window: String },
 }
 
 /// A read. Each variant names the reply that answers it, so a view asks it
@@ -412,7 +420,9 @@ fn op_variants_only_append() {
             "JoinThrough",
             "TakeOut",
             "Announced",
-            "LeaveHere"
+            "LeaveHere",
+            "JoinFrom",
+            "LeaveFrom"
         ]
     );
 }

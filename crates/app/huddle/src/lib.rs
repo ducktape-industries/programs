@@ -127,7 +127,7 @@ pub fn describe(op: &Op) -> describe::Description {
             "Join a call".to_owned(),
             vec![field("call", Value::text(call))],
         ),
-        Op::JoinThrough { call, node } => (
+        Op::JoinThrough { call, node } | Op::JoinFrom { call, node, .. } => (
             "Join a call".to_owned(),
             vec![
                 field("call", Value::text(call)),
@@ -138,7 +138,7 @@ pub fn describe(op: &Op) -> describe::Description {
             "Leave a call".to_owned(),
             vec![field("call", Value::text(call))],
         ),
-        Op::LeaveHere { call } => (
+        Op::LeaveHere { call } | Op::LeaveFrom { call, .. } => (
             "Leave a call on this device".to_owned(),
             vec![field("call", Value::text(call))],
         ),

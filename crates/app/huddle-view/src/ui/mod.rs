@@ -915,7 +915,12 @@ fn join_button(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Statef
             .on_click(
                 cx.listener(|view: &mut Huddle, _: &ClickEvent, window, cx| join(view, window, cx)),
             )
-            .child(div().min_w_0().truncate().child(view.way_in_drawn())),
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .child(view.way_in_on_the_button()),
+            ),
         theme,
     )
 }
@@ -1381,8 +1386,8 @@ fn tile(
                 .items_end()
                 .gap(design::space::SM)
                 .child(div().flex_1().flex().child(room_chip(view, speaking)))
-                .when(!view.away(), |foot| {
-                    foot.child(
+                .children(
+                    ((view.said_with_no_one_heard()).filter(|_| !view.away())).map(|alone| {
                         div()
                             .id("huddle-solo")
                             .min_w(px(0.))
@@ -1391,9 +1396,9 @@ fn tile(
                             .bg(glass())
                             .text_color(white())
                             .text_size(design::text::CAPTION)
-                            .child(words::solo(view.call.is_some())),
-                    )
-                })
+                            .child(alone)
+                    }),
+                )
                 .child(div().flex_1()),
         )
 }

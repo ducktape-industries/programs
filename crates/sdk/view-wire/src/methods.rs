@@ -2123,7 +2123,7 @@ pub enum Pressed {
     /// Nothing opened: the view previews the link, by the press's place in the window if a pointer made it.
     Preview { at: Option<(f32, f32)> },
 }
-/// Where a [`Visit`] opens its link.
+/// Where a [`Visit`] opens its link, unless a view of its program is in a live room: that one is handed it.
 #[derive(
     Clone,
     Copy,

@@ -17,7 +17,9 @@ then filters eligible calls. The explicit default scans20 candidates
 because this pinned SDK otherwise defaults to an unbounded page. Caller
 limits are preserved. Empty filtered pages can have a next cursor; clients
 must not treat them as the end. Rows contain id, optional title, creator and
-joined count, not full rosters. PublicRoom is the bounded by-id read.
+joined count, not full rosters. PublicRoom is the bounded by-id read. huddle-view reads
+neither list while a Leave of its own is on its way: read before it lands, each still counts the person in
+the call they left.
 
 Tests cover unchanged private admission, public direct joining without
 rings/wildcard seats, End/Leave/rejoin cleanup, and cursor traversal past
@@ -133,15 +135,18 @@ device and asks nothing of the other. One that did not start on the check is
 off as you join, so what a person said no to is not asked again by itself; in
 the room its trouble can be let be, the device kept off. Answering a ring turns
 on a microphone an earlier call left off, and asks for it again. In a call your
-microphone's track is up all the same, muted: others count you in the room by
-it.
+microphone's track is up all the same, muted: others know by it that you hear them.
+
+A pick opens a device anew only where it is another camera or microphone than the one in use, and only
+then is it heard of from the start. A speaker is no device a piece captures from: picking one ends the
+live loop, which would howl on it, and leaves everything else as it was.
 
 ## Through which node
 
 A person's app is connected to one node, which carries their voice to the
 others and hears for them. Any node they signed in at before could claim the
 same, so a call names the nodes that may (`live-nodes/<call>/<account>`):
-with JoinThrough the one their app is connected to, and each other one they
+with JoinFrom (and JoinThrough before it) the one their app is connected to, and each other one they
 send it from while in the call. One asked in has no row in the call's room
 until they join, so no node speaks or hears for them. An app that moves to
 another node mid-call sends it from there, and neither speaks nor hears
@@ -150,7 +155,7 @@ take the row away, and so does a room that no longer lets the person post.
 
 Join names no node: one who enters by it, or who was in the call before this
 program named nodes, is carried by any node that shows their sign in, and by
-no node older than that proof (core change 1108). The view sends JoinThrough
+no node older than that proof (core change 1108). The view sends JoinFrom
 each time a person enters a call, one they were in already included. A view
 replaced while a person is in a call puts them on its first screen, where
 Return takes them back in. A node key the view cannot read is a join that did
@@ -237,15 +242,31 @@ CallsOf, Mine, LetIn, PublicRooms, PublicRoom, InPlace, InChannels,
 LinkPreviews and LinkProgress count who joined. Leave is the person's, not a device's: it takes
 them out on every device. A device that goes
 without its person saying so, a window closed or an app quit or crashed, says
-LeaveHere, which is its own: `devices/<call>/<account>` holds the key of each
+LeaveFrom, which is its own: `devices/<call>/<account>` holds the key of each
 device that joined, and the last of them out is the person's leaving. A device
 that never joined by its own key (an agent's, or one in the call before this
-program kept them) is not known there. huddle-view leaves LeaveHere with the
-host (`op.farewell`) for as long as you are in a call, and code that replaces
+program kept them) is not known there.
+
+One device may have the call in two windows, one after the other or for a moment both: a call's link pressed
+in the chat over it, a window closed as another opens. Each window names itself, once, as it joins
+(JoinFrom), and `windows/<call>/<account>` keeps, by device, the one that joined last. LeaveFrom takes a
+window's joining back and nothing later: from any other window, and from a device not in the call, it
+changes nothing, so a farewell that comes late or twice puts nobody out of a call they came back to. Of two
+windows left open on one call the later one has it, as it has the device's microphone. LeaveHere names no
+window and takes the device out whichever it is; views from before windows had names still send it, and
+JoinThrough. One edge stays: a window that went before the next one's
+JoinFrom is in a block is the last one out, and with nobody else in the call it ends there.
+
+huddle-view leaves LeaveFrom with the
+host (`op.farewell`) before the op that puts you in the call, for as long as you are in it, and code that replaces
 the view's takes it over, so a call outlives huddle's Set. An app that died is
 heard as it next starts; until then its person stays in, unless they hang up on
 another device or the caller takes them out, and while such a call is held at a
 place, the next StartIn there waits for that.
+
+huddle-view counts and names everyone in `joined`, in the room as in the lists to browse. Whom it has no
+track of is said to have joined and not to be connected yet, once its own way to the node is up: their app is
+on its way in, or went without a word.
 
 ## A lost way is no one's leaving
 

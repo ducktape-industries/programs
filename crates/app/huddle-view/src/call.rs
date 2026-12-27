@@ -52,6 +52,12 @@ pub(crate) struct Arrival {
     _reading: Task<()>,
 }
 
+/// The names a new call and the window it starts in go by.
+pub(crate) struct Named {
+    pub(crate) call: String,
+    pub(crate) window: String,
+}
+
 /// What a new call is: one ringing people, a public room, or one held at a
 /// place, ringing people.
 pub(crate) enum Start {
@@ -132,6 +138,8 @@ pub(crate) struct Call {
     pub(crate) pointing: Pointing,
     pub(crate) moved: Option<Moved>,
     lost: BTreeSet<u64>,
+    others_joined: Option<Vec<u64>>,
+    _roster: view::Standing,
 }
 
 /// What last moved in the call, numbered so that each is told once.
@@ -240,7 +248,7 @@ impl Call {
             .find(|who| self.people.contains_key(who))
     }
 
-    fn new(id: String, tracks: Task<()>, door: view::Standing) -> Self {
+    fn new(id: String, tracks: Task<()>, door: view::Standing, roster: view::Standing) -> Self {
         Self {
             id,
             people: BTreeMap::new(),
@@ -261,6 +269,8 @@ impl Call {
             pointing: Pointing::default(),
             moved: None,
             lost: BTreeSet::new(),
+            others_joined: None,
+            _roster: roster,
         }
     }
 
@@ -288,9 +298,21 @@ impl Call {
             .collect()
     }
 
-    /// Who is in the call, you among them.
-    pub(crate) fn count(&self) -> usize {
+    fn count(&self) -> usize {
         self.people.len() + 1
+    }
+
+    pub(crate) fn joined_and_not_heard(&self) -> Vec<u64> {
+        let joined = self.others_joined.iter().flatten().copied();
+        joined
+            .filter(|who| !self.people.contains_key(who))
+            .collect()
+    }
+
+    pub(crate) fn count_besides(&self, mover: u64) -> usize {
+        let heard = self.people.keys().copied();
+        let others = heard.chain(self.joined_and_not_heard());
+        1 + others.filter(|who| *who != mover).count()
     }
 
     /// The main tile handed on once the one holding it is not speaking: to
@@ -438,29 +460,28 @@ impl Huddle {
             let held = host
                 .query(huddle_contract::ask::HeldAt { call: asked })
                 .await?;
-            Ok::<_, Error>((public.is_some(), held))
+            Ok::<_, Error>((public, held))
         };
         let reading = cx.land(open, move |view, open, cx| {
             view.comes_to_rest(cx);
             match open {
-                Ok((true, _)) => {
-                    let held = Held::Public;
+                Ok((Some(room), _)) => {
+                    let held = Held::Public(room);
                     view.prepare_entry(Intent::Join { id, held }, cx)
                 }
                 Ok(_) if call.asked(me) => view.answer(id, touch, cx),
-                Ok((false, Some(place))) => {
+                Ok((None, Some(place))) => {
                     let held = Held::at(&place);
                     view.prepare_entry(Intent::Join { id, held }, cx)
                 }
-                Ok((false, None)) => {
+                Ok((None, None)) => {
                     if view.screen == Screen::Room {
                         view.leave(cx);
                     }
                     if view.door.as_ref().is_some_and(|door| door.id != id) {
                         view.leave_door(cx);
                     }
-                    view.screen = Screen::Check;
-                    view.follow_entry(cx);
+                    view.turns_to_a_check(cx);
                     view.list(cx);
                     view.door = Some(AtTheDoor {
                         caller: call.caller,
@@ -595,14 +616,6 @@ impl Huddle {
     pub(crate) fn call_agent(&mut self, cx: &mut Context<Self>) {
         if self.lend.is_some() {
             return;
-        }
-        match self.agent_hosted {
-            Some(true) => {}
-            Some(false) => {
-                self.say(words::AGENT_NEEDS_UPDATE.into(), About::Press);
-                return cx.notify();
-            }
-            None => return,
         }
         let Some(call) = &self.call else {
             return;
@@ -907,6 +920,29 @@ impl Huddle {
         }
     }
 
+    fn who_joined(
+        &mut self,
+        read: Result<Option<huddle_contract::Call>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut others = match read {
+            Ok(call) => call.map(|call| call.joined).unwrap_or_default(),
+            Err(refusal) => return cx.log_refused("who is in the call", &refusal),
+        };
+        let me = self.session.account;
+        others.retain(|who| Some(*who) != me);
+        if let Some(call) = &mut self.call {
+            call.others_joined = Some(others);
+            self.titles_the_room(cx);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn titles_the_room(&self, cx: &mut Context<Self>) {
+        cx.host()
+            .notify::<HostTitle>(words::in_the_room(self.people_here()));
+    }
+
     /// Let `account`, knocking, in: asked in, their view joins at once.
     pub(crate) fn admit(&mut self, account: u64, cx: &mut Context<Self>) {
         let answer = |call, account| Op::Admit { call, account };
@@ -1094,31 +1130,50 @@ impl Huddle {
             place,
         };
         self.starting = Some(request.clone());
-        let minted = cx.host().fresh_id("call");
-        cx.land(minted, move |view, id, cx| {
-            view.start_minted(request, start, id, cx);
+        let (call, window) = (cx.host().fresh_id("call"), self.window_name(cx));
+        let named = async move {
+            Ok(Named {
+                call: call.await?,
+                window: window.await?,
+            })
+        };
+        cx.land(named, move |view, named, cx| {
+            view.start_minted(request, start, named, cx);
         })
         .detach();
+    }
+
+    fn window_name(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> impl Future<Output = Result<String, Error>> + 'static + use<> {
+        let (host, named) = (cx.host(), self.window.clone());
+        async move {
+            match named {
+                Some(window) => Ok(window),
+                None => host.fresh_id("window").await,
+            }
+        }
     }
 
     pub(crate) fn start_minted(
         &mut self,
         request: StartRequest,
         start: Start,
-        id: Result<String, Error>,
+        named: Result<Named, Error>,
         cx: &mut Context<Self>,
     ) {
         if !request.current(self) {
             return;
         }
-        let id = match id {
-            Ok(id) => id,
+        let Named { call: id, window } = match named {
+            Ok(named) => named,
             Err(refusal) => {
                 self.starting = None;
                 return self.call_failed(&refusal.message, cx);
             }
         };
-        self.leaves_as_the_view_goes(&id, cx);
+        self.leaves_as_the_view_goes(&id, window, cx);
         let op = match start {
             Start::Public => Op::StartPublic {
                 call: id.clone(),
@@ -1242,8 +1297,12 @@ impl Huddle {
     }
 
     /// The host's to send once the view is gone: nothing of it runs as its pane closes.
-    fn leaves_as_the_view_goes(&self, id: &str, cx: &mut Context<Self>) {
-        let leave = Op::LeaveHere { call: id.into() };
+    fn leaves_as_the_view_goes(&mut self, id: &str, window: String, cx: &mut Context<Self>) {
+        let leave = Op::LeaveFrom {
+            call: id.into(),
+            window: window.clone(),
+        };
+        self.window = Some(window);
         cx.host()
             .farewell::<huddle_contract::Contract>(Some(&leave));
     }
@@ -1265,6 +1324,7 @@ impl Huddle {
     /// call's by then if you went into one. A Leave the program refuses is of a call you are not in.
     fn out_of(&mut self, id: String, cx: &mut Context<Self>) {
         self.entry.leaving.insert(id.clone());
+        self.follow_entry(cx);
         let leave = Op::Leave { call: id.clone() };
         let host = cx.host().unfelt();
         submit_on::<huddle_contract::Contract>(host, leave, cx, move |view, left, cx| {
@@ -1273,6 +1333,7 @@ impl Huddle {
                 left => refused(left),
             };
             view.entry.left(&id, unsaid.is_none());
+            view.follow_entry(cx);
             cx.notify();
             if let Some(why) = unsaid {
                 if left.did_not_go() {
@@ -1299,19 +1360,21 @@ impl Huddle {
             self.read_place(id.clone(), cx);
         }
         let tracks = follow_tracks(id.clone(), cx);
-        self.leaves_as_the_view_goes(&id, cx);
         let door = cx.watch(
             huddle_contract::ask::AtDoor { call: id.clone() },
             Self::knocked,
         );
-        let mut call = Call::new(id, tracks, door);
+        let roster = cx.watch(
+            huddle_contract::ask::Call { id: id.clone() },
+            Self::who_joined,
+        );
+        let mut call = Call::new(id, tracks, door, roster);
         call.place = started_at;
         self.call = Some(call);
         self.sharing = false;
         self.sharing_trouble = None;
         self.answers.rest();
-        let title = words::in_the_room(1);
-        cx.host().notify::<HostTitle>(title);
+        self.titles_the_room(cx);
         cx.notify();
     }
 
@@ -1374,29 +1437,32 @@ impl Huddle {
         }
         let id = call.id.clone();
         let status = cx.host().ask::<ChainStatus>(());
-        cx.land(status, move |view, status, cx| {
+        let window = self.window_name(cx);
+        let from = async move { Ok((status.await?, window.await?)) };
+        cx.land(from, move |view, from, cx| {
             let still = view.call.as_ref().is_some_and(|call| call.id == id);
             if still {
-                view.join_through(id, status, cx);
+                view.join_from(id, from, cx);
             }
         })
         .detach();
     }
 
-    /// Names the node of `status` in the call `id`. One that does not read is
-    /// a join that failed: the call would go on naming the node before it.
-    fn join_through(
+    fn join_from(
         &mut self,
         id: String,
-        status: Result<NodeStatus, Error>,
+        from: Result<(NodeStatus, String), Error>,
         cx: &mut Context<Self>,
     ) {
-        let node = match node_key(status) {
-            Ok(node) => node,
+        let named = (from.map_err(|refusal| refusal.message))
+            .and_then(|(status, window)| Ok((node_key(status)?, window)));
+        let (node, window) = match named {
+            Ok(named) => named,
             Err(why) => return self.join_failed(&id, &why, cx),
         };
+        self.leaves_as_the_view_goes(&id, window.clone(), cx);
         let call = id.clone();
-        let join = Op::JoinThrough { call, node };
+        let join = Op::JoinFrom { call, node, window };
         submit::<huddle_contract::Contract>(join, cx, move |view, joined, cx| {
             if let Ended::Refused(refusal) = &joined {
                 return view.kept_out(&id, refusal, cx);
@@ -1455,11 +1521,10 @@ impl Huddle {
                 }
             }
             call.hand_on();
-            let count = call.count();
             if announce.up {
                 self.came_about(About::Person(who));
             }
-            cx.host().notify::<HostTitle>(words::in_the_room(count));
+            self.titles_the_room(cx);
         } else if announce.name == huddle_contract::camera_track(who) {
             match announce.up {
                 true => call.cameras.insert(who),
@@ -1637,7 +1702,31 @@ impl Huddle {
 
     /// Who is in the room, you among them.
     pub(crate) fn people_here(&self) -> usize {
-        self.call.as_ref().map_or(1, Call::count)
+        let in_it = |call: &Call| call.count() + call.joined_and_not_heard().len();
+        self.call.as_ref().map_or(1, in_it)
+    }
+
+    pub(crate) fn is_starting_a_call(&self) -> bool {
+        self.call.is_none() && self.starting.is_some()
+    }
+
+    pub(crate) fn hears_the_call(&self) -> bool {
+        let hears = |call: &Call| call.through && !self.out(call);
+        self.call.as_ref().is_some_and(hears)
+    }
+
+    pub(crate) fn said_with_no_one_heard(&self) -> Option<String> {
+        let Some(call) = &self.call else {
+            return (!self.is_starting_a_call()).then(|| words::solo(false).to_owned());
+        };
+        let is_alone = call.others_joined.as_ref()?.is_empty();
+        if is_alone {
+            return Some(words::solo(true).to_owned());
+        }
+        let not_heard = call.joined_and_not_heard().into_iter();
+        let names: Option<Vec<String>> =
+            (self.hears_the_call()).then(|| not_heard.map(|who| self.name_read(who)).collect())?;
+        words::not_connected_yet(&names?)
     }
 
     fn list_ended(&mut self, refusal: &Error, cx: &mut Context<Self>) {
@@ -1654,7 +1743,7 @@ impl Huddle {
         if let Some(call) = &mut self.call {
             call.forget_the_list();
         }
-        cx.host().notify::<HostTitle>(words::in_the_room(1));
+        self.titles_the_room(cx);
         cx.notify();
     }
 
@@ -1772,8 +1861,7 @@ fn start_post(call: &str) -> String {
 }
 
 /// The key of the node this app is connected to, or why it does not read.
-fn node_key(status: Result<NodeStatus, Error>) -> Result<[u8; 32], String> {
-    let status = status.map_err(|refusal| refusal.message)?;
+fn node_key(status: NodeStatus) -> Result<[u8; 32], String> {
     <[u8; 32]>::try_from(status.identity).map_err(|_| words::NO_ANSWER.into())
 }
 

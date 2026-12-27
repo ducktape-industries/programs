@@ -382,6 +382,17 @@ fn the_sound_sheet_lists_the_routes_and_picks_one() {
     );
 }
 
+#[test]
+fn a_sound_route_picked_leaves_record_and_the_loop_ready() {
+    let (mut cx, _ticks) = phone();
+    live_pieces(&mut cx);
+    assert!(!disabled(&cx, "huddle-record"));
+    cx.simulate_click("huddle-sound");
+    cx.simulate_click("huddle-sound-1");
+    assert!(!disabled(&cx, "huddle-record"));
+    assert!(!disabled(&cx, "huddle-monitor"));
+}
+
 /// The iPhone's host lists the loudspeaker, the route playing now and each
 /// Bluetooth headset, never the earpiece: the sheet reads with the
 /// loudspeaker alone (the simulator), and with AirPods playing it names

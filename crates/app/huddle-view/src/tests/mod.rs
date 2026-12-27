@@ -302,6 +302,22 @@ fn picks_reach_the_pieces() {
     assert_eq!(mic_piece(&cx).unwrap().1.as_deref(), Some("alsa:default"));
 }
 
+#[test]
+fn a_pick_that_opens_no_other_microphone_leaves_the_tests_ready() {
+    let (mut cx, ..) = opened();
+    cx.simulate_click("huddle-pick-microphone");
+    cx.simulate_click("huddle-menu-0");
+    let key = mic_key(&cx);
+    cx.simulate_media_state(key, live("Built-in Microphone"));
+    assert!(!disabled(&cx, "huddle-record"));
+    for picker in ["huddle-pick-speaker", "huddle-pick-microphone"] {
+        cx.simulate_click(picker);
+        cx.simulate_click("huddle-menu-0");
+        assert!(!disabled(&cx, "huddle-record"), "{picker}");
+        assert!(!disabled(&cx, "huddle-monitor"), "{picker}");
+    }
+}
+
 /// The host now lists the front camera alone, and the speakers alone.
 fn unplugged(cx: &TestAppContext) {
     cx.host()
@@ -429,7 +445,6 @@ fn picking_a_microphone_or_speaker_ends_the_live_loop() {
     let (mut cx, ..) = opened();
     for picker in ["huddle-pick-speaker", "huddle-pick-microphone"] {
         let key = mic_key(&cx);
-        // the piece opens its device anew on a pick: starting, then live
         cx.simulate_media_state(key.clone(), status(MediaStatus::Starting));
         cx.simulate_media_state(key.clone(), live("Built-in Microphone"));
         cx.simulate_click("huddle-monitor");

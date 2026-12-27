@@ -42,6 +42,11 @@ pub const OUT: Set<(String, u64)> = Set::new("out/");
 
 pub const DEVICES: Map<(String, u64), Vec<Vec<u8>>> = Map::new("devices/");
 
+/// Each device's key, with the window it joined from last.
+type JoinedFrom = Vec<(Vec<u8>, String)>;
+
+pub const WINDOWS: Map<(String, u64), JoinedFrom> = Map::new("windows/");
+
 pub fn spot(place: &Place) -> (String, Option<u64>) {
     (place.channel.clone(), place.thread)
 }
@@ -58,5 +63,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ANSWERS.waited.table(),
     OUT.table(),
     DEVICES.table(),
+    WINDOWS.table(),
     ANSWERED.table(),
 ];

@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(Vec<u8>, String)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<u8>",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "(WorkWent, String)",
       {
         "tuple": {
@@ -1148,6 +1159,16 @@
               17,
               "LeaveHere",
               "Op__LeaveHere"
+            ],
+            [
+              18,
+              "JoinFrom",
+              "Op__JoinFrom"
+            ],
+            [
+              19,
+              "LeaveFrom",
+              "Op__LeaveFrom"
             ]
           ]
         }
@@ -1249,6 +1270,29 @@
       }
     ],
     [
+      "Op__JoinFrom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "node",
+                "[u8; 32]"
+              ],
+              [
+                "window",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__JoinThrough",
       {
         "struct": {
@@ -1290,6 +1334,25 @@
             "named_fields": [
               [
                 "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__LeaveFrom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "window",
                 "String"
               ]
             ]
@@ -3084,6 +3147,10 @@
                 "Vec<Vec<u8>>"
               ],
               [
+                "windows/",
+                "Vec<(Vec<u8>, String)>"
+              ],
+              [
                 "answered/",
                 "u64"
               ]
@@ -3172,6 +3239,19 @@
       {
         "sequence": {
           "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<u8>, String)>",
+      {
+        "sequence": {
+          "elements": "(Vec<u8>, String)",
           "length_range": {
             "end": 4294967295,
             "start": 0
