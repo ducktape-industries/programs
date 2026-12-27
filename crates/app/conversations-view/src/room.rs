@@ -520,12 +520,13 @@ impl Conversation {
                 room.read_placement(cx);
                 let opened_on = room.landing().filter(|_| link);
                 chat.timeline_drawn.borrow_mut().opened_on = opened_on;
-                if link {
-                    chat.reveal_burst(Pane::Timeline, land);
-                }
-                if let Some((root, _)) = reply {
-                    chat.seek(root);
-                    chat.reveal_burst(Pane::Thread(root), land);
+                match reply {
+                    Some((root, _)) => {
+                        chat.seek(root);
+                        chat.reveal(Pane::Thread(root), land);
+                    }
+                    None if link => chat.reveal(Pane::Timeline, land),
+                    None => {}
                 }
                 if chat.landed_on_head() {
                     chat.reached_head();
@@ -599,6 +600,7 @@ impl Conversation {
         *self.timeline_drawn.borrow_mut() = Drawn::default();
         let room = self.room.take()?;
         let id = room.id.clone();
+        self.folds.left(&id);
         let received = room.messages.ready().is_some() || !room.closed.is_empty();
         if received {
             let room = room.received();
@@ -650,11 +652,7 @@ impl Conversation {
         };
         let held = rows.iter().any(|row| row.message_id == anchor.id);
         if !held {
-            let threads = (self.room.as_mut()).map(|room| std::mem::take(&mut room.threads));
-            self.open_at(id, anchor.seq, cx);
-            if let (Some(room), Some(threads)) = (&mut self.room, threads) {
-                room.threads = threads;
-            }
+            self.enter(id, Landing::Around(anchor.seq), cx);
         }
         self.timeline_drawn.borrow_mut().aim = Some(crate::Aim::Anchor(anchor.id, anchor.offset));
         !held
@@ -1382,11 +1380,11 @@ impl Conversation {
             Some((root, target)) => self.load_thread(root, target, routed, cx),
             None => self.landing_shown(land, cx),
         }
-        self.reveal_burst(Pane::Timeline, row);
+        self.reveal(Pane::Timeline, row);
         self.timeline_drawn.borrow_mut().brings_to(row, key);
         if let Some((root, target)) = reply {
             self.seek(root);
-            self.reveal_burst(Pane::Thread(root), target);
+            self.reveal(Pane::Thread(root), target);
         }
         if self.landed_on_head() {
             self.reached_head();
@@ -1413,7 +1411,7 @@ impl Conversation {
         drop(thread);
         if reached {
             room_of(self).focused = Some((Pane::Thread(root), target));
-            self.reveal_burst(Pane::Thread(root), target);
+            self.reveal(Pane::Thread(root), target);
             return;
         }
         let unavailable = Error::new("message_unavailable", "The linked message is unavailable.");

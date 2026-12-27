@@ -557,10 +557,13 @@ fn several_works_draw_as_one_line_the_one_waiting_on_the_reader_first_and_unfold
 
     cx.simulate_click("chat-thread-2-foot-fold");
     cx.run_until_parked();
-    let titles: Vec<String> = (foot_says(&cx).into_iter())
-        .filter(|said| said.starts_with("Task"))
-        .collect();
-    assert_eq!(titles, ["Task 7", "Task 6", "Task 9"]);
+    let titles = |cx: &TestAppContext| -> Vec<String> {
+        let said = foot_says(cx).into_iter();
+        said.filter(|said| said.starts_with("Task")).collect()
+    };
+    assert_eq!(titles(&cx), ["Task 7", "Task 6", "Task 9"]);
+    new_code_takes_over(&mut cx);
+    assert_eq!(titles(&cx), ["Task 7", "Task 6", "Task 9"]);
 
     cx.simulate_click("chat-thread-2-foot-fold");
     cx.run_until_parked();
@@ -823,6 +826,37 @@ fn the_readers_fold_outlives_the_threads_rows() {
     assert_eq!(stands_whole(&cx, 0), None);
 }
 
+fn new_code_takes_over(cx: &mut TestAppContext) {
+    let state = cx.snapshot().expect("the view hands its state over");
+    let view = (cx.restore::<Conversation>(&state)).expect("new code takes the state");
+    cx.update(&view, |chat, _, cx| {
+        chat.host_draws_embeds = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    laid_out(cx);
+}
+
+#[test]
+fn what_the_reader_opened_and_folded_stays_so_as_new_code_takes_over() {
+    let works = Works::default();
+    works.offers.replace(vec![8]);
+    works
+        .standings
+        .replace(vec![(7, standing(done(), 5)), (8, waits_on(7))]);
+    let (mut cx, _view, _talk) = a_thread_linking(&[7, 8], &works);
+    let stand = |cx: &TestAppContext| [0, 1].map(|index| stands_whole(cx, index));
+    assert_eq!(stand(&cx), [None, Some(true)]);
+    for index in [0, 1] {
+        cx.simulate_click(&format!("{}-unfold", card(index)));
+        cx.run_until_parked();
+    }
+    assert_eq!(stand(&cx), [Some(false), None]);
+    new_code_takes_over(&mut cx);
+    assert!(cx.has_text("Task 8"), "{:?}", cx.texts());
+    assert_eq!(stand(&cx), [Some(false), None]);
+}
+
 #[test]
 fn a_card_the_reader_opened_holds_a_later_one_folded_too() {
     let works = Works::default();
@@ -842,6 +876,10 @@ fn a_card_the_reader_opened_holds_a_later_one_folded_too() {
     tasks_wrote(&mut cx);
     assert_eq!(stands_whole(&cx, 1), Some(true));
     assert_eq!(stands_whole(&cx, 2), None, "the opened one waits");
+    stand(standing(done(), 0), standing(done(), 0), waits_on(8));
+    tasks_wrote(&mut cx);
+    new_code_takes_over(&mut cx);
+    assert!(stands_whole(&cx, 1).is_some(), "answered, it stays");
 }
 
 #[test]

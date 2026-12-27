@@ -121,6 +121,12 @@ impl Conversation {
             return;
         }
         let listing = self.lists(pane, cx).then(|| listing(self, pane, cx));
+        let room = self.room_id();
+        for run in listing.iter().flat_map(|listing| listing.groups.values()) {
+            if self.folds.follow_run(&room, pane, &run.held) {
+                cx.notify();
+            }
+        }
         let ends = Ends::of(self, pane);
         let drawn = self.drawn(pane);
         let mut drawn = drawn.borrow_mut();
@@ -420,7 +426,9 @@ fn stand_on_the_run_that_took_the_row_read(
     (keys, original_indices): (&[String], &[usize]),
 ) {
     let drawn = chat.drawn(pane);
-    let stood = drawn.borrow().stood_at();
+    let is_an_anchor = |aim: &Aim| matches!(aim, Aim::Anchor(..));
+    let stands = drawn.borrow().aim.clone().filter(is_an_anchor);
+    let stood = stands.or_else(|| drawn.borrow().stood_at());
     let Some(Aim::Anchor(read, offset)) = stood.filter(|_| !original_indices.is_empty()) else {
         return;
     };
@@ -434,8 +442,9 @@ fn stand_on_the_run_that_took_the_row_read(
     let row = original_indices.partition_point(|first| *first <= at);
     let run = row.checked_sub(1).and_then(|row| messages.get(row));
     if let Some(run) = run {
-        let stands = Aim::Anchor(run.id.clone(), offset);
-        drawn.borrow_mut().aim.get_or_insert(stands);
+        let mut drawn = drawn.borrow_mut();
+        let goes_elsewhere = drawn.aim.take_if(|aim| !is_an_anchor(aim));
+        drawn.aim = goes_elsewhere.or(Some(Aim::Anchor(run.id.clone(), offset)));
     }
 }
 

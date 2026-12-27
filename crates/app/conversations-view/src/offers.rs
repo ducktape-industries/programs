@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::join_all;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use view::Task;
 use view::methods::NamedChanges;
@@ -14,13 +15,17 @@ use crate::Conversation;
 use crate::program_schema::Failed;
 use crate::quoting::QUOTED_SOURCE;
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Offers {
     reader: Option<u64>,
+    #[serde(skip)]
     known: BTreeMap<String, Offer>,
     /// Which of these cards the reader opened or folded, kept while its rows come and go.
     chosen: BTreeMap<String, bool>,
+    #[serde(skip)]
     reading: Option<Task<()>>,
+    #[serde(skip)]
     asked_again_on: BTreeMap<String, Task<()>>,
 }
 
@@ -44,16 +49,16 @@ pub(crate) struct Stands {
 
 impl Conversation {
     pub(crate) fn settle_offers(&mut self, cx: &mut Context<Self>) {
-        let reader = self.my_account();
-        if self.offers.reader != reader {
-            self.offers = Offers {
-                reader,
-                ..Offers::default()
-            };
-        }
-        let Some(reader) = reader else {
+        let Some(reader) = self.my_account() else {
             return;
         };
+        if self.offers.reader != Some(reader) {
+            self.offers = Offers {
+                reader: Some(reader),
+                ..Offers::default()
+            };
+            cx.notify();
+        }
         let linked = self.linked().clone();
         let linked = linked.get();
         let shown = linked.asked();
@@ -154,7 +159,7 @@ impl Conversation {
         }
         let opens = !self.card_open(key, link);
         self.offers.chosen.insert(link.to_owned(), opens);
-        if self.opened(key) {
+        if self.opened(key) != opens {
             self.toggle_opened(key, cx);
         }
         cx.notify();

@@ -617,7 +617,7 @@ fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolde
     cx.run_until_parked();
     assert_eq!(is_unfolded(&cx), Some(true));
     assert!(cx.has_text("crates: passed"));
-    view.read(|chat| assert!(chat.hosted.unfolded.contains("new")));
+    view.read(|chat| assert!(chat.is_row_open("new")));
 }
 
 #[test]

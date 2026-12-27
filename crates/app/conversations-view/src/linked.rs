@@ -63,7 +63,6 @@ impl<T> Walked<T> {
 pub(crate) struct ThreadLinks {
     written: Reread<Walked<(u64, String)>>,
     limit: Option<u64>,
-    pub(crate) unfolded: bool,
 }
 
 impl ThreadLinks {

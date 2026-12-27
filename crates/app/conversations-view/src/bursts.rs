@@ -3,7 +3,7 @@
 //! read there, so it never folds. A run ends where something else stands between two
 //! messages, and the message after it says its author again.
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 use std::rc::Rc;
 
 use chat_contract::Principal;
@@ -26,7 +26,7 @@ pub(crate) struct Burst {
     pub(crate) id: String,
     pub(crate) of: Of,
     pub(crate) count: usize,
-    pub(crate) newest: u64,
+    pub(crate) held: RangeInclusive<u64>,
     pub(crate) expanded: bool,
 }
 
@@ -153,6 +153,7 @@ impl Conversation {
         let mut say_their_author = self.first_under_a_hosted_row(pane, &messages);
         let drawn = self.drawn(pane);
         let drawn = drawn.borrow();
+        let room = self.room_id();
         let mut groups = BTreeMap::new();
         let mut among_agents = BTreeSet::new();
         let mut original_indices = Vec::new();
@@ -161,15 +162,13 @@ impl Conversation {
             original_indices.extend(at..range.start);
             let held = &messages[range.clone()];
             let first = &messages[range.start];
+            let seqs = first.seq..=messages[range.end - 1].seq;
             let targeted = held.iter().any(|message| {
                 self.message_focused(pane, message.seq) || self.find_current() == Some(message.seq)
             });
             let failures = failures(held);
-            let expanded = drawn
-                .burst_disclosures
-                .get(&first.id)
-                .copied()
-                .unwrap_or(targeted || failures > 0);
+            let opens = self.folds.run_opens(&room, pane, &seqs);
+            let expanded = opens.unwrap_or(targeted || failures > 0);
             let of = match kind {
                 Folds::ProgramsOwn => Of::Program {
                     name: first.author.clone(),
@@ -188,7 +187,7 @@ impl Conversation {
                     id: first.id.clone(),
                     of,
                     count: range.len(),
-                    newest: messages[range.end - 1].seq,
+                    held: seqs,
                     expanded,
                 },
             );
@@ -264,32 +263,17 @@ impl Conversation {
     pub(crate) fn toggle_burst(&mut self, pane: Pane, id: &str, cx: &mut Context<Self>) -> bool {
         self.let_go();
         self.set_cursor(pane, crate::state::Cursor::on(id.to_owned()));
-        let expanded = self
-            .burst_projection(pane)
-            .groups
-            .get(id)
-            .is_some_and(|burst| burst.expanded);
-        let drawn = self.drawn(pane);
-        let mut drawn = drawn.borrow_mut();
-        drawn.burst_disclosures.insert(id.to_owned(), !expanded);
-        drawn.aim = Some(crate::Aim::Row(id.to_owned()));
+        let Some(run) = self.burst_projection(pane).groups.remove(id) else {
+            return false;
+        };
+        let opens = !run.expanded;
+        (self.folds).press_run(self.room_id(), pane, run.held, opens);
+        self.drawn(pane).borrow_mut().aim = Some(crate::Aim::Row(id.to_owned()));
         cx.notify();
-        !expanded
+        opens
     }
 
-    pub(crate) fn reveal_burst(&self, pane: Pane, seq: u64) {
-        let messages = self.fold(pane);
-        let runs = runs(self, pane, &messages).into_iter();
-        let group = runs.map(|(_, range)| range).find(|range| {
-            messages[range.clone()]
-                .iter()
-                .any(|message| message.seq == seq)
-        });
-        if let Some(range) = group {
-            self.drawn(pane)
-                .borrow_mut()
-                .burst_disclosures
-                .insert(messages[range.start].id.clone(), true);
-        }
+    pub(crate) fn reveal(&mut self, pane: Pane, seq: u64) {
+        self.folds.reveal(self.room_id(), pane, seq);
     }
 }

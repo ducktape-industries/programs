@@ -42,7 +42,7 @@ pub(crate) fn row(
     let toggle = format!("chat-burst-{}-toggle", burst.id);
     let is_folded_talk = matches!(burst.of, Of::Agents(_)) && !burst.expanded;
     let read = is_folded_talk
-        .then(|| chat.reads_on_sight(pane, &burst.id, (pane.root(), burst.newest), cx))
+        .then(|| chat.reads_on_sight(pane, &burst.id, (pane.root(), *burst.held.end()), cx))
         .flatten();
     let disclosure = match &burst.of {
         Of::Program { .. } => {

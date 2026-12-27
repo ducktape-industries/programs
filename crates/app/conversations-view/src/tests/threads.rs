@@ -189,11 +189,6 @@ fn retained_and_redrawn_originals_offer_the_same_first_reply() {
     )));
 }
 
-fn laid_out(cx: &mut TestAppContext) {
-    cx.simulate_bounds("chat-first-row-2", (0., 0.), (100., 20.));
-    cx.run_until_parked();
-}
-
 #[test]
 fn restored_originals_read_the_current_switch_without_a_new_route() {
     let (mut cx, _, talk, _) = room_with_two_originals();

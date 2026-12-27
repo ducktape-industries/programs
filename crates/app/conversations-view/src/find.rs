@@ -274,7 +274,7 @@ impl Conversation {
             let Some(id) = id else {
                 continue;
             };
-            self.reveal_burst(pane, seq);
+            self.reveal(pane, seq);
             let key = id.clone();
             self.set_cursor(pane, crate::state::Cursor::on(id));
             self.drawn(pane).borrow_mut().aim = Some(crate::Aim::Row(key));

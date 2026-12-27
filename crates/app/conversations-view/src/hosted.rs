@@ -52,7 +52,6 @@ pub(crate) struct Hosted {
     top: Option<Option<Vec<u8>>>,
     asking: bool,
     refused: bool,
-    pub(crate) unfolded: BTreeSet<String>,
     said_to: BTreeSet<(u64, u64)>,
 }
 
@@ -345,9 +344,16 @@ impl Conversation {
         cx.notify();
     }
 
-    pub(crate) fn toggle_row(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
-        cx.notify();
-        crate::folds::opens(&mut self.hosted.unfolded, key)
+    fn row_fold(&self, row: &str) -> String {
+        format!("{}/hosted-{row}", self.room_id())
+    }
+
+    pub(crate) fn toggle_row(&mut self, row: &str, cx: &mut Context<Self>) -> bool {
+        self.toggle_opened(&self.row_fold(row), cx)
+    }
+
+    pub(crate) fn is_row_open(&self, row: &str) -> bool {
+        self.opened(&self.row_fold(row))
     }
 }
 

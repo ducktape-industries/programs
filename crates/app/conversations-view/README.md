@@ -270,6 +270,12 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   notice does. A run ends at a row the embedder supplies, at the unread mark and at a new day. Unfolded in
   place, its messages stand beside a line, each shut to two lines of its words; the rest of them and its cards,
   files, quotes and Details stand behind its Show more (`folds.rs`).
+- What a reader opened or folded in place, a run, a long message, a link's card, Details, a story's steps, an
+  embedder's row or the rest of a thread's foot, stands so until they press it again: over a room left and
+  entered, and as new code takes the view's state over (`Folds`, and `Offers::chosen` for a card that asks the
+  reader for an answer). A run is known by any message it was seen to hold, since which of them are loaded
+  changes. One opened to show the message a link or Find led to is no press of theirs: it stands so until they
+  press it or leave the room. A reader who comes back to a row in a folded run stands at the run's line.
 - `THREAD_OPEN` (`ThreadOpen { at, root, seq, landing, reply, root_row }`): asked when a press or a link opens a thread and an
   embedder hears the frame. `root` is the message the thread stands under, and `seq` the reply it
   lands on: the one pressed or linked, none where the thread was opened by its root. `landing` says
@@ -958,8 +964,9 @@ An answer may be a signature, so nothing may slide under a press:
 - One found later, because it arrived, was scrolled to or came to wait on the reader, comes folded while an open
   card still wants its answer. It says it waits on the reader, and one press opens it.
 - A card neither folds nor opens because it was answered, here or by another signer. Its program takes its
-  buttons away and its line says how it ended. It is folded the next time the room opens.
-- The reader's own fold wins, and holds until they open it, though its thread closes or its rows leave.
+  buttons away and its line says how it ended. One that opened by itself is folded the next time the room opens.
+- The reader's own press wins, and holds until their next one, though its thread closes, its rows leave or the
+  card is answered.
 
 What a card shows of its offer is one value, `offer_stands`: whether it stands whole and whether it stands open.
 The card draws it and its message's row is drawn again on it (`Seen::offers`), so a press on the chevron shows.

@@ -269,7 +269,7 @@ fn small_line(
 ) -> AnyElement {
     let id = key(row);
     let columns = Columns::of(chat, Pane::Timeline, ladder);
-    let unfolded = chat.hosted.unfolded.contains(&row.key);
+    let unfolded = chat.is_row_open(&row.key);
     let actors: Vec<String> = row.actors.iter().map(|actor| name(chat, *actor)).collect();
     let said = (row.pieces.iter()).map(|piece| heard(chat, piece));
     let said = (actors.iter().cloned()).chain(said).collect::<Vec<_>>();

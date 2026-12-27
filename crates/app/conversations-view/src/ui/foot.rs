@@ -29,6 +29,10 @@ fn id(root: u64) -> String {
     format!("chat-thread-{root}-foot")
 }
 
+fn unfolds(chat: &Conversation, root: u64) -> String {
+    format!("{}/{}", chat.room_id(), id(root))
+}
+
 fn drawn(
     chat: &Conversation,
     root: u64,
@@ -38,10 +42,10 @@ fn drawn(
 ) -> Stateful<Div> {
     let works = chat.unfinished(root);
     let count = works.len();
-    let is_unfolded = (chat.thread(root)).is_some_and(|thread| thread.links.unfolded);
-    let unfolded = is_unfolded && count > 1;
+    let unfolds = unfolds(chat, root);
+    let unfolded = chat.opened(&unfolds) && count > 1;
     let shown = if unfolded { count } else { 1 };
-    let mut fold = (count > 1).then(|| fold(root, count, unfolded, cx, theme, ladder));
+    let mut fold = (count > 1).then(|| fold(root, unfolds, count, unfolded, cx, theme, ladder));
     let rows: Vec<Div> = (works.iter().take(shown).enumerate())
         .map(|(index, work)| {
             div()
@@ -96,6 +100,7 @@ fn opens(
 
 fn fold(
     root: u64,
+    unfolds: String,
     count: usize,
     unfolded: bool,
     cx: &mut Context<Conversation>,
@@ -106,11 +111,8 @@ fn fold(
         true => (count.to_string(), words::FOLD_UNFINISHED),
         false => (format!("+{}", count - 1), words::UNFOLD_UNFINISHED),
     };
-    let toggle = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, _| {
-        let threads = chat.room.as_ref().map(|room| &room.threads);
-        if let Some(mut thread) = threads.and_then(|threads| threads.get_mut(root)) {
-            thread.links.unfolded = !unfolded;
-        }
+    let toggle = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
+        chat.toggle_opened(&unfolds, cx);
     });
     let fold = div()
         .id(format!("chat-thread-{root}-foot-fold"))

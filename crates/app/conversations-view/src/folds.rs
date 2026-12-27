@@ -1,8 +1,10 @@
 //! A long message shut to its first lines until Show more: ten where its embedder folds long ones (`Given::fold`), whose
 //! cards, pictures, files, quotes and Details draw whole and count no line, a run of text left with none measured under the
-//! one over it; two in an unfolded run of agents' talk (`bursts`), whose words stand alone. And what a reader opened in place.
+//! one over it; two in an unfolded run of agents' talk (`bursts`). And all a reader opened in place, which new code takes over.
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::RangeInclusive;
 
+use serde::{Deserialize, Serialize};
 use view::prelude::*;
 use view::{Div, Rems};
 
@@ -13,12 +15,42 @@ use crate::{Conversation, Pane};
 const SHUT_TO_TEN_LINES: Rems = design::rem(64. / 3. * 10.);
 const SHUT_TO_TWO_LINES: Rems = design::rem(64. / 3. * 2.);
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Folds {
+    #[serde(skip)]
     pub(crate) on: bool,
+    #[serde(skip)]
     heights: BTreeMap<String, Vec<u32>>,
     open: BTreeSet<String>,
     opened: BTreeSet<String>,
+    runs: Vec<RunFold>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct RunFold {
+    room: String,
+    thread: Option<u64>,
+    held: RangeInclusive<u64>,
+    opens: bool,
+    until_left: bool,
+}
+
+impl RunFold {
+    fn meets(&self, room: &str, pane: Pane, run: &RangeInclusive<u64>) -> bool {
+        let is_in_the_pane = self.room == room && self.thread == pane.root();
+        is_in_the_pane && self.held.start() <= run.end() && run.start() <= self.held.end()
+    }
+
+    fn covers(&self, run: &RangeInclusive<u64>) -> bool {
+        self.held.contains(run.start()) && self.held.contains(run.end())
+    }
+
+    fn takes_the_place_of(&self, earlier: &RunFold) -> bool {
+        let is_in_its_pane = self.room == earlier.room && self.thread == earlier.thread;
+        let outlasts_it = earlier.until_left || !self.until_left;
+        is_in_its_pane && outlasts_it && self.covers(&earlier.held)
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -34,6 +66,66 @@ pub(crate) struct Fold {
 impl Folds {
     pub(crate) fn stays_open(&mut self, pane: Pane, id: &str) {
         self.open.insert(key(pane, id));
+    }
+
+    pub(crate) fn run_opens(
+        &self,
+        room: &str,
+        pane: Pane,
+        run: &RangeInclusive<u64>,
+    ) -> Option<bool> {
+        self.run_fold(room, pane, run).map(|fold| fold.opens)
+    }
+
+    pub(crate) fn press_run(
+        &mut self,
+        room: String,
+        pane: Pane,
+        run: RangeInclusive<u64>,
+        opens: bool,
+    ) {
+        self.fold_run(RunFold {
+            room,
+            thread: pane.root(),
+            held: run,
+            opens,
+            until_left: false,
+        });
+    }
+
+    pub(crate) fn reveal(&mut self, room: String, pane: Pane, seq: u64) {
+        self.fold_run(RunFold {
+            room,
+            thread: pane.root(),
+            held: seq..=seq,
+            opens: true,
+            until_left: true,
+        });
+    }
+
+    pub(crate) fn follow_run(&mut self, room: &str, pane: Pane, run: &RangeInclusive<u64>) -> bool {
+        let fold = self.run_fold(room, pane, run);
+        let grown = fold.filter(|fold| !fold.covers(run)).cloned();
+        let Some(fold) = grown else { return false };
+        self.fold_run(RunFold {
+            held: run.clone(),
+            ..fold
+        });
+        true
+    }
+
+    pub(crate) fn left(&mut self, room: &str) {
+        (self.runs).retain(|fold| !(fold.until_left && fold.room == room));
+    }
+
+    fn run_fold(&self, room: &str, pane: Pane, run: &RangeInclusive<u64>) -> Option<&RunFold> {
+        let mut newest_first = self.runs.iter().rev();
+        newest_first.find(|fold| fold.meets(room, pane, run))
+    }
+
+    fn fold_run(&mut self, fold: RunFold) {
+        (self.runs).retain(|earlier| !fold.takes_the_place_of(earlier));
+        self.runs.push(fold);
     }
 }
 
@@ -132,7 +224,7 @@ impl Conversation {
     }
 }
 
-pub(crate) fn opens(open: &mut BTreeSet<String>, key: &str) -> bool {
+fn opens(open: &mut BTreeSet<String>, key: &str) -> bool {
     let was_shut = !open.remove(key);
     if was_shut {
         open.insert(key.to_owned());
@@ -224,4 +316,58 @@ pub(crate) fn toggle(
     message: &ChatMessage,
 ) -> Option<&'static str> {
     chat.fold_of(pane, message).said()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROOM: &str = "a room";
+
+    fn opens(folds: &Folds, run: RangeInclusive<u64>) -> Option<bool> {
+        folds.run_opens(ROOM, Pane::Timeline, &run)
+    }
+
+    fn press(folds: &mut Folds, run: RangeInclusive<u64>, opens: bool) {
+        folds.press_run(ROOM.to_owned(), Pane::Timeline, run, opens);
+    }
+
+    #[test]
+    fn a_run_is_known_by_any_message_it_was_seen_to_hold() {
+        let mut folds = Folds::default();
+        press(&mut folds, 60..=100, true);
+        assert_eq!(opens(&folds, 90..=130), Some(true), "another page of it");
+        assert_eq!(opens(&folds, 1..=40), None, "another run");
+        assert_eq!(folds.run_opens(ROOM, Pane::Thread(5), &(60..=100)), None);
+        assert_eq!(folds.run_opens("b", Pane::Timeline, &(60..=100)), None);
+        assert!(folds.follow_run(ROOM, Pane::Timeline, &(1..=100)));
+        assert!(!folds.follow_run(ROOM, Pane::Timeline, &(1..=100)), "known");
+        assert_eq!(opens(&folds, 1..=40), Some(true), "its older messages");
+        assert_eq!(folds.runs.len(), 1, "one run is held once");
+    }
+
+    #[test]
+    fn a_run_parted_in_two_is_pressed_a_part_at_a_time() {
+        let mut folds = Folds::default();
+        press(&mut folds, 1..=100, true);
+        press(&mut folds, 1..=40, false);
+        assert_eq!(opens(&folds, 1..=40), Some(false));
+        assert_eq!(opens(&folds, 42..=100), Some(true));
+    }
+
+    #[test]
+    fn a_run_opened_to_show_a_message_stands_so_until_it_is_pressed_or_the_room_is_left() {
+        let mut folds = Folds::default();
+        press(&mut folds, 1..=100, false);
+        folds.reveal(ROOM.to_owned(), Pane::Timeline, 30);
+        folds.follow_run(ROOM, Pane::Timeline, &(1..=100));
+        assert_eq!(opens(&folds, 60..=120), Some(true));
+        folds.left("another room");
+        assert_eq!(opens(&folds, 1..=100), Some(true));
+        folds.left(ROOM);
+        assert_eq!(opens(&folds, 1..=100), Some(false), "as the reader left it");
+        folds.reveal(ROOM.to_owned(), Pane::Timeline, 30);
+        press(&mut folds, 1..=100, false);
+        assert_eq!(opens(&folds, 1..=100), Some(false), "it was pressed shut");
+    }
 }

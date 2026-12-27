@@ -37,13 +37,13 @@ pub struct Conversation {
     pub(crate) stood: design::Moves<String, crate::linked::Drawn>,
     #[serde(skip)]
     pub(crate) linkings: crate::linking::Linkings,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) offers: crate::offers::Offers,
     #[serde(skip)]
     pub(crate) chat: view::Running,
     #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) folds: crate::folds::Folds,
     #[serde(skip)]
     pub(crate) full_width: bool,
@@ -298,7 +298,6 @@ impl ShortOfRows {
 
 #[derive(Default)]
 pub struct Drawn {
-    pub(crate) burst_disclosures: BTreeMap<String, bool>,
     pub(crate) list: Option<(Shape, view::ListState)>,
     /// The message the reader was brought to, for as long as these rows are drawn.
     pub(crate) opened_on: Option<u64>,
@@ -339,7 +338,7 @@ impl Drawn {
     /// The newest message of the run folded into the row `key`, which goes by the run's first.
     pub(crate) fn newest_folded_at(&self, key: &str) -> Option<u64> {
         let run = self.listing.as_ref()?.groups.get(key)?;
-        (!run.expanded).then_some(run.newest)
+        (!run.expanded).then_some(*run.held.end())
     }
 
     /// The list came to rest on these rows: whether the post that rose there left it.
