@@ -58,7 +58,7 @@ pub(super) fn pointed(element: Stateful<Div>, on: On, cx: Cx) -> Stateful<Div> {
     element.on_mouse_down(MouseButton::Right, open)
 }
 
-pub(super) fn row(row: Stateful<Div>, path: &str, view: &Files, cx: Cx) -> Stateful<Div> {
+pub(crate) fn menued(row: Stateful<Div>, path: &str, view: &Files, cx: Cx) -> Stateful<Div> {
     carries(row, path, view).map(|row| offers(row, On::Entry(path.to_owned()), view, cx))
 }
 

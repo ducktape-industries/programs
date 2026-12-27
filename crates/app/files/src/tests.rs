@@ -19,6 +19,7 @@ mod guards;
 mod letting_go;
 mod lines;
 mod lists;
+mod names;
 mod personal;
 mod previews;
 mod sealed;
@@ -120,6 +121,7 @@ fn host() -> MockHost {
     host.sibling::<Roster>(programs::PROGRAM, &MockHost::default());
     let walked = crate::state::ExtensionWalk::Done;
     crate::state::EXTENSION_WALK.put(&host.exec(ada()), &walked);
+    crate::state::NAMES_WALK.put(&host.exec(ada()), &crate::state::NamesWalk::Done);
     host
 }
 

@@ -1,7 +1,7 @@
 //! Every table files keeps, with the rows it holds: what a view follows and reads.
 use ::program::ProgramId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::{Item, Kind, Map, Owned};
+use store::{Item, Kind, Map, Owned, Set};
 
 use crate::{DiffEntry, Node, SnapshotRow};
 
@@ -43,12 +43,17 @@ pub const EXTENSION_OF: Map<String, Indexed> = Map::new("extension-of/");
 pub const BY_EXTENSION: Map<(String, u64, String), Node> = Map::new("by-extension/");
 pub const EXTENSION_WALK: Item<ExtensionWalk> = Item::new("extension-walk");
 pub const DATED_TO: Item<DatedTo> = Item::new("dated-to");
+pub const NAMED: Set<(String, u32, u64, String)> = Set::new("named/");
+pub const WITHIN_A_WORD: Set<(String, String)> = Set::new("within-a-word/");
+pub const NAMES_WALK: Item<NamesWalk> = Item::new("names-walk");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct PathGuard {
     pub rev: u64,
 }
 
+/// What an entry's name ends in, empty for what is no file or ends in nothing, and the commit that
+/// made the entry.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Indexed {
     pub extension: String,
@@ -59,6 +64,13 @@ pub struct Indexed {
 pub enum ExtensionWalk {
     Tree { next: Vec<String>, until: u64 },
     History { next: u64, until: u64 },
+    Done,
+}
+
+/// How far the walk over the names of older entries came: past the entry at a path, or to the end.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum NamesWalk {
+    Past(Vec<String>),
     Done,
 }
 

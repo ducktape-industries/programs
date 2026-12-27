@@ -15,6 +15,7 @@ use view::design::{Further, Pages};
 use view::file_preview::{Preview, Shows};
 use view::prelude::*;
 
+use crate::finding::{Asked, Finding, asked_in};
 use crate::menu::Menu;
 use crate::write::Form;
 
@@ -24,6 +25,8 @@ pub const ROOT: &str = "/";
 
 const HISTORY_VISIT: &str = "/history";
 const SNAPSHOT_VISIT: &str = "/snapshot/";
+const FOUND_VISIT: &str = "/found";
+const FOUND_EVERYWHERE_VISIT: &str = "/everywhere";
 
 /// The glyphs (Lucide names) rows lead with where the model, not a node,
 /// names what the row is.
@@ -102,6 +105,8 @@ pub enum Route {
     History,
     /// one snapshot, by its id, and what it changed
     Snapshot(#[serde(with = "borsh_bytes")] BlobId),
+    /// what a name typed in the field found
+    Found(Asked),
 }
 
 impl Route {
@@ -116,7 +121,7 @@ impl Route {
     pub(crate) fn path(&self) -> String {
         match self {
             Route::Folder(path) | Route::File(path) | Route::Linked(path) => path.clone(),
-            Route::Places | Route::History | Route::Snapshot(_) => String::new(),
+            Route::Places | Route::History | Route::Snapshot(_) | Route::Found(_) => String::new(),
         }
     }
 
@@ -129,6 +134,18 @@ impl Route {
             }
             Route::History => HISTORY_VISIT.to_owned(),
             Route::Snapshot(id) => format!("{SNAPSHOT_VISIT}{}", abi::hex(id.digest())),
+            Route::Found(asked) => {
+                let visit = match asked.everywhere {
+                    true => FOUND_EVERYWHERE_VISIT,
+                    false => FOUND_VISIT,
+                };
+                let typed_on = asked.typed_on.visit();
+                let ends = match &*asked.typed_on {
+                    Route::Folder(path) if path != ROOT => "/",
+                    _ => "",
+                };
+                format!("{visit}\n{}\n{typed_on}{ends}", asked.text)
+            }
         }
     }
 
@@ -137,6 +154,20 @@ impl Route {
             "" => Some(Route::Places),
             ROOT => Some(Route::Folder(ROOT.to_owned())),
             HISTORY_VISIT => Some(Route::History),
+            _ if visit.contains('\n') => {
+                let (found, asked) = visit.split_once('\n')?;
+                let everywhere = match found {
+                    FOUND_VISIT => false,
+                    FOUND_EVERYWHERE_VISIT => true,
+                    _ => return None,
+                };
+                let (text, typed_on) = asked.split_once('\n')?;
+                Some(Route::Found(Asked {
+                    typed_on: Box::new(Route::typed_on(typed_on)),
+                    everywhere,
+                    text: text.to_owned(),
+                }))
+            }
             _ => {
                 let id = named_snapshot(visit.strip_prefix(SNAPSHOT_VISIT)?).ok()?;
                 Some(Route::Snapshot(id))
@@ -144,17 +175,39 @@ impl Route {
         }
     }
 
+    fn typed_on(visit: &str) -> Route {
+        Route::visited(visit).unwrap_or_else(|| match visit.strip_suffix('/') {
+            Some(folder) => Route::Folder(format!("/{folder}")),
+            None => Route::File(format!("/{visit}")),
+        })
+    }
+
     pub(crate) fn lists(&self) -> Option<&str> {
         match self {
             Route::Folder(path) => Some(path),
             Route::File(path) => Some(parent_of(path)),
-            Route::Linked(_) | Route::Places | Route::History | Route::Snapshot(_) => None,
+            Route::Linked(_)
+            | Route::Places
+            | Route::History
+            | Route::Snapshot(_)
+            | Route::Found(_) => None,
         }
     }
 
     pub(crate) fn after(&self, change: &Change) -> Option<Route> {
-        let (Route::Folder(path) | Route::File(path)) = self else {
-            return Some(self.clone());
+        let path = match self {
+            Route::Folder(path) | Route::File(path) => path,
+            Route::Found(asked) => {
+                let folder = || Route::Folder(asked.typed_on.lists()?.to_owned()).after(change);
+                let typed_on = Box::new(asked.typed_on.after(change).or_else(folder)?);
+                return Some(Route::Found(Asked {
+                    typed_on,
+                    ..asked.clone()
+                }));
+            }
+            Route::Linked(_) | Route::Places | Route::History | Route::Snapshot(_) => {
+                return Some(self.clone());
+            }
         };
         let path = match change {
             Change::Remove { path: gone } if files_sealed::inside(gone, path) => return None,
@@ -539,6 +592,7 @@ pub struct Files {
     pub(crate) sealing: Option<Entity<crate::sealing::Sealing>>,
     pub(crate) seal_form: Option<Entity<crate::sealing::SealForm>>,
     pub(crate) searching: Option<Entity<crate::searching::Searching>>,
+    pub(crate) finding: Finding,
     pub(crate) shows: Shows,
     pub(crate) video: crate::video::Video,
     pub(crate) edits_in: view::Running,
@@ -587,6 +641,7 @@ impl Default for Files {
             sealing: None,
             seal_form: None,
             searching: None,
+            finding: Finding::default(),
             shows: Shows::default(),
             video: Default::default(),
             edits_in: Default::default(),
@@ -740,9 +795,15 @@ impl Files {
         let folder = self.folder_at(parent_of(path));
         let listed = folder.and_then(|folder| folder.entries.iter().find(|row| row.path == path));
         listed.or_else(|| {
-            let opened = self.file_at(path)?.entry.as_ref();
-            opened.filter(|row| row.path == path)
+            let opened = self.file_at(path).and_then(|file| file.entry.as_ref());
+            let opened = opened.filter(|row| row.path == path);
+            opened.or_else(|| self.hit_at(path))
         })
+    }
+
+    pub(crate) fn hit_at(&self, path: &str) -> Option<&EntryRow> {
+        asked_in(self.on_screen())?;
+        self.finding.hit(path)
     }
 
     pub(crate) fn snapshot_at(&self, id: BlobId) -> Option<&Snapshot> {

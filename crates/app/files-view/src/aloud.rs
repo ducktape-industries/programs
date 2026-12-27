@@ -1,5 +1,5 @@
 //! What Files tells a screen reader by itself, wherever on it the person is: what a write did, what
-//! was opened beside the list, how a sealed folder stands and what a search in it found.
+//! was opened beside the list, how a sealed folder stands and what a search found.
 use view::design::{self, Said};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -28,10 +28,17 @@ impl Files {
                 let row = snapshot.row.as_ref()?;
                 Some(words::opened(words::message_or_none(&row.message)))
             }),
-            Route::Places | Route::Folder(_) | Route::Linked(_) | Route::History => None,
+            Route::Places
+            | Route::Folder(_)
+            | Route::Linked(_)
+            | Route::History
+            | Route::Found(_) => None,
         };
         let seal = crate::sealing::stands_said(self, &self.page().path()).map(Said::polite);
-        let found = crate::searching::found_said(self).map(Said::polite);
+        let found = self
+            .found_said()
+            .or_else(|| crate::searching::found_said(self));
+        let found = found.map(Said::polite);
         let told = &self.aloud;
         [
             told.note.tells("files-note-told", note, cx),

@@ -6,7 +6,7 @@ use crate::Node;
 use crate::objects::{At, file_at};
 use crate::paths::join;
 use crate::state::FILE_LIMIT;
-use crate::tree::TreeEdit;
+use crate::tree::{Met, TreeEdit};
 
 pub(crate) fn set(ctx: &ExecCtx, bytes: Option<u64>) -> Result<(), Error> {
     programs_contract::by_the_vote_or_the_names_holder(ctx, "limits the size of a new file")?;
@@ -43,7 +43,7 @@ fn holds(
     segments: &[String],
     chunks: &[BlobId],
 ) -> Result<bool, Error> {
-    let Some(Node::File { file, .. }) = head.file(segments)? else {
+    let Some(Met::File(Node::File { file, .. })) = head.met(segments)? else {
         return Ok(false);
     };
     Ok(file_at(ctx, &file, At::Head).is_ok_and(|held| held.chunks == chunks))

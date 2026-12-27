@@ -4,6 +4,7 @@
 mod beside;
 mod by_link;
 mod desktop;
+mod finding;
 mod groups;
 mod model;
 mod newer;
@@ -115,6 +116,8 @@ pub(crate) fn unwritten() -> Network {
     net.params(files::PROGRAM, abi::encode(&founded()));
     net.seat::<access::Access>(access::PROGRAM);
     net.seat::<ownership::Ownership>(ownership::PROGRAM);
+    net.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    net.end_walks::<files::Files>(files::PROGRAM, &Op::CarryOn);
     net
 }
 

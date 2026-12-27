@@ -3,6 +3,7 @@
 use view::testing::{Screen, export_screens};
 
 use super::*;
+use crate::finding::FIELD;
 
 const fn screen(
     name: &'static str,
@@ -20,7 +21,7 @@ const fn screen(
     }
 }
 
-const SCREENS: [Screen; 10] = [
+const SCREENS: [Screen; 18] = [
     screen("desktop-open", "open", false, 1100, 760),
     screen("desktop-folder", "folder", false, 1100, 760),
     screen("desktop-file", "file", false, 1280, 800),
@@ -31,6 +32,20 @@ const SCREENS: [Screen; 10] = [
     screen("phone-file", "phone-file", true, 390, 844),
     screen("phone-markdown", "phone-markdown", true, 390, 844),
     screen("phone-history", "phone-history", true, 390, 844),
+    screen("desktop-find", "find", false, 1280, 800),
+    screen("desktop-found", "found", false, 1280, 800),
+    screen(
+        "desktop-found-everywhere",
+        "found-everywhere",
+        false,
+        1280,
+        800,
+    ),
+    screen("desktop-found-file", "found-file", false, 1280, 800),
+    screen("desktop-found-none", "found-none", false, 1280, 800),
+    screen("phone-find", "phone-find", true, 390, 844),
+    screen("phone-found", "phone-found", true, 390, 844),
+    screen("phone-found-none", "phone-found-none", true, 390, 844),
 ];
 
 fn pressed(mut cx: TestAppContext, ids: &[&str]) -> TestAppContext {
@@ -41,7 +56,39 @@ fn pressed(mut cx: TestAppContext, ids: &[&str]) -> TestAppContext {
     cx
 }
 
+fn finding(state: &str) -> Option<TestAppContext> {
+    let (touch, state) = match state.strip_prefix("phone-") {
+        Some(state) => (true, state),
+        None => (false, state),
+    };
+    let typed = match state {
+        "find" => "",
+        "found" | "found-everywhere" | "found-file" => "1224",
+        "found-none" => "invoice",
+        _ => return None,
+    };
+    let net = finding::with_shots();
+    let mut cx = opened_as(&net, net.session(), touch);
+    if !touch {
+        cx.simulate_resize(1280., 800.);
+        cx.run_until_parked();
+    }
+    let mut cx = pressed(cx, &["files/place/shared", "files/entry/screens"]);
+    if !typed.is_empty() {
+        cx.simulate_input(FIELD, typed);
+        cx.run_until_parked();
+    }
+    Some(match state {
+        "found-everywhere" => pressed(cx, &["files/find/everywhere"]),
+        "found-file" => pressed(cx, &[finding::A_SHOT]),
+        _ => cx,
+    })
+}
+
 fn open(state: &str) -> TestAppContext {
+    if let Some(cx) = finding(state) {
+        return cx;
+    }
     let net = with_guide();
     let touch = state.starts_with("phone-");
     let mut cx = opened_as(&net, net.session(), touch);

@@ -8,7 +8,7 @@ use view::Image;
 use view::accounts::Names;
 use view::design::{byte_size, date, grouped, plural};
 
-use crate::state::{NoHome, Note, Opened, PREVIEW, Place, Seen, name_of};
+use crate::state::{NoHome, Note, Opened, PREVIEW, Place, ROOT, Seen, name_of, parent_of};
 use crate::write::{ListChoice, Naming, Write};
 use view::file_preview::Preview;
 
@@ -509,6 +509,12 @@ pub const SEALED_GONE: &str = "This folder is in no sealed folder any more";
 pub const SEALED_NO_LINKS: &str = "A sealed folder holds no links and no write lists of its own";
 pub const SEALED_NO_BYTES: &str = "A sealed file was sent with no bytes to seal";
 pub const SEARCH_SEALED: &str = "Search this folder";
+pub const FIND: &str = "Find files by name";
+pub const FIND_WHERE: &str = "Where to look";
+pub const FIND_EVERYWHERE: &str = "Everywhere";
+pub const FOUND: &str = "Found by name";
+pub const NOT_NAMED_SO: &str = "Any part of a name finds it: try fewer letters.";
+pub const FINDING: &str = "Looking for it";
 pub const CLEAR_SEARCH: &str = "Clear search";
 pub const SEARCH_SEALED_CAPTION: &str =
     "Searched on this device: names and text are opened only here.";
@@ -529,6 +535,37 @@ pub fn search_caption(company: bool) -> &'static str {
 
 pub fn found(hits: usize) -> String {
     format!("{hits} found")
+}
+
+pub fn find_in(folder: &str) -> String {
+    match folder {
+        ROOT => FIND.to_owned(),
+        folder => format!("Find in {}", name_of(folder)),
+    }
+}
+
+pub fn only_in(folder: &str) -> String {
+    format!("In {}", name_of(folder))
+}
+
+pub fn nothing_named(text: &str) -> String {
+    format!("Nothing is named {text}")
+}
+
+pub fn not_named_so_in(folder: &str) -> String {
+    format!(
+        "Not in {} or the folders below it. {FIND_EVERYWHERE} looks in all files.",
+        name_of(folder)
+    )
+}
+
+pub fn found_by_name(hits: usize, goes_on: bool) -> String {
+    let more = if goes_on { "+" } else { "" };
+    format!("{hits}{more} found")
+}
+
+pub fn found_caption(path: &str, node: &NodeRow, seen: Seen) -> String {
+    format!("{} · {}", parent_of(path), shown_caption(node, seen))
 }
 
 pub fn found_on(hits: usize, goes_on: bool) -> String {

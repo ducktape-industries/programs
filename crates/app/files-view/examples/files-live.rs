@@ -38,6 +38,8 @@ fn main() {
         };
         net.params(files::PROGRAM, abi::encode(&vec![homes]));
         net.seat::<access::Access>(access::PROGRAM);
+        net.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+        net.end_walks::<files::Files>(files::PROGRAM, &Op::CarryOn);
         let dev = net.me();
         let ada = net.person("ada");
         let commit = |who, message: &str, changes| {

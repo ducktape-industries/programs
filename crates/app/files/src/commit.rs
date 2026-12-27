@@ -18,7 +18,7 @@ use crate::state::{
     CHANGED, COUNT, DIFFS, FILE_LIMIT, HEAD, HISTORY, RECORDED_FROM, SNAPSHOTS, TOUCHED,
     changed_after, minted, newest_first, recorded_since,
 };
-use crate::tree::TreeEdit;
+use crate::tree::{Met, TreeEdit};
 use crate::workspace::Told;
 use crate::{Change, Content, DiffEntry, DiffKind, Node, PUT_FOR, SnapshotRow};
 
@@ -111,7 +111,7 @@ pub(crate) fn commit(
     let roots = Roots::read(ctx)?;
     let limit = FILE_LIMIT.get(ctx)?;
     let folders = Folders::of(ctx);
-    let mut edit = TreeEdit::over(&folders, head.as_ref().map(|row| row.root));
+    let edit = TreeEdit::over(&folders, head.as_ref().map(|row| row.root));
     for step in &steps {
         if let Step::Put {
             segments,
@@ -133,9 +133,7 @@ pub(crate) fn commit(
         .collect();
     let mut named = BTreeSet::new();
     let mut left_to_open = BTreeSet::new();
-    let mut entries = Vec::new();
-    let mut let_go = LetGo::a_page();
-    for step in steps {
+    for step in &steps {
         if by.is_some() {
             for segments in step.paths() {
                 roots.beneath(segments)?;
@@ -144,9 +142,26 @@ pub(crate) fn commit(
         unchanged_since_base(ctx, &folders, base, head.as_ref(), &step.paths())?;
         named.extend(step.paths().into_iter().map(<[String]>::to_vec));
         left_to_open.extend(step.leaves_to_open().map(<[String]>::to_vec));
-        guard(ctx, by, alone, &roots, &step)?;
-        apply(ctx, by, &roots, &mut edit, &mut let_go, &mut entries, step)?;
     }
+    let mut applying = Applying {
+        ctx,
+        by,
+        roots: &roots,
+        names_are_open: names_are_open(ctx, &read_by, &steps)?,
+        edit,
+        let_go: LetGo::a_page(),
+        entries: Vec::new(),
+    };
+    for step in steps {
+        guard(ctx, by, alone, &roots, &step)?;
+        applying.apply(step)?;
+    }
+    let Applying {
+        edit,
+        let_go,
+        entries,
+        ..
+    } = applying;
     crate::homes::record_those_made_before(ctx, &roots)?;
     for segments in &named {
         crate::homes::settle(ctx, &roots, segments, by)?;
@@ -366,98 +381,130 @@ fn guard(
     Ok(())
 }
 
-fn apply(
-    ctx: &ExecCtx,
+fn names_are_open(ctx: &QueryCtx, read_by: &ReadBy, steps: &[Step]) -> Result<bool, Error> {
+    let first = steps.first().map(Step::paths).unwrap_or_default();
+    match (read_by, first.first()) {
+        (ReadBy::Anyone, _) | (_, None) => Ok(true),
+        (ReadBy::PersonalFolder(_) | ReadBy::Only(_), Some(path)) => {
+            Ok(!crate::sealed::is_beneath_one(ctx, path)?)
+        }
+    }
+}
+
+/// A commit's changes applied one by one: the tree they make, what they leave, and the diff so far.
+struct Applying<'a> {
+    ctx: &'a ExecCtx,
     by: Option<AccountNumber>,
-    roots: &Roots,
-    edit: &mut TreeEdit,
-    let_go: &mut LetGo,
-    entries: &mut Vec<DiffEntry>,
-    step: Step,
-) -> Result<(), Error> {
-    match step {
-        Step::Put {
-            segments,
-            exec,
-            meta,
-            size,
-            chunks,
-        } => {
-            let kind = written(edit, &segments)?;
-            let over_a_file = edit.has_a_file_at(&segments)?;
-            let created = crate::extensions::created(ctx, &segments, over_a_file)?;
-            replaced(ctx, edit, let_go, &segments)?;
-            let lines = edit.place(ctx, &segments, by, roots)?;
-            let object = FileObj { size, chunks, meta };
-            let file = put_file(ctx, abi::encode(&object), &lines)?;
-            let node = Node::File { file, size, exec };
-            crate::extensions::put(ctx, &segments, node.clone(), created)?;
-            edit.put(ctx, &segments, node, by, roots)?;
-            made(edit, entries);
-            entries.push(entry(&segments, kind));
-        }
-        Step::Mkdir(segments) => {
-            edit.mkdir(ctx, &segments, by, roots)?;
-            made(edit, entries);
-            entries.push(entry(&segments, DiffKind::Added));
-        }
-        Step::Remove(segments) => {
-            let left = edit.remove(ctx, &segments)?;
-            let_go.leave(ctx, edit, &segments, left)?;
-            entries.push(entry(&segments, DiffKind::Removed));
-        }
-        Step::Rename { from, to } => {
-            let left = edit.rename(ctx, &from, &to, by, roots)?;
-            made(edit, entries);
-            crate::extensions::rename(ctx, &from, &to, edit)?;
-            let_go.leave(ctx, edit, &from, left)?;
-            entries.push(entry(&from, DiffKind::Removed));
-            entries.push(entry(&to, DiffKind::Added));
-            if let Some(checker) = ::program::access_checker(&ctx.env().roles).cloned() {
-                let carried = access_contract::Op::Move {
-                    program: crate::PROGRAM.into(),
-                    from: join(&from),
-                    to: join(&to),
-                };
-                ctx.emit(checker, &carried, Reply::None);
+    roots: &'a Roots,
+    names_are_open: bool,
+    edit: TreeEdit<'a>,
+    let_go: LetGo,
+    entries: Vec<DiffEntry>,
+}
+
+impl Applying<'_> {
+    fn apply(&mut self, step: Step) -> Result<(), Error> {
+        let Applying { ctx, by, roots, .. } = *self;
+        match step {
+            Step::Put {
+                segments,
+                exec,
+                meta,
+                size,
+                chunks,
+            } => {
+                let kind = self.written(&segments)?;
+                let over_a_file = self.edit.has_a_file_at(&segments)?;
+                let created = crate::extensions::created(ctx, &segments, over_a_file)?;
+                self.replaced(&segments)?;
+                let lines = self.edit.place(ctx, &segments, by, roots)?;
+                let object = FileObj { size, chunks, meta };
+                let file = put_file(ctx, abi::encode(&object), &lines)?;
+                let node = Node::File { file, size, exec };
+                self.index(&segments, Met::File(node.clone()), created)?;
+                self.edit.put(ctx, &segments, node, by, roots)?;
+                self.made()?;
+                self.entries.push(entry(&segments, kind));
+            }
+            Step::Mkdir(segments) => {
+                self.edit.mkdir(ctx, &segments, by, roots)?;
+                self.made()?;
+                self.newly_made(&segments)?;
+            }
+            Step::Remove(segments) => {
+                let left = self.edit.remove(ctx, &segments)?;
+                self.let_go.leave(ctx, &self.edit, &segments, left, false)?;
+                self.entries.push(entry(&segments, DiffKind::Removed));
+            }
+            Step::Rename { from, to } => {
+                let left = self.edit.rename(ctx, &from, &to, by, roots)?;
+                self.made()?;
+                if self.names_are_open {
+                    crate::extensions::rename(ctx, &from, &to, &self.edit)?;
+                }
+                self.let_go.leave(ctx, &self.edit, &from, left, false)?;
+                self.entries.push(entry(&from, DiffKind::Removed));
+                self.entries.push(entry(&to, DiffKind::Added));
+                if let Some(checker) = ::program::access_checker(&ctx.env().roles).cloned() {
+                    let carried = access_contract::Op::Move {
+                        program: crate::PROGRAM.into(),
+                        from: join(&from),
+                        to: join(&to),
+                    };
+                    ctx.emit(checker, &carried, Reply::None);
+                }
+            }
+            Step::Symlink { segments, target } => {
+                let kind = self.written(&segments)?;
+                let is_modified = matches!(kind, DiffKind::Modified);
+                let created = crate::extensions::created(ctx, &segments, is_modified)?;
+                self.replaced(&segments)?;
+                self.index(&segments, Met::Another, created)?;
+                let link = Node::Symlink { target };
+                self.edit.put(ctx, &segments, link, by, roots)?;
+                self.made()?;
+                self.entries.push(entry(&segments, kind));
             }
         }
-        Step::Symlink { segments, target } => {
-            let kind = written(edit, &segments)?;
-            replaced(ctx, edit, let_go, &segments)?;
-            edit.put(ctx, &segments, Node::Symlink { target }, by, roots)?;
-            made(edit, entries);
-            entries.push(entry(&segments, kind));
+        Ok(())
+    }
+
+    fn index(&self, segments: &[String], met: Met, created: u64) -> Result<(), Error> {
+        match self.names_are_open {
+            true => crate::extensions::put(self.ctx, segments, met, created),
+            false => Ok(()),
         }
     }
-    Ok(())
-}
 
-fn replaced(
-    ctx: &ExecCtx,
-    edit: &mut TreeEdit,
-    let_go: &mut LetGo,
-    segments: &[String],
-) -> Result<(), Error> {
-    if !edit.holds(segments)? {
-        return Ok(());
+    fn replaced(&mut self, segments: &[String]) -> Result<(), Error> {
+        if !self.edit.holds(segments)? {
+            return Ok(());
+        }
+        match self.edit.take(self.ctx, segments)? {
+            Some(left) => (self.let_go).leave(self.ctx, &self.edit, segments, left, true),
+            None => Ok(()),
+        }
     }
-    match edit.take(ctx, segments)? {
-        Some(left) => let_go.leave(ctx, edit, segments, left),
-        None => Ok(()),
+
+    fn written(&self, segments: &[String]) -> Result<DiffKind, Error> {
+        Ok(match self.edit.holds(segments)? {
+            true => DiffKind::Modified,
+            false => DiffKind::Added,
+        })
     }
-}
 
-fn written(edit: &TreeEdit, segments: &[String]) -> Result<DiffKind, Error> {
-    Ok(match edit.holds(segments)? {
-        true => DiffKind::Modified,
-        false => DiffKind::Added,
-    })
-}
+    fn made(&mut self) -> Result<(), Error> {
+        for dir in self.edit.made() {
+            self.newly_made(&dir)?;
+        }
+        Ok(())
+    }
 
-fn made(edit: &mut TreeEdit, entries: &mut Vec<DiffEntry>) {
-    for dir in edit.made() {
-        entries.push(entry(&dir, DiffKind::Added));
+    fn newly_made(&mut self, dir: &[String]) -> Result<(), Error> {
+        let created = crate::extensions::created(self.ctx, dir, false)?;
+        self.index(dir, Met::Another, created)?;
+        self.entries.push(entry(dir, DiffKind::Added));
+        Ok(())
     }
 }
 

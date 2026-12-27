@@ -406,6 +406,10 @@ impl Program for Files {
             Query::Readers { path, after, limit } => Ok(Reply::Readers(crate::sealed::readers_of(
                 ctx, &path, after, limit,
             )?)),
+            Query::FindByName { text, under, page } => {
+                let found = crate::names::find(ctx, &text, &under, &page)?;
+                Ok(Reply::Rows(crate::queries::rows(found)))
+            }
             Query::FindByExtension { extension, page } => {
                 let (snapshot, entries) = crate::extensions::find(ctx, &extension, &page)?;
                 Ok(Reply::Listing { snapshot, entries })

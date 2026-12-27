@@ -99,7 +99,7 @@ fn entries(
         let marked = opened == Some(entry.path.as_str());
         let row = entry_row(id, entry, (columns, folder.seen(entry)), k)
             .when(made.is_lit(at), |row| row.bg(k.theme.surface));
-        let row = menu::row(made.option(at, row, marked), &entry.path, view, cx);
+        let row = menu::menued(made.option(at, row, marked), &entry.path, view, cx);
         mark(row, marked, k)
     });
     let rows: Vec<_> = rows.collect();

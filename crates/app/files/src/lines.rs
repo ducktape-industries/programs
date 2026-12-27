@@ -10,7 +10,7 @@ use crate::paths::{join, segments};
 use crate::state::{
     COUNT, HEAD, LEAVING, LINED_AGAIN, Leaving, Place, SWEEPING, Sweeping, changed_after,
 };
-use crate::tree::{Left, Stands, TreeEdit};
+use crate::tree::{Left, TreeEdit};
 use crate::{Node, Op};
 
 pub(crate) const LET_GO_A_CALL: u64 = 64;
@@ -110,10 +110,8 @@ impl LetGo {
         tree: &TreeEdit,
         path: &[String],
         Left { lines, node }: Left,
+        is_written_over: bool,
     ) -> Result<(), Error> {
-        if let Node::Symlink { .. } = node {
-            return Ok(());
-        }
         let waits = match node {
             Node::Dir { .. } => any_leaving_beneath(ctx, &lines)?,
             Node::File { .. } | Node::Symlink { .. } => false,
@@ -125,7 +123,10 @@ impl LetGo {
         };
         let next = match waits {
             true => Some(Place::default()),
-            false => self.go_on(ctx, tree, &lines, &leaving, tree.stands(path)?)?,
+            false => {
+                let stands = is_written_over | tree.holds(path)?;
+                self.go_on(ctx, tree, &lines, &leaving, stands)?
+            }
         };
         if let Some(next) = next {
             LEAVING.put(ctx, &lines, &Leaving { next, ..leaving });
@@ -148,7 +149,7 @@ impl LetGo {
         tree: &TreeEdit,
         lines: &[u8],
         leaving: &Leaving,
-        stands: Option<Stands>,
+        stands: bool,
     ) -> Result<Option<Place>, Error> {
         let mut walk = Walk {
             ctx,
@@ -171,7 +172,7 @@ pub(crate) fn sweep_removed(ctx: &ExecCtx) -> Result<(), Error> {
         let Some((lines, leaving)) = last_leaving(ctx)? else {
             break;
         };
-        let stands = tree.stands(&segments(&leaving.path)?)?;
+        let stands = tree.holds(&segments(&leaving.path)?)?;
         match page.go_on(ctx, &tree, &lines, &leaving, stands)? {
             Some(next) => LEAVING.put(ctx, &lines, &Leaving { next, ..leaving }),
             None => LEAVING.remove(ctx, &lines),
@@ -241,27 +242,24 @@ impl Walk<'_, '_> {
         lines: &[u8],
         node: &Node,
         from: Place,
-        stands: Option<Stands>,
+        stands: bool,
     ) -> Result<Option<Place>, Error> {
         let stopped = match node {
             Node::Symlink { .. } => None,
-            Node::File { file, .. } => self.file(lines, file, from.chunk, stands)?,
+            Node::File { file, .. } => self.file(lines, file, from.chunk)?,
             Node::Dir { tree, .. } => self.folder(lines, tree, from)?,
         };
         if stopped.is_none() {
+            if !stands {
+                crate::extensions::forget(self.ctx, &self.path)?;
+            }
             self.ctx.blob_release_lines(own(lines));
             self.left = self.left.saturating_sub(1);
         }
         Ok(stopped)
     }
 
-    fn file(
-        &mut self,
-        lines: &[u8],
-        file: &BlobId,
-        from: u64,
-        stands: Option<Stands>,
-    ) -> Result<Option<Place>, Error> {
+    fn file(&mut self, lines: &[u8], file: &BlobId, from: u64) -> Result<Option<Place>, Error> {
         let object: Option<FileObj> = self.held(FILE, file)?;
         let ids = object.map(|object| object.chunks).unwrap_or_default();
         for (n, id) in (0u64..).zip(&ids).skip(from as usize) {
@@ -273,9 +271,6 @@ impl Walk<'_, '_> {
             }
             self.ctx.blob_release_lines(chunk(lines, id));
             self.left -= 1;
-        }
-        if stands != Some(Stands::File) {
-            crate::extensions::forget(self.ctx, &self.path)?;
         }
         Ok(None)
     }
@@ -307,7 +302,7 @@ impl Walk<'_, '_> {
             }
             let its_lines = child(self.ctx, lines, name)?;
             self.path.push(name.to_owned());
-            let stands = self.tree.stands(&self.path)?;
+            let stands = self.tree.holds(&self.path)?;
             let stopped = self.node(&its_lines, &node, from, stands)?;
             self.path.pop();
             if let Some(stopped) = stopped {

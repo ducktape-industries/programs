@@ -147,13 +147,17 @@ fn only_the_head_is_held(host: &MockHost) {
         .collect();
     by_extension.sort();
     indexed.sort();
+    let mut standing: Vec<String> = (head_entries(host).into_iter())
+        .map(|entry| entry.path)
+        .collect();
+    standing.sort();
+    assert_eq!(indexed, standing);
     let mut files: Vec<String> = head_entries(host)
         .into_iter()
         .filter(|entry| matches!(entry.node, Node::File { .. }) && entry.path.ends_with(".md"))
         .map(|entry| entry.path)
         .collect();
     files.sort();
-    assert_eq!(indexed, files);
     assert_eq!(by_extension, files);
 }
 

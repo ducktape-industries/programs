@@ -120,6 +120,25 @@ once for both rows (`Files::policy_of`), so the sheet either row opens is that o
 renamed or removed takes the page of the file open from it along (`Route::after`). The column that
 waits for a pick asks for one only while the list beside it has a row to pick.
 
+## What was found is a page over the one it was typed on
+
+The field over the pages asks `FindByName` at each letter (`finding.rs`), and what it answers is the
+page `Route::Found`, over the page typed on: the first letter opens it, another letter takes its
+place and its visit, so Back returns to the folder in one step however much was typed, and an
+emptied field does the same. Its visit names the page it was typed on too (`Asked::typed_on`), so a
+search the window returns to stands over that page again, and leaves for it. The hits on the screen
+stay until those of the next letter answer. The field shows what the page looks for
+(`Files::settle_field`), so after Back, Forward or a restart they say the same; text being typed is
+of its page at once, so nobody's letters are taken. On a phone it is no deeper page either: the
+title and the field stay where they are and the list alone changes, or the keyboard would close at
+the first letter.
+
+It looks in the folder it was typed in and all below it, and two buttons over the hits choose
+between that folder and everywhere. A page of a sealed folder has no such field
+(`Files::finds_from`): what is typed there names what files must not hear, and its own field
+(`Searching`) looks on this device or on the company's node. Nor has a path still read
+(`Route::Linked`), which may prove to be one.
+
 ## A press is over once its page was read with it
 
 An op that landed has not moved the page yet: the read that shows what it did is still to come. So a

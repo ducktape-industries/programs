@@ -51,7 +51,7 @@ fn hold_file(ctx: &ExecCtx, file: &BlobId, lines: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn next_folder(
+fn next_folder(
     ctx: &ExecCtx,
     root: &BlobId,
     after: &[String],

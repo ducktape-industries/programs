@@ -4,6 +4,8 @@
 mod actions;
 mod again;
 mod aloud;
+mod finding;
+mod found;
 mod keys;
 mod labels;
 mod lists;
@@ -79,6 +81,7 @@ impl View for Files {
 
 impl Files {
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settle_field();
         self.settle_keys(window);
         self.settle_policy(cx);
         self.settle_showing(cx);

@@ -8,6 +8,7 @@ use files_contract::NodeRow;
 use view::design::Pages;
 use view::prelude::*;
 
+use crate::finding::asked_in;
 use crate::sealing::At;
 use crate::state::{Left, Note, ROOT, Route, Sheet, name_of, parent_of};
 use crate::{Files, queries, words};
@@ -66,11 +67,9 @@ impl Files {
         let Route::File(path) = route else {
             return None;
         };
-        let listed = self
-            .folder_at(parent_of(path))?
-            .entries
-            .iter()
-            .find(|entry| entry.path == *path)?;
+        let folder = self.folder_at(parent_of(path));
+        let listed = folder.and_then(|folder| folder.entries.iter().find(|row| row.path == *path));
+        let listed = listed.or_else(|| self.hit_at(path))?;
         matches!(listed.node, NodeRow::Symlink { .. }).then(|| path.clone())
     }
 
@@ -78,15 +77,22 @@ impl Files {
         let mut pages = self.on_screen().clone();
         match self.page() {
             Route::File(_) | Route::Linked(_) | Route::Snapshot(_) => pages.replace(route),
-            Route::Places | Route::Folder(_) | Route::History => pages.push(route),
+            Route::Places | Route::Folder(_) | Route::History | Route::Found(_) => {
+                pages.push(route)
+            }
         }
         self.goes_to(pages, false, cx);
     }
 
     pub(crate) fn open_from_places(&mut self, route: Route, cx: &mut Context<Self>) {
+        let typed_on = match &route {
+            Route::Found(asked) => Some((*asked.typed_on).clone()),
+            _ => None,
+        };
         let mut pages = Pages::root(Route::Places);
-        if route != Route::Places {
-            pages.push(route);
+        let over_places = typed_on.into_iter().chain([route]);
+        for page in over_places.filter(|page| *page != Route::Places) {
+            pages.push(page);
         }
         self.goes_to(pages, false, cx);
     }
@@ -121,7 +127,11 @@ impl Files {
         let has_what_stays = match self.page() {
             Route::Places => self.has_the_history() & refusal.is_none(),
             Route::Linked(_) => false,
-            Route::Folder(_) | Route::File(_) | Route::History | Route::Snapshot(_) => true,
+            Route::Folder(_)
+            | Route::File(_)
+            | Route::History
+            | Route::Snapshot(_)
+            | Route::Found(_) => true,
         };
         match has_what_stays {
             true => self.open_through(path, open, cx),
@@ -272,7 +282,7 @@ impl Files {
         cx.notify();
     }
 
-    fn goes_to(&mut self, pages: Pages<Route>, goes_back: bool, cx: &mut Context<Self>) {
+    pub(crate) fn goes_to(&mut self, pages: Pages<Route>, goes_back: bool, cx: &mut Context<Self>) {
         self.opening = None;
         self.show_sheet(None, cx);
         self.close_policy_sheet(cx);
@@ -337,7 +347,11 @@ impl Files {
         self.picture.starts_over();
         self.deleting = Default::default();
         self.page_scroll.set_offset(Default::default());
-        if was.lists() != self.page().lists() {
+        let lists_the_same = match (asked_in(&left.pages), asked_in(&self.pages)) {
+            (None, None) => was.lists() == self.page().lists(),
+            (stood, asked) => stood == asked,
+        };
+        if !lists_the_same {
             self.list_scroll.set_offset(Default::default());
         }
         if self.note == left.note {

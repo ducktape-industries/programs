@@ -132,7 +132,8 @@ impl Files {
             | Route::Folder(_)
             | Route::Linked(_)
             | Route::History
-            | Route::Snapshot(_) => None,
+            | Route::Snapshot(_)
+            | Route::Found(_) => None,
         };
         let file = file.filter(|at| folder.as_ref() != Some(at));
         let reader = self.reader.account.map(Party::Account);

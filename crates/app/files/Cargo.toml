@@ -26,6 +26,8 @@ ownership-contract = { path = "../../system/ownership/contract" }
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
+# a name cut into words, as every search of the network cuts its texts
+words = { path = "../../lib/words" }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]

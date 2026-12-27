@@ -49,6 +49,7 @@ egress: when a node last served let go
 egress: services by their endpoint's code let go
 files: files by extension
 files: the head on its lines
+files: names by word
 files: files that lost a chunk let go
 forge: staged squashes by place
 forge: reviews asked, told

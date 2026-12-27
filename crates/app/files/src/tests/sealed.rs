@@ -559,6 +559,8 @@ fn a_sealed_folder_its_paths_and_its_commits_show_only_to_its_readers() {
     let Reply::Head(Some(after)) = folder.ask_as(Some(&reader), Query::Head) else {
         panic!("a head");
     };
+    let walked = crate::state::NamesWalk::Done;
+    crate::state::NAMES_WALK.put(&folder.host.exec(env_of(None)), &walked);
     let file = format!("{FOLDER}/{ID}");
     let fresh = PageRequest::default;
     let askers = [
@@ -595,6 +597,17 @@ fn a_sealed_folder_its_paths_and_its_commits_show_only_to_its_readers() {
         assert!(paths.contains(&"/shared/open.md"), "find, {who}: {paths:?}");
         let found = paths.iter().any(|path| path.starts_with(FOLDER));
         assert_eq!(found, sees, "find, {who}: {paths:?}");
+        let named = |text: &str| {
+            let (text, under, page) = (text.to_owned(), "/".to_owned(), fresh());
+            let query = Query::FindByName { text, under, page };
+            let Reply::Rows(rows) = folder.ask_as(key, query) else {
+                panic!("rows");
+            };
+            rows.items.len()
+        };
+        let its_name = FOLDER.rsplit('/').next().unwrap();
+        assert_eq!(named(its_name), usize::from(sees), "its name, {who}");
+        assert_eq!(named(&ID[..8]), 0, "a name below it, {who}");
         let Reply::History(rows) = folder.ask_as(key, Query::History { page: fresh() }) else {
             panic!("a history");
         };

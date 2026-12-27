@@ -495,6 +495,14 @@ pub fn with_extension() -> Query {
     }
 }
 
+pub fn find_by_name() -> Query {
+    Query::FindByName {
+        text: "shot".into(),
+        under: "/shared".into(),
+        page: every(),
+    }
+}
+
 pub fn set_file_limit() -> Op {
     Op::SetFileLimit {
         bytes: Some(10 << 20),

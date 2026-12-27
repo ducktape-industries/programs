@@ -465,6 +465,13 @@ impl Network {
         self.applied(self.run(Origin::Root, program.to_owned(), methods::encode(op)))
     }
 
+    pub fn end_walks<M: Program>(&self, program: &str, carry_on: &M::Op) {
+        for walk in M::WALKS {
+            self.submit(self.me(), program, carry_on)
+                .unwrap_or_else(|refusal| panic!("{walk}: {refusal:?}"));
+        }
+    }
+
     /// `program`'s `init` with `params`, as admission runs it (no block).
     pub fn init<P: BorshSerialize>(&self, program: &str, params: &P) -> Result<(), Error> {
         self.0.borrow().chain.init(program, params)

@@ -11,7 +11,6 @@ use view::methods::ClipboardWrite;
 use view::prelude::*;
 
 use crate::actions::link;
-use crate::keys::ENTRIES;
 use crate::state::{Note, Route, Sheet, name_of};
 use crate::write::Write;
 use crate::{Files, words};
@@ -124,7 +123,7 @@ impl Files {
         };
         let back = match menu.on.clone() {
             On::Place { back, .. } => back,
-            On::Entry(_) | On::Folder(_) => ENTRIES.to_owned(),
+            On::Entry(_) | On::Folder(_) => self.list_walked().to_owned(),
         };
         window.focus(back);
         self.show_sheet(None, cx);

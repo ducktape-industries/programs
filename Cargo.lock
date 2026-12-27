@@ -3505,6 +3505,7 @@ dependencies = [
  "store",
  "subscriptions-contract",
  "unicode-normalization",
+ "words",
 ]
 
 [[package]]
@@ -3597,11 +3598,13 @@ dependencies = [
  "programs-contract",
  "rig",
  "scene-view",
+ "scheduler",
  "schema-view",
  "seal",
  "serde",
  "serde_json",
  "view",
+ "words",
 ]
 
 [[package]]

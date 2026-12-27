@@ -22,36 +22,42 @@ pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
             k,
         )
     });
+    let listed = div()
+        .flex()
+        .flex_col()
+        .child(design::section_head(
+            "files/places-head",
+            words::PLACES,
+            &k.ladder,
+            &k.theme,
+        ))
+        .child(home(view, cx, k))
+        .children(places)
+        .child(design::section_head(
+            "files/history-head",
+            words::HISTORY,
+            &k.ladder,
+            &k.theme,
+        ))
+        .child(opening_row(
+            "files/place/history",
+            HISTORY_GLYPH,
+            words::HISTORY,
+            history,
+            k,
+            cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.open(Route::History, cx)),
+        ));
+    over(view, listed.into_any_element(), cx, k)
+}
+
+pub(super) fn over(view: &Files, body: AnyElement, cx: Cx, k: &Kit) -> AnyElement {
     let (page, room) = bare("files-places", words::TITLE, view, cx, k).shrinks("files-page");
+    let scroller = scroller("files-page")
+        .children(room)
+        .children(find(view, cx, k))
+        .child(body);
     page.children(note(view, cx, k))
-        .child(
-            scroller("files-page")
-                .children(room)
-                .child(design::section_head(
-                    "files/places-head",
-                    words::PLACES,
-                    &k.ladder,
-                    &k.theme,
-                ))
-                .child(home(view, cx, k))
-                .children(places)
-                .child(design::section_head(
-                    "files/history-head",
-                    words::HISTORY,
-                    &k.ladder,
-                    &k.theme,
-                ))
-                .child(opening_row(
-                    "files/place/history",
-                    HISTORY_GLYPH,
-                    words::HISTORY,
-                    history,
-                    k,
-                    cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| {
-                        view.open(Route::History, cx)
-                    }),
-                )),
-        )
+        .child(scroller)
         .into_any_element()
 }
 

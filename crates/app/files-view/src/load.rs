@@ -7,6 +7,7 @@ use view::{Paged, Reading};
 
 use files_contract::BlobId;
 
+use crate::finding::asked_in;
 use crate::state::{FOLDER_PAGE, Folder, Opened, Route, parent_of};
 use crate::{Files, queries};
 
@@ -48,6 +49,10 @@ impl Files {
     fn read(&mut self, all: bool, cx: &mut Context<Self>) {
         self.accounts.ask_again();
         let page = self.pages.top().clone();
+        match asked_in(&self.pages).cloned() {
+            Some(asked) => self.read_found(asked, all, cx),
+            None => self.finding.rest(),
+        }
         match page {
             Route::Places | Route::History | Route::Snapshot(_) => {
                 self.folder.rest();
@@ -61,7 +66,7 @@ impl Files {
             Route::File(_) => {
                 self.rest_history();
             }
-            Route::Linked(_) => {
+            Route::Linked(_) | Route::Found(_) => {
                 self.rest_history();
                 self.folder.rest();
                 self.file.rest();
@@ -71,7 +76,7 @@ impl Files {
             self.read_roots(cx);
         }
         match page {
-            Route::Places | Route::History => {}
+            Route::Places | Route::History | Route::Found(_) => {}
             Route::Folder(path) => self.read_folder(path, !all, cx),
             Route::File(path) => {
                 let clear = self.clear_to(&path);
@@ -86,8 +91,9 @@ impl Files {
             Route::Linked(path) => self.read_linked(path, cx),
         }
         let is_read = match self.pages.top() {
+            Route::Found(_) => self.has_found(),
             Route::History => self.has_the_history(),
-            page => (page.lists()).is_none_or(|path| self.has_the_folder(path)),
+            page => page.lists().is_none_or(|path| self.has_the_folder(path)),
         };
         if is_read {
             self.arrives(cx);
@@ -307,6 +313,7 @@ impl Files {
         self.left = None;
         *self.folder = Loadable::Idle;
         *self.file = Loadable::Idle;
+        self.finding.forget();
         self.reader.account = session.account;
         let kept = (self.reader.account).map(|account| format!("reader/{account}/{SETTLED}"));
         self.fences.screens().keep_at(kept, cx);

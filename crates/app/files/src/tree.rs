@@ -102,19 +102,17 @@ fn linked(folder: &[String], target: &str) -> Vec<String> {
     path
 }
 
-/// What stands at a path and is held on lines of its own, as a symlink is not.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Stands {
-    File,
-    Folder,
+/// What stands at a path, as an index keeps it: a file, or a folder or a link, whose name is all of it.
+pub(crate) enum Met {
+    File(Node),
+    Another,
 }
 
-impl Stands {
-    fn of(node: &Node) -> Option<Stands> {
+impl Met {
+    pub(crate) fn of(node: Node) -> Met {
         match node {
-            Node::File { .. } => Some(Stands::File),
-            Node::Dir { .. } => Some(Stands::Folder),
-            Node::Symlink { .. } => None,
+            Node::File { .. } => Met::File(node),
+            Node::Dir { .. } | Node::Symlink { .. } => Met::Another,
         }
     }
 }
@@ -128,15 +126,6 @@ pub(crate) struct Left {
 enum Slot<'a> {
     Kept(Node),
     Open(Dir<'a>),
-}
-
-impl Slot<'_> {
-    fn stands(&self) -> Option<Stands> {
-        match self {
-            Slot::Kept(node) => Stands::of(node),
-            Slot::Open(_) => Some(Stands::Folder),
-        }
-    }
 }
 
 /// A folder being changed: as it is stored, and over that what each name holds now, if anything.
@@ -214,15 +203,6 @@ impl<'e> Walk<'e> {
             Node::File { .. } | Node::Symlink { .. } => Walk::Leaf(node),
         }
     }
-
-    fn stands(&self) -> Option<Stands> {
-        match self {
-            Walk::Edited(slot) => slot.stands(),
-            Walk::Stored(_) => Some(Stands::Folder),
-            Walk::Leaf(node) => Stands::of(node),
-            Walk::Gone => None,
-        }
-    }
 }
 
 pub(crate) struct TreeEdit<'a> {
@@ -248,20 +228,17 @@ impl<'a> TreeEdit<'a> {
         Ok(!matches!(self.reach(segments)?, Walk::Gone))
     }
 
-    pub(crate) fn file(&self, segments: &[String]) -> Result<Option<Node>, Error> {
+    pub(crate) fn met(&self, segments: &[String]) -> Result<Option<Met>, Error> {
         Ok(match self.reach(segments)? {
-            Walk::Edited(Slot::Kept(node @ Node::File { .. })) => Some(node.clone()),
-            Walk::Leaf(node @ Node::File { .. }) => Some(node),
-            _ => None,
+            Walk::Edited(Slot::Kept(node @ Node::File { .. })) => Some(Met::File(node.clone())),
+            Walk::Leaf(node @ Node::File { .. }) => Some(Met::File(node)),
+            Walk::Gone => None,
+            _ => Some(Met::Another),
         })
     }
 
-    pub(crate) fn stands(&self, segments: &[String]) -> Result<Option<Stands>, Error> {
-        Ok(self.reach(segments)?.stands())
-    }
-
     pub(crate) fn has_a_file_at(&self, segments: &[String]) -> Result<bool, Error> {
-        Ok(self.stands(segments)? == Some(Stands::File))
+        Ok(matches!(self.met(segments)?, Some(Met::File(_))))
     }
 
     fn reach(&self, segments: &[String]) -> Result<Walk<'_>, Error> {

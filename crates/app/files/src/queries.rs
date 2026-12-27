@@ -241,24 +241,8 @@ fn listed(
     walk: Walk,
     runs: &[Run],
 ) -> Result<PageResponse<EntryInfo>, Error> {
-    let found = match row {
-        Some(row) => {
-            let at = age(ctx, row)?;
-            directory(ctx, &row.root, segments, at)?.map(|(real, dir)| (real, dir, at))
-        }
-        None => None,
-    };
     let sight = Sight::of(ctx);
-    let found = match found {
-        Some((real, _, _)) if sight.hides(&real)? => None,
-        found => found,
-    };
-    let Some((real, dir, at)) = found else {
-        let empty_root_is_listable =
-            segments.is_empty() || Roots::read(ctx)?.is_namespace_root(segments);
-        if !empty_root_is_listable {
-            return Err(not_found(format!("no directory {}", join(segments))));
-        }
+    let Some((real, dir, at)) = opened(ctx, segments, row, &sight)? else {
         return Ok(walk.page(Vec::new(), None));
     };
     let folder = Folder::read(ctx, &dir, at)?;
@@ -285,6 +269,34 @@ fn listed(
         }
     }
     Ok(walk.page(items, None))
+}
+
+pub(crate) fn opened(
+    ctx: &QueryCtx,
+    segments: &[String],
+    row: Option<&SnapshotRow>,
+    sight: &Sight,
+) -> Result<Option<(Vec<String>, BlobId, At)>, Error> {
+    let found = match row {
+        Some(row) => {
+            let at = age(ctx, row)?;
+            directory(ctx, &row.root, segments, at)?.map(|(real, dir)| (real, dir, at))
+        }
+        None => None,
+    };
+    let is_shown = match &found {
+        Some((real, ..)) => !sight.hides(real)?,
+        None => false,
+    };
+    if is_shown {
+        return Ok(found);
+    }
+    let empty_root_is_listable =
+        segments.is_empty() || Roots::read(ctx)?.is_namespace_root(segments);
+    match empty_root_is_listable {
+        true => Ok(None),
+        false => Err(not_found(format!("no directory {}", join(segments)))),
+    }
 }
 
 fn directory(

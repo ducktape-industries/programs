@@ -4,13 +4,19 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::state::{BY_EXTENSION, DATED_TO, EXTENSION_OF, EXTENSION_WALK, ExtensionWalk};
+use crate::state::{
+    BY_EXTENSION, DATED_TO, EXTENSION_OF, EXTENSION_WALK, ExtensionWalk, NAMED, NAMES_WALK,
+    NamesWalk, WITHIN_A_WORD,
+};
 
 const LOST: &[&str] = &["lost/"];
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("files by extension", |ctx, _| {
-        Ok(moves::more(crate::extensions::index_page(ctx, 50)?))
+        Ok(moves::more(crate::extensions::index_page(
+            ctx,
+            crate::tour::ROWS_A_RUN,
+        )?))
     })
     .whole_at(EXTENSION_WALK.table(), |ctx| {
         EXTENSION_WALK.put(ctx, &ExtensionWalk::Done)
@@ -21,6 +27,13 @@ pub(crate) const MOVES: &[Move] = &[
         let next = crate::hold::hold_next(ctx, moves::cursor(after)?)?;
         Ok(next.map(|folder| abi::encode(&folder)))
     }),
+    Move::new("names by word", |ctx, _| {
+        Ok(moves::more(crate::names::index_page(ctx)?))
+    })
+    .whole_at(NAMES_WALK.table(), |ctx| {
+        NAMES_WALK.put(ctx, &NamesWalk::Done)
+    })
+    .refilling(&[NAMED.table(), WITHIN_A_WORD.table()]),
     Move::new("files that lost a chunk let go", |ctx, after| {
         Ok(moves::clear(ctx, LOST, after, 200))
     })

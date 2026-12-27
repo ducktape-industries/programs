@@ -10,10 +10,12 @@
 //! route and the open sheet; writes Back. The desktop's pages (`ui/*.rs`)
 //! are the other design: the reads, routes, writes and words both draw
 //! from live outside `ui/`.
+use view::Div;
 use view::design::Nav;
 use view::faces::Wearer;
 use view::prelude::*;
 
+use crate::finding::Asked;
 use crate::state::{ROOT, Route, Sheet};
 use crate::ui::{COPIED_PATH, EDIT_IN_PAGES};
 use crate::{Cx, Files, Kit, words};
@@ -35,6 +37,7 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         Route::Linked(path) => linked(view, &path, cx, k),
         Route::History => history::history(view, cx, k),
         Route::Snapshot(id) => snapshot::snapshot(view, id, cx, k),
+        Route::Found(asked) => found(view, &asked, cx, k),
     };
     let sheet = match view.sheet_shown() {
         Some(Sheet::Actions) => sheets::actions(view, cx, k),
@@ -76,8 +79,27 @@ fn linked(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     page.child(scroller.child(body)).into_any_element()
 }
 
+fn found(view: &Files, asked: &Asked, cx: Cx, k: &Kit) -> AnyElement {
+    let found = crate::found::found(view, cx, k);
+    match pages_deep(view) {
+        0 => places::over(view, found, cx, k),
+        _ => folder::over(view, asked.folder(), found, cx, k),
+    }
+}
+
+fn find(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
+    let field = crate::found::field(view, cx, k)?;
+    Some(field.px(design::space::BLOCK).py(design::space::SM))
+}
+
+fn pages_deep(view: &Files) -> usize {
+    let pages = view.on_screen();
+    let searches = pages.iter().filter(|page| matches!(page, Route::Found(_)));
+    pages.depth() - searches.count()
+}
+
 fn nav(view: &Files, cx: Cx) -> Nav {
-    match view.on_screen().depth() {
+    match pages_deep(view) {
         0 => {
             let reader = view.reader.account;
             let face = reader.map(|account| view.accounts.faces().of(account));

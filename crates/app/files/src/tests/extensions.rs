@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use ::program::{MockHost, code};
 
 use super::{ada, ask, commit, head, host, put};
-use crate::extensions::FILES_A_RUN;
+use crate::extensions::ENTRIES_A_RUN;
 use crate::state::{BY_EXTENSION, COUNT, DATED_TO, EXTENSION_OF, EXTENSION_WALK, newest_first};
 use crate::*;
 
@@ -52,6 +52,7 @@ fn forget_the_index(host: &MockHost) {
         BY_EXTENSION.remove(&exec, &(row.extension, newest_first(row.created), path));
     }
     EXTENSION_WALK.remove(&exec);
+    super::names::forget_the_names(host);
 }
 
 fn refused(host: &MockHost, extension: &str) {
@@ -227,7 +228,7 @@ fn a_move_behind_the_walk_takes_it_back_so_nothing_moved_there_is_missed() {
     ];
     commit(&host, ada(), None, changes).unwrap();
     forget_the_index(&host);
-    for _ in ["/", "/a", "/m"] {
+    for _ in ["/a", "/a/k.md", "/m"] {
         assert!(step(&host));
     }
     change(&host, vec![moved("/z/q", "/a/q")]);
@@ -262,7 +263,7 @@ fn a_file_moved_to_gain_an_extension_is_found() {
     change(&host, vec![moved("/s/d", "/s/d.grida")]);
     assert_eq!(
         found(&host, "grida"),
-        ["/s/d.grida", "/s/b.grida", "/s/e.grida", "/s/a.grida"]
+        ["/s/b.grida", "/s/e.grida", "/s/a.grida", "/s/d.grida"]
     );
 }
 
@@ -277,18 +278,20 @@ fn an_upgrade_indexes_the_files_an_earlier_build_did_not() {
 }
 
 #[test]
-fn a_network_founded_with_this_build_dates_a_file_a_rename_gives_an_extension() {
+fn a_file_a_rename_gives_an_extension_keeps_when_it_was_created() {
     let host = host();
     moves::founded(&host.exec(ada()), crate::upgrade::MOVES);
     let first = vec![put(&host, "/x/a.md", "a"), put(&host, "/x/plain", "p")];
     commit(&host, ada(), None, first).unwrap();
+    change(&host, vec![put(&host, "/x/b.md", "b")]);
     change(&host, vec![moved("/x/plain", "/x/plain.md")]);
-    assert_eq!(found(&host, "md"), ["/x/plain.md", "/x/a.md"]);
+    assert_eq!(found(&host, "md"), ["/x/b.md", "/x/a.md", "/x/plain.md"]);
 }
 
 fn dates(host: &MockHost) -> BTreeMap<String, u64> {
     let rows = EXTENSION_OF.all(&host.exec(ada())).unwrap();
     rows.into_iter()
+        .filter(|(_, row)| !row.extension.is_empty())
         .map(|(path, row)| (path, row.created))
         .collect()
 }
@@ -301,7 +304,7 @@ fn committed(host: &MockHost, changes: Vec<Change>) -> u64 {
 #[test]
 fn a_run_of_the_walk_brings_a_bounded_number_of_files_however_many_a_folder_or_a_commit_holds() {
     let host = host();
-    let many = 2 * FILES_A_RUN + 1;
+    let many = 2 * ENTRIES_A_RUN + 1;
     let tree = (0..many).map(|n| put(&host, &format!("/shared/a/{}/{n}.md", n % 2), "t"));
     commit(&host, ada(), None, tree.collect()).unwrap();
     let beside = committed(&host, vec![put(&host, "/shared/b-side.md", "s")]);
@@ -315,13 +318,14 @@ fn a_run_of_the_walk_brings_a_bounded_number_of_files_however_many_a_folder_or_a
     forget_the_index(&host);
     let mut before = dates(&host);
     loop {
-        let goes_on = crate::extensions::index_page(&host.exec(ada()), 50).unwrap();
+        let goes_on =
+            crate::extensions::index_page(&host.exec(ada()), crate::tour::ROWS_A_RUN).unwrap();
         let now = dates(&host);
         let brought = now
             .iter()
             .filter(|(path, date)| before.get(*path) != Some(date));
         let brought = brought.count() as u64;
-        assert!(brought <= FILES_A_RUN, "{brought} files in one run");
+        assert!(brought <= ENTRIES_A_RUN, "{brought} files in one run");
         before = now;
         if !goes_on {
             break;

@@ -1036,6 +1036,46 @@
       }
     ],
     [
+      "NamesWalk",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Past",
+              "NamesWalk__Past"
+            ],
+            [
+              1,
+              "Done",
+              "NamesWalk__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "NamesWalk__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NamesWalk__Past",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Node",
       {
         "enum": {
@@ -3264,6 +3304,11 @@
               53,
               "SealedTo",
               "Query__SealedTo"
+            ],
+            [
+              54,
+              "FindByName",
+              "Query__FindByName"
             ]
           ]
         }
@@ -3415,6 +3460,29 @@
             "named_fields": [
               [
                 "extension",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__FindByName",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "under",
                 "String"
               ],
               [
@@ -5536,6 +5604,18 @@
                 "DatedTo"
               ],
               [
+                "named/",
+                "()"
+              ],
+              [
+                "within-a-word/",
+                "()"
+              ],
+              [
+                "names-walk",
+                "NamesWalk"
+              ],
+              [
                 "file-limit",
                 "u64"
               ],
@@ -6125,6 +6205,10 @@
               ],
               [
                 "the head on its lines",
+                "()"
+              ],
+              [
+                "names by word",
                 "()"
               ],
               [

@@ -14,6 +14,7 @@ mod hold;
 mod homes;
 mod kept;
 mod lines;
+mod names;
 mod objects;
 mod page;
 pub mod paths;
@@ -25,6 +26,7 @@ mod sight;
 mod state;
 #[cfg(test)]
 mod tests;
+mod tour;
 mod tree;
 mod upgrade;
 mod watchers;

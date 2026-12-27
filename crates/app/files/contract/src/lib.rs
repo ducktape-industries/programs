@@ -664,6 +664,13 @@ pub enum Query {
     #[ask(Reply::SealedTo(Vec<Option<Open<SealedTo>>>))]
     #[tool_query(description = "To whom the folder sealed right at each of paths is sealed, in the order asked: a group, whose seal Sealed answers, or one account's own devices, whose folder PersonalFolder answers. null where no folder is sealed at that very path, one below a sealed folder too. It says of a listing's rows which of them are sealed, and which of Sealed and PersonalFolder to ask of a path. Below a sealed folder names are not sent in the clear, so whoever looks for the seal over a path asks each folder over it from the top down, one at a time.", example = examples::sealed_to)]
     SealedTo { paths: Vec<String> },
+    #[ask(Reply::Rows(PageRows<EntryRow>))]
+    #[tool_query(description = "The files, folders and links at the head whose own name holds text, for whoever knows part of a name and not where it is: every word of text, split at spaces, has to be somewhere in the name, in either case, and .png finds the pictures of that kind. Read from an index every commit keeps rather than a walk of the tree. under is the folder to look in, however deep, / for everywhere. Names with a word that starts as text does come before those that hold it further in, and among each the ones nearest the top first, newest created first. A long id or hash is found by how it begins. What lies below a sealed folder is never found here: its names are not in the open. A page may hold fewer than its limit, or none, and still go on. It names no snapshot, so the answer changes only when a name it covers does. Refused until the walk an upgrade starts (CarryOn goes on with it) has put the names that predate the index in it.", example = examples::find_by_name)]
+    FindByName {
+        text: String,
+        under: String,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

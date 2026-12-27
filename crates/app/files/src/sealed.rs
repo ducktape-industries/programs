@@ -191,6 +191,11 @@ fn sealed_at_or_above(
     Ok(None)
 }
 
+pub(crate) fn is_beneath_one(ctx: &QueryCtx, segments: &[String]) -> Result<bool, Error> {
+    let above = segments.split_last().map_or(segments, |(_, above)| above);
+    Ok(sealed_at_or_above(ctx, above)?.is_some())
+}
+
 pub(crate) fn is_personal(ctx: &QueryCtx, segments: &[String]) -> Result<bool, Error> {
     let over = sealed_at_or_above(ctx, segments)?;
     Ok(matches!(over, Some((_, Seal::Personal(_)))))

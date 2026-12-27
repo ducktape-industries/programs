@@ -4,14 +4,15 @@ use view::methods::{HostBefore, HostNavigate, HostRoute, Navigation, Query as As
 
 use super::desktop::{answers_held_reads, holds_reads, holds_the_rows_of_shared};
 use super::*;
+use crate::finding::FIELD;
 
-fn a_link_opens(cx: &mut TestAppContext, net: &Network, path: &str) {
+fn a_link_opens(cx: &mut TestAppContext, net: &Network, path: &str, touch: bool) {
     cx.host()
         .refuse::<HostRandom>("unsupported", "this host draws no keys");
     let sessions = cx.host().stream::<HostSession>();
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Files>();
-    cx.simulate_touch(true);
+    cx.simulate_touch(touch);
     sessions.send(net.session());
     routes.send(path.into());
     cx.run_until_parked();
@@ -39,7 +40,7 @@ fn a_path_a_link_opens_comes_in_once_and_is_read_where_it_stands() {
         let mut cx = TestAppContext::new();
         net.back(&cx.host());
         holds_reads(&cx);
-        a_link_opens(&mut cx, &net, path);
+        a_link_opens(&mut cx, &net, path, true);
         assert_eq!(drawn(&cx), ("files-linked", Some(1)), "{:?}", cx.texts());
         assert_eq!(cx.back_handler(), None, "Back is the window's");
         holds_the_rows_of_shared(&cx, &net, true);
@@ -60,7 +61,7 @@ fn back_from_a_path_still_read_with_no_visit_before_leads_to_the_places() {
     let mut cx = TestAppContext::new();
     net.back(&cx.host());
     holds_reads(&cx);
-    a_link_opens(&mut cx, &net, "shared/readme.txt");
+    a_link_opens(&mut cx, &net, "shared/readme.txt", true);
     cx.host().stream::<HostBefore>().send(false);
     cx.run_until_parked();
     cx.simulate_back();
@@ -78,7 +79,7 @@ fn a_path_that_could_not_be_read_says_why_and_is_read_again_where_it_stands() {
     let mut cx = TestAppContext::new();
     net.back(&cx.host());
     cx.host().refuse::<Ask<files::Files>>("unavailable", WHY);
-    a_link_opens(&mut cx, &net, "shared/readme.txt");
+    a_link_opens(&mut cx, &net, "shared/readme.txt", true);
     assert_eq!(drawn(&cx), ("files-linked", Some(1)));
     assert!(
         cx.find("files-linked-refused").is_some(),
@@ -114,4 +115,17 @@ fn the_places_a_reader_stands_at_stay_until_the_path_a_link_opens_is_read() {
     assert_eq!(drawn(&cx), ("files-places", Some(0)));
     answers_held_reads(&mut cx, &net);
     assert_eq!(drawn(&cx), ("files-file", Some(1)));
+}
+
+#[test]
+fn a_path_still_read_offers_no_search_since_it_may_be_sealed() {
+    let net = seeded();
+    let mut cx = TestAppContext::new();
+    net.back(&cx.host());
+    holds_reads(&cx);
+    a_link_opens(&mut cx, &net, "shared", false);
+    assert!(cx.find("files-linked-reading").is_some());
+    assert!(cx.find(FIELD).is_none(), "{:?}", cx.texts());
+    answers_held_reads(&mut cx, &net);
+    assert!(cx.find(FIELD).is_some(), "{:?}", cx.texts());
 }

@@ -8,7 +8,6 @@ use crate::menu::entry_key;
 use crate::state::{Folder, entry_glyph, name_of};
 
 pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
-    let page = page("files-folder", name_of(path).to_owned(), view, cx, k);
     let body = match view.folder_at(path) {
         Some(folder) => {
             let writable = view.reader.writes(&folder.children());
@@ -49,8 +48,9 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let search = crate::searching::field(view, path, cx, &k.ladder, &k.theme)
         .map(|search| search.px(design::space::BLOCK));
     let seal = crate::sealing::seal_button(view, path, cx, &k.ladder, &k.theme);
-    let scroller = scroller("files-page")
-        .track_scroll(&view.page_scroll)
+    let listed = div()
+        .flex()
+        .flex_col()
         .children(path_to_copy(view, path, cx, k))
         .children(badge)
         .children(stands)
@@ -58,7 +58,17 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
         .children(seal)
         .children(policy)
         .child(body);
-    page.child(scroller).into_any_element()
+    over(view, path, listed.into_any_element(), cx, k)
+}
+
+pub(super) fn over(view: &Files, path: &str, body: AnyElement, cx: Cx, k: &Kit) -> AnyElement {
+    let scroller = scroller("files-page")
+        .track_scroll(&view.page_scroll)
+        .children(find(view, cx, k))
+        .child(body);
+    page("files-folder", name_of(path).to_owned(), view, cx, k)
+        .child(scroller)
+        .into_any_element()
 }
 
 fn entries(view: &Files, folder: &Folder, writable: bool, cx: Cx, k: &Kit) -> AnyElement {

@@ -34,12 +34,16 @@ impl Files {
         let row = match self.page() {
             Route::File(path) => Some(path.clone()),
             Route::Folder(folder) => on_the_way(folder, left),
+            Route::Found(_) => Some(left.to_owned()),
             Route::Linked(_) | Route::Places | Route::History | Route::Snapshot(_) => None,
         };
-        self.keys.entries = self.keys.entries.goes_to(row.unwrap_or_default(), 0);
+        let row = row.unwrap_or_default();
+        self.finding.stands_on(&row);
+        self.keys.entries = self.keys.entries.goes_to(row, 0);
     }
 
     pub(crate) fn stands_on(&mut self, entry: &str) {
+        self.finding.stands_on(entry);
         let folder = self.folder_at(parent_of(entry));
         let at = folder.and_then(|folder| folder.entries.iter().position(|row| row.path == entry));
         let at = at.unwrap_or(self.keys.entries.at());
@@ -76,9 +80,13 @@ impl Files {
         if !std::mem::take(&mut self.keys.wanted) {
             return;
         }
-        let draws_its_list = self.folder_shown().failed().is_none();
-        if draws_its_list & matches!(self.page(), Route::Folder(_)) {
-            window.focus(ENTRIES);
+        let draws_its_list = match self.page() {
+            Route::Folder(_) => self.folder_shown().failed().is_none(),
+            Route::Found(_) => self.draws_hits(),
+            _ => false,
+        };
+        if draws_its_list {
+            window.focus(self.list_walked());
         }
     }
 

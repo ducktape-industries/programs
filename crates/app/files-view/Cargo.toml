@@ -25,6 +25,8 @@ policy-view = { path = "../../sdk/policy-view" }
 identity-contract = { path = "../../system/identity/contract" }
 # a row's `duck://` link
 ducklink = { workspace = true }
+# where what was typed stands in a found name
+words = { path = "../../lib/words" }
 # a `.md` file read, drawn and its links followed as forge-view does a repository's
 markdown = { path = "../../sdk/markdown", features = ["parse"] }
 # a `.spec.json` file drawn as the screen it describes, and a document's fenced blocks as the
@@ -46,6 +48,7 @@ access = { path = "../../system/access" }
 files = { path = "../files" }
 ownership = { path = "../../system/ownership" }
 identity = { path = "../../system/identity" }
+scheduler = { path = "../../system/scheduler" }
 # `examples/files-live.rs` and the tests: the real `files` program on the fake node
 rig = { path = "../../sdk/rig" }
 # a screen's frame written for the app's node-less renderer

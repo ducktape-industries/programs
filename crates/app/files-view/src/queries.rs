@@ -87,7 +87,7 @@ async fn listed(host: &Host, path: &str, pages: usize) -> Result<Listed, Error> 
     })
 }
 
-async fn sealed_among(host: &Host, entries: &[EntryRow]) -> Result<Vec<String>, Error> {
+pub(crate) async fn sealed_among(host: &Host, entries: &[EntryRow]) -> Result<Vec<String>, Error> {
     let folders = entries
         .iter()
         .filter(|entry| matches!(entry.node, NodeRow::Dir { .. }));

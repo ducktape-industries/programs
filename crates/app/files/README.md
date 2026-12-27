@@ -116,29 +116,51 @@ the head, for the objects put before files held them there (`hold.rs`), a folder
 and puts each file object in it on their lines, again where code that held no line ran in between; it
 commits nothing, and the place it reached is kept in `moves/`. `CarryOn` (anyone) is the next page of
 what an upgrade began (`crates/sdk/moves`); nobody has to send it. A file whose object or a chunk the
-network no longer holds is held as far as it reads, and the walk goes on past it. Every commit also keeps an index of the head's files by extension
-(the text after a name's last dot, never its first character) and the commit that created
-each: a put at a new path writes the file's row dated to its commit, a put over the file
-keeps the date (one the walk below has not reached yet is left for the walk to date), a
-move that gives a file an extension indexes it, dated to the move once the walk is done
-and left for the walk to date before then, what a remove, a symlink or a put takes from a path
-is answered no more and its rows go with its lines, and a move carries them, dates kept, to the
-new path. `FindByExtension { extension,
+network no longer holds is held as far as it reads, and the walk goes on past it.
+
+Every commit also keeps, for each entry of the head (a file, a folder, a symlink), the commit that
+created it and its extension (the text after a file name's last dot, never its first character), a row
+a path (`extension-of/`, `src/extensions.rs`), and two indexes beside it: the files of each extension,
+and the words of each name (below). What is new at a path is dated to the commit that put it there, the
+folders made on the way too; a put over a file keeps the date (one the walk below has not reached yet
+is left for the walk to date), and a move carries the rows of all it moves, dates kept, to the new
+path, where a name may gain an extension or lose one. An entry no row dates, since it is older than the
+rows, stands as the oldest. What a remove, a symlink or a put takes from a path is answered no more and
+its rows go with its lines. `FindByExtension { extension,
 page }` answers a page of that index, the files of one extension newest created first (files
 created before files recorded its commits last, in path order), leaving out paths in a
 sealed folder the reader may not read; it reads the head only, and it and `WithExtension` refuse until
 the files that predate the index are all in it. An upgrade's walk
-fills the index with the files that predate it, no more than 200 files a run (`FILES_A_RUN`,
-`src/extensions.rs`), and a network founded with it has nothing to
-fill: first one folder of the head a step in path order
-(a move into a folder the walk has passed takes the walk back to that folder), then one
-recorded commit a step, oldest first up to the walk's start, dating every indexed file at
-or beneath a path the commit added to that commit, the newest such commit winning. One commit can
-add a whole tree, so a run that meets its 200 files inside a step ends there: in a folder the next
-run reads that folder again and passes over the files indexed, and in a commit `dated-to` keeps the
-path and the file reached. A file
+gives the entries older than these rows theirs: first a tour of the head in path order, 500 rows a run
+(`ROWS_A_RUN`, `src/tour.rs`), which enters no sealed folder and which a folder moved from ahead of it
+to behind takes back to that folder; then the recorded commits, oldest first up to the walk's start,
+dating every entry at or beneath a path a commit added to that commit, the newest such commit winning,
+no more than 200 entries a run (`ENTRIES_A_RUN`, `src/extensions.rs`). One commit can add a whole tree,
+so a run may end inside one, and `dated-to` keeps the path and the entry it reached. A network founded
+with these rows has nothing to fill. A file
 moved inside a folder before the walk is dated to the move, and one moved while the walk goes on
-keeps the date it had by then. Reads (stat, list,
+keeps the date it had by then.
+
+`FindByName { text, under, page }` answers the entries at or below a folder whose own name holds each
+word typed, by any part of it, and reads no tree to find them (`src/names.rs`). `named/` holds a row for
+each word of each name (`crates/lib/words` cuts them as every search here does: a run of letters and
+digits is one word, a script written without spaces goes a pair of letters at a time) with the entry's
+depth, date and path, so the entries of one word stand nearest the top first and newest first.
+`within-a-word/` holds, for each word some name has, what is left of it from each letter after the
+first on, so `shot` leads to `screenshot`: written once a word and not once a file, when the first name
+comes to hold it, and gone with the last. A word of more than 40 letters, or one where letters and
+digits take turns more than three times, is an id or a hash: nobody types the middle of one, so it is
+found by how it begins alone. A search walks the words that start with the longest piece typed, then
+those that hold it further in, 20 together, and asks of each entry it meets that its name holds all
+that was typed, that it stands in the head and that the reader may see it. An entry several words lead
+to comes once, at the first. A page ends at its limit or once it has spent what a page may
+(`words::Budget`), so it may hold few hits and still go on. Names below a sealed folder are ids
+and are in neither index; the folder's own name is, for those who may see it. An upgrade fills both
+by a tour of its own like the one above (`names-walk` keeps how far it came), which also gives an entry
+without a row its row, undated: dates only order the hits, so it replays no history. Until it is through
+`FindByName` refuses, since what it left out would read as not being there.
+
+Reads (stat, list,
 read, find, grep) take the head or any snapshot it minted, and an object a newer commit
 let go answers `not_found`, pruned on this node. Stat and read at an older snapshot of a
 path no commit has changed since (the `changed/` and `touched/` rows a base is checked by)
@@ -248,11 +270,12 @@ it, and the next call is booked again if the one booked never ran. What such a r
 stays: blobs held for nothing, until that path is next removed or moved and its own line lets go of
 them all at once, and index rows that no query answers.
 
-A file's extension row goes with its lines, so a row alone does not say its file is there.
-`FindByExtension` and `WithExtension` ask the head, and leave out a row with no file at its path. Two costs still
+The rows an entry is found by go with its lines, so a row alone does not say its entry is there.
+`FindByExtension`, `WithExtension` and `FindByName` ask the head, and leave out a row with nothing at
+its path. Two costs still
 grow with what a change names, in its own commit: a remove drops every guard at or beneath its
 path, since each one's policy must admit it, and a move holds all it moves on new lines and
-carries its extension rows.
+carries the rows each entry of it is found by.
 
 ## The workspace
 

@@ -12,6 +12,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::actions::DONE;
+use crate::finding::asked_in;
 use crate::state::{Note, ROOT, Route, parent_of};
 use crate::words;
 use crate::write::{Form, ListChoice};
@@ -26,10 +27,11 @@ pub(crate) mod phone;
 mod picture;
 mod places;
 
-pub(crate) use menu::carries;
+pub(crate) use menu::{carries, menued};
 
 const BAR_H: Pixels = px(44.);
 const ROW_H: Pixels = px(40.);
+const FIND_W: view::Rems = design::rem(280.);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Layout {
@@ -88,12 +90,14 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
 const READ_UNSEEN_MS: u32 = 200;
 
 fn coming(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
-    view.left.as_ref()?;
+    let is_finding = (view.finding.hits()).is_some_and(view::Paged::stands_in);
+    let is_coming = view.left.is_some() | is_finding;
     let says_so_itself = matches!(view.page(), Route::Linked(_));
-    if says_so_itself {
+    if !is_coming | says_so_itself {
         return None;
     }
     let reads = match view.pages.top() {
+        Route::Found(_) => words::FINDING,
         Route::History => words::READING_HISTORY,
         _ => words::READING_FOLDER,
     };
@@ -116,6 +120,7 @@ fn page(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         Route::Linked(_) => linked(view, cx, k),
         Route::History => history::history(view, None, cx, k),
         Route::Snapshot(id) => history::snapshot(view, id, cx, k),
+        Route::Found(_) => crate::found::found(view, cx, k),
     }
 }
 
@@ -140,10 +145,18 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
                 hint(words::PICK_A_FILE, has_rows, k),
             )
         }
-        Route::File(path) => (
-            folder::folder(view, parent_of(&path), Some(&path), true, cx, k),
-            file::file(view, &path, cx, k),
+        Route::Found(_) => (
+            crate::found::found(view, cx, k),
+            hint(words::PICK_A_FILE, view.draws_hits(), k),
         ),
+        Route::File(path) => {
+            let is_a_hit = asked_in(view.on_screen()).is_some();
+            let list = match is_a_hit {
+                true => crate::found::found(view, cx, k),
+                false => folder::folder(view, parent_of(&path), Some(&path), true, cx, k),
+            };
+            (list, file::file(view, &path, cx, k))
+        }
         Route::History => {
             let history = view.history.as_ref();
             let has_rows = history.is_some_and(|history| !history.rows().is_empty());
@@ -209,7 +222,7 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
     ];
     let shown = match view.page() {
         Route::History | Route::Snapshot(_) => 1,
-        Route::Places | Route::Folder(_) | Route::File(_) | Route::Linked(_) => 0,
+        Route::Places | Route::Folder(_) | Route::File(_) | Route::Linked(_) | Route::Found(_) => 0,
     };
     let routes: Vec<Route> = tabs.iter().map(|(_, _, route)| route.clone()).collect();
     let count = routes.len();
@@ -247,6 +260,7 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
                 Role::Tab,
             )
         });
+    let find = crate::found::field(view, cx, k);
     div()
         .id("files-bar")
         .w_full()
@@ -264,6 +278,8 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
                 .items_center()
                 .children(items),
         )
+        .child(div().flex_1())
+        .children(find.map(|find| find.flex_shrink(1.).w(FIND_W).min_w_0()))
 }
 
 fn note(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
@@ -442,7 +458,7 @@ fn pointed_row(row: Stateful<Div>, k: &Kit) -> Stateful<Div> {
         .hover(move |style| style.bg(theme.surface))
 }
 
-fn mark(row: Stateful<Div>, marked: bool, k: &Kit) -> Stateful<Div> {
+pub(crate) fn mark(row: Stateful<Div>, marked: bool, k: &Kit) -> Stateful<Div> {
     row.when(marked, |row| {
         row.bg(k.theme.accent_soft)
             .aria_current(view::accesskit::AriaCurrent::Page)
