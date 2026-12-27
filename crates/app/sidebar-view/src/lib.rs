@@ -2,6 +2,7 @@
 //! or the person does changes only what the sidebar holds; `settle` then asks for what follows from
 //! that and tells the host what moved, before the draw, which only reads.
 mod acts;
+mod apps;
 mod asking;
 mod begins;
 mod carried;
@@ -58,6 +59,7 @@ use view::stamped::Stamped;
 use view::store::Store;
 use view::{Task, design};
 
+use apps::Apps;
 use desk::{Desk, DeskDrawn, Previewing};
 use lists::{Fold, Level};
 use menu::Over;
@@ -128,6 +130,8 @@ pub struct Sidebar {
     #[serde(skip)]
     trails: Stamped<Reread<trails::Answers>>,
     #[serde(skip)]
+    ungrouped_on_desk: Reread<BTreeSet<String>>,
+    #[serde(skip)]
     item_asks: BTreeMap<String, (Vec<String>, [Task<()>; 2])>,
     #[serde(skip)]
     now: now::Now,
@@ -137,6 +141,8 @@ pub struct Sidebar {
     phone: phone::Phone,
     #[serde(skip)]
     recent: Recent,
+    #[serde(skip)]
+    apps: Apps,
     #[serde(skip)]
     glances: Glances,
     #[serde(skip)]
@@ -233,7 +239,7 @@ impl Mode {
     const ALL: [Mode; 2] = [Mode::Workspace, Mode::Resources];
 }
 
-/// What unfolds in Resources: a rail group, a program's list, or what a program holds Ungrouped.
+/// What unfolds in Resources: a rail group, or what a program holds Ungrouped in its list.
 #[derive(
     Clone,
     Debug,
@@ -246,10 +252,11 @@ impl Mode {
     BorshSerialize,
     BorshDeserialize,
 )]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub(crate) enum Node {
-    Shelf(String),
-    Level(Level),
-    Ungrouped(String),
+    Shelf(String) = 0,
+    Ungrouped(String) = 2,
 }
 
 /// A row the sidebar can pick, whichever way it shows: an item's row, a group's head on Desk, or a
@@ -351,10 +358,12 @@ impl Sidebar {
         self.settle_ask();
         self.settle_notes();
         self.settle_now();
+        self.settle_apps();
         self.settle_tidys_line(cx);
         self.once_moved(Step::Lists, Self::follow_lists, cx);
         self.once_moved(Step::Workspace, Self::follow_workspace, cx);
         self.once_moved(Step::Trails, Self::follow_trails, cx);
+        self.once_moved(Step::Ungrouped, Self::follow_ungrouped, cx);
         self.once_moved(Step::ReadPlaces, Self::follow_read_places, cx);
         self.once_moved(Step::Titles, Self::ask_titles, cx);
         self.once_moved(Step::Labels, Self::ask_labels_of_what_no_program_titled, cx);
@@ -606,7 +615,7 @@ impl Sidebar {
         if mode == self.mode {
             return;
         }
-        (self.mode, self.picked) = (mode, None);
+        (self.mode, self.picked, self.apps.puts_on_desk) = (mode, None, false);
         self.over.close_menu_or_ask();
         self.carrying.rest();
         shape::keep_mode(&cx.store(), mode);
@@ -618,6 +627,7 @@ impl Sidebar {
         (self.opened, self.unfolded) = (shape.opened.into(), shape.unfolded.into());
         (self.desk_folded, self.desk_height) = (shape.desk_folded, shape.desk_height);
         self.recent = shape.recent;
+        self.apps.stand(&self.recent);
         self.ended.extend(shape.known.ended.iter().cloned());
         self.known = shape.known.into();
     }

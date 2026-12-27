@@ -276,35 +276,20 @@ impl Sidebar {
         if holds_the_direct_rooms {
             self.wanted_under(&Holder::Direct, &mut wanted);
         }
-        if self.mode == Mode::Resources {
-            self.wanted_in_resources(&mut wanted);
+        if let Some(entered) = self.entered_app() {
+            self.wanted_in_an_app(&entered.program, &mut wanted);
         }
         wanted
     }
 
-    fn wanted_in_resources(&self, wanted: &mut BTreeSet<Holder>) {
-        for program in self.programs_unfolded() {
-            let holder = Holder::Ungrouped(program.clone());
-            match self.unfolded.contains(&Node::Ungrouped(program)) {
-                true => self.wanted_under(&holder, wanted),
-                false => {
-                    wanted.insert(holder);
-                }
+    fn wanted_in_an_app(&self, program: &str, wanted: &mut BTreeSet<Holder>) {
+        let holder = Holder::Ungrouped(program.to_owned());
+        match (self.unfolded).contains(&Node::Ungrouped(program.to_owned())) {
+            true => self.wanted_under(&holder, wanted),
+            false => {
+                wanted.insert(holder);
             }
         }
-    }
-
-    fn programs_unfolded(&self) -> Vec<String> {
-        (self.resource_lines().into_iter())
-            .filter_map(|(_, line)| match line {
-                Line::Program {
-                    program,
-                    unfolded: true,
-                    ..
-                } => Some(program),
-                _ => None,
-            })
-            .collect()
     }
 
     fn wanted_under(&self, holder: &Holder, wanted: &mut BTreeSet<Holder>) {
@@ -762,7 +747,8 @@ impl Sidebar {
         let ungrouped = Holder::Ungrouped(item.program.clone());
         let level = self.workspace.levels.get(&ungrouped);
         let rows = level.and_then(Held::shown);
-        rows.is_some_and(|rows| rows.entries().contains(&at))
+        let is_listed = rows.is_some_and(|rows| rows.entries().contains(&at));
+        is_listed | self.is_ungrouped_on_desk(&at)
     }
 
     fn held_lines(

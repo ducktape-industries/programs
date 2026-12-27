@@ -209,7 +209,7 @@ impl Sidebar {
     }
 }
 
-fn presses(
+pub(crate) fn presses(
     spot: Spot,
     target: Option<Target>,
     cx: &mut Context<Sidebar>,
@@ -247,15 +247,13 @@ fn raise(spot: &Option<Spot>, target: &Option<Target>, cx: &mut Context<Sidebar>
             (Raised::Folded, Some(Spot::Filed(address))) => {
                 view.toggle_held(Holder::Entry(address.clone()), cx)
             }
-            (Raised::Opened, Some(Spot::Program(program))) => view.open_program(program, cx),
-            (Raised::Put, Some(Spot::Program(program))) => view.turn_on_desk(program, cx),
             (Raised::Menu(point), _) => {
                 if let Some(target) = &target {
                     let at = (!view.phone.held).then_some(*point);
                     view.open_menu(target.clone(), at, window, cx);
                 }
             }
-            (Raised::Hovered | Raised::Folded | Raised::Opened | Raised::Put, _) => {}
+            (Raised::Hovered | Raised::Folded, _) => {}
         },
     ))
 }

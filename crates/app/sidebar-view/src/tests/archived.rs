@@ -176,10 +176,8 @@ fn an_archived_room_filed_nowhere_stands_in_resources_while_a_page_is_under_it()
         .stream::<WatchSlotFolderListed>()
         .send(chat_listed());
     cx.run_until_parked();
-    for pressed in ["mode-resources", "program-chat"] {
-        cx.simulate_click(pressed);
-        cx.run_until_parked();
-    }
+    super::phone::in_resources(cx);
+    super::phone::tap(cx, "app-chat");
     let levels = cx.host().stream::<SlotFolderList>();
     levels.send(chat_rooms(&["general"]));
     cx.run_until_parked();

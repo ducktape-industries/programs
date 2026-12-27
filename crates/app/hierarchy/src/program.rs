@@ -7,7 +7,7 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use crate::keep::{keep, kept_for};
 use crate::names::{Kept, NAMES, shown, shown_parent, shown_placed, shown_steps};
 use crate::registered::{
-    end, moved, personal, register, register_made, registers_all, sweep, ungrouped,
+    are_ungrouped, end, moved, personal, register, register_made, registers_all, sweep, ungrouped,
 };
 use crate::rules::{
     create_folder, create_kept, delete_folder, describe_folder, file, file_by_path, file_kept,
@@ -140,6 +140,10 @@ impl Program for Hierarchy {
             Query::Kept { children } => {
                 let owners = kept_for(ctx, &kept.asked_children(&children)?)?;
                 Reply::Kept(as_asked(children, answers(owners)))
+            }
+            Query::IsUngrouped { addresses } => {
+                let ungrouped = are_ungrouped(ctx, &kept.asked(&addresses)?);
+                Reply::IsUngrouped(as_asked(addresses, ungrouped))
             }
         })
     }

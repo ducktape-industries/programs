@@ -38,6 +38,10 @@ fn the_column_and_its_menu_are_korean_and_english_again_with_their_reader() {
     cx.simulate_click("mode-resources");
     cx.run_until_parked();
     is_korean(&cx);
+    cx.simulate_click("apps-put");
+    cx.run_until_parked();
+    assert!(cx.has_text("완료"), "{:?}", cx.texts());
+    is_korean(&cx);
     cx.simulate_click("mode-workspace");
     cx.run_until_parked();
     read_in(&mut cx, "en-GB");

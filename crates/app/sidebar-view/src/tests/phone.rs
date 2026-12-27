@@ -38,6 +38,13 @@ pub(super) fn hold(cx: &mut TestAppContext, key: &str) {
     cx.run_until_parked();
 }
 
+pub(super) fn in_resources(cx: &mut TestAppContext) {
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    turned_to(cx, "resources");
+}
+
 pub(super) fn turned_to(cx: &mut TestAppContext, route: &str) {
     cx.host().stream::<HostRoute>().send(route.to_owned());
     cx.run_until_parked();
@@ -410,7 +417,7 @@ fn a_new_folder_asked_for_on_desk_is_named_in_workspace() {
 }
 
 /// Chat and Forge on their own, and Compute, Explorer and Nodes in a group.
-fn grouped(cx: &mut TestAppContext, new: &str) {
+pub(super) fn with_a_group() -> SlotRail {
     let mut rail = chat_on_the_rail();
     rail.rows
         .extend(["Nodes", "Compute", "Explorer"].map(|label| SlotRow {
@@ -419,6 +426,11 @@ fn grouped(cx: &mut TestAppContext, new: &str) {
             group: Some("Monitor".into()),
             ..SlotRow::default()
         }));
+    rail
+}
+
+fn grouped(cx: &mut TestAppContext, new: &str) {
+    let mut rail = with_a_group();
     let new = rail.rows.iter_mut().find(|row| row.program == new);
     new.expect("a program on the rail").badge = 2;
     cx.host().stream::<WatchSlotRail>().send(rail);
@@ -559,7 +571,7 @@ fn in_chats_list() -> (TestAppContext, view::Entity<Sidebar>) {
 fn a_program_with_a_list_shows_it_one_level_in_and_back_shows_the_grid() {
     let (mut cx, _) = in_chats_list();
     assert!(cx.find("entry-chat/notes").is_some(), "{:?}", cx.texts());
-    assert!(cx.find("program-chat").is_none(), "its name is the title");
+    assert!(cx.find("app-chat").is_none(), "its name is the title");
     assert!(cx.find("app-forge").is_none(), "{:?}", cx.texts());
     assert!(cx.host().visited(LinkPlace::Here).is_empty());
     tap(&mut cx, "app-open");

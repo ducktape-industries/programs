@@ -260,6 +260,9 @@ pub enum Query {
     #[ask(Reply::Kept(Vec<(Child, Option<AccountNumber>)>))]
     #[tool_query(description = "For each folder or entry asked, in the order asked, the account whose kept folder (Personal Workspace) it sits within, or sat within as its program ended it, or null: what that account alone reads and changes. Answered for anyone.", example = crate::examples::kept)]
     Kept { children: Vec<Child> },
+    #[ask(Reply::IsUngrouped(Vec<(String, bool)>))]
+    #[tool_query(description = "Whether each address asked is Ungrouped, in the order asked: its program registered it for everyone and it is filed nowhere, so `file` puts it somewhere. False for one filed anywhere, one registered for a few members alone (a direct room) and one no program registered, which `where` answers null for alike.", example = crate::examples::is_ungrouped)]
+    IsUngrouped { addresses: Vec<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -274,6 +277,7 @@ pub enum Reply {
     Ungrouped(PageResponse<String>),
     Personal(PageResponse<String>),
     Kept(Vec<(Child, Option<AccountNumber>)>),
+    IsUngrouped(Vec<(String, bool)>),
 }
 
 pub fn tell_the_workspace(ctx: &::program::ExecCtx, op: &Op) {
@@ -325,7 +329,8 @@ fn query_and_reply_variants_only_append() {
             "Trails",
             "Ungrouped",
             "Personal",
-            "Kept"
+            "Kept",
+            "IsUngrouped"
         ]
     );
     assert_eq!(
@@ -339,7 +344,8 @@ fn query_and_reply_variants_only_append() {
             "Trails",
             "Ungrouped",
             "Personal",
-            "Kept"
+            "Kept",
+            "IsUngrouped"
         ]
     );
     assert_eq!(describe::variants::<Step>(), ["Folder", "Entry"]);

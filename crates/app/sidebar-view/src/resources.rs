@@ -1,4 +1,4 @@
-//! The lines the sidebar draws for Workspace, Resources and the groups of Desk, and the row an item
+//! The lines the sidebar draws for Workspace, an app's list and the groups of Desk, and the row an item
 //! wears in all three: raised while it is in front, its icon, title and unread dot. It holds
 //! nothing: the sidebar hands it each line as it shows (`Shown`), and hears what it raises.
 use std::rc::Rc;
@@ -14,25 +14,13 @@ const NOTHING: Words = Words::new("Nothing here", "비어 있습니다");
 const DESK_GROUP: &str = "desk-group-";
 const FOLDER: &str = "folder-";
 
-/// One line of Workspace or Resources, or the head of a group of Desk.
+/// One line of Workspace or of an app's list, or the head of a group of Desk.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Line {
     Group {
         name: String,
         unfolded: bool,
         hides_unread: bool,
-    },
-    Shelf {
-        name: String,
-        unfolded: bool,
-    },
-    Program {
-        program: String,
-        label: String,
-        icon: Option<String>,
-        on_desk: bool,
-        lists: bool,
-        unfolded: bool,
     },
     Folder {
         folder: u64,
@@ -84,8 +72,6 @@ impl Line {
     pub(crate) fn id(&self) -> String {
         match self {
             Line::Group { name, .. } => desk_group_id(name),
-            Line::Shelf { name, .. } => format!("shelf-{name}"),
-            Line::Program { program, .. } => format!("program-{program}"),
             Line::Folder { folder, .. } => folder_id(*folder),
             Line::Filed { address, .. } => filed_id(address),
             Line::Entry { program, item, .. } => format!("entry-{program}/{item}"),
@@ -103,10 +89,7 @@ impl Line {
 
     pub(crate) fn name(&self) -> String {
         match self {
-            Line::Group { name, .. } | Line::Shelf { name, .. } | Line::Folder { name, .. } => {
-                name.clone()
-            }
-            Line::Program { label, .. } => label.clone(),
+            Line::Group { name, .. } | Line::Folder { name, .. } => name.clone(),
             Line::Filed { title, .. } => title.clone().unwrap_or_else(|| words::READING.to_owned()),
             Line::Entry { title, .. } => title.clone(),
             Line::Held(_, words)
@@ -128,11 +111,7 @@ impl Line {
     pub(crate) fn opens_a_group(&self) -> bool {
         matches!(
             self,
-            Line::Group { .. }
-                | Line::Shelf { .. }
-                | Line::Folder { .. }
-                | Line::Ungrouped { .. }
-                | Line::Naming
+            Line::Group { .. } | Line::Folder { .. } | Line::Ungrouped { .. } | Line::Naming
         )
     }
 }
@@ -187,13 +166,10 @@ pub(crate) struct Shown {
     pub(crate) stands: Stands,
 }
 
-/// What a line raises: hovered, folded, its program's own view opened, its program put on Desk or
-/// taken off, or its menu asked for.
+/// What a line raises: hovered, folded, or its menu asked for.
 pub(crate) enum Raised {
     Hovered,
     Folded,
-    Opened,
-    Put,
     Menu(Point<Pixels>),
 }
 
@@ -269,17 +245,6 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                 theme,
             )
         }
-        Line::Shelf { name, unfolded } => folder(
-            id.clone(),
-            name,
-            *unfolded,
-            None,
-            None,
-            depth,
-            active,
-            ladder,
-            theme,
-        ),
         Line::Folder {
             name,
             unfolded,
@@ -317,33 +282,6 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
             ladder,
             theme,
         ),
-        Line::Program {
-            label,
-            icon,
-            on_desk,
-            lists,
-            unfolded,
-            ..
-        } => {
-            let row = indented(
-                design::sidebar_row(id.clone(), active, ladder, theme),
-                depth,
-            );
-            let row = titled(row, icon, None, Some(label.as_str()), true, ladder, theme);
-            let ends = ends().child(put(&id, label, *on_desk, ladder, theme, raise));
-            match lists {
-                true => {
-                    let door = door(&id, label, ladder, theme, raise);
-                    let fold = design::sidebar_fold(format!("{id}-fold"), *unfolded, ladder, theme);
-                    row.aria_expanded(*unfolded)
-                        .child(ends.child(door).child(fold))
-                }
-                false => {
-                    let blank = || div().size(ladder.hit).flex_none();
-                    row.child(ends.child(blank()).child(blank()))
-                }
-            }
-        }
         Line::Filed {
             title,
             icon,
@@ -552,48 +490,6 @@ fn gear(id: &str, name: &str, ladder: &Ladder, theme: &Theme, raise: &Raise) -> 
         move |press: &ClickEvent, window: &mut Window, app: &mut App| {
             opens(&Raised::Menu(press.position()), window, app)
         },
-    )
-}
-
-fn door(id: &str, label: &str, ladder: &Ladder, theme: &Theme, raise: &Raise) -> Stateful<Div> {
-    let glyph = design::icon("arrow-up-right", ladder.icon_row).text_color(theme.faint);
-    let opens = raise.clone();
-    end_mark(
-        format!("{id}-door"),
-        glyph,
-        says!(format!("Open {label}"), format!("{label} 열기")),
-        ladder,
-    )
-    .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-        opens(&Raised::Opened, window, app)
-    })
-}
-
-fn put(
-    id: &str,
-    label: &str,
-    on_desk: bool,
-    ladder: &Ladder,
-    theme: &Theme,
-    raise: &Raise,
-) -> Stateful<Div> {
-    let (glyph, ink) = match on_desk {
-        true => ("check", theme.sidebar_foreground),
-        false => ("plus", theme.faint),
-    };
-    let glyph = design::icon(glyph, ladder.icon_row).text_color(ink);
-    let puts = raise.clone();
-    end_mark(format!("{id}-desk"), glyph, puts_on_desk(label), ladder)
-        .aria_toggled(on_desk.into())
-        .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-            puts(&Raised::Put, window, app)
-        })
-}
-
-pub(crate) fn puts_on_desk(label: &str) -> String {
-    says!(
-        format!("Put {label} on Desk"),
-        format!("{label} 데스크에 놓기")
     )
 }
 

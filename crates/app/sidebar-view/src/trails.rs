@@ -45,6 +45,32 @@ impl Sidebar {
         }
     }
 
+    pub(crate) fn follow_ungrouped(&mut self, cx: &mut Context<Self>) {
+        let addresses: Vec<String> = (self.desk.rows.shown().into_iter())
+            .filter(|(_, row)| !row.is_an_app())
+            .filter_map(|(_, row)| address(&row.program, &row.item))
+            .collect();
+        if addresses.is_empty() {
+            self.ungrouped_on_desk = Reread::default();
+            return;
+        }
+        cx.stand(
+            self,
+            |view| &mut view.ungrouped_on_desk,
+            hierarchy_contract::ask::IsUngrouped { addresses },
+            |answers| {
+                (answers.into_iter())
+                    .filter_map(|(address, is_ungrouped)| is_ungrouped.then_some(address))
+                    .collect()
+            },
+            |_, _| {},
+        );
+    }
+
+    pub(crate) fn is_ungrouped_on_desk(&self, address: &str) -> bool {
+        (self.ungrouped_on_desk.ready()).is_some_and(|ungrouped| ungrouped.contains(address))
+    }
+
     /// The names of what an item sits within, outermost first; none while it is Ungrouped, at the
     /// top, or while one of them is not read yet.
     pub(crate) fn within(&self, program: &str, item: &str) -> Vec<String> {

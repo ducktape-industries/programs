@@ -1,5 +1,5 @@
 //! What the sidebar draws: Now, Desk, then the mode picker and the + button over the lines of Workspace
-//! or Resources, and the menu or what Tidy asks.
+//! or the apps of Resources, and the menu or what Tidy asks.
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -50,11 +50,11 @@ impl Render for Sidebar {
         let now = self.happening(&ladder, &theme, cx);
         let desk = self.desk(&ladder, &theme, cx);
         let head = self.head(&ladder, &theme, cx);
-        let lines = match self.mode {
-            Mode::Workspace => self.workspace_lines(),
-            Mode::Resources => self.resource_lines(),
+        let list = match self.mode {
+            Mode::Workspace => self.lines(self.workspace_lines(), &ladder, &theme, cx),
+            Mode::Resources => self.column_apps(&theme, &ladder, cx),
         };
-        let list = scrolls(self.lines(lines, &ladder, &theme, cx)).flex_1();
+        let list = scrolls(list).flex_1();
         let body = design::carried_within(self, list, cx).flex_1();
         let column = div()
             .id("sidebar")
@@ -125,8 +125,7 @@ impl Sidebar {
             theme,
             opens,
         );
-        let waits = (self.over.menu())
-            .is_some_and(|menu| (menu.target == Target::Folder(None)) & menu.at.is_none());
+        let waits = self.menu_waits_at(&Target::Folder(None));
         let new = div()
             .relative()
             .child(new)
@@ -149,7 +148,7 @@ impl Sidebar {
             .child(new)
     }
 
-    fn anchor(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(crate) fn anchor(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let placed = cx.listener(|view, bounds: &Bounds<Pixels>, window, cx| {
             view.place_menu(*bounds, window, cx)
         });

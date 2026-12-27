@@ -1,6 +1,6 @@
-//! What an app says of itself under a finger: beside its name among the apps last opened and on Desk,
+//! What an app says of itself: beside its name among the apps last opened and, under a finger, on Desk,
 //! asked of the program by its own schema. And those apps themselves: which stand on top, in which
-//! places, and that they are there when the sidebar starts again.
+//! places, when they move, and that they are there when the sidebar starts again.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::glance::{Glance, GlanceMark, Glances, LinkGlances};
 use view::methods::{BlobSection, Call, NamedQuery, Sectioned};
@@ -250,15 +250,45 @@ fn an_app_on_desk_says_what_stands_in_it_where_it_said_app() {
 }
 
 #[test]
-fn a_computers_column_shows_no_glance_and_asks_for_none() {
+fn a_computer_shows_what_an_app_says_on_top_of_resources_and_nowhere_on_desk() {
     let Workspace { mut cx, .. } = notes_filed();
     told(&cx, &waits_on_you());
-    cx.simulate_click("mode-resources");
-    cx.run_until_parked();
-    cx.simulate_click("program-chat-desk");
-    cx.run_until_parked();
-    assert!(cx.find(&format!("row-{}", open_key("chat", ""))).is_some());
+    for pressed in ["mode-resources", "apps-put", "app-chat", "apps-put"] {
+        cx.simulate_click(pressed);
+        cx.run_until_parked();
+    }
+    let row = format!("row-{}", open_key("chat", ""));
+    let said_on_desk = |cx: &TestAppContext| {
+        let said = cx.interactivity(&row).aria.description.as_ref();
+        said.map(|said| said.to_string())
+    };
+    assert_eq!(said_on_desk(&cx).as_deref(), Some("App"));
     let asked = cx.host().requests::<NamedQuery>().into_iter();
     let of_chat = asked.filter(|call| call.target == "chat").count();
-    assert_eq!(of_chat, 0);
+    assert_eq!(of_chat, 0, "nothing draws it yet");
+
+    cx.simulate_click("app-chat");
+    cx.run_until_parked();
+    assert_eq!(apps_in(&cx, "apps-recent"), ["chat"]);
+    assert_eq!(times(&cx, "2 wait on you"), 1, "{:?}", cx.texts());
+    assert_eq!(said_on_desk(&cx).as_deref(), Some("App"));
+    cx.simulate_click("mode-workspace");
+    cx.run_until_parked();
+    assert!(!cx.has_text("2 wait on you"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_apps_on_top_move_only_once_the_pointer_has_left_them() {
+    let Workspace { mut cx, .. } = notes_filed();
+    cx.simulate_click("mode-resources");
+    cx.simulate_hover("sidebar", true);
+    cx.run_until_parked();
+    cx.simulate_click("app-forge");
+    cx.run_until_parked();
+    assert!(cx.find("apps-recent").is_none(), "it stays under the hand");
+    assert_eq!(apps_in(&cx, "apps"), ["chat", "forge"]);
+    cx.simulate_hover("sidebar", false);
+    cx.run_until_parked();
+    assert_eq!(apps_in(&cx, "apps-recent"), ["forge"]);
+    assert_eq!(apps_in(&cx, "apps"), ["chat"]);
 }

@@ -10,13 +10,14 @@ use store::glance::GlanceMark;
 use view::design::{self, Carries as _, Ladder, Orientation, space};
 use view::methods::SlotRow;
 use view::prelude::*;
-use view::{Div, FontWeight, Hsla, Rems, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 
+use crate::apps::glyph;
 use crate::glances::ink;
 use crate::menu::Target;
 use crate::model::{DeskLine, OpenItem};
 use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, head_shown};
-use crate::resources::{self, Line, Stands, end_mark};
+use crate::resources::{self, Stands, end_mark};
 use crate::rows::DeskRow;
 use crate::{DESK, Longer, MENU, Mode, Sidebar, words};
 
@@ -78,15 +79,13 @@ impl Place {
 }
 
 /// What the phone shows: whether a finger holds the sidebar at all, its place, the program whose
-/// list Resources is in, Desk's second tab, whether a press on an app puts it on Desk, and the words
-/// an app is looked for by, while one is.
+/// list Resources is in, Desk's second tab, and the words an app is looked for by, while one is.
 #[derive(Default)]
 pub(crate) struct Phone {
     pub(crate) place: Place,
     pub(crate) held: bool,
     within: Option<String>,
     unread_alone: bool,
-    puts_on_desk: bool,
     pub(crate) find: Option<TextField>,
 }
 
@@ -124,7 +123,8 @@ impl Sidebar {
         let Some(place) = Place::of(route) else {
             return;
         };
-        (self.phone.place, self.phone.puts_on_desk, self.phone.find) = (place, false, None);
+        (self.phone.place, self.phone.find) = (place, None);
+        self.apps.puts_on_desk = false;
         self.over.close_menu_or_ask();
         self.enter(None, cx);
         if let Some(mode) = place.mode() {
@@ -133,7 +133,7 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn enter(&mut self, program: Option<String>, cx: &mut Context<Self>) {
+    pub(crate) fn enter(&mut self, program: Option<String>, cx: &mut Context<Self>) {
         if self.phone.within == program {
             return;
         }
@@ -141,7 +141,7 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn entered_app(&self) -> Option<&SlotRow> {
+    pub(crate) fn entered_app(&self) -> Option<&SlotRow> {
         let mut apps = (self.slot.offered()).filter(|row| self.phone.entered(&row.program));
         apps.next().filter(|row| {
             (self.phone.place == Place::Resources) & self.slot.by_level(&row.program).is_some()
@@ -578,11 +578,7 @@ impl Sidebar {
         ladder: &Ladder,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let lines = (self.resource_lines().into_iter())
-            .filter(|(_, line)| !matches!(line, Line::Program { .. }))
-            .map(|(depth, line)| (depth.saturating_sub(1), line))
-            .collect();
-        let lines = self.lines(lines, ladder, theme, cx);
+        let lines = self.lines(self.resource_lines(), ladder, theme, cx);
         let leaves = cx.listener(|view, _: &ClickEvent, _, cx| view.enter(None, cx));
         let back = back(ladder, theme, leaves);
         let program = row.program.clone();
@@ -781,24 +777,4 @@ fn tile(drawn: &Drawn, program: &str, theme: &Theme, ladder: &Ladder) -> Div {
         .justify_center()
         .bg(ground)
         .child(glyph(drawn, program, ladder.icon_row, ink, ladder))
-}
-
-/// An app's icon, or its first letter while it has none.
-fn glyph(drawn: &Drawn, program: &str, side: Rems, ink: Hsla, ladder: &Ladder) -> Div {
-    let glyph = div()
-        .size(side)
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_color(ink);
-    match &drawn.icon {
-        Some(icon) => glyph.child(view::svg().path(icon.clone()).size(side).text_color(ink)),
-        None => {
-            let initial: String = (program.chars().take(1))
-                .flat_map(char::to_uppercase)
-                .collect();
-            glyph.text_type(ladder.body).child(initial)
-        }
-    }
 }

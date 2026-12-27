@@ -430,9 +430,9 @@ The device store keeps four kinds of key:
 - `shape/…`: the sidebar's own shape, which every sidebar built anew (an app launch, another
   network, another account seated) reads back once as it starts: `shape/mode` the way picked below
   the picker, `shape/held/<hex>` each Workspace folder or entry left unfolded and
-  `shape/node/<hex>` each Resources group or list (the hex of its borsh), `shape/desk-folded` while
-  Desk is folded, `shape/desk-height` the height set for it and `shape/recent` the apps last opened from
-  a phone's Resources. Each is written as the user changes
+  `shape/node/<hex>` each Resources group, or a program's Ungrouped in its list, left unfolded (the hex
+  of its borsh), `shape/desk-folded` while Desk is folded, `shape/desk-height` the height set for it and
+  `shape/recent` the apps last opened from Resources. Each is written as the user changes
   it. `shape/known` is no choice of theirs: for each entry of the levels Workspace shows, the title its
   program told last, or that it has none, and whether it had ended. It is written whole as one of
   these moves once every level shown is read, so it holds what is drawn and no more, and each entry
@@ -443,8 +443,9 @@ The device store keeps four kinds of key:
 The per-device groups this view once kept (`group/` and `in/` keys) are removed as it loads: which
 folder a thing sits in is the network's one Workspace, the hierarchy program, and no title or
 device says it. So are the `pushed/` marks and the `arrived` point of the unread posts and
-Workspace arrivals that raised rows before only notices did, and the `tidy/asked` mark Tidy kept
-while only the device that asked read the answer. A row's section is whether it is starred.
+Workspace arrivals that raised rows before only notices did, the `tidy/asked` mark Tidy kept
+while only the device that asked read the answer, and the lists of programs a computer's Resources once
+unfolded in place (`shape/node/01…`). A row's section is whether it is starred.
 
 Desk sits at the top, above the mode picker, the same in every mode: every row, the starred ones
 pinned first, then the rest in the order they came, each group gathered where its first row comes
@@ -497,7 +498,9 @@ Menu key: Put on Desk while Desk holds no row of it and it has not ended, Add to
 Ungrouped (filed last at the top, and Workspace shows), and Star or Unstar. A line that can be carried
 has Move up and Move down there too, each while there is a place that way: they are for whoever has no
 drag, and go past a folded head, not into it (`design::moves_beside`). An app's line in Resources opens its
-own the same ways: Open, Put on Desk while Desk holds no row of it, and Star or Unstar. A room's name, a
+own the same ways: Open, Put on Desk while Desk holds no row of it, and Star or Unstar. A row of Desk
+offers Add to Workspace too: which of its rows are Ungrouped is one standing question of the hierarchy
+(`is_ungrouped`), and one older than that question has it offered on no row. A room's name, a
 page's or a task's is its program's own, renamed in that item's view. What the hierarchy refuses
 shows as one line at the top:
 
@@ -525,7 +528,8 @@ shows as one line at the top:
   direct rooms, one standing `Personal` read for the seated account, newest first, shown at once and never filed in the shared tree.
   Its head shows for every seated account, with no room under it as with many, and a read that
   fails says so under it as any level does. Workspace
-  holds no Ungrouped and reads no program's own list; what is filed nowhere is found in Resources.
+  holds no Ungrouped and reads no program's own list; what is filed nowhere is found in its program's own
+  view, and is filed from its row on Desk once it was opened there.
   A line or a folder's head dragged and let go lands
   where the pointer is, or goes back when that is off the part of the list that is seen: on a folder's head, its top quarter right before that folder, its bottom
   quarter right after it (first inside it when it is unfolded, as the line under it is its first),
@@ -546,22 +550,35 @@ shows as one line at the top:
   linked network is refused by the hierarchy. What the hierarchy refuses (a filing, a move, a
   folder op) shows as one line at the Workspace's top until it is pressed or the next op is sent;
   where several were refused, each is said in turn, and one op going through takes back none.
-- Resources: every program `slot.rail` names in its order (the programs of one group, their view's
-  `GROUP`, under one folder; a group named `Settings` is left to the app's Settings), the one door
-  to each program's view. A program `slot.doorless` names is left out: its view has no door of its
-  own (`manifest::doorless`), such as Conversations or Network profile, and a link opens it; a host
-  before wire level 90 refuses `slot.doorless`, and every program on its rail is listed. A program whose notifier lists (`slot.listed` or `slot.folder_listed`)
-  shows a fold, and pressing it unfolds its first level under it in place, flat, without folders,
-  every line above and below staying as it was; the arrow before its fold opens its own view, where
-  what no list holds is found (a new direct message, a finished task). Any other opens its own view
-  when it is pressed. Every program's line has a + at its end, in one column, that puts the app on Desk, and a
-  check there while it is on Desk, which takes it off again. A program unfolded with nothing under it, neither a list row nor Ungrouped, says
-  `Nothing here`. An unfolded list follows `slot.folder_list` where its notifier answers by level,
-  else `slot.list`, for as many rows as the column fits, and that many more each time it is scrolled
-  near where it goes on. Above its list an unfolded program shows Ungrouped, folded, while the hierarchy's `Ungrouped` holds any
-  of its resources: what it registered that is filed nowhere, read the same way, each unfolding what is filed under it. Any number of lists stay unfolded at
-  once; the view keeps which ones in the store, follows each while it shows, and Search offers
-  their rows beside the user's rows. A list that fails or whose notifier stops says so at its end.
+- Resources (`apps.rs`): the apps, which is every program `slot.rail` names, each standing once, and a press
+  on one opens its own view. A group named `Settings` is left to the app's Settings, and a program
+  `slot.doorless` names is left out: its view has no door of its own (`manifest::doorless`), such as
+  Conversations or Network profile, and a link opens it; a host before wire level 90 refuses
+  `slot.doorless`, and every program on its rail is listed. No program's list unfolds here: what an app holds is
+  found in its own view.
+
+  On top, under Recently opened, are the apps last opened from here (`recent.rs`), four at most, each in the
+  place it took: one opened again stays put, and a new one takes the place of the one opened longest ago, or of
+  one no longer offered. An app opened from Desk or from a link does not count, since Desk keeps those already.
+  They are this device's own (`shape/recent`), and with none opened yet there is no such part. Those in one
+  line share its width, so an app alone in a line fills it. Under a pointer they move only while the sidebar is
+  left alone, as Now's room does, so nothing goes from under a hand about to press. Each says under its name what
+  stands in it now (`glances.rs`): its program's own answer to `link_glances` (`store::glance`) for the program's
+  own address, asked by the program's schema through `view::labels::Glances` and followed as the program writes,
+  so the sidebar knows no program by name. The words are grey, violet where something is at work, and amber where a
+  person's hand is wanted. A program that answers no such query, or has nothing to say, has its name alone. They
+  are asked while Resources is shown.
+
+  Under them stand the other apps by name, in as many columns as the width holds whole names in, read down, then
+  each group the rail names (a view's `GROUP`), as one line that says what it holds and unfolds in place, kept on
+  this device (`shape/node/`). A group whose every app is on top is not shown. Icons are grey: colour stands only
+  where it says something. How much is new in an app stands beside its name, and a folded group that holds
+  such an app wears a dot.
+
+  Put on Desk, at the end of the first line, ends every app in a + or, where the app is on Desk, a check, and a
+  press on an app then puts it on Desk or takes it off, until Done, Escape or leaving Resources. An app has no room
+  for a second thing to press, so one button turns what the whole of it does; its menu puts one on Desk at any
+  time.
 
 Scrolling on: nothing in the sidebar is pressed for more rows. Where a list goes on past the rows it
 shows (Desk, a level of Workspace wherever it sits in the tree, a program's list), it ends in a mark
@@ -580,14 +597,15 @@ the item's address last in that folder.
 
 Desk and the list are each one keyboard stop, a `Tree` whose rows say their depth and whether they are
 unfolded: ↑ ↓ pick a row, and Enter presses it. Workspace
-and Resources walk their lines the same way: → unfolds a program's list or a folder and, on an unfolded one, picks
+and Resources walk their lines the same way: → unfolds a folder or a group of apps and, on an unfolded one, picks
 its first line; ← and Escape fold an unfolded line, and on any other pick the line it sits under.
-On Desk they do the same with a group. Whatever a row's own press does has a key of the list, so none of
-them (star, ×, gear, a program's + and arrow) is a keyboard stop of its own:
+On Desk they do the same with a group. The apps are walked as they are read, down one column and then the next, and
+while Put on Desk is on Escape ends it first. Whatever a row's own press does has a key of the list, so none of
+them (star, ×, gear) is a keyboard stop of its own:
 
 | A person wants | Keys on the picked row |
 |---|---|
-| its menu: star it, put it on Desk or in a group, rename a folder or a group, open a program | the Menu key or Shift+F10; a screen reader's own menu action |
+| its menu: star it, put it on Desk, in a group or in Workspace, rename a folder or a group | the Menu key or Shift+F10; a screen reader's own menu action |
 | it off Desk | Delete or Backspace; the keys go to the row after it, else the one before |
 | it somewhere else | Alt+↑ or Alt+↓ takes it up, ↑ and ↓ go from place to place, Enter or Space lets it go, any other key leaves it; a screen reader's actions Move up and Move down move it one place, on a phone too |
 
@@ -641,9 +659,11 @@ The draw only reads, and lowers again only the rows of which something shown mov
 - `notices.rs`: the page of notices being read, being filed, and how far this device showed them.
 - `workspace.rs`: each level read of the hierarchy, the lines let go and not yet read there, the
   acts out and what was refused. `trails.rs` holds where each item sits.
-- `lists.rs`: each program's list followed in Resources. `resources.rs` draws their lines and holds
-  nothing.
-- `rows.rs`: a row of Desk, Workspace or Resources as it is drawn, from what it is handed alone, and
+- `apps.rs`: the apps of Resources, drawn one way under a pointer and under a finger, whether a press puts
+  one on Desk, and which stand on top: `recent.rs` keeps those last opened and `glances.rs` what each says of itself.
+- `lists.rs`: the list of the app a finger is in. `resources.rs` draws its lines and those of Workspace, and
+  holds nothing.
+- `rows.rs`: a row of Desk, Workspace or an app's list as it is drawn, from what it is handed alone, and
   what a press on it does: it holds its own spot, never its place in the list, which moves under it.
 - `titles.rs`: the titles and the endings asked of each program, which of them a pane's view wrote,
   what was told last on this device, the labels asked where nothing told a title,
@@ -654,8 +674,8 @@ The draw only reads, and lowers again only the rows of which something shown mov
 - `choices.rs`: settles what the app says the person chose (`slot.choices`, held in `slot.rs`) with
   the account's settings, as either is told and only once the seated reader's Desk is read. None of
   it is drawn, so it asks for no draw.
-- `tidy.rs` (with `tidy/line.rs`), `now.rs`, `acts.rs`, `phone.rs` (with `phone/apps.rs`, `recent.rs`
-  and `glances.rs`) and `shape.rs`: each its own section
+- `tidy.rs` (with `tidy/line.rs`), `now.rs`, `acts.rs`, `phone.rs` (with `phone/apps.rs`)
+  and `shape.rs`: each its own section
   here. `lib.rs` keeps how the person is at the sidebar, on screen and under the pointer, for Tidy's line.
 
 When another account is seated, or this one on another network, the sidebar begins again from
@@ -689,36 +709,20 @@ app's dock.
 - Workspace is the same tree. A tap opens a line for a look, which puts nothing on Desk.
 - In large letters a line's words take the next line rather than end in "…", each place's buttons stand
   under its name, and the apps of Resources go one across, so a program's name is always whole.
-- Resources (`phone/apps.rs`) is every program with a door, each standing once. On top, under Recently
-  opened, are the apps last opened from here (`recent.rs`), four at most, each in the place it took: one
-  opened again stays put, and a new one takes the place of the one opened longest ago, or of one no longer
-  offered. An app opened from Desk or from a link does not count, since Desk keeps those already. They are
-  this device's own (`shape/recent`), and with none opened yet there is no such part. Those in one line
-  share its width, so an app alone in a line fills it. Each says in one line what stands in it now
-  (below), and shows the faces of up to three accounts that line counts.
-- Under them stand the other apps by name, in columns read down, then each group the rail names, as one
-  line that says what it holds and unfolds in place, kept on this device as a computer's is
-  (`shape/node/`). A group whose every app is on top is not shown. Icons are grey: colour stands only
-  where it says something. How much is new in an app stands beside its name, and a folded group that
-  holds such an app wears a dot.
+- Resources is the same apps, each as tall as a finger, with Put on Desk beside the place's name. An app on top
+  shows the faces of up to three accounts its words count, too.
 - The magnifier beside the place's name opens a page of its own, a field that finds an app by its name
   over every app, whatever group it is in and whatever stands on top. Back or opening an app leaves it.
-- A tap on a program with a list
-  (`resource.list`) shows that list one level in, its Ungrouped first, as unfolding it does on a
-  computer: Back and the dock's Resources show the programs again, and Open opens the program. A
-  program with no list opens. The programs unfolded on a computer stay as they are. Put on Desk, beside the
-  place's name, ends every app's line in a + or, where the app is on Desk, a check, and a tap on an
-  app then puts it on Desk or takes it off, until Done or another place of the dock. A
-  line has no room for a second thing to tap, so one button turns what the whole line does. A long press
-  on an app opens its menu on a sheet at any time.
-- What an app says of itself now (`glances.rs`) is its program's own answer to `link_glances`
-  (`store::glance`) for the program's own address, asked by the program's schema through
-  `view::labels::Glances` and followed as the program writes, so the sidebar knows no program by name.
-  The words are grey, violet where something is at work, and amber where a person's hand is wanted. They
-  stand under an app's name on top of Resources and in its row on Desk, where a row of a thing in a
-  program says the program. A program that answers no such query, or has nothing to say, has its
-  name alone in Resources and App under it on Desk. They are asked only while a finger holds the
-  sidebar: a computer's row is one line and shows none.
+- A tap on a program with a list (`slot.listed` or `slot.folder_listed`) shows that list one level in, flat, without
+  folders: Back and the dock's Resources show the apps again, and Open opens the program. A program with no list
+  opens. The list follows `slot.folder_list` where its notifier answers by level, else `slot.list`, for as many
+  rows as the screen fits, and that many more each time it is scrolled near where it goes on, and Search offers
+  its rows while it is shown. Above it stands Ungrouped, folded, while the hierarchy's `Ungrouped` holds any of the
+  program's resources: what it registered that is filed nowhere, read the same way, each unfolding what is filed
+  under it. A list that fails or whose notifier stops says so at its end, and with neither a row nor Ungrouped it
+  says `Nothing here`. A long press on an app opens its menu on a sheet at any time.
+- What an app says of itself stands in its row on Desk too, where a row of a thing in a program says the program,
+  and App where it says nothing. A computer's row there is one line and shows none, so it asks for none.
 - An op the network refused is said on every place, and a tap takes it away.
 - A long press on a row, a line or an app opens on a sheet what a right click opens in a menu
   (`shows_its_menu` in `rows.rs`): the app tells it as an aux click and never as a click.

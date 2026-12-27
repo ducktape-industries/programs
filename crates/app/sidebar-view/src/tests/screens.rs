@@ -370,27 +370,45 @@ fn export_the_phones_places() {
     );
 }
 
-fn column(_: &str) -> TestAppContext {
+fn column(state: &str) -> TestAppContext {
     let mut cx = open("apps");
     cx.simulate_touch(false);
     cx.simulate_resize(280., 684.);
     cx.run_until_parked();
-    cx.simulate_click("mode-resources");
-    cx.run_until_parked();
+    let pressed = match state {
+        "column-putting" => Some("apps-put"),
+        "column-unfolded" => Some("shelf-Monitor"),
+        _ => None,
+    };
+    for key in std::iter::once("mode-resources").chain(pressed) {
+        cx.simulate_click(key);
+        cx.run_until_parked();
+    }
     cx
 }
 
+const fn beside_the_panes(name: &'static str, width: u32) -> Screen {
+    Screen {
+        width,
+        height: 900,
+        touch: false,
+        ..screen(name)
+    }
+}
+
+const COLUMNS: [Screen; 4] = [
+    beside_the_panes("column-resources", 300),
+    beside_the_panes("column-narrow", 220),
+    beside_the_panes("column-putting", 300),
+    beside_the_panes("column-unfolded", 300),
+];
+
 #[test]
 fn export_the_columns_resources() {
-    let resources = Screen {
-        width: 280,
-        touch: false,
-        ..screen("column-resources")
-    };
     export_screens(
         "SIDEBAR_COLUMN_SCREEN_EXPORT",
         "sidebar-column",
-        &[resources],
+        &COLUMNS,
         column,
         |frame| serde_json::to_vec(frame).unwrap(),
     );

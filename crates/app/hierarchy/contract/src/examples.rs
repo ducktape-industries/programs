@@ -115,6 +115,15 @@ pub(crate) fn holds() -> Query {
     }
 }
 
+pub(crate) fn is_ungrouped() -> Query {
+    Query::IsUngrouped {
+        addresses: vec![
+            "@ducktape-industries/pages/8".into(),
+            "@ducktape-industries/chat/general".into(),
+        ],
+    }
+}
+
 pub(crate) fn trails() -> Query {
     Query::Trails {
         addresses: vec![

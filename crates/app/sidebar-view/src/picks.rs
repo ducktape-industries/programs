@@ -83,10 +83,8 @@ impl Sidebar {
                 self.look(self.address_of(spot), cx);
             }
             Spot::Held(holder) => self.stand_again(holder),
-            Spot::Program(program) if self.slot.by_level(program).is_none() => {
-                self.open_program(program, cx)
-            }
-            Spot::Shelf(_) | Spot::Program(_) | Spot::Ungrouped(_) => {
+            Spot::Program(program) => self.press_app(program, cx),
+            Spot::Shelf(_) | Spot::Ungrouped(_) => {
                 if let Some(node) = self.node_of(spot) {
                     self.toggle(node, cx);
                 }
@@ -164,6 +162,7 @@ impl Sidebar {
         match event.keystroke.key.as_str() {
             "right" => self.step_right(&spot, spots.get(at + 1), cx),
             "escape" if self.previewing.is_some() => self.close_preview(cx),
+            "escape" if self.apps.puts_on_desk => self.apps.puts_on_desk = false,
             "left" | "escape" => self.step_left(&spot, cx),
             "delete" | "backspace" => self.take_off_desk(&spot, window, cx),
             _ => return false,
@@ -266,10 +265,6 @@ impl Sidebar {
         match spot {
             Spot::Shelf(name) => Some(Node::Shelf(name.clone())),
             Spot::Ungrouped(program) => Some(Node::Ungrouped(program.clone())),
-            Spot::Program(program) => {
-                let lists = self.slot.by_level(program).is_some();
-                lists.then(|| Node::Level((program.clone(), None)))
-            }
             _ => None,
         }
     }
@@ -286,6 +281,9 @@ impl Sidebar {
             let group = self.desk.rows.open.get(key)?.shown_group()?;
             return Some(Spot::Group(group.to_owned()));
         }
+        if let Spot::Program(program) = spot {
+            return self.group_spot(program);
+        }
         let lines = self.mode_lines();
         let at = (lines.iter()).position(|(_, line)| spot_of(line).as_ref() == Some(spot))?;
         let depth = lines[at].0;
@@ -298,8 +296,6 @@ impl Sidebar {
 pub(crate) fn spot_of(line: &Line) -> Option<Spot> {
     Some(match line {
         Line::Group { name, .. } => Spot::Group(name.clone()),
-        Line::Shelf { name, .. } => Spot::Shelf(name.clone()),
-        Line::Program { program, .. } => Spot::Program(program.clone()),
         Line::Folder { folder, .. } => Spot::Folder(*folder),
         Line::Filed { address, .. } => Spot::Filed(address.clone()),
         Line::Entry { program, item, .. } => Spot::Entry(program.clone(), item.clone()),
@@ -325,7 +321,6 @@ pub(crate) fn target_of(line: &Line) -> Option<Target> {
     match line {
         Line::Folder { folder, .. } => Some(Target::Folder(Some(*folder))),
         Line::Group { name, .. } => Some(Target::Group(name.clone())),
-        Line::Program { program, .. } => Some(Target::Program(program.clone())),
         line => resources::picked(line).map(Target::Item),
     }
 }

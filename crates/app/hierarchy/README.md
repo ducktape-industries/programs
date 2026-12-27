@@ -209,7 +209,10 @@ in the commit's step order.
 - `holds {addresses}`: for each address asked, in order, whether any entry is filed under it, so
   a view draws a fold only on an entry that has something to unfold.
 - `ungrouped {program, page}`: a page of a program's resources registered for everyone and filed
-  nowhere, by address in order. Resources lists them under each program.
+  nowhere, by address in order. On a phone, Resources shows them above each program's list.
+- `is_ungrouped {addresses}`: for each address asked, in order, whether it is one of those: registered
+  for everyone and filed nowhere. A reader offers to file what answers true; a null from `where` or
+  `trails` is no such answer, since it also stands for what is never filed, such as a direct room.
 - `personal {account, page}`: a page of the resources registered for an account among their few
   members alone, newest registered first. Workspace lists the reader's as Direct Messages.
 - `kept {children}`: for each folder or entry asked, in order, the account whose kept folder it

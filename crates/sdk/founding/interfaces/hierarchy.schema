@@ -1033,6 +1033,11 @@
               8,
               "Kept",
               "Query__Kept"
+            ],
+            [
+              9,
+              "IsUngrouped",
+              "Query__IsUngrouped"
             ]
           ]
         }
@@ -1055,6 +1060,21 @@
     ],
     [
       "Query__Holds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "addresses",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__IsUngrouped",
       {
         "struct": {
           "fields": {
@@ -1257,6 +1277,11 @@
               8,
               "Kept",
               "Reply__Kept"
+            ],
+            [
+              9,
+              "IsUngrouped",
+              "Reply__IsUngrouped"
             ]
           ]
         }
@@ -1276,6 +1301,18 @@
     ],
     [
       "Reply__Holds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, bool)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__IsUngrouped",
       {
         "struct": {
           "fields": {

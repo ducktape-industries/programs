@@ -121,6 +121,14 @@ fn personal(host: &MockHost, account: u64) -> Vec<String> {
     }
 }
 
+fn are_ungrouped(host: &MockHost, addresses: &[&str]) -> Vec<bool> {
+    let addresses: Vec<String> = addresses.iter().map(|at| (*at).to_owned()).collect();
+    match ask(host, Query::IsUngrouped { addresses }) {
+        Reply::IsUngrouped(answers) => answers.into_iter().map(|(_, is)| is).collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
 fn filed(host: &MockHost, address: &str) -> Option<Parent> {
     let addresses = vec![address.into()];
     match ask(host, Query::Where { addresses }) {
@@ -144,9 +152,11 @@ fn a_registered_resource_is_ungrouped_until_filed_and_again_once_taken_out() {
     register(&host, PAGES, PAGE, &[]).unwrap();
     register(&host, PAGES, OTHER_PAGE, &[]).unwrap();
     assert_eq!(ungrouped(&host, PAGES), [PAGE, OTHER_PAGE]);
+    assert_eq!(are_ungrouped(&host, &[PAGE, OTHER_PAGE]), [true, true]);
     let design = folder(&host, "design");
     file(&host, PAGE, Parent::Folder(design)).unwrap();
     assert_eq!(ungrouped(&host, PAGES), [OTHER_PAGE]);
+    assert_eq!(are_ungrouped(&host, &[PAGE, OTHER_PAGE]), [false, true]);
     by_account(
         &host,
         Op::Unfile {
@@ -173,6 +183,12 @@ fn a_resource_for_its_members_alone_is_theirs_newest_first_and_never_in_the_shar
     assert_eq!(personal(&host, 18), [DM]);
     assert_eq!(personal(&host, 21), [OTHER_DM]);
     assert_eq!(ungrouped(&host, CHAT), [ROOM]);
+    let never_registered = "chat/never-made";
+    assert_eq!(
+        are_ungrouped(&host, &[DM, ROOM, never_registered, "no address"]),
+        [false, true, false, false],
+        "only what may be filed, though each of them is filed nowhere"
+    );
     assert!(file(&host, DM, Parent::Top).is_err());
     assert!(file(&host, ROOM, Parent::Entry(DM.into())).is_err());
     register(&host, CHAT, DM, &[]).unwrap();
@@ -281,6 +297,7 @@ fn a_programs_rename_carries_what_it_registered_and_reads_its_former_id_as_the_n
         ["pages/7"],
         "a former id reads as the id it runs as now"
     );
+    assert_eq!(are_ungrouped(&host, &[PAGE, "pages/7"]), [true, true]);
     assert_eq!(personal(&host, 18), ["@ducktape-industries/chat/dm-15-18"]);
     assert!(file(&host, "pages/8", Parent::Top).is_err());
     file(&host, "pages/7", Parent::Top).unwrap();

@@ -13,6 +13,7 @@ pub(crate) enum Step {
     Lists,
     Workspace,
     Trails,
+    Ungrouped,
     ReadPlaces,
     Titles,
     Labels,
@@ -93,7 +94,7 @@ impl Sidebar {
                 let rail = self.slot.rail.stamp();
                 [&names[..], &[open, windows, trails, rail]].concat()
             }
-            Step::Acts => vec![open],
+            Step::Ungrouped | Step::Acts => vec![open],
         };
         let desk_ready = matches!(step, Step::Judging | Step::Acts) & self.desk_ready();
         let levels_from = matches!(step, Step::Lists | Step::Workspace).then(|| LevelsFrom {

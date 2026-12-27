@@ -1,12 +1,13 @@
-//! An app itself on Desk: put there from its line of Resources or that line's menu, opened, starred,
-//! placed, grouped and taken off as any row, called as the rail calls it, kept in a shared field of
-//! its own, and asked of no notifier.
+//! The apps of Resources under a pointer, and an app itself on Desk: put there from Resources or from
+//! its menu, opened, starred, placed, grouped and taken off as any row, called as the rail calls it,
+//! kept in a shared field of its own, and asked of no notifier.
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
+use crate::Spot;
 use view::methods::{
     CloseSlotItem, LinkPlace, ListRow, SetSlotFindable, SetSlotTrails, SlotItemsOf, SlotListed,
-    SlotTitles, Titles, WatchSlotItemed, WatchSlotTitled, WatchSlotWindows,
+    SlotTitles, Submit, Titles, WatchSlotItemed, WatchSlotTitled, WatchSlotWindows,
 };
 
 fn resources() -> Workspace {
@@ -24,40 +25,138 @@ fn on_desk(view: &view::Entity<Sidebar>) -> Vec<String> {
     view.read(|sidebar| shown_titles(&sidebar.desk.rows))
 }
 
+fn press(cx: &mut TestAppContext, keys: &[&str]) {
+    for key in keys {
+        cx.simulate_click(key);
+        cx.run_until_parked();
+    }
+}
+
+fn put_on_desk(cx: &mut TestAppContext, program: &str) {
+    press(cx, &["apps-put", &format!("app-{program}"), "apps-put"]);
+}
+
 #[test]
-fn the_plus_on_an_apps_line_puts_it_on_desk_and_the_check_there_takes_it_off() {
+fn a_press_on_an_app_opens_it_whether_or_not_it_lists() {
+    let Workspace { mut cx, .. } = resources();
+    press(&mut cx, &["app-chat", "app-forge"]);
+    let own_view = |program| ducklink::mint("testnet#0a1b2c3d", program, &[]).unwrap();
+    assert_eq!(
+        cx.host().visited(LinkPlace::Here),
+        ["chat", "forge"].map(own_view)
+    );
+    assert!(levels_asked(&cx).is_empty(), "and unfolds no list");
+}
+
+#[test]
+fn put_on_desk_makes_a_press_put_an_app_there_or_take_it_off_until_done() {
     let Workspace { mut cx, view, .. } = resources();
     let glyph = |cx: &TestAppContext, program: &str| {
-        let mark = format!("{:?}", cx.node(&format!("program-{program}-desk")));
+        let mark = format!("{:?}", cx.node(&format!("put-{program}")));
         ["plus", "check"].map(|glyph| mark.contains(&format!("icons/{glyph}.svg")))
     };
+    assert!(cx.find("put-chat").is_none(), "no mark until it is asked");
+    press(&mut cx, &["apps-put"]);
     for program in ["chat", "forge"] {
         assert_eq!(glyph(&cx, program), [true, false], "{program}");
-        cx.simulate_click(&format!("program-{program}-desk"));
-        cx.run_until_parked();
+        press(&mut cx, &[&format!("app-{program}")]);
         assert_eq!(glyph(&cx, program), [false, true], "{program}");
     }
     assert_eq!(on_desk(&view), ["Chat", "Forge"]);
     let opened = cx.host().visited(LinkPlace::Here);
-    assert!(opened.is_empty(), "the + opens nothing: {opened:?}");
+    assert!(opened.is_empty(), "putting opens nothing: {opened:?}");
+    press(&mut cx, &["app-forge"]);
+    assert_eq!(on_desk(&view), ["Chat"]);
+    assert_eq!(glyph(&cx, "forge"), [true, false]);
 
-    cx.simulate_click(&format!("row-{}", app_key("chat")));
-    cx.run_until_parked();
+    press(&mut cx, &[&format!("row-{}", app_key("chat"))]);
     let own_view = ducklink::mint("testnet#0a1b2c3d", "chat", &[]);
     assert_eq!(
         cx.host().visited(LinkPlace::Here),
         Vec::from_iter(own_view),
         "the row opens the app's own view"
     );
-
-    cx.simulate_click("program-forge-desk");
-    cx.run_until_parked();
-    cx.simulate_click(&format!("remove-{}", app_key("chat")));
-    cx.run_until_parked();
+    press(&mut cx, &[&format!("remove-{}", app_key("chat"))]);
     assert!(on_desk(&view).is_empty(), "{:?}", on_desk(&view));
     assert_eq!(glyph(&cx, "chat"), [true, false]);
     let closed = cx.host().requests::<CloseSlotItem>().len();
     assert_eq!(closed, 0, "an app taken off Desk closes no window of it");
+
+    assert!(cx.has_text("Done"), "{:?}", cx.texts());
+    press(&mut cx, &["apps-put"]);
+    assert!(cx.find("put-chat").is_none() & cx.has_text("Put on Desk"));
+}
+
+#[test]
+fn escape_and_leaving_resources_end_putting_apps_on_desk() {
+    let Workspace { mut cx, .. } = resources();
+    press(&mut cx, &["apps-put"]);
+    assert!(cx.find("put-chat").is_some(), "{:?}", cx.texts());
+    let focused = cx.focused().and_then(|node| node.key());
+    assert_eq!(focused, Some(crate::LIST), "the word gives the keys back");
+    cx.simulate_key_down("sidebar-list", "escape");
+    cx.run_until_parked();
+    assert!(cx.find("put-chat").is_none(), "{:?}", cx.texts());
+    press(&mut cx, &["apps-put", "mode-workspace", "mode-resources"]);
+    assert!(cx.find("put-chat").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_keys_go_into_a_group_and_out_of_it_and_open_an_apps_menu_under_it() {
+    let Workspace { mut cx, view, .. } = resources();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    rail.send(super::phone::with_a_group());
+    cx.run_until_parked();
+    let picked = || view.read(|sidebar| sidebar.picked.clone());
+    let (monitor, compute) = (
+        Some(Spot::Shelf("Monitor".to_owned())),
+        Some(Spot::Program("compute".to_owned())),
+    );
+    press(&mut cx, &["shelf-Monitor"]);
+    assert_eq!(super::glances::apps_in(&cx, "apps-Monitor").len(), 3);
+    cx.simulate_focus("sidebar-list");
+    cx.simulate_key_down("sidebar-list", "right");
+    assert_eq!(picked(), compute);
+    cx.simulate_key_down("sidebar-list", "menu");
+    cx.run_until_parked();
+    cx.simulate_bounds("sidebar-menu-anchor", (0., 200.), (110., 26.));
+    cx.run_until_parked();
+    assert!(cx.find("sidebar-menu/open").is_some(), "{:?}", cx.texts());
+    press(&mut cx, &["sidebar-menu/star"]);
+    assert!(view.read(|sidebar| sidebar.desk.rows.is_starred("compute", "")));
+
+    cx.simulate_key_down("sidebar-list", "left");
+    assert_eq!(picked(), monitor, "out to the group's own line");
+    cx.simulate_key_down("sidebar-list", "left");
+    cx.run_until_parked();
+    assert!(cx.find("app-compute").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_row_of_desk_filed_nowhere_is_added_to_workspace_from_its_menu() {
+    let tree = Tree::default();
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.ungrouped.borrow_mut().push("chat/general".to_owned());
+    let Workspace {
+        mut cx, openings, ..
+    } = sharing(tree);
+    cx.host().never::<Submit<Hierarchy>>();
+    for item in ["notes", "general"] {
+        openings.send(opened(0, "chat", item, item));
+    }
+    cx.run_until_parked();
+    right_press(&mut cx, &format!("row-{}", open_key("chat", "notes")));
+    assert!(cx.find("sidebar-menu/star").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("sidebar-menu/file").is_none(), "{:?}", cx.texts());
+    press(&mut cx, &["sidebar-menu/star"]);
+    right_press(&mut cx, &format!("row-{}", open_key("chat", "general")));
+    press(&mut cx, &["sidebar-menu/file"]);
+    let asked = cx.host().requests::<Submit<Hierarchy>>();
+    let [hierarchy::Op::File { filings }] = asked.as_slice() else {
+        panic!("one filing is asked: {asked:?}");
+    };
+    assert_eq!(filings[0].address, "chat/general");
+    assert_eq!(filings[0].parent, Parent::Top);
 }
 
 #[test]
@@ -68,12 +167,12 @@ fn an_apps_menu_opens_it_puts_it_on_desk_and_stars_it_whether_or_not_it_lists() 
         slugs.map(|slug| cx.find(&format!("sidebar-menu/{slug}")).is_some())
     };
     for program in ["chat", "forge"] {
-        right_press(&mut cx, &format!("program-{program}"));
+        right_press(&mut cx, &format!("app-{program}"));
         assert_eq!(offers(&cx), [true; 3], "{program}");
         cx.simulate_click("sidebar-menu/star");
         cx.run_until_parked();
         assert!(view.read(|sidebar| sidebar.desk.rows.is_starred(program, "")));
-        right_press(&mut cx, &format!("program-{program}"));
+        right_press(&mut cx, &format!("app-{program}"));
         assert_eq!(offers(&cx), [true, false, true], "{program} is on Desk");
         assert!(cx.has_text("Unstar"), "{:?}", cx.texts());
         cx.simulate_click("sidebar-menu/star");
@@ -114,8 +213,7 @@ fn an_app_on_desk_is_asked_of_no_notifier_previews_nothing_and_is_left_to_search
     cx.host().stream::<WatchSlotItemed>().send(forge());
     cx.host().stream::<WatchSlotTitled>().send(forge());
     cx.run_until_parked();
-    cx.simulate_click("program-forge-desk");
-    cx.run_until_parked();
+    put_on_desk(&mut cx, "forge");
     assert_eq!(on_desk(&view), ["Forge"], "its notifier's items leave it");
     assert!(cx.host().requests::<SlotItemsOf>().is_empty());
     assert!(titles_asked(&cx).is_empty(), "{:?}", titles_asked(&cx));
@@ -206,10 +304,10 @@ fn now_opens_by_the_name_its_screen_shows_from_every_line_that_is_the_app_itself
         assert_eq!(opened, std::slice::from_ref(&named), "{line}");
     };
     opens("filed in Workspace", &[&format!("filed-{address}")]);
-    let line = format!("program-{program}");
+    let line = format!("app-{program}");
     opens("in Resources", &["mode-resources", &line]);
-    let (puts, row) = (format!("{line}-desk"), format!("row-{}", app_key(program)));
-    opens("on Desk", &[&puts, &row]);
+    let row = format!("row-{}", app_key(program));
+    opens("on Desk", &["apps-put", &line, "apps-put", &row]);
     right_press(&mut cx, &line);
     cx.simulate_click("sidebar-menu/open");
     cx.run_until_parked();
@@ -221,8 +319,7 @@ fn now_opens_by_the_name_its_screen_shows_from_every_line_that_is_the_app_itself
 fn an_apps_row_is_called_as_the_rail_calls_it_and_keeps_its_name_off_the_rail() {
     let Workspace { mut cx, view, .. } = resources();
     let rail = cx.host().stream::<WatchSlotRail>();
-    cx.simulate_click("program-forge-desk");
-    cx.run_until_parked();
+    put_on_desk(&mut cx, "forge");
     let mut renamed = chat_on_the_rail();
     renamed.rows[1].label = "Code".into();
     rail.send(renamed);

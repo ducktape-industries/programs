@@ -1,17 +1,16 @@
-//! Resources: the lines of every program the slot offers, and the list each unfolded one is
-//! followed in. What is followed is what `followed` is asked with: a list asked for anew (a longer
-//! one, a press on its end, a slot that lists its program again) is followed again, no other is.
+//! The list of the app a finger is in: its lines, and the list it is followed in. What is followed is
+//! what `followed` is asked with: a list asked for anew (a longer one, a press on its end, a slot
+//! that lists its program again) is followed again, no other is.
 use std::collections::BTreeMap;
 
 use view::Task;
 use view::methods::{
     FolderAsk, FolderListing, FolderPage, FolderRow, ListAsk, Listing, SlotFolderList, SlotList,
-    SlotRow,
 };
 use view::prelude::*;
 
 use crate::resources::Line;
-use crate::{Longer, Mode, Node, Sidebar, fits, shape};
+use crate::{Longer, Node, Sidebar, fits, shape};
 
 const UNLISTED: Words = Words::new(
     "This program keeps no list now.",
@@ -25,7 +24,7 @@ const GONE: Words = Words::new(
 /// A program, and the path of one of its folders or none for the top of its list.
 pub(crate) type Level = (String, Option<String>);
 
-/// The level of a program's list Resources shows on top: a level at a time (`slot.folder_list`), or
+/// The level of a program's list a phone shows on top: a level at a time (`slot.folder_list`), or
 /// the whole list flat (`slot.list`) where its notifier answers only that; its first `limit` rows,
 /// of which the `answered` first were last answered, and how it was asked for as it is followed.
 #[derive(Default)]
@@ -65,12 +64,13 @@ impl Fold {
 
 impl Sidebar {
     pub(crate) fn follow_lists(&mut self, cx: &mut Context<Self>) {
-        let wanted: BTreeMap<Level, bool> = match self.mode {
-            Mode::Resources => (self.resource_lines().into_iter())
-                .filter_map(|(_, line)| self.followed_by(line))
-                .collect(),
-            Mode::Workspace => BTreeMap::new(),
-        };
+        let entered = self.entered_app().map(|row| row.program.clone());
+        let wanted: BTreeMap<Level, bool> = (entered.into_iter())
+            .filter_map(|program| {
+                let by_level = self.slot.by_level(&program)?;
+                Some(((program, None), by_level))
+            })
+            .collect();
         self.followed.retain(|level, _| wanted.contains_key(level));
         for (level, by_level) in wanted {
             let fold = self.followed.entry(level.clone()).or_default();
@@ -91,20 +91,6 @@ impl Sidebar {
                 fold.state = FoldState::Asking;
             }
             fold.follow = Some(followed(level, asks, cx));
-        }
-    }
-
-    fn followed_by(&self, line: Line) -> Option<(Level, bool)> {
-        match line {
-            Line::Program {
-                program,
-                unfolded: true,
-                ..
-            } => {
-                let by_level = self.slot.by_level(&program)?;
-                Some(((program, None), by_level))
-            }
-            _ => None,
         }
     }
 
@@ -189,70 +175,17 @@ impl Sidebar {
         if let Some(refused) = self.workspace.refused.first() {
             lines.push((0, Line::Refused(refused.clone())));
         }
-        if self.phone.held {
-            let entered = self
-                .slot
-                .offered()
-                .find(|row| self.phone.entered(&row.program));
-            if let Some(row) = entered {
-                self.program_lines(row, 0, &mut lines);
-            }
+        let Some(entered) = self.entered_app() else {
             return lines;
-        }
-        let mut shelves: Vec<&str> = Vec::new();
-        for row in self.slot.offered() {
-            let Some(name) = row.group.as_deref() else {
-                self.program_lines(row, 0, &mut lines);
-                continue;
-            };
-            if shelves.contains(&name) {
-                continue;
-            }
-            shelves.push(name);
-            let unfolded = self.unfolded.contains(&Node::Shelf(name.to_owned()));
-            lines.push((
-                0,
-                Line::Shelf {
-                    name: name.to_owned(),
-                    unfolded,
-                },
-            ));
-            if !unfolded {
-                continue;
-            }
-            let shelf = (self.slot.offered()).filter(|row| row.group.as_deref() == Some(name));
-            for row in shelf {
-                self.program_lines(row, 1, &mut lines);
-            }
+        };
+        let above = lines.len();
+        let program = entered.program.clone();
+        self.ungrouped_lines(&program, 0, &mut lines);
+        self.level_lines(&(program.clone(), None), 0, &mut lines);
+        if lines.len() == above {
+            lines.push((0, Line::Nothing { program }));
         }
         lines
-    }
-
-    fn program_lines(&self, row: &SlotRow, depth: usize, lines: &mut Vec<(usize, Line)>) {
-        let program = row.program.clone();
-        let lists = self.slot.by_level(&program).is_some();
-        let level: Level = (program.clone(), None);
-        let kept_unfolded = self.unfolded.contains(&Node::Level(level.clone()));
-        let unfolded = lists & (kept_unfolded | self.phone.entered(&program));
-        lines.push((
-            depth,
-            Line::Program {
-                program: program.clone(),
-                label: row.label.clone(),
-                icon: self.icon(&program),
-                on_desk: self.has_on_desk(&program),
-                lists,
-                unfolded,
-            },
-        ));
-        if unfolded {
-            let above = lines.len();
-            self.ungrouped_lines(&program, depth + 1, lines);
-            self.level_lines(&level, depth + 1, lines);
-            if lines.len() == above {
-                lines.push((depth + 1, Line::Nothing { program }));
-            }
-        }
     }
 
     fn level_lines(&self, level: &Level, depth: usize, lines: &mut Vec<(usize, Line)>) {

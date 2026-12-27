@@ -291,6 +291,10 @@ impl Sidebar {
         }
     }
 
+    pub(crate) fn menu_waits_at(&self, target: &Target) -> bool {
+        (self.over.menu()).is_some_and(|menu| (menu.target == *target) & menu.at.is_none())
+    }
+
     pub(crate) fn move_in_menu(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(menu) = self.over.menu_mut() {
             menu.active = index;

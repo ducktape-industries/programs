@@ -301,6 +301,12 @@ pub(crate) fn ungrouped(
         })
 }
 
+pub(crate) fn are_ungrouped(ctx: &QueryCtx, addresses: &[String]) -> Vec<bool> {
+    let is_ungrouped =
+        |address: &String| address::read(address).is_ok_and(|at| UNGROUPED.has(ctx, &at.key()));
+    addresses.iter().map(is_ungrouped).collect()
+}
+
 pub(crate) fn personal(
     ctx: &QueryCtx,
     account: AccountNumber,

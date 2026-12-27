@@ -174,7 +174,8 @@ impl Sidebar {
         if !pointed_at {
             self.close_preview(cx);
         }
-        let waits = self.has_a_note_to_show() | self.now.wants_other_room();
+        let waits =
+            self.has_a_note_to_show() | self.now.wants_other_room() | self.apps_wait_to_move();
         if self.tidy.in_sight.is_some() | waits {
             cx.notify();
         }

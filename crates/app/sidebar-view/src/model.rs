@@ -19,7 +19,14 @@ use crate::resources::{Line, Picked};
 pub(crate) const OPEN: &str = "open/";
 pub(crate) const NOTICED: &str = "noticed";
 pub(crate) const FOLLOWS_SHARED: &str = "noticed-shared";
-pub(crate) const RETIRED: [&str; 5] = ["group/", "in/", "pushed/", "arrived", "tidy/"];
+pub(crate) const RETIRED: [&str; 6] = [
+    "group/",
+    "in/",
+    "pushed/",
+    "arrived",
+    "tidy/",
+    "shape/node/01",
+];
 
 /// One row the user has: an item they opened or a notice pushed, or, with no item, the app itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

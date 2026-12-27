@@ -1990,15 +1990,15 @@ fn resources_leaves_out_a_program_whose_view_has_no_door_and_an_older_host_lists
     cx.run_until_parked();
     cx.simulate_click("mode-resources");
     cx.run_until_parked();
-    assert!(cx.find("program-chat").is_some());
+    assert!(cx.find("app-chat").is_some());
     assert!(
-        cx.find("program-conversations").is_none(),
-        "a view with no door of its own is no line of Resources"
+        cx.find("app-conversations").is_none(),
+        "a view with no door of its own is no app of Resources"
     );
     doorless.send(SlotDoorless::default());
     cx.run_until_parked();
     assert!(
-        cx.find("program-conversations").is_some(),
+        cx.find("app-conversations").is_some(),
         "a view that has a door again is listed again"
     );
 
@@ -2016,14 +2016,14 @@ fn resources_leaves_out_a_program_whose_view_has_no_door_and_an_older_host_lists
     older.simulate_click("mode-resources");
     older.run_until_parked();
     assert!(
-        older.find("program-conversations").is_some(),
+        older.find("app-conversations").is_some(),
         "a host that names no doorless programs has every program listed"
     );
-    assert!(older.find("program-chat").is_some());
+    assert!(older.find("app-chat").is_some());
 }
 
 #[test]
-fn resources_unfolds_a_programs_list_flat_and_left_folds_it() {
+fn a_finger_in_an_app_has_its_list_flat_and_nothing_is_followed_outside_one() {
     use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
     let mut cx = TestAppContext::new();
     let rail = cx.host().stream::<WatchSlotRail>();
@@ -2038,27 +2038,29 @@ fn resources_unfolds_a_programs_list_flat_and_left_folds_it() {
     listed.send(chat_listed());
     by_level.send(chat_listed());
     cx.run_until_parked();
-    assert!(
-        cx.find("program-chat").is_none(),
-        "Workspace shows no programs"
-    );
-    cx.simulate_click("mode-resources");
-    cx.run_until_parked();
-    assert!(cx.find("program-chat").is_some());
-    assert!(
-        cx.find("program-forge").is_some(),
-        "a program with no list is on the first level too"
-    );
+    assert!(cx.find("app-chat").is_none(), "Workspace shows no programs");
     let followed = |sidebar: &Sidebar| -> Vec<(String, Option<String>)> {
         sidebar.followed.keys().cloned().collect()
     };
+    cx.simulate_click("mode-resources");
+    cx.run_until_parked();
+    cx.simulate_click("app-chat");
+    cx.run_until_parked();
     assert!(
         view.read(followed).is_empty(),
-        "nothing is followed before a list unfolds"
+        "under a pointer an app opens and unfolds no list"
     );
 
-    cx.simulate_click("program-chat");
-    cx.run_until_parked();
+    phone::in_resources(&mut cx);
+    assert!(
+        cx.find("app-forge").is_some(),
+        "a program with no list is an app too"
+    );
+    assert!(
+        view.read(followed).is_empty(),
+        "nothing is followed before a finger is in an app"
+    );
+    phone::tap(&mut cx, "app-chat");
     assert_eq!(levels_asked(&cx).last(), Some(&("chat".to_owned(), None)));
     levels.send(chat_top());
     cx.run_until_parked();
@@ -2080,34 +2082,10 @@ fn resources_unfolds_a_programs_list_flat_and_left_folds_it() {
         cx.find(&format!("more-list-chat-{fits}")).is_some(),
         "the list ends in its own mark where more follows"
     );
-    assert!(
-        cx.find("program-forge").is_some(),
-        "the lines after the unfolded list stay"
-    );
     assert_eq!(view.read(followed), [("chat".to_owned(), None)]);
 
-    cx.simulate_focus("sidebar-list");
-    cx.simulate_key_down("sidebar-list", "left");
-    cx.run_until_parked();
-    assert!(
-        cx.find("entry-chat/general").is_none(),
-        "left folds the list"
-    );
-    assert!(view.read(followed).is_empty(), "a folded list is let go");
-    cx.simulate_key_down("sidebar-list", "right");
-    cx.run_until_parked();
-    assert_eq!(
-        view.read(followed),
-        [("chat".to_owned(), None)],
-        "right unfolds it again"
-    );
-    cx.simulate_bounds("bounds-program-chat", (0., 0.), (200., 26.));
-    cx.simulate_key_down("sidebar-list", "menu");
-    cx.run_until_parked();
-    assert!(
-        cx.find("sidebar-menu/open").is_some(),
-        "Enter folds the list, so its menu opens the program itself"
-    );
+    phone::tap(&mut cx, "sidebar-back");
+    assert!(view.read(followed).is_empty(), "a list left is let go");
 }
 
 /// A question the fake hierarchy can be held back on, answering it as the tree stood then.
@@ -2195,6 +2173,7 @@ impl Tree {
             | hierarchy::Query::Trails { .. }
             | hierarchy::Query::Ungrouped { .. }
             | hierarchy::Query::Personal { .. }
+            | hierarchy::Query::IsUngrouped { .. }
             | hierarchy::Query::Kept { .. } => None,
         };
         let held = self.held.borrow();
@@ -2268,6 +2247,14 @@ impl Tree {
             hierarchy::Query::Personal { .. } => {
                 hierarchy::Reply::Personal(listed(self.personal.borrow().clone(), height))
             }
+            hierarchy::Query::IsUngrouped { addresses } => hierarchy::Reply::IsUngrouped(
+                (addresses.into_iter())
+                    .map(|address| {
+                        let is_ungrouped = self.ungrouped.borrow().contains(&address);
+                        (address, is_ungrouped)
+                    })
+                    .collect(),
+            ),
             hierarchy::Query::Kept { children } => hierarchy::Reply::Kept(
                 (children.into_iter())
                     .map(|child| {
@@ -3057,7 +3044,7 @@ fn an_entry_folds_only_when_something_is_filed_under_it() {
 }
 
 #[test]
-fn resources_folds_a_programs_ungrouped_and_its_menu_adds_one_to_workspace() {
+fn an_apps_list_folds_its_ungrouped_and_its_menu_adds_one_to_workspace() {
     use view::methods::{SlotFolderList, Submit, WatchSlotFolderListed, WatchSlotListed};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
@@ -3077,10 +3064,8 @@ fn resources_folds_a_programs_ungrouped_and_its_menu_adds_one_to_workspace() {
     listed.send(chat_listed());
     by_level.send(chat_listed());
     cx.run_until_parked();
-    cx.simulate_click("mode-resources");
-    cx.run_until_parked();
-    cx.simulate_click("program-chat");
-    cx.run_until_parked();
+    phone::in_resources(&mut cx);
+    phone::tap(&mut cx, "app-chat");
     levels.send(chat_rooms(&["general", "notes"]));
     cx.run_until_parked();
     assert!(
@@ -3088,24 +3073,21 @@ fn resources_folds_a_programs_ungrouped_and_its_menu_adds_one_to_workspace() {
         "a program holding what is filed nowhere shows its Ungrouped"
     );
     assert!(cx.find("filed-chat/general").is_none(), "folded at first");
-    cx.simulate_click("ungrouped-chat");
-    cx.run_until_parked();
+    phone::tap(&mut cx, "ungrouped-chat");
     assert!(
         cx.find("filed-chat/general").is_some(),
         "it holds what hierarchy answers Ungrouped"
     );
     assert!(cx.find("filed-chat/notes").is_none(), "and nothing filed");
 
-    right_press(&mut cx, "entry-chat/notes");
+    phone::hold(&mut cx, "entry-chat/notes");
     assert!(
         cx.find("sidebar-menu/file").is_none(),
         "an item filed somewhere is not offered"
     );
-    cx.simulate_click("sidebar-menu/star");
-    cx.run_until_parked();
-    right_press(&mut cx, "filed-chat/general");
-    cx.simulate_click("sidebar-menu/file");
-    cx.run_until_parked();
+    phone::tap(&mut cx, "sidebar-menu/star");
+    phone::hold(&mut cx, "filed-chat/general");
+    phone::tap(&mut cx, "sidebar-menu/file");
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
         [hierarchy::Op::File {
@@ -3164,7 +3146,7 @@ fn the_per_device_group_keys_are_removed_on_load() {
 }
 
 #[test]
-fn an_ungrouped_room_with_something_filed_under_it_unfolds_in_resources() {
+fn an_ungrouped_room_with_something_filed_under_it_unfolds_in_its_apps_list() {
     use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
     let page = "@ducktape-industries/pages/8";
     let mut cx = TestAppContext::new();
@@ -3187,21 +3169,17 @@ fn an_ungrouped_room_with_something_filed_under_it_unfolds_in_resources() {
     listed.send(chat_listed());
     by_level.send(chat_listed());
     cx.run_until_parked();
-    cx.simulate_click("mode-resources");
-    cx.run_until_parked();
-    cx.simulate_click("program-chat");
-    cx.run_until_parked();
+    phone::in_resources(&mut cx);
+    phone::tap(&mut cx, "app-chat");
     levels.send(chat_rooms(&["general"]));
     cx.run_until_parked();
-    cx.simulate_click("ungrouped-chat");
-    cx.run_until_parked();
+    phone::tap(&mut cx, "ungrouped-chat");
     assert!(
         cx.find("filed-chat/general-folds").is_some(),
         "an Ungrouped room something is filed under has a fold"
     );
     assert!(cx.find(&format!("filed-{page}")).is_none());
-    cx.simulate_click("filed-chat/general-folds");
-    cx.run_until_parked();
+    phone::tap(&mut cx, "filed-chat/general-folds");
     assert!(
         cx.find(&format!("filed-{page}")).is_some(),
         "what is filed under it shows one step in"
@@ -4199,48 +4177,37 @@ fn a_fold_kept_for_a_folder_gone_since_reads_nothing() {
 }
 
 #[test]
-fn the_way_picked_and_the_lists_unfolded_come_back_when_the_sidebar_is_built_again() {
-    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
+fn the_way_picked_and_the_groups_unfolded_come_back_when_the_sidebar_is_built_again() {
+    const A_LIST_LEFT_UNFOLDED: &str = "shape/node/01040000006368617400";
     let tree = Rc::new(Tree::default());
     let mut first = TestAppContext::new();
     workspace_host(&first, &tree);
+    first.host().keep(A_LIST_LEFT_UNFOLDED, &1u8);
     let rail = first.host().stream::<WatchSlotRail>();
-    let listed = first.host().stream::<WatchSlotListed>();
-    let by_level = first.host().stream::<WatchSlotFolderListed>();
-    let _levels = first.host().stream::<SlotFolderList>();
     first.open::<Sidebar>();
     first.run_until_parked();
-    rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
+    rail.send(phone::with_a_group());
     first.run_until_parked();
     first.simulate_click("mode-resources");
     first.run_until_parked();
-    first.simulate_click("program-chat");
+    assert!(first.find("app-compute").is_none(), "folded at first");
+    first.simulate_click("shelf-Monitor");
     first.run_until_parked();
 
     let mut again = on_the_same_device(&first, &tree);
     let rail = again.host().stream::<WatchSlotRail>();
-    let listed = again.host().stream::<WatchSlotListed>();
-    let by_level = again.host().stream::<WatchSlotFolderListed>();
-    let _levels = again.host().stream::<SlotFolderList>();
     let view = again.open::<Sidebar>();
     again.run_until_parked();
-    rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
+    rail.send(phone::with_a_group());
     again.run_until_parked();
-    assert!(
-        again.find("program-chat").is_some(),
-        "Resources shows again"
-    );
-    let chat_list = Node::Level(("chat".to_owned(), None));
     assert!(view.read(|sidebar| sidebar.mode == Mode::Resources));
-    assert!(view.read(|sidebar| sidebar.unfolded.contains(&chat_list)));
+    let monitor = Node::Shelf("Monitor".to_owned());
+    assert!(view.read(|sidebar| sidebar.unfolded.contains(&monitor)));
+    assert!(again.find("app-compute").is_some(), "{:?}", again.texts());
     assert_eq!(
-        levels_asked(&again).last(),
-        Some(&("chat".to_owned(), None)),
-        "and chat's list is followed again"
+        again.host().kept::<u8>(A_LIST_LEFT_UNFOLDED),
+        None,
+        "a list an earlier sidebar unfolded here is forgotten"
     );
 }
 
@@ -5802,10 +5769,8 @@ fn a_programs_list_follows_its_next_page_as_it_is_scrolled_to_and_a_failed_one_b
     listed.send(chat_listed());
     by_level.send(chat_listed());
     cx.run_until_parked();
-    cx.simulate_click("mode-resources");
-    cx.run_until_parked();
-    cx.simulate_click("program-chat");
-    cx.run_until_parked();
+    phone::in_resources(&mut cx);
+    phone::tap(&mut cx, "app-chat");
     levels.send(chat_top());
     cx.run_until_parked();
     let fits = cx.update(&view, |_, _, cx| crate::fits(cx));
@@ -5830,8 +5795,7 @@ fn a_programs_list_follows_its_next_page_as_it_is_scrolled_to_and_a_failed_one_b
     assert!(cx.has_text("Try again"));
     assert_eq!(limits(&cx).len(), before + 1, "nothing asks by itself");
 
-    cx.simulate_click("fold-end-chat");
-    cx.run_until_parked();
+    phone::tap(&mut cx, "fold-end-chat");
     assert_eq!(limits(&cx)[before..], [2 * fits, 2 * fits]);
     levels.send(chat_top());
     cx.run_until_parked();
@@ -5839,7 +5803,7 @@ fn a_programs_list_follows_its_next_page_as_it_is_scrolled_to_and_a_failed_one_b
     assert!(cx.find(&format!("more-list-chat-{}", 2 * fits)).is_some());
 }
 
-fn chat_among_resources() -> (
+fn a_finger_in_chat() -> (
     TestAppContext,
     view::testing::StreamSender<view::methods::SlotFolderList>,
 ) {
@@ -5863,38 +5827,15 @@ fn chat_among_resources() -> (
     listed.send(chat_listed());
     by_level.send(chat_listed());
     cx.run_until_parked();
-    cx.simulate_click("mode-resources");
-    cx.run_until_parked();
+    phone::in_resources(&mut cx);
+    phone::tap(&mut cx, "app-chat");
     (cx, levels)
 }
 
 #[test]
-fn a_program_with_a_list_opens_its_own_view_from_its_row() {
-    use view::methods::{LinkPlace, LinkVisit, Visit};
-    let (mut cx, _levels) = chat_among_resources();
-    assert!(
-        cx.find("program-forge-door").is_none(),
-        "a program with no list opens by its row"
-    );
-
-    cx.simulate_click("program-chat-door");
-    cx.run_until_parked();
-    let opened = cx.host().requests::<LinkVisit>();
-    let own_view = ducklink::mint("testnet#0a1b2c3d", "chat", &[])
-        .map(|link| Visit::to(link, LinkPlace::Here));
-    assert_eq!(opened, Vec::from_iter(own_view));
-    assert!(
-        levels_asked(&cx).is_empty(),
-        "opening the program leaves its list as it was"
-    );
-}
-
-#[test]
-fn an_unfolded_program_with_nothing_under_it_says_so() {
+fn an_app_with_nothing_in_its_list_says_so() {
     use view::methods::{FolderListing, FolderPage};
-    let (mut cx, levels) = chat_among_resources();
-    cx.simulate_click("program-chat");
-    cx.run_until_parked();
+    let (mut cx, levels) = a_finger_in_chat();
     assert!(
         cx.find("nothing-chat").is_none(),
         "a list still being read is not an empty one"
@@ -5916,9 +5857,7 @@ fn an_unfolded_program_with_nothing_under_it_says_so() {
 
 #[test]
 fn a_list_the_app_refuses_says_why_and_is_asked_for_again_by_a_press() {
-    let (mut cx, levels) = chat_among_resources();
-    cx.simulate_click("program-chat");
-    cx.run_until_parked();
+    let (mut cx, levels) = a_finger_in_chat();
     let before = levels_asked(&cx).len();
     let why = "This node holds no copy of the program that lists these.";
     levels.end_refused("unavailable", why);
@@ -5926,8 +5865,7 @@ fn a_list_the_app_refuses_says_why_and_is_asked_for_again_by_a_press() {
     assert!(cx.has_text(why), "{:?}", cx.texts());
     assert!(!cx.cut().contains(&why.to_owned()), "{:?}", cx.cut());
 
-    cx.simulate_click("fold-end-chat");
-    cx.run_until_parked();
+    phone::tap(&mut cx, "fold-end-chat");
     assert_eq!(levels_asked(&cx).len(), before + 1);
     assert!(!cx.has_text(why), "the press is answered at once");
     levels.send(chat_top());
@@ -5937,9 +5875,7 @@ fn a_list_the_app_refuses_says_why_and_is_asked_for_again_by_a_press() {
 
 #[test]
 fn a_program_that_keeps_no_list_says_so_and_offers_no_press() {
-    let (mut cx, levels) = chat_among_resources();
-    cx.simulate_click("program-chat");
-    cx.run_until_parked();
+    let (mut cx, levels) = a_finger_in_chat();
     levels.send(view::methods::FolderListing::Unlisted);
     cx.run_until_parked();
     let line = cx.interactivity("fold-end-chat");
