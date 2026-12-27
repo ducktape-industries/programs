@@ -1102,7 +1102,9 @@ stands where it did and only its ground, and what it places absolutely, reaches 
 clock is white over it while `dark` says so. It covers the title row, and the phone's controls in
 it, so the view draws its own way out and hears `on_back`. Where the view's pane is not the screen
 (a desktop, the web, the view a phone keeps between its header and its tabs) and on a host before
-this level the modal fills the view's layer, as any other.
+this level the modal fills the view's layer, as any other. Everywhere its ground is its own: the host
+draws neither the surface nor the shade it draws under other modals, so where the node draws nothing
+the view is seen through it. An older host draws them under this one too.
 
 A page that ends in a scroller goes on under the bar at the bottom of the screen, and the view does
 nothing for it. The host takes the last thing down the view's height, past what floats over it: a

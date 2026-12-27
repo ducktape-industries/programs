@@ -529,18 +529,21 @@ pub(crate) fn over(
         chat.enlarge(None);
         cx.notify();
     });
-    let (label, inset, whole) = match chat.enlarged.as_ref() {
+    let around = (INSET, hsla(0., 0., 0., 0.55));
+    let (label, (inset, backdrop), whole) = match chat.enlarged.as_ref() {
         Some(Enlarged::Gallery(gallery)) => {
             let gallery = gallery.get();
-            let inset = match chat.files().host_shrinks_pictures {
-                true => px(0.),
-                false => INSET,
+            let around = match chat.files().host_shrinks_pictures {
+                true => (px(0.), Hsla::transparent_black()),
+                false => around,
             };
             let whole = self::gallery::whole(chat, &gallery, cx, theme, ladder);
-            (gallery.file().name.clone(), inset, Some(whole))
+            (gallery.file().name.clone(), around, Some(whole))
         }
-        Some(Enlarged::Face { account, name }) => (name.clone(), INSET, face(chat, *account, name)),
-        None => (String::new(), INSET, None),
+        Some(Enlarged::Face { account, name }) => {
+            (name.clone(), around, face(chat, *account, name))
+        }
+        None => (String::new(), around, None),
     };
     modal_overlay(WHOLE_OVERLAY, label, screen, whole)
         .fit_base(chat.fits_frame())
@@ -548,7 +551,7 @@ pub(crate) fn over(
         .items_center()
         .justify_center()
         .p(inset)
-        .backdrop(hsla(0., 0., 0., 0.55))
+        .backdrop(backdrop)
         .on_dismiss(dismiss)
         .into_any_element()
 }

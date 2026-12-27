@@ -339,6 +339,11 @@ impl Gallery {
             .filter(move |&at| at < last)
     }
 
+    /// Whether the host told the room its pictures lie in, so that they have a place there.
+    pub(crate) fn has_its_room(&self) -> bool {
+        self.room.is_some()
+    }
+
     fn page(&self) -> Option<f32> {
         self.room.map(|room| f32::from(room.size.width) + BETWEEN)
     }

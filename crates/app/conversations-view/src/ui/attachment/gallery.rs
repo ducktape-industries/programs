@@ -550,11 +550,16 @@ pub(crate) fn whole(
         .on_shortcut(ZOOM_OUT, looks(Action::Shrink))
         .on_shortcut(FIT, looks(Action::Fit))
         .when(soaks, |whole| {
+            let is_seen = gallery.has_its_room();
             whole
-                .full_bleed(FullBleed { dark: true })
+                .full_bleed(FullBleed { dark: is_seen })
                 .text_color(theme.foreground)
-                .child(under(ground::plain()))
-                .children(grounds(gallery))
+                .map(|whole| match is_seen {
+                    true => whole
+                        .child(under(ground::plain()))
+                        .children(grounds(gallery)),
+                    false => whole.opacity(0.),
+                })
         })
         .children(crate::heard::told_of_the_files(chat, cx))
         .child(gallery.telling.told_in("chat-told-gallery", cx));

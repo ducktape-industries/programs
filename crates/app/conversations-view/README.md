@@ -673,7 +673,11 @@ picture's colours: `Conversation::see` is the one place that says which.
 
 A picture grows out of its place, in a post or in a composer, and goes back into it as it is closed:
 the place and the modal draw it under one name (`PicturePlace`), and the place stands empty meanwhile.
-The pictures beside it have no name then, so one turned to does not fly.
+The pictures beside it have no name then, so one turned to does not fly. The modal is laid out unseen
+first, over the messages as they are, until the host tells the room its picture has
+(`Gallery::has_its_room`): the picture, its ground and the controls come in one frame, and there is
+none with neither the messages nor the picture. An older app draws its own sheet under the modal, so
+there that sheet is seen while the room is told.
 
 A picture staged in a composer opens in the same modal from a press on it there, in a room, a thread
 or a frame, with the composer's other pictures beside it (`Conversation::see_staged`), on every phone

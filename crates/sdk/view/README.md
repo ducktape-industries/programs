@@ -324,6 +324,9 @@ clock and the home bar and pads it by what it went over, so what it lays out sta
 `dark` says the clock is to be white over it. The phone's own controls are under it with the rest of
 the view, so it draws a Close of its own and the view's root hears `on_back`. In a pane, on the web
 and in an app before wire level 97 it fills the view as any modal does, so nothing else depends on it.
+Such a modal draws its own ground: the app puts no surface and no shade under it, and what it leaves
+bare shows the view, as while it is laid out unseen (`opacity(0.)`) to learn its room. An older app
+puts its surface there.
 
 `artifact(id, link)` delegates presentation and activation to the host. The
 host shows a document card with the filename and actual source program;

@@ -667,10 +667,18 @@ fn a_picture_opened_whole_takes_its_name_from_the_post_and_gives_it_back() {
     let name = shared(&cx, POSTED);
     assert!(name.is_some());
     assert!(cx.interactivity("chat-message-m4-block-0").consumes_click);
+    let covers = |cx: &TestAppContext| {
+        let opacity = cx.style("chat-gallery").opacity;
+        (opacity != Some(0.), cx.find("chat-gallery/under").is_some())
+    };
     cx.simulate_click("chat-message-m4-block-0");
     cx.run_until_parked();
+    assert_eq!(covers(&cx), (false, false), "no room for the picture yet");
+    assert_eq!(shared(&cx, POSTED), name, "it stays in the post meanwhile");
+    assert!(cx.find(WHOLE).is_none());
     cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
     cx.run_until_parked();
+    assert_eq!(covers(&cx), (true, true));
     assert_eq!(
         (shared(&cx, POSTED), shared(&cx, WHOLE)),
         (None, name.clone())
@@ -966,6 +974,8 @@ fn a_picture_whose_colours_the_host_cannot_read_stands_on_the_plain_dark_ground(
     cx.host()
         .refuse::<FileShrink>("malformed_request", "no picture");
     cx.simulate_click("chat-message-m4-block-0");
+    cx.run_until_parked();
+    cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<FileShrink>().len(), 1);
     assert!(cx.find("chat-gallery/ground/0").is_some());
