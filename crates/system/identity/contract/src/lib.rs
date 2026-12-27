@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use abi::ProgramId;
 pub use abi::carrier::crosspond::LinkId;
 pub use abi::kernel::identity::{
-    Admission, CONSENT_NAMESPACE, Consent, Founder, Founding, Genesis,
+    Admission, CONSENT_NAMESPACE, Consent, Founder, Founding, Genesis, INVITE_NAMESPACE, InviteUse,
 };
 use abi::open::{Later, Open};
 pub use abi::{AccountNumber, FOREIGN};
@@ -238,8 +238,6 @@ pub fn agreements_needed_to_remove_a_senior_key(keys_held: usize) -> usize {
         .saturating_sub(1)
         .min(MOST_KEYS_AGREEING_TO_REMOVE_A_SENIOR_KEY)
 }
-
-pub const INVITE_NAMESPACE: &[u8] = b"ducktape:identity:invite";
 
 pub const ASKING_PLACES: u64 = 32 * 32 * 32;
 
@@ -680,19 +678,6 @@ impl Account {
             answers: None,
             looks: Later::default(),
         }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub struct InviteUse {
-    pub network: Vec<u8>,
-    pub scheme: Scheme,
-    pub key: Vec<u8>,
-}
-
-impl InviteUse {
-    pub fn preimage(&self) -> Vec<u8> {
-        abi::encode(self)
     }
 }
 
