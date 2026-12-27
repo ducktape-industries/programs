@@ -42,10 +42,25 @@ pub(crate) struct Planned {
 }
 
 impl Planned {
-    pub(crate) fn still_told(&self, frames: Vec<Frame>) -> Vec<Frame> {
-        let sent_since = |frame: &Frame| !changes_tools(&frame.body) || frame.seq > self.kept.since;
-        frames.into_iter().filter(sent_since).collect()
+    pub(crate) fn since(&self) -> u64 {
+        self.kept.since
     }
+}
+
+// the frames less the changes the tools first sent at `since` hold already
+pub(crate) fn still_told(frames: Vec<Frame>, since: u64) -> Vec<Frame> {
+    let sent_since = |frame: &Frame| !changes_tools(&frame.body) || frame.seq > since;
+    frames.into_iter().filter(sent_since).collect()
+}
+
+fn kept(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Option<KeptTools>, Error> {
+    let stored = KEPT.get(ctx, &thread.id)?;
+    Ok(stored.filter(|kept| kept.summary == thread.summary))
+}
+
+// the newest frame when the tools kept since the last summary were first sent; none before they are
+pub(crate) fn since(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Option<u64>, Error> {
+    Ok(kept(ctx, thread)?.map(|kept| kept.since))
 }
 
 pub(crate) fn planned(
@@ -53,9 +68,7 @@ pub(crate) fn planned(
     thread: &ThreadRow,
     fresh: Vec<ToolOffer>,
 ) -> Result<Planned, Error> {
-    let stored = KEPT.get(ctx, &thread.id)?;
-    let since_the_last_summary = stored.filter(|kept| kept.summary == thread.summary);
-    let (Some(kept), Some(sent)) = (since_the_last_summary, SENT.get(ctx, &thread.id)?) else {
+    let (Some(kept), Some(sent)) = (kept(ctx, thread)?, SENT.get(ctx, &thread.id)?) else {
         let kept = KeptTools {
             summary: thread.summary,
             since: thread.frames,
@@ -74,30 +87,32 @@ pub(crate) fn planned(
     Ok(Planned { sent, kept, next })
 }
 
+// whether the conversation now has every tool planned: a change waits for an input it stands beside
 pub(crate) fn delivered(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
     planned: &Planned,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     match &planned.next {
-        Next::Stands => Ok(()),
+        Next::Stands => {}
         Next::Begins => {
             KEPT.put(ctx, &thread.id, &planned.kept);
             TOLD.remove(ctx, &thread.id);
-            SENT.put(ctx, &thread.id, &planned.sent)
+            SENT.put(ctx, &thread.id, &planned.sent)?;
         }
         Next::Changed { fresh, change } => {
             if !crate::turns::ends_with_an_input(ctx, thread)? {
-                return Ok(());
+                return Ok(false);
             }
             let notice = HarnessNotice::ToolsChanged {
                 defined: change.defined.clone(),
                 withdrawn: change.withdrawn.clone(),
             };
             crate::turns::append(ctx, thread, Body::Harness { notice })?;
-            TOLD.put(ctx, &thread.id, fresh)
+            TOLD.put(ctx, &thread.id, fresh)?;
         }
     }
+    Ok(true)
 }
 
 pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {

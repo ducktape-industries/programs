@@ -209,6 +209,11 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, PLACES_PASSED, after, 64))
     })
     .out_of(PLACES_PASSED),
+    Move::new("tool lists kept whole let go", |ctx, after| {
+        let tables = crate::retired::OF_WHOLE_TOOL_LISTS;
+        Ok(moves::clear(ctx, tables, after, 64))
+    })
+    .out_of(crate::retired::OF_WHOLE_TOOL_LISTS),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

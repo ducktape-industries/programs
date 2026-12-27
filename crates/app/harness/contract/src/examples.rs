@@ -530,6 +530,14 @@ pub(crate) fn work_of() -> Query {
     }
 }
 
+pub(crate) fn asked_with() -> Query {
+    Query::AskedWith {
+        thread: 144,
+        seq: 57,
+        offset: 0,
+    }
+}
+
 pub(crate) fn kept_at_work() -> Query {
     Query::KeptAtWork { agent: 21 }
 }

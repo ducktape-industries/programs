@@ -104,7 +104,11 @@ fn section(listed: &toml::Value) -> Section {
 pub(super) fn active_agents_only(ctx: &QueryCtx, mut told: Told) -> Result<Told, Error> {
     let mut kept = Vec::with_capacity(told.pieces.len());
     for piece in told.pieces {
-        if !an_agent_not_active(ctx, &piece.key)? {
+        let left_out = match agent_of(&piece) {
+            Some(agent) => is_not_active(ctx, agent)?,
+            None => false,
+        };
+        if !left_out {
             kept.push(piece);
         }
     }
@@ -112,10 +116,15 @@ pub(super) fn active_agents_only(ctx: &QueryCtx, mut told: Told) -> Result<Told,
     Ok(told)
 }
 
-fn an_agent_not_active(ctx: &QueryCtx, key: &str) -> Result<bool, Error> {
-    let Ok(number) = key.parse::<AccountNumber>() else {
-        return Ok(false);
-    };
+fn agent_of(piece: &Piece) -> Option<AccountNumber> {
+    piece.key.parse().ok()
+}
+
+pub(super) fn agents(told: &Told) -> Vec<AccountNumber> {
+    told.pieces.iter().filter_map(agent_of).collect()
+}
+
+pub(super) fn is_not_active(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
     let standing = match crate::agents::profile(ctx, number)? {
         Some(Profile {
             kind: Kind::Program { standing, .. },

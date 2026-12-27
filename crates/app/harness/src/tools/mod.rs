@@ -17,6 +17,7 @@ mod service;
 pub(crate) mod sign;
 mod thread;
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 // where a post call posts and its text so far, once its input says where, for the agent's draft
@@ -351,11 +352,19 @@ pub(crate) const POSTED: &str = "Sent. This turn ends here unless another of its
 
 const DETACH: &str = "true to go on once the other calls answer, without waiting for this one: its result arrives later as a message of its own";
 
-pub(crate) fn answer(ctx: &dyn Keeps, agent: AccountNumber, name: &str) -> Answer {
-    match resolve(ctx, agent, name) {
-        Ok(Some(tool)) => tool.known().answer(),
-        Ok(None) | Err(_) => Answer::Result,
-    }
+// what a call of each of these tools answers the turn that makes it
+pub(crate) fn answers<'a>(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    names: impl Iterator<Item = &'a str>,
+) -> Vec<Answer> {
+    let kept = OnceCell::new();
+    let answers = names.map(|name| {
+        let kept = || kept.get_or_init(|| file::Kept::of(ctx, agent));
+        let known = known(ctx, agent, kept, name);
+        known.map_or(Answer::Result, |tool| tool.answer())
+    });
+    answers.collect()
 }
 
 /// Whether the model is asked again at once after calls that answer these: they answer nothing, and
@@ -514,8 +523,8 @@ pub(crate) fn known<'k>(
     if let Some(entry) = find(name) {
         return Some(Known::Native(entry));
     }
-    match kept().find(name) {
-        file::Found::Shown(shown) => Some(Known::File(shown.clone())),
+    match kept().find(ctx, name) {
+        file::Found::Shown(shown) => Some(Known::File(shown)),
         file::Found::NoTool => None,
         file::Found::NotKept => {
             let resolved = resolve(ctx, agent, name).ok().flatten();

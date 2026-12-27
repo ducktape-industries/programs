@@ -26,6 +26,7 @@ use crate::{
     Place, Spot, ThreadRow, Via,
 };
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct Agent {
     pub number: AccountNumber,
     pub name: String,
@@ -153,15 +154,15 @@ pub(crate) fn configured(ctx: &QueryCtx, path: &str) -> Result<Configured, Error
     Ok(configured_pinned(ctx, path)?.0)
 }
 
-pub(crate) fn opening_files(ctx: &QueryCtx, at: BlobId, paths: &[String]) -> Vec<String> {
+pub(crate) fn opening_files(ctx: &QueryCtx, paths: &[String]) -> Vec<String> {
     paths
         .iter()
-        .filter_map(|path| opening_file(ctx, at, path))
+        .filter_map(|path| opening_file(ctx, path))
         .collect()
 }
 
-fn opening_file(ctx: &QueryCtx, at: BlobId, path: &str) -> Option<String> {
-    match crate::copies::read(ctx, path, Some(at)) {
+fn opening_file(ctx: &QueryCtx, path: &str) -> Option<String> {
+    match crate::copies::read(ctx, path, None) {
         Ok((_, bytes)) => {
             let text = String::from_utf8_lossy(&bytes).trim().to_owned();
             (!text.is_empty()).then_some(text)
@@ -174,7 +175,8 @@ fn opening_file(ctx: &QueryCtx, at: BlobId, path: &str) -> Option<String> {
     }
 }
 
-// `configured`, and the service or account its front matter pins the agent's model calls to
+// `configured`, and the service or account its front matter pins the agent's model calls to; the
+// system prompt is left out of each (`settings`)
 pub(crate) fn configured_pinned(ctx: &QueryCtx, path: &str) -> Result<(Configured, Pin), Error> {
     configured_file(ctx, path).map(|(configured, pin, _)| (configured, pin))
 }
@@ -183,7 +185,7 @@ pub(crate) fn configured_file(
     ctx: &QueryCtx,
     path: &str,
 ) -> Result<(Configured, Pin, crate::config::ToolContinuation), Error> {
-    let (snapshot, bytes) = match crate::copies::read(ctx, path, None) {
+    let (snapshot, said) = match crate::settings::read(ctx, path) {
         Ok(read) => read,
         Err(error) => {
             let reason = format!("{}: {}", error.code, error.message);
@@ -194,7 +196,7 @@ pub(crate) fn configured_file(
             ));
         }
     };
-    let parsed = match crate::config::PromptConfig::parse(&bytes) {
+    let parsed = match said {
         Ok(parsed) => parsed,
         Err(malformed) => {
             let configured = Configured::Malformed {
@@ -236,20 +238,13 @@ pub(crate) fn also_posts_in(ctx: &QueryCtx, path: &str) -> Vec<String> {
     }
 }
 
-pub(crate) fn opens_with(ctx: &QueryCtx, path: &str) -> Vec<String> {
-    match prompt(ctx, path) {
-        Some(parsed) => parsed.pin.opens_with,
-        None => Vec::new(),
-    }
-}
-
 pub(crate) fn keep_at_work(ctx: &QueryCtx, path: &str) -> Option<u64> {
     prompt(ctx, path)?.keep_at_work
 }
 
 fn prompt(ctx: &QueryCtx, path: &str) -> Option<crate::config::PromptConfig> {
-    let (_, bytes) = crate::copies::read(ctx, path, None).ok()?;
-    crate::config::PromptConfig::parse(&bytes).ok()
+    let (_, said) = crate::settings::read(ctx, path).ok()?;
+    said.ok()
 }
 
 pub(crate) fn provided(
@@ -268,10 +263,31 @@ pub(crate) fn provided(
 }
 
 pub(crate) fn setup(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AgentSetup>, Error> {
-    let set_up = set_up(ctx, number)?;
-    set_up
-        .map(|set_up| with_its_current(ctx, set_up))
-        .transpose()
+    let Some(mut set_up) = unprompted(ctx, number)? else {
+        return Ok(None);
+    };
+    let path = &set_up.path;
+    set_up.configured = match set_up.configured {
+        Configured::Provided {
+            snapshot,
+            config,
+            provider,
+            window,
+        } => Configured::Provided {
+            snapshot,
+            config: crate::settings::with_system(ctx, path, config),
+            provider,
+            window,
+        },
+        Configured::Unprovided { snapshot, config } => Configured::Unprovided {
+            snapshot,
+            config: crate::settings::with_system(ctx, path, config),
+        },
+        unread @ (Configured::Unreadable { .. }
+        | Configured::Malformed { .. }
+        | Configured::External) => unread,
+    };
+    with_its_current(ctx, set_up).map(Some)
 }
 
 fn with_its_current(ctx: &QueryCtx, set_up: ListedSetup) -> Result<AgentSetup, Error> {
@@ -289,7 +305,11 @@ fn with_its_current(ctx: &QueryCtx, set_up: ListedSetup) -> Result<AgentSetup, E
     })
 }
 
-fn set_up(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<ListedSetup>, Error> {
+// the agent's setup with its system prompt left out
+pub(crate) fn unprompted(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<Option<ListedSetup>, Error> {
     let Some((agent, standing)) = profile(ctx, number)?
         .as_ref()
         .and_then(|profile| harnessed(profile, &ctx.env().program))
@@ -332,21 +352,6 @@ fn as_it_stands(
         }
     }
     Ok(configured)
-}
-
-// `set_up` with the system prompt left out, the rest as it is
-pub(crate) fn unprompted(
-    ctx: &QueryCtx,
-    number: AccountNumber,
-) -> Result<Option<ListedSetup>, Error> {
-    let mut set_up = set_up(ctx, number)?;
-    if let Some(set_up) = &mut set_up
-        && let Configured::Provided { config, .. } | Configured::Unprovided { config, .. } =
-            &mut set_up.configured
-    {
-        config.system = String::new();
-    }
-    Ok(set_up)
 }
 
 pub(crate) fn card(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AgentSetup>, Error> {
@@ -602,7 +607,7 @@ pub(crate) fn network(ctx: &QueryCtx) -> Result<String, Error> {
     }
 }
 
-fn links(network: &Result<String, Error>) -> String {
+fn links(network: &Result<String, String>) -> String {
     let chat = |network: &str| link_to(network, chat_contract::PROGRAM, "<channel-id>/<seq>");
     let code = |network: &str| link_to(network, forge_contract::PROGRAM, CODE_TAIL);
     match network {
@@ -615,11 +620,10 @@ fn links(network: &Result<String, Error>) -> String {
             chat = chat(network),
             code = code(network),
         ),
-        Err(error) => format!(
-            "This network's id does not read now ({}). A duck:// link names it whole, label \
+        Err(why) => format!(
+            "This network's id does not read now ({why}). A duck:// link names it whole, label \
              and salt, as {chat} for a message and {code} for code; a link without its salt \
              opens nothing.",
-            crate::calls::refusal(error),
             chat = chat(ANY_NETWORK),
             code = code(ANY_NETWORK),
         ),
@@ -651,7 +655,7 @@ pub(crate) fn manual(
     title: &str,
     bound: Option<&Place>,
     also: &[Place],
-    network: &Result<String, Error>,
+    network: &Result<String, String>,
 ) -> String {
     // the topic itself stays out: the system prompt opens every request, and a line in it that
     // changed would miss the prompt cache from there on

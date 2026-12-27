@@ -158,7 +158,8 @@ async fn repass(
                 tools: &crate::tools::offers(&[]),
                 cache_key: "revise",
             },
-        );
+        )
+        .concat();
         let frame = Frame {
             seq: 1,
             height: ctx.env().height,

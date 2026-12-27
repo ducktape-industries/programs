@@ -9,9 +9,9 @@ use files_contract::client::{self, Newest};
 use identity_contract::AccountNumber;
 use store::Map;
 
+use crate::Op;
 use crate::agents::{Agent, harnessed_agent};
 use crate::state::{LOOKING, THREADS};
-use crate::{Op, ThreadRow};
 
 pub(crate) const COPIES: Map<String, Copy> = Map::new("file-copy/");
 
@@ -184,11 +184,11 @@ pub(crate) async fn before(ctx: &Ctx, op: &Op) -> Result<(), Error> {
     ready(ctx, settings(ctx, agent)?).await
 }
 
-// what a conversation's next request reads that harness has no copy of: its agent's settings first,
-// as they name some of the rest
+// what a conversation reads before it plans its next request that harness has no copy of: its
+// agent's settings, which it keeps read, and as a turn begins the network's context. The files the
+// request itself is made of are asked for as it is made (`prepared`)
 pub(crate) fn before_asking(
     ctx: &ExecCtx,
-    thread: &ThreadRow,
     agent: &Agent,
     new_turn: bool,
 ) -> Result<Vec<Unread>, Error> {
@@ -196,11 +196,9 @@ pub(crate) fn before_asking(
     if !settings.is_empty() {
         return Ok(settings);
     }
-    let mut paths = crate::agents::opens_with(ctx, &agent.path);
-    paths.extend(crate::prompts::compaction_files(ctx, thread.agent)?);
-    paths.extend(crate::tools::file::unlisted(ctx, agent.number));
-    if new_turn {
-        paths.extend(crate::network_context::untold(ctx)?);
+    crate::settings::keep(ctx, &agent.path)?;
+    match new_turn {
+        true => unread(ctx, crate::network_context::untold(ctx)?),
+        false => Ok(Vec::new()),
     }
-    unread(ctx, paths)
 }

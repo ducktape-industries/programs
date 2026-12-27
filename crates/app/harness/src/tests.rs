@@ -69,6 +69,7 @@ mod payloads;
 mod pictures;
 mod places;
 mod post_facts;
+mod prepared;
 mod prices;
 mod promises;
 mod prompts;
@@ -2559,7 +2560,8 @@ fn a_threads_request_parts_leave_its_lines_at_compaction_and_when_its_close_with
         !sealed.is_empty(),
         "the summary request is made of sealed parts"
     );
-    assert_eq!((held(b"header").len(), held(b"last").len()), (1, 1));
+    assert!(!held(b"header").is_empty());
+    assert_eq!(held(b"last").len(), 1);
 
     chain.at(4, 0);
     summarized(chain, "Ada set out the plan.");

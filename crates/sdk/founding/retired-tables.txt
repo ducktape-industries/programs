@@ -39,6 +39,8 @@ harness unanswered-closed/ which of those had been answered: cleared by the walk
 harness unanswered-held/ which of those another conversation held: cleared by the walk "notice queue retired"
 harness unanswered-unheard/ which of those no conversation had heard: cleared by the walk "notice queue retired"
 harness sealed-for/ the account each conversation's parts were last written for, asked by nobody since the model's node alone judges what an account reads: cleared by the walk "accounts of sealed parts let go"
+harness tool-folder/ each folder's tool files in one row, which tools-in-folder/ and tool-file/ keep one by one, read again from the files: cleared by the walk "tool lists kept whole let go"
+harness brought-tools the tools programs bring in one row, which tools-brought and tool-brought/ keep one by one, read again from their code: cleared by the walk "tool lists kept whole let go"
 identity named/ which rows name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs named let go"
 identity named-walk how far the walk that filled named/ had come: cleared by the walk "walk of that index let go"
 ownership named-policy/ which policies name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs policies name let go"

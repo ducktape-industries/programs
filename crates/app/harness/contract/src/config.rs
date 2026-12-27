@@ -17,13 +17,13 @@ pub struct Config {
     pub single_conversation: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Pin {
     pub provider: Option<String>,
     pub opens_with: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct PromptConfig {
     pub config: Config,
     pub pin: Pin,

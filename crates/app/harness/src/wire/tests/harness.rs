@@ -272,7 +272,7 @@ fn request_of(
     groups: Vec<(Role, Vec<Frame>)>,
     beside: &Beside,
 ) -> String {
-    let mut text = super::header(wire, header);
+    let mut text = super::header(wire, header).concat();
     let count = groups.len();
     for (at, (role, frames)) in groups.into_iter().enumerate() {
         let (first, last) = (at == 0, at + 1 == count);
@@ -288,6 +288,42 @@ fn request_of(
     }
     text.push_str(&close(wire, &model_wire::Target::Unpinned));
     text
+}
+
+#[test]
+fn a_header_is_the_text_one_map_writes_with_what_conversations_share_in_parts_of_its_own() {
+    let long = "w".repeat(5000);
+    let system = [
+        "안녕, \"Scout\"\n".to_owned(),
+        long.clone(),
+        "after".to_owned(),
+    ];
+    let tools = crate::tools::offers(&[]);
+    for thinking in [None, Some(Thinking::High)] {
+        let parts = |cache_key: &str| {
+            let header = Header {
+                name: MODEL,
+                max_tokens: 1024,
+                thinking,
+                server_tools: &[ServerTool::WebSearch],
+                system: &system,
+                tools: &tools,
+                cache_key,
+            };
+            super::header(Wire::Harness, &header)
+        };
+        let (one, other) = (parts("7"), parts("8"));
+        let text = one.concat();
+        let asks = text.strip_suffix(",\"messages\":[").unwrap();
+        let object = format!("{asks}}}");
+        let read: Value = serde_json::from_str(&object).unwrap();
+        assert_eq!(read.to_string(), object);
+        assert_eq!(read["system"], json!(system));
+        assert_ne!(one[0], other[0]);
+        assert_eq!(one[1..], other[1..]);
+        let shared = format!(",\"{long}\"");
+        assert!(one.contains(&shared), "long words stand alone");
+    }
 }
 
 #[test]

@@ -388,12 +388,10 @@ fn a_model_call_reads_no_tool_file_again_until_its_folder_changes() {
     let hears = |id: &str, text: &str| {
         world.post_owing(ADA, "general", id, &format!("<@{}> {text}", world.agent));
     };
-    hears("m1", "name a channel");
+    world.opened_owing("m1", "name a channel", Some(WINDOW));
     assert!(copies::files_are_asked(chain), "a new folder is read");
     copies::files_answer(chain);
     world.answered();
-    chain.at(2, 0);
-    learn(chain, Some(WINDOW));
     let done = json!([{ "type": "text", "text": "Hi." }]);
 
     chain.at(3, 0);

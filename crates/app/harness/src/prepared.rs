@@ -1,0 +1,262 @@
+//! What a conversation's model calls open with (the system prompt and the tools, as the parts of the
+//! request's header), kept beside how each of its sources stood as it was made. A call asks how they
+//! stand now and makes it anew only where one moved. It is made of `Sources` alone: what the making
+//! is to read goes in there first, or a change of it would reach no model.
+use std::collections::BTreeSet;
+
+use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, unexpected_reply};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::Map;
+
+use crate::agents::{Agent, manual, opening_files};
+use crate::calls::refusal;
+use crate::config::{Config, ServerTool};
+use crate::copies::{self, Unread};
+use crate::tools::file;
+use crate::turns::held_on;
+use crate::wire::{self, Header};
+use crate::{Frame, PART, Place, Thinking, ThreadRow, Wire, kept_system, kept_tools};
+
+pub(crate) const PREPARED: Map<u64, Prepared> = Map::new("prepared/");
+
+/// The parts, and what they were made of; the row stands while the lines under `header` hold just these.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Prepared {
+    sources: Sources,
+    asks: Asks,
+    pub parts: Vec<BlobId>,
+}
+
+/// Each thing the words are made of as it stands: a file or a folder by the id of what it holds, the
+/// programs by their code, the rest by value, and one that does not read by why.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Sources {
+    agent: Agent,
+    files: Vec<(String, Stood)>,
+    folders: Result<Vec<String>, String>,
+    programs: Result<Vec<(String, BlobId)>, String>,
+    title: String,
+    bound: Option<Place>,
+    also: Vec<Place>,
+    network: Result<String, String>,
+}
+
+type Stood = Result<Option<BlobId>, String>;
+
+/// What the header asks of the model beside its words.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Asks {
+    model: String,
+    max_tokens: u32,
+    thinking: Option<Thinking>,
+    server_tools: Vec<ServerTool>,
+}
+
+impl Asks {
+    pub(crate) fn of(config: &Config) -> Asks {
+        Asks {
+            model: config.model.clone(),
+            max_tokens: config.max_tokens,
+            thinking: config.thinking,
+            server_tools: config.server_tools.clone(),
+        }
+    }
+}
+
+pub(crate) enum Opens {
+    With(Opening),
+    /// Files the words are made of that harness has no copy of as they are now.
+    Reads(Vec<Unread>),
+}
+
+pub(crate) struct Opening {
+    pub parts: Vec<BlobId>,
+    tools_since: u64,
+    made: Option<Box<Made>>,
+}
+
+struct Made {
+    row: Prepared,
+    system: kept_system::Planned,
+    tools: kept_tools::Planned,
+    read_whole: bool,
+}
+
+impl Opening {
+    pub(crate) fn still_told(&self, frames: Vec<Frame>) -> Vec<Frame> {
+        kept_tools::still_told(frames, self.tools_since)
+    }
+}
+
+fn stood(ctx: &QueryCtx, path: &str) -> Result<Option<BlobId>, Error> {
+    use files_contract::{Node, PROGRAM, Query, Reply};
+    let asked = Query::Stat {
+        path: path.to_owned(),
+        at: None,
+    };
+    let entry = match ctx.query(PROGRAM, &asked)? {
+        Reply::Stat { entry, .. } => entry,
+        other => return Err(unexpected_reply(PROGRAM, "Stat", &other)),
+    };
+    Ok(entry.and_then(|entry| match entry.node {
+        Node::File { file, .. } => Some(file),
+        Node::Dir { tree, .. } => Some(tree),
+        Node::Symlink { .. } => None,
+    }))
+}
+
+fn or_why<T>(read: Result<T, Error>) -> Result<T, String> {
+    read.map_err(|error| refusal(&error))
+}
+
+impl Sources {
+    fn now(
+        ctx: &QueryCtx,
+        thread: &ThreadRow,
+        agent: &Agent,
+        opens_with: &[String],
+    ) -> Result<Sources, Error> {
+        let folders = or_why(file::folders(ctx, agent.number));
+        let mut paths = vec![agent.path.clone()];
+        paths.extend_from_slice(opens_with);
+        paths.extend(file::looked_in(&folders));
+        let files = paths.into_iter().map(|path| {
+            let stood = or_why(stood(ctx, &path));
+            (path, stood)
+        });
+        Ok(Sources {
+            agent: agent.clone(),
+            files: files.collect(),
+            programs: or_why(crate::schema::roster(ctx)),
+            title: thread.title.clone(),
+            bound: crate::conversations::binding(ctx, thread)?,
+            also: crate::conversations::also(ctx, thread.id)?,
+            network: or_why(crate::agents::network(ctx)),
+            folders,
+        })
+    }
+
+    fn roster(&self) -> &[(String, BlobId)] {
+        self.programs.as_deref().unwrap_or_default()
+    }
+}
+
+pub(crate) fn opening(
+    ctx: &ExecCtx,
+    thread: &ThreadRow,
+    agent: &Agent,
+    opens_with: &[String],
+    config: &Config,
+    tried: &BTreeSet<Unread>,
+) -> Result<Opens, Error> {
+    let sources = Sources::now(ctx, thread, agent, opens_with)?;
+    let asks = Asks::of(config);
+    if let Some(tools_since) = kept_tools::since(ctx, thread)? {
+        let kept = PREPARED.get(ctx, &thread.id)?;
+        let stands = |kept: &Prepared| kept.sources == sources && kept.asks == asks;
+        if let Some(kept) = kept.filter(stands) {
+            return Ok(Opens::With(Opening {
+                parts: kept.parts,
+                tools_since,
+                made: None,
+            }));
+        }
+    }
+    let mut paths: Vec<String> = sources.files.iter().map(|(path, _)| path.clone()).collect();
+    paths.extend(file::unlisted(ctx, &sources.folders, sources.roster()));
+    let unread = copies::unread(ctx, paths)?;
+    let read_whole = unread.is_empty();
+    let untried: Vec<Unread> = unread
+        .into_iter()
+        .filter(|one| !tried.contains(one))
+        .collect();
+    if !untried.is_empty() {
+        return Ok(Opens::Reads(untried));
+    }
+    let written = file::loaded(ctx, &sources.folders, sources.roster());
+    let mut system = system(ctx, &sources, opens_with);
+    system.extend(file::left_out(&written.problems));
+    let system = kept_system::planned(ctx, thread, system)?;
+    let tools = kept_tools::planned(ctx, thread, crate::tools::offers(&written.tools))?;
+    let parts = held(ctx, thread.id, &asks, &system.sent, &tools.sent)?;
+    Ok(Opens::With(Opening {
+        parts: parts.clone(),
+        tools_since: tools.since(),
+        made: Some(Box::new(Made {
+            row: Prepared {
+                sources,
+                asks,
+                parts,
+            },
+            system,
+            tools,
+            read_whole,
+        })),
+    }))
+}
+
+fn system(ctx: &ExecCtx, sources: &Sources, opens_with: &[String]) -> Vec<String> {
+    let mut system = opening_files(ctx, opens_with);
+    system.extend(crate::settings::paragraphs(ctx, &sources.agent.path));
+    system.push(manual(
+        &sources.agent,
+        &sources.title,
+        sources.bound.as_ref(),
+        &sources.also,
+        &sources.network,
+    ));
+    system.push(crate::network_list::text(ctx, sources.programs.as_deref()));
+    system
+}
+
+fn held(
+    ctx: &ExecCtx,
+    thread: u64,
+    asks: &Asks,
+    system: &[String],
+    tools: &[crate::ToolOffer],
+) -> Result<Vec<BlobId>, Error> {
+    let cache_key = thread.to_string();
+    let header = Header {
+        name: &asks.model,
+        max_tokens: asks.max_tokens,
+        thinking: asks.thinking,
+        server_tools: &asks.server_tools,
+        system,
+        tools,
+        cache_key: &cache_key,
+    };
+    let_go(ctx, thread);
+    let parts = wire::header(Wire::Harness, &header).into_iter();
+    let parts = (0u32..).zip(parts).map(|(n, text)| {
+        let line = held_on(thread, &[LINE, b"/", &n.to_be_bytes()].concat());
+        ctx.blob_put_on(HashKind::Sha256, PART, text.into_bytes(), line)
+    });
+    parts.collect()
+}
+
+const LINE: &[u8] = b"header";
+
+// tells the conversation what changed of its words since it was last told, and keeps what was made
+// where every file in it was read as it is now and nothing is left to tell
+pub(crate) fn delivered(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    opening: &Opening,
+) -> Result<(), Error> {
+    let Some(made) = &opening.made else {
+        return Ok(());
+    };
+    kept_system::delivered(ctx, thread, &made.system)?;
+    let told_the_tools = kept_tools::delivered(ctx, thread, &made.tools)?;
+    let settled = told_the_tools && made.read_whole;
+    if settled {
+        PREPARED.put(ctx, &thread.id, &made.row);
+    }
+    Ok(())
+}
+
+pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
+    PREPARED.remove(ctx, &thread);
+    ctx.blob_release_lines(held_on(thread, LINE));
+}

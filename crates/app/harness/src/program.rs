@@ -270,6 +270,14 @@ impl Program for Harness {
             Query::Settings { agent } => {
                 Ok(Reply::Settings(crate::agents::settings_of(ctx, agent)?))
             }
+            Query::AskedWith {
+                thread,
+                seq,
+                offset,
+            } => {
+                let asked = crate::asked_with::of(ctx, thread, seq, offset)?;
+                Ok(Reply::AskedWith(asked.as_ref().map(abi::open::Open::of)))
+            }
             Query::WorkOf {
                 conversations,
                 page,

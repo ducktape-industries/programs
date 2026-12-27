@@ -56,6 +56,34 @@ fn a_conversation_is_told_the_network_context_whole_then_only_what_changed() {
 }
 
 #[test]
+fn a_conversation_told_it_all_reads_the_context_kept_no_more_until_it_changes() {
+    use crate::network_context::CONTEXT_KEPT;
+    let world = world();
+    let chain = &world.chain;
+    let manifest = "[[section]]\nname = \"Network\"\nfile = \"network.md\"\n";
+    commit(chain, ADA, &format!("{ROOT}/context.toml"), manifest);
+    commit(chain, ADA, &format!("{ROOT}/network.md"), "A test network.");
+    let vote = Origin::Program(::program::MockHost::role(abi::role::VALIDATORS));
+    let set = Op::SetContext { root: ROOT.into() };
+    chain.submit(vote, harness(), &set).unwrap();
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    let before = posts(chain, thread).len();
+    {
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        let network = "network".to_owned();
+        let mut kept = CONTEXT_KEPT.get(&ctx, &network).unwrap().unwrap();
+        kept.pieces.clear();
+        CONTEXT_KEPT.put(&ctx, &network, &kept);
+    }
+    chain.at(3, 0);
+    let done = json!([{ "type": "text", "text": "Hi." }]);
+    model_says(chain, done, "end_turn");
+    chain.at(4, 0);
+    world.mention("m2", "again");
+    assert_eq!(posts(chain, thread).len(), before + 1, "the message alone");
+}
+
+#[test]
 fn a_suspended_agent_leaves_the_agents_section_and_comes_back_when_resumed() {
     let world = world();
     let chain = &world.chain;

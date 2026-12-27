@@ -74,6 +74,17 @@
       }
     ],
     [
+      "(String, Result<Option<BlobId>, String>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Result<Option<BlobId>, String>"
+          ]
+        }
+      }
+    ],
+    [
       "(String, String)",
       {
         "tuple": {
@@ -453,6 +464,33 @@
               [
                 "anchor",
                 "Vec<Part>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Agent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "manager",
+                "u64"
+              ],
+              [
+                "path",
+                "String"
               ]
             ]
           }
@@ -935,6 +973,33 @@
       }
     ],
     [
+      "AskedWith",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Asking",
       {
         "enum": {
@@ -1020,6 +1085,33 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Asks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "model",
+                "String"
+              ],
+              [
+                "max_tokens",
+                "u32"
+              ],
+              [
+                "thinking",
+                "Option<Thinking>"
+              ],
+              [
+                "server_tools",
+                "Vec<ServerTool>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1583,6 +1675,25 @@
       }
     ],
     [
+      "BroughtText",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "read",
+                "ToolRead"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BroughtTool",
       {
         "struct": {
@@ -1593,20 +1704,12 @@
                 "String"
               ],
               [
-                "text",
-                "String"
-              ],
-              [
                 "program",
                 "String"
               ],
               [
                 "code",
                 "BlobId"
-              ],
-              [
-                "read",
-                "ToolRead"
               ]
             ]
           }
@@ -2780,6 +2883,33 @@
       }
     ],
     [
+      "ContextRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "String"
+              ],
+              [
+                "tree",
+                "BlobId"
+              ],
+              [
+                "reading",
+                "u64"
+              ],
+              [
+                "agents",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ContextReport",
       {
         "struct": {
@@ -2889,6 +3019,25 @@
               [
                 "entry_folders",
                 "Vec<(String, String)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ContextToldAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reading",
+                "u64"
+              ],
+              [
+                "left_out",
+                "Vec<u64>"
               ]
             ]
           }
@@ -7497,6 +7646,19 @@
       }
     ],
     [
+      "Open<AskedWith>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Draft>",
       {
         "sequence": {
@@ -8114,6 +8276,26 @@
               1,
               "Some",
               "NotTaken"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<AskedWith>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<AskedWith>"
             ]
           ]
         }
@@ -10942,6 +11124,25 @@
       }
     ],
     [
+      "Pin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "Option<String>"
+              ],
+              [
+                "opens_with",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Place",
       {
         "enum": {
@@ -11148,6 +11349,29 @@
       }
     ],
     [
+      "Prepared",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sources",
+                "Sources"
+              ],
+              [
+                "asks",
+                "Asks"
+              ],
+              [
+                "parts",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Price",
       {
         "struct": {
@@ -11286,6 +11510,37 @@
               [
                 "closed",
                 "Option<PromiseClosed>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PromptConfig",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "config",
+                "Config"
+              ],
+              [
+                "pin",
+                "Pin"
+              ],
+              [
+                "tool_continuation",
+                "ToolContinuation"
+              ],
+              [
+                "also_posts_in",
+                "Vec<String>"
+              ],
+              [
+                "keep_at_work",
+                "Option<u64>"
               ]
             ]
           }
@@ -11877,6 +12132,11 @@
               132,
               "WorkOf",
               "Query__WorkOf"
+            ],
+            [
+              133,
+              "AskedWith",
+              "Query__AskedWith"
             ]
           ]
         }
@@ -12046,6 +12306,29 @@
               [
                 "agents",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AskedWith",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "offset",
+                "u64"
               ]
             ]
           }
@@ -14510,6 +14793,11 @@
               113,
               "WorkOf",
               "Reply__WorkOf"
+            ],
+            [
+              114,
+              "AskedWith",
+              "Reply__AskedWith"
             ]
           ]
         }
@@ -14594,6 +14882,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<AskableAgent>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AskedWith",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<AskedWith>>"
             ]
           }
         }
@@ -15747,6 +16047,106 @@
       }
     ],
     [
+      "Result<Option<BlobId>, String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Option<BlobId>"
+            ],
+            [
+              0,
+              "Err",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Result<PromptConfig, Malformed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "PromptConfig"
+            ],
+            [
+              0,
+              "Err",
+              "Malformed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Result<String, String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "String"
+            ],
+            [
+              0,
+              "Err",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Result<Vec<(String, BlobId)>, String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Vec<(String, BlobId)>"
+            ],
+            [
+              0,
+              "Err",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Result<Vec<String>, String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Vec<String>"
+            ],
+            [
+              0,
+              "Err",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Result<Vec<u8>, Refusal>",
       {
         "enum": {
@@ -16598,6 +16998,25 @@
       }
     ],
     [
+      "SettingsRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "BlobId"
+              ],
+              [
+                "said",
+                "Result<PromptConfig, Malformed>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Shown",
       {
         "struct": {
@@ -16712,6 +17131,49 @@
               [
                 "object",
                 "Object"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sources",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "Agent"
+              ],
+              [
+                "files",
+                "Vec<(String, Result<Option<BlobId>, String>)>"
+              ],
+              [
+                "folders",
+                "Result<Vec<String>, String>"
+              ],
+              [
+                "programs",
+                "Result<Vec<(String, BlobId)>, String>"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "bound",
+                "Option<Place>"
+              ],
+              [
+                "also",
+                "Vec<Place>"
+              ],
+              [
+                "network",
+                "Result<String, String>"
               ]
             ]
           }
@@ -17688,12 +18150,32 @@
                 "SectionRow"
               ],
               [
-                "tool-folder/",
+                "tools-in-folder/",
                 "ToolFolder"
               ],
               [
-                "brought-tools",
+                "tool-file/",
+                "ToolRead"
+              ],
+              [
+                "tools-brought",
                 "Brought"
+              ],
+              [
+                "tool-brought/",
+                "BroughtText"
+              ],
+              [
+                "settings-read/",
+                "SettingsRead"
+              ],
+              [
+                "prepared/",
+                "Prepared"
+              ],
+              [
+                "asked-with/",
+                "Vec<BlobId>"
               ],
               [
                 "network-list",
@@ -17714,6 +18196,14 @@
               [
                 "network-context-told/",
                 "ContextTold"
+              ],
+              [
+                "network-context-read",
+                "ContextRead"
+              ],
+              [
+                "network-context-told-at/",
+                "ContextToldAt"
               ],
               [
                 "inherited-through/",
@@ -18731,29 +19221,6 @@
       }
     ],
     [
-      "ToolFile",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "stem",
-                "String"
-              ],
-              [
-                "path",
-                "String"
-              ],
-              [
-                "read",
-                "ToolRead"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "ToolFolder",
       {
         "struct": {
@@ -18766,10 +19233,6 @@
               [
                 "roster",
                 "Vec<(String, BlobId)>"
-              ],
-              [
-                "files",
-                "Vec<ToolFile>"
               ]
             ]
           }
@@ -18915,23 +19378,13 @@
           "variants": [
             [
               0,
-              "Offered",
-              "ToolRead__Offered"
-            ],
-            [
-              1,
               "LeftOut",
               "ToolRead__LeftOut"
             ],
             [
-              2,
-              "OfferedAs",
-              "ToolRead__OfferedAs"
-            ],
-            [
-              3,
-              "OfferedShown",
-              "ToolRead__OfferedShown"
+              1,
+              "Offered",
+              "ToolRead__Offered"
             ]
           ]
         }
@@ -18954,48 +19407,6 @@
     ],
     [
       "ToolRead__Offered",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "description",
-                "String"
-              ],
-              [
-                "schema",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "ToolRead__OfferedAs",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "description",
-                "String"
-              ],
-              [
-                "schema",
-                "String"
-              ],
-              [
-                "kind",
-                "Option<ToolKind>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "ToolRead__OfferedShown",
       {
         "struct": {
           "fields": {
@@ -20671,6 +21082,19 @@
       }
     ],
     [
+      "Vec<(String, Result<Option<BlobId>, String>)>",
+      {
+        "sequence": {
+          "elements": "(String, Result<Option<BlobId>, String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(String, String)>",
       {
         "sequence": {
@@ -21624,19 +22048,6 @@
       {
         "sequence": {
           "elements": "ThreadRow",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<ToolFile>",
-      {
-        "sequence": {
-          "elements": "ToolFile",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -22736,6 +23147,10 @@
               ],
               [
                 "places finished passes stopped at let go",
+                "()"
+              ],
+              [
+                "tool lists kept whole let go",
                 "()"
               ]
             ]

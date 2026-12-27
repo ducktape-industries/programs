@@ -308,8 +308,9 @@ query), only the unreserved characters pass, so a value may hold `&`, `=`, `/` o
 ### Checked before it is offered
 
 harness checks a folder's tool files when a model call finds the folder, or the code of any program
-that runs, changed since it last did, and keeps what it found (`tool-folder/`) for the calls after
-it, so an edit still reaches the next model call. A file is offered only when it parses with no
+that runs, changed since it last did, and keeps what it found for the calls after it, each file in a
+row of its own (`tool-file/`) beside what the folder's rows were read at (`tools-in-folder/`), so an
+edit still reaches the next model call. A file is offered only when it parses with no
 unknown keys, its `name` is its file's and none of harness's own tools', every `$` in a step's body,
 `keep`, `target` or `labels` names an input or an earlier step's `as`, every query or op step's body fits its program's live schema (read from
 the program's code), and every service step names a service, a method and a target, each `$` string standing for a value of any type. A file that fails is left out,
@@ -571,6 +572,27 @@ identity's `Faces` once a page (`Names`), since a person is told of people by na
 
 ## The system prompt, and the tools programs bring
 
+What a model call opens with, its system prompt and its tools, is made only when something it is made
+of has moved (`src/prepared.rs`). harness keeps the parts of the request it made beside how each
+source stood then (`prepared/`), and at every call asks how they stand now: the settings file, each
+file it opens with and each folder of tool files by the id of what it holds, the programs that run by
+their code, and by value the agent, the conversation's title and places, the network's id and what is
+asked of the model. The same answers mean the same words, and one that differs has all of it made
+again there and then. Asking is what makes a stale prompt impossible: nothing here waits to be told of
+a change, so no notice can be missed. The making is handed those sources and nothing else, so what a
+later prompt is to say goes in `Sources` first. What was made while one of those files
+was not read as it now is, by a storage that did not answer or a copy of another version, is sent and
+not kept, and neither is what was made while a change of the tools still waits for an input to be told
+beside.
+
+Each answer says what it was asked with (`src/asked_with.rs`): `AskedWith { thread, seq, offset }`
+answers the text the request opened with, a stretch at a time. harness keeps the parts by the newest
+frame of the conversation when it was first asked with them (`asked-with/`), a row only where they
+differ from the ones before, for as long as the frames stand, open or closed. A long run of words is a
+part of its own, so the list of programs and the tools, which are most of a request's opening, are one
+blob for every conversation told the same. What moved since the last summary is told as a frame, so
+the frames ahead of an answer say the rest of what its agent knew.
+
 Every model request's system prompt carries the network's program list after the
 resource manual: each program the programs role runs, what its code's `ducktape.tools`
 section says it is for (`tool_about`), and the names of its ops and queries from its
@@ -730,7 +752,7 @@ gathered is kept by itself and read in place of the run's. A frame that records 
 answered names the answer's blob, and holds it on a line of its own (`frame-read/<thread>/<seq>`)
 from the moment it is written, a fork's copy on its own; the call's line holds the answer only until
 then. Transcript holds are independent of model-request holds, so closing or compacting a
-conversation does not release its history. Frames, FramesFrom, thread_search, thread_read and model replay resolve the same complete
+conversation does not release its history, nor what its answers were asked with (`asked-with/`, above). Frames, FramesFrom, thread_search, thread_read and model replay resolve the same complete
 contents. Missing payload blobs are reported as corrupt state, never treated as empty text.
 
 An upgrade moves inline payload rows over 1 KiB to held blobs a bounded page a run (the walk
@@ -1444,7 +1466,7 @@ model serves none of is told to the thread once as a notice, and the next messag
 Each thread runs as one awaiting loop: harness puts the model's request for the thread
 as blob parts in the model's wire (one per message, so earlier messages are reused;
 `wire::anthropic` speaks the Anthropic Messages API, `/v1/messages`; each part is held
-on a line: a thread's own under `<thread>/` (`header`, `summary`, `last`, `sealed/<n>`,
+on a line: a thread's own under `<thread>/` (`header/<n>`, `summary`, `last`, `sealed/<n>`,
 `picture/` for the pictures its request shows, `picture-blob/<blob>` for each sealed picture its
 frames name, and `tool/<call>/` for a tool call's request body until its answer comes back or its
 stream ends, and for what a read answered it), let go once the thread is closed and idle, and the close and summarize
@@ -1916,15 +1938,18 @@ the room drops brings none. The network's context (`SetContext { root }`, sent b
 the validators' vote or an account holding harness's name in programs, `programs_contract::Query::Owner`) is the files folder whose
 `context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
 entry per agent, `<account>.md`; an agent whose identity standing isn't active, suspended or
-retired, is left out until it is resumed). Each new turn reads the folder's tree and each entry's
-standing: a conversation not told yet (new, or summarized since) gets every section as one input,
+retired, is left out until it is resumed). Each new turn asks the folder's tree and each entry's
+standing, and reads what the context says only where the conversation was not told of just these
+(`network-context-read` counts the readings, `network-context-told-at/` keeps the one it was told and
+who was left out): a conversation not told yet (new, or summarized since) gets every section as one input,
 one told something else since gets only the pieces that changed or went, and nothing wakes for it; a folder gone missing
 leaves the last context read, and an agent with no entry of its own is asked to write one.
 
 ## Prompts, and revising them
 
 Prompts are plain files. harness reads an agent's configuration, its opening files and the
-network's context wherever the agent's script and `SetContext` point, and checks nothing about who
+network's context wherever the agent's script and `SetContext` point (a settings file is parsed once
+for the file it is, and its row, `settings-read/`, leaves the prompt's words in the copy), and checks nothing about who
 wrote them: who may write one is its files write list's to say, as for any file, and an agent
 writes its own prompt with `files_write` where its list admits it. Any write reaches each
 conversation that reads the file the same way, whoever made it: before its next turn as the lines
@@ -2133,7 +2158,7 @@ made so far. No tool input, no result and no private text crosses, and what the 
 affairs (its topic and bookings) is left out, so a reader can
 go back over a long piece of work to the ask that began it. The words are the tools' of today, whenever
 the call was made. Those of a tool file come of its text alone, so they are found in what a model call
-last kept of the files (`tool-folder/`, `brought-tools`, `src/tools/file/shown.rs`): a look at a
+last kept of the files (`tool-file/`, `tool-brought/`, `src/tools/file/shown.rs`): a look at a
 conversation opens no tool file and reads no program's schema, however many calls it tells, and only a
 file changed since is read there and then.
 

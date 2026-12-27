@@ -77,9 +77,10 @@ pub(crate) struct Learned {
     pub window: Option<u64>,
 }
 
-pub(crate) fn header(wire: Wire, header: &Header) -> String {
+// the opening of a request in the parts it is kept in, one text when joined
+pub(crate) fn header(wire: Wire, header: &Header) -> Vec<String> {
     match wire {
-        Wire::AnthropicMessages => anthropic::header(header),
+        Wire::AnthropicMessages => vec![anthropic::header(header)],
         Wire::Harness | Wire::Adapted => harness::header(header),
     }
 }

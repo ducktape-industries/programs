@@ -1,23 +1,23 @@
-//! A folder's tool files as a model is told of them, kept at the folder's tree and at what runs:
-//! an unchanged folder is read once, for every agent and every model call that offers it.
+//! A folder's tool files as a model is told of them, kept at the folder's tree and at what runs: an
+//! unchanged folder is read once, for every agent and every model call that offers it. Each file is a
+//! row of its own, in the order the folder lists them, so what names one tool reads that one alone.
 use ::program::{BlobId, Error, QueryCtx, unexpected_reply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::Map;
 
-use super::{FileTool, Keeps, Schemas, Shown, checked, listed};
-use crate::ToolKind;
+use super::{FileTool, Keeps, Schemas, Shown, checked, listed, settle};
 
-pub(crate) const FOLDERS: store::Map<String, ToolFolder> = store::Map::new("tool-folder/");
+pub(crate) const FOLDERS: Map<String, ToolFolder> = Map::new("tools-in-folder/");
+pub(crate) const FILES: Map<(String, String), ToolRead> = Map::new("tool-file/");
 
-/// A folder's tool files as read at one tree of it, while one roster of programs ran.
+/// The tree a folder's rows of `FILES` are of, and the roster of programs that ran as they were read.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ToolFolder {
     pub tree: BlobId,
     pub roster: Vec<(String, BlobId)>,
-    pub files: Vec<ToolFile>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ToolFile {
+pub(super) struct ToolFile {
     pub stem: String,
     pub path: String,
     pub read: ToolRead,
@@ -27,21 +27,10 @@ pub struct ToolFile {
 /// file is left out.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum ToolRead {
-    /// As it was kept before a tool's kind was, and `OfferedAs` before the rest of how a call is shown:
-    /// what runs has changed since, so a model call reads the file anew.
-    Offered {
-        description: String,
-        schema: String,
-    },
     LeftOut {
         why: String,
     },
-    OfferedAs {
-        description: String,
-        schema: String,
-        kind: Option<ToolKind>,
-    },
-    OfferedShown {
+    Offered {
         description: String,
         schema: String,
         shown: Shown,
@@ -51,7 +40,7 @@ pub enum ToolRead {
 impl ToolRead {
     pub(super) fn of(checked: Result<FileTool, String>) -> ToolRead {
         match checked {
-            Ok(tool) => ToolRead::OfferedShown {
+            Ok(tool) => ToolRead::Offered {
                 schema: crate::tools::offered(tool.schema(), tool.shown.answer).to_string(),
                 description: tool.description,
                 shown: tool.shown,
@@ -61,9 +50,9 @@ impl ToolRead {
     }
 }
 
-enum Stands {
+pub(super) enum Stands {
     Absent,
-    Kept(BlobId, Vec<ToolFile>),
+    Kept { snapshot: BlobId },
     Changed { snapshot: BlobId, tree: BlobId },
 }
 
@@ -83,26 +72,35 @@ fn now(ctx: &QueryCtx, folder: &str) -> Result<Option<(BlobId, BlobId)>, Error> 
     })
 }
 
-// the folder's files as kept of the tree it is at, whatever ran then; none where that one is not kept
-pub(super) fn kept_now(ctx: &QueryCtx, folder: &str) -> Result<Option<Vec<ToolFile>>, Error> {
-    let Some((_, tree)) = now(ctx, folder)? else {
-        return Ok(Some(Vec::new()));
-    };
-    let kept = FOLDERS.get(ctx, &folder.to_owned())?;
-    Ok(kept.filter(|kept| kept.tree == tree).map(|kept| kept.files))
-}
-
-fn stands(ctx: &QueryCtx, folder: &str, roster: &[(String, BlobId)]) -> Result<Stands, Error> {
+fn stands(
+    ctx: &QueryCtx,
+    folder: &str,
+    is_of: impl FnOnce(&ToolFolder) -> bool,
+) -> Result<Stands, Error> {
     let Some((snapshot, tree)) = now(ctx, folder)? else {
         return Ok(Stands::Absent);
     };
     let kept = FOLDERS.get(ctx, &folder.to_owned())?;
-    Ok(
-        match kept.filter(|kept| kept.tree == tree && kept.roster == roster) {
-            Some(kept) => Stands::Kept(snapshot, kept.files),
-            None => Stands::Changed { snapshot, tree },
-        },
-    )
+    let kept = kept
+        .filter(|kept| kept.tree == tree)
+        .is_some_and(|kept| is_of(&kept));
+    Ok(match kept {
+        true => Stands::Kept { snapshot },
+        false => Stands::Changed { snapshot, tree },
+    })
+}
+
+// how the folder's files are kept of the tree it is at, whatever ran as they were read
+pub(super) fn whatever_ran(ctx: &QueryCtx, folder: &str) -> Result<Stands, Error> {
+    stands(ctx, folder, |_| true)
+}
+
+fn key(folder: &str, name: &str) -> (String, String) {
+    (folder.to_owned(), format!("{name}.toml"))
+}
+
+pub(super) fn kept(ctx: &QueryCtx, folder: &str, name: &str) -> Result<Option<ToolRead>, Error> {
+    FILES.get(ctx, &key(folder, name))
 }
 
 // the tool files a changed folder is read from
@@ -111,8 +109,8 @@ pub(super) fn unlisted(
     folder: &str,
     roster: &[(String, BlobId)],
 ) -> Result<Vec<String>, Error> {
-    match stands(ctx, folder, roster)? {
-        Stands::Absent | Stands::Kept(..) => Ok(Vec::new()),
+    match stands(ctx, folder, |kept| kept.roster == roster)? {
+        Stands::Absent | Stands::Kept { .. } => Ok(Vec::new()),
         Stands::Changed { snapshot, .. } => {
             let files = listed(ctx, folder, snapshot)?;
             Ok(files.into_iter().map(|(_, path)| path).collect())
@@ -126,9 +124,9 @@ pub(super) fn read(
     folder: &str,
     roster: &[(String, BlobId)],
 ) -> Result<Option<(BlobId, Vec<ToolFile>)>, Error> {
-    let (snapshot, tree) = match stands(ctx.query_ctx(), folder, roster)? {
+    let (snapshot, tree) = match stands(ctx.query_ctx(), folder, |kept| kept.roster == roster)? {
         Stands::Absent => return Ok(None),
-        Stands::Kept(snapshot, files) => return Ok(Some((snapshot, files))),
+        Stands::Kept { snapshot } => return Ok(Some((snapshot, every(ctx.query_ctx(), folder)?))),
         Stands::Changed { snapshot, tree } => (snapshot, tree),
     };
     let mut schemas = Schemas::default();
@@ -144,13 +142,24 @@ pub(super) fn read(
         let paths = files.iter().map(|file| file.path.clone());
         let read_whole = crate::copies::unread(ctx, paths)?.is_empty();
         if read_whole {
-            let kept = ToolFolder {
-                tree,
-                roster: roster.to_vec(),
-                files: files.clone(),
-            };
-            FOLDERS.put(ctx, &folder.to_owned(), &kept);
+            let kept = FILES.scan(ctx, FILES.prefix_of(&folder.to_owned()))?;
+            let rows = files
+                .iter()
+                .map(|file| (key(folder, &file.stem), &file.read));
+            settle(ctx, FILES, kept, rows.collect());
+            let roster = roster.to_vec();
+            FOLDERS.put(ctx, &folder.to_owned(), &ToolFolder { tree, roster });
         }
     }
     Ok(Some((snapshot, files)))
+}
+
+fn every(ctx: &QueryCtx, folder: &str) -> Result<Vec<ToolFile>, Error> {
+    let rows = FILES.scan(ctx, FILES.prefix_of(&folder.to_owned()))?;
+    let files = rows.into_iter().map(|((_, name), read)| {
+        let path = format!("{folder}/{name}");
+        let stem = name.strip_suffix(".toml").unwrap_or(&name).to_owned();
+        ToolFile { stem, path, read }
+    });
+    Ok(files.collect())
 }

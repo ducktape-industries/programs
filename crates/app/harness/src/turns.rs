@@ -10,12 +10,12 @@ use std::collections::BTreeSet;
 use std::future::{Future, poll_fn};
 use std::task::Poll;
 
-use crate::agents::{Agent, manual, opening_files, running, thread};
+use crate::agents::{Agent, running, thread};
 use crate::calls::{Placed, place, refusal, run_call, take_back_showing};
-use crate::conversations::binding;
 use crate::copies::{self, Unread};
 use crate::listening::seed;
 use crate::pictures::{self, Picture, Unshown};
+use crate::prepared::{self, Opening, Opens};
 use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
@@ -26,7 +26,7 @@ use crate::state::{
 };
 use crate::tallies;
 use crate::voices::{self, Unwritten};
-use crate::wire::{self, Answered, Beside, Header, Lanes, Summarized, Summary};
+use crate::wire::{self, Answered, Beside, Lanes, Summarized, Summary};
 use crate::{
     Asking, Body, Configured, Context, Forming, Frame, HarnessNotice, PART, Partial, Role, Said,
     Sealed, Stop, ThreadRow, Window, Wire, streamed_as,
@@ -58,9 +58,7 @@ struct Turn {
     lane: Lane,
     model: String,
     max_tokens: u32,
-    header: BlobId,
-    system: crate::kept_system::Planned,
-    tools: crate::kept_tools::Planned,
+    opening: Opening,
 }
 
 pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
@@ -689,7 +687,7 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Option<Vec
             .map(crate::pairing::owed_by)
             .unwrap_or_default(),
     };
-    let unpaired = turn.tools.still_told(tail(ctx, thread)?);
+    let unpaired = turn.opening.still_told(tail(ctx, thread)?);
     let reads = read_marks(&unpaired);
     let receipts_by_call = crate::pairing::receipts_by_call(&unpaired);
     let paused = newest_turn_awaits_server_result(&unpaired);
@@ -850,7 +848,8 @@ fn sealed_blobs(
 }
 
 fn opening(ctx: &ExecCtx, thread: &ThreadRow, turn: &Turn) -> Result<Vec<BlobId>, Error> {
-    let mut parts = vec![turn.header];
+    crate::asked_with::note(ctx, thread, &turn.opening.parts)?;
+    let mut parts = turn.opening.parts.clone();
     parts.extend(summary_part(ctx, thread, turn.asked.wire)?);
     Ok(parts)
 }
@@ -879,6 +878,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     crate::idle_compaction::ended(ctx, thread.id);
     crate::kept_system::let_go(ctx, thread.id);
     crate::kept_tools::let_go(ctx, thread.id);
+    crate::prepared::let_go(ctx, thread.id);
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(thread);
     crate::leaving::leave(ctx, thread.id)?;
@@ -1256,7 +1256,7 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
         .get(ctx, &(id, thread.last_input))?
         .is_some_and(|frame| frame.body.heard_input() || matches!(frame.body, Body::Notice { .. }));
     let new_turn = idle && thread.open_calls == 0 && new_input;
-    let mut unread = copies::before_asking(ctx, &thread, &agent, new_turn)?;
+    let mut unread = copies::before_asking(ctx, &agent, new_turn)?;
     unread.retain(|one| !tried.files.contains(one));
     if !unread.is_empty() {
         let taking = pictures::looking(ctx, id)?;
@@ -1366,36 +1366,11 @@ fn plan(
     if voices::holds(ctx, thread)? {
         return Ok(None);
     }
-    let mut system = opening_files(ctx, snapshot, &pin.opens_with);
-    system.extend(config.paragraphs());
-    let bound = binding(ctx, thread)?;
-    let also = crate::conversations::also(ctx, thread.id)?;
-    let network = crate::agents::network(ctx);
-    system.push(manual(
-        agent,
-        &thread.title,
-        bound.as_ref(),
-        &also,
-        &network,
-    ));
-    let roster = crate::schema::roster(ctx);
-    let roster = roster.as_deref();
-    system.push(crate::network_list::text(ctx, roster));
-    let files = crate::tools::file::load(ctx, agent.number, roster.unwrap_or_default());
-    system.extend(crate::tools::file::left_out(&files.problems));
-    let system = crate::kept_system::planned(ctx, thread, system)?;
-    let tools = crate::kept_tools::planned(ctx, thread, crate::tools::offers(&files.tools))?;
-    let cache_key = thread.id.to_string();
-    let header = Header {
-        name: &model.name,
-        max_tokens: config.max_tokens,
-        thinking: config.thinking,
-        server_tools: &config.server_tools,
-        system: &system.sent,
-        tools: &tools.sent,
-        cache_key: &cache_key,
+    let opens_with = &pin.opens_with;
+    let opening = match prepared::opening(ctx, thread, agent, opens_with, &config, &tried.files)? {
+        Opens::With(opening) => opening,
+        Opens::Reads(unread) => return Ok(Some(Step::Take(unread))),
     };
-    let header = put_on(ctx, thread.id, b"header", wire::header(asked.wire, &header))?;
     let threshold = config.compact_at;
     let turn = Turn {
         asked,
@@ -1406,9 +1381,7 @@ fn plan(
         },
         model: model.name.clone(),
         max_tokens: config.max_tokens,
-        header,
-        system,
-        tools,
+        opening,
     };
     let changing = crate::model_change::active(ctx, thread.id)?;
     let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
@@ -1423,14 +1396,13 @@ fn plan(
     let compact = must_compact || (!changing && by_size);
     let optional = compact && !must_compact && !must_fit;
     match compact {
-        true => plan_summary(ctx, thread, turn, optional),
+        true => plan_summary(ctx, thread, turn, optional, tried),
         false => plan_turn(ctx, thread, turn),
     }
 }
 
 fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option<Step>, Error> {
-    crate::kept_system::delivered(ctx, thread, &turn.system)?;
-    crate::kept_tools::delivered(ctx, thread, &turn.tools)?;
+    prepared::delivered(ctx, thread, &turn.opening)?;
     let parts = turn_parts(ctx, thread, &turn)?;
     let upto = thread.frames;
     thread.asking = Asking::Asked { upto };
@@ -1454,7 +1426,14 @@ fn plan_summary(
     thread: &mut ThreadRow,
     turn: Turn,
     optional: bool,
+    tried: &Tried,
 ) -> Result<Option<Step>, Error> {
+    let instruction = crate::prompts::compaction_files(ctx, thread.agent)?;
+    let mut unread = copies::unread(ctx, instruction)?;
+    unread.retain(|one| !tried.files.contains(one));
+    if !unread.is_empty() {
+        return Ok(Some(Step::Take(unread)));
+    }
     crate::optional_compaction::due(ctx, thread.id, optional)?;
     let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
     let summarized = summarize_parts(ctx, thread, &turn)?;
@@ -2073,10 +2052,11 @@ fn acknowledge(
     call: &str,
     tool: &str,
     input: &str,
+    answer: crate::tools::Answer,
 ) -> Result<bool, Error> {
     let input: Option<serde_json::Value> = serde_json::from_str(input).ok();
     let key = (thread.id, call.to_owned());
-    let quiet = crate::tools::answer(ctx, thread.agent, tool) == crate::tools::Answer::Nil;
+    let quiet = answer == crate::tools::Answer::Nil;
     let body = match quiet {
         true => {
             crate::calls::QUIET.insert(ctx, &key);
@@ -2178,16 +2158,16 @@ fn record(
     let posted = asked
         .iter()
         .any(|(_, _, tool, _)| crate::tools::posts(tool));
-    let answers =
-        (asked.iter()).map(|(_, _, tool, _)| crate::tools::answer(ctx, thread.agent, tool));
-    let answers_carry_on = crate::tools::asks_at_once(posted, answers);
+    let names = asked.iter().map(|(_, _, tool, _)| tool.as_str());
+    let answers = crate::tools::answers(ctx, thread.agent, names);
+    let answers_carry_on = crate::tools::asks_at_once(posted, answers.iter().copied());
     let mut calls = Vec::new();
     let turn_frame = thread.frames;
     let mut recorded = match thread.last_input > upto {
         true => Recorded::Due,
         false => Recorded::Settled,
     };
-    for (index, call, tool, input) in asked {
+    for ((index, call, tool, input), answer) in asked.into_iter().zip(answers) {
         match LIVE.get(ctx, &(thread.id, index))? {
             Some(Live {
                 outcome:
@@ -2210,7 +2190,7 @@ fn record(
                 recorded = Recorded::Due;
             }
             Some(Live { outcome, .. }) => {
-                let quiet = acknowledge(ctx, thread, &call, &tool, &input)?;
+                let quiet = acknowledge(ctx, thread, &call, &tool, &input, answer)?;
                 if answers_carry_on {
                     recorded = Recorded::Due;
                 }
@@ -2239,7 +2219,7 @@ fn record(
                     recorded = Recorded::Due;
                 }
                 Placed::Relaying => {
-                    acknowledge(ctx, thread, &call, &tool, &input)?;
+                    acknowledge(ctx, thread, &call, &tool, &input, answer)?;
                     if answers_carry_on {
                         recorded = Recorded::Due;
                     }

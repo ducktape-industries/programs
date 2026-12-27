@@ -1,7 +1,7 @@
 //! The network's programs as their live code declares them: what each is for and the names of its
 //! ops and queries, one list every agent's system prompt carries, built again when what runs moves;
 //! with it, the searches those programs answer, which a search that found nothing names.
-use ::program::{BlobId, Error, ExecCtx, QueryCtx};
+use ::program::{BlobId, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use borsh_json::Interface;
 use borsh_json::discover::{self, Side};
@@ -33,15 +33,10 @@ const OPENING: &str = "ducktape network programs: each program that runs here, w
      them). It is read from the code each program runs now, so it changes when a program's code \
      does.";
 
-pub(crate) fn text(ctx: &ExecCtx, roster: Result<&[(String, BlobId)], &Error>) -> String {
+pub(crate) fn text(ctx: &ExecCtx, roster: Result<&[(String, BlobId)], &String>) -> String {
     let roster = match roster {
         Ok(roster) => roster,
-        Err(error) => {
-            return format!(
-                "{OPENING}\nThe programs that run do not read now: {}",
-                refusal(error)
-            );
-        }
+        Err(why) => return format!("{OPENING}\nThe programs that run do not read now: {why}"),
     };
     let kept = LIST.get(ctx).ok().flatten();
     if let Some(kept) = kept.filter(|kept| kept.roster == roster) {

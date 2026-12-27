@@ -1,5 +1,6 @@
 //! The `harness` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
+mod asked_with;
 mod channels;
 pub mod config;
 mod context_shares;
@@ -27,6 +28,7 @@ mod wire;
 
 pub use ::program::{BlobId, Principal};
 use abi::open::Open;
+pub use asked_with::AskedWith;
 pub use body::Body;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use channels::{BoundConversation, ThreadPlace};
@@ -2022,6 +2024,9 @@ pub enum Query {
         conversations: Vec<u64>,
         page: PageRequest,
     },
+    #[ask(Reply::AskedWith(Option<Open<AskedWith>>))]
+    #[tool_query(description = "What the agent knew as it gave one answer: the words the model was asked with ahead of the conversation itself, which are its system prompt (its settings file's words, what the network's programs are and do) and its tools, as the JSON text the request opened with. seq is the frame of the answer, a turn's or a summary's; the text is told a stretch at a time from the byte offset, next being where to go on. since is the conversation's newest frame as it was first asked with these same words, so answers that say one since were given the same. A change of the system prompt or of the tools since the last summary is told in the conversation instead, as a frame before the answer. It is kept for good, open or closed. Null for a frame that is no answer, and for an answer harness has this of nowhere: one asked for outside harness, or given before it kept this. Anyone may.", example = examples::asked_with)]
+    AskedWith { thread: u64, seq: u64, offset: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2116,6 +2121,7 @@ pub enum Reply {
     ClaimKey(Vec<u8>),
     ToolKinds(Vec<Open<ToolOf>>),
     WorkOf(PageRows<Open<WorkNow>>),
+    AskedWith(Option<Open<AskedWith>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2422,6 +2428,7 @@ fn query_variants_only_append() {
             "ClaimKey",
             "ToolKinds",
             "WorkOf",
+            "AskedWith",
         ]
     );
 }

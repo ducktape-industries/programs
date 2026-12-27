@@ -152,12 +152,10 @@ fn a_file_that_opens_the_prompt_is_read_before_the_request_it_opens() {
     commit(chain, ADA, BOARD, "Open with the board.\n");
     opens_with(chain, &[BOARD]);
     chain.stow_away(&chunk(b"Open with the board.\n"));
-    hears(&world, "m1", "hello");
+    world.opened_owing("m1", "hello", Some(WINDOW));
     assert!(called(chain).is_empty(), "the request waits for its file");
     files_answer(chain);
     world.answered();
-    chain.at(2, 0);
-    learn(chain, Some(WINDOW));
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request).to_string();
     assert!(sent.contains("Open with the board."), "{sent}");
@@ -171,14 +169,12 @@ fn a_file_changed_while_a_turn_takes_it_is_taken_again_as_it_is_now() {
     commit(chain, ADA, BOARD, first);
     opens_with(chain, &[BOARD]);
     chain.stow_away(&chunk(first.as_bytes()));
-    hears(&world, "m1", "hello");
+    world.opened_owing("m1", "hello", Some(WINDOW));
     assert!(files_are_asked(chain));
     commit(chain, ADA, BOARD, second);
     chain.stow_away(&chunk(second.as_bytes()));
     files_answer(chain);
     world.answered();
-    chain.at(2, 0);
-    learn(chain, Some(WINDOW));
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request).to_string();
     assert!(sent.contains("Open with the new board."), "{sent}");
@@ -194,7 +190,7 @@ fn a_file_that_did_not_read_leaves_the_copy_of_one_whose_path_begins_as_its_own(
     chain.stow_away(&chunk(b"Open with the board.\n"));
     chain.stow_away(&chunk(b"And with the notes.\n"));
     chain.drop_blob(&chunk(b"And with the notes.\n"));
-    hears(&world, "m1", "hello");
+    world.opened_owing("m1", "hello", Some(WINDOW));
     files_answer(chain);
     assert!(matches!(copy(chain, NOTES).taken, Taken::Failed { .. }));
     let Taken::Kept(board) = copy(chain, BOARD).taken else {

@@ -103,6 +103,7 @@ harness: reads held by their frames
 harness: accounts of sealed parts let go
 harness: notes of what branches copied let go
 harness: places finished passes stopped at let go
+harness: tool lists kept whole let go
 hierarchy: folders and entries in one order
 hierarchy: arrivals let go
 identity: accounts by name, runner and sort

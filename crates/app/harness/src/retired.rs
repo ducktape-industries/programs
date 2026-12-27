@@ -43,6 +43,8 @@ pub(crate) const OF_ROUTES: &[&str] = &[
     "pace/",
 ];
 
+pub(crate) const OF_WHOLE_TOOL_LISTS: &[&str] = &["tool-folder/", "brought-tools"];
+
 pub(crate) const OF_THE_NOTICE_QUEUE: &[&str] = &[
     "queued/",
     "unanswered/",

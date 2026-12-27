@@ -12,7 +12,7 @@ fn sent(thinking: Option<Thinking>) -> Value {
         tools: &crate::tools::offers(&[]),
         cache_key: "7",
     };
-    let mut text = super::header(Wire::AnthropicMessages, &header);
+    let mut text = super::header(Wire::AnthropicMessages, &header).concat();
     text.push_str(anthropic::CLOSE);
     serde_json::from_str(&text).expect("the header and the close make one JSON request")
 }

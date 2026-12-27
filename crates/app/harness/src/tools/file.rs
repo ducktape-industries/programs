@@ -26,9 +26,11 @@ mod flow;
 mod folder;
 mod shown;
 
-pub(crate) use brought::{BROUGHT, Brought};
-pub(crate) use folder::FOLDERS;
+#[cfg(test)]
+pub(crate) use brought::Brought;
+pub(crate) use brought::{BROUGHT, TEXTS};
 use folder::ToolRead;
+pub(crate) use folder::{FILES, FOLDERS};
 pub(crate) use shown::{Found, Kept, Shown};
 
 pub(crate) const SHARED: &str = "/shared/tools";
@@ -42,7 +44,7 @@ fn home(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<String>, Error> {
     }
 }
 
-fn folders(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
+pub(crate) fn folders(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
     let own = home(ctx, agent)?.map(|home| format!("{home}/tools"));
     Ok(own.into_iter().chain([SHARED.to_owned()]).collect())
 }
@@ -955,15 +957,6 @@ impl Loaded {
             ToolRead::Offered {
                 description,
                 schema,
-            } => Ok((description, schema, None)),
-            ToolRead::OfferedAs {
-                description,
-                schema,
-                kind,
-            } => Ok((description, schema, kind)),
-            ToolRead::OfferedShown {
-                description,
-                schema,
                 shown,
             } => Ok((description, schema, shown.kind)),
             ToolRead::LeftOut { why } => Err(why),
@@ -1002,28 +995,62 @@ pub(crate) fn paths<'a>(
     Ok(written.collect())
 }
 
+// makes the rows of a table that `kept` holds the rows `now` does, writing only what differs
+fn settle<V: PartialEq + store::Row<Value = V>>(
+    ctx: &ExecCtx,
+    table: store::Map<(String, String), V>,
+    kept: Vec<((String, String), V)>,
+    now: Vec<((String, String), &V)>,
+) {
+    let mut kept: BTreeMap<(String, String), V> = kept.into_iter().collect();
+    for (key, value) in now {
+        if kept.remove(&key).as_ref() != Some(value) {
+            table.put(ctx, &key, value);
+        }
+    }
+    for key in kept.keys() {
+        table.remove(ctx, key);
+    }
+}
+
 fn written_at(folder: &str, name: &str) -> String {
     format!("{folder}/{name}.toml")
 }
 
-// the tool files the agent's next list of tools is read from; `load` tells what does not list
-pub(crate) fn unlisted(ctx: &QueryCtx, agent: AccountNumber) -> Vec<String> {
-    let roster = schema::roster(ctx).unwrap_or_default();
-    let folders = folders(ctx, agent).unwrap_or_else(|_| vec![SHARED.to_owned()]);
-    let files = folders
-        .iter()
-        .map(|within| folder::unlisted(ctx, within, &roster).unwrap_or_default());
+// an agent's folders, or the shared one alone where its own is not known
+pub(crate) fn looked_in(folders: &Result<Vec<String>, String>) -> Vec<String> {
+    match folders {
+        Ok(folders) => folders.clone(),
+        Err(_) => vec![SHARED.to_owned()],
+    }
+}
+
+// the tool files a list of tools is read from anew; `loaded` tells what does not list
+pub(crate) fn unlisted(
+    ctx: &QueryCtx,
+    folders: &Result<Vec<String>, String>,
+    roster: &[(String, BlobId)],
+) -> Vec<String> {
+    let files = looked_in(folders)
+        .into_iter()
+        .map(|within| folder::unlisted(ctx, &within, roster).unwrap_or_default());
     files.flatten().collect()
 }
 
 pub(crate) fn load(ctx: &dyn Keeps, agent: AccountNumber, roster: &[(String, BlobId)]) -> Loaded {
+    let folders = folders(ctx.query_ctx(), agent).map_err(|error| refusal(&error));
+    loaded(ctx, &folders, roster)
+}
+
+pub(crate) fn loaded(
+    ctx: &dyn Keeps,
+    folders: &Result<Vec<String>, String>,
+    roster: &[(String, BlobId)],
+) -> Loaded {
     let mut loaded = Loaded::default();
     let mut seen = BTreeSet::new();
-    let folders = folders(ctx.query_ctx(), agent).unwrap_or_else(|error| {
-        loaded.problems.push(refusal(&error));
-        vec![SHARED.to_owned()]
-    });
-    for within in folders {
+    loaded.problems.extend(folders.as_ref().err().cloned());
+    for within in looked_in(folders) {
         let (snapshot, files) = match folder::read(ctx, &within, roster) {
             Ok(Some(found)) => found,
             Ok(None) => continue,
@@ -1049,11 +1076,11 @@ pub(crate) fn load(ctx: &dyn Keeps, agent: AccountNumber, roster: &[(String, Blo
         Ok(brings) => brings,
         Err(error) => {
             loaded.problems.push(refusal(&error));
-            Brought::default()
+            brought::Read::default()
         }
     };
     loaded.problems.extend(brings.problems);
-    for tool in brings.tools {
+    for (tool, kept) in brings.tools {
         if !seen.insert(tool.name.clone()) {
             let shadowed = format!("{} of {}", tool.name, tool.program);
             loaded.shadowed.push(shadowed);
@@ -1063,7 +1090,7 @@ pub(crate) fn load(ctx: &dyn Keeps, agent: AccountNumber, roster: &[(String, Blo
             program: tool.program,
             code: tool.code,
         };
-        loaded.offer(tool.name, tool.read, source);
+        loaded.offer(tool.name, kept.read, source);
     }
     loaded.tools.sort_by(|a, b| a.name.cmp(&b.name));
     loaded
@@ -1110,11 +1137,11 @@ pub(crate) fn resolve(
         }
     }
     let roster = schema::roster(ctx.query_ctx()).map_err(|error| refusal(&error))?;
-    let brings = brought::read(ctx, &roster).map_err(|error| refusal(&error))?;
-    let Some(tool) = brings.tools.into_iter().find(|tool| tool.name == name) else {
+    let text = brought::text(ctx, &roster, name).map_err(|error| refusal(&error))?;
+    let Some(text) = text else {
         return Ok(None);
     };
-    made(ctx, name, &tool.text, &mut schemas)
+    made(ctx, name, &text, &mut schemas)
         .map(Some)
         .map_err(|problem| format!("tool {name}: {problem}"))
 }

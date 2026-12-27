@@ -1285,6 +1285,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
     crate::moments::copied(ctx, row, &frames);
     FRAMES.settle(ctx, row.id, cut)?;
     crate::pictures::forked(ctx, from.id, row.id, &frames)?;
+    crate::asked_with::copied(ctx, from.id, row.id, cut)?;
     let inputs = frames.iter().filter(|frame| frame.body.input());
     if let Some(topic) = TOPICS.get(ctx, &from.id)? {
         TOPICS.put(ctx, &row.id, &topic);

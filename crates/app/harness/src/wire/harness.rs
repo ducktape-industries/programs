@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use model_wire::{Block, Class, Event, Failure, Message, Shown, Tool, UserBlock};
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::{Answered, Beside, Header, Summarized, Summary};
 
@@ -43,23 +43,57 @@ fn tool(offer: &ToolOffer) -> Tool {
     }
 }
 
-pub(crate) fn header(header: &Header) -> String {
+const A_PART_OF_ITS_OWN: usize = 4096;
+
+/// A text cut where what one conversation is told meets what others are told in the same words, so
+/// that those are one blob: words long enough to share stand in a part of their own.
+#[derive(Default)]
+struct Parts {
+    whole: Vec<String>,
+    open: String,
+}
+
+impl Parts {
+    fn say(&mut self, words: &str) {
+        if words.len() >= A_PART_OF_ITS_OWN {
+            self.cut();
+        }
+        self.open.push_str(words);
+        if self.open.len() >= A_PART_OF_ITS_OWN {
+            self.cut();
+        }
+    }
+
+    fn cut(&mut self) {
+        if !self.open.is_empty() {
+            self.whole.push(std::mem::take(&mut self.open));
+        }
+    }
+}
+
+pub(crate) fn header(header: &Header) -> Vec<String> {
     let tools: Vec<Tool> = header.tools.iter().map(tool).collect();
     let server_tools: Vec<&str> = header.server_tools.iter().map(|tool| tool.word()).collect();
-    let mut request = Map::new();
-    request.insert("model".into(), json!(header.name));
-    request.insert("max_tokens".into(), json!(header.max_tokens));
-    if let Some(thinking) = header.thinking {
-        request.insert("thinking".into(), json!(thinking.word()));
+    let mut parts = Parts::default();
+    parts.say(&format!(
+        "{{\"cache_key\":{},\"max_tokens\":{},\"model\":{},\"server_tools\":{},\"system\":[",
+        json!(header.cache_key),
+        header.max_tokens,
+        json!(header.name),
+        json!(server_tools),
+    ));
+    parts.cut();
+    for (n, block) in header.system.iter().enumerate() {
+        let comma = if n == 0 { "" } else { "," };
+        parts.say(&format!("{comma}{}", json!(block)));
     }
-    request.insert("system".into(), json!(header.system));
-    request.insert("tools".into(), json!(tools));
-    request.insert("server_tools".into(), json!(server_tools));
-    request.insert("cache_key".into(), json!(header.cache_key));
-    let mut text = Value::Object(request).to_string();
-    text.pop();
-    text.push_str(",\"messages\":[");
-    text
+    parts.say("],");
+    if let Some(thinking) = header.thinking {
+        parts.say(&format!("\"thinking\":{},", json!(thinking.word())));
+    }
+    parts.say(&format!("\"tools\":{},\"messages\":[", json!(tools)));
+    parts.cut();
+    parts.whole
 }
 
 fn shown(look: &Look) -> Vec<Shown> {
