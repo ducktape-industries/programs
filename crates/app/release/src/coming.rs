@@ -15,7 +15,7 @@ use crate::rules::{
     PAGE, arrival, ask_what_it_replaces, came_from, code_under, from_their_release, is_the_votes,
     move_to, origin_of, puts_code_alone, standing_of, where_a_set_lands,
 };
-use crate::state::{COMING, FOLLOWS, PENDING, Pending};
+use crate::state::{COMING, FOLLOWS, PENDING, Pending, SAID_OF};
 use crate::{Arrival, Coming, Op, State};
 
 type Channel = (LinkId, String);
@@ -59,6 +59,9 @@ pub(crate) fn moved(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
     let is_on_the_way = matches!(arrived.state, State::Requesting | State::Held);
     count(&mut coming.on_the_way, arrived.n, is_on_the_way);
     count(&mut coming.waiting, arrived.n, waits_for_the_vote(arrived));
+    if matches!(arrived.state, State::Landed | State::Superseded) {
+        SAID_OF.remove(ctx, &arrived.n);
+    }
     if coming != was {
         COMING.put(ctx, &key, &coming);
     }
@@ -85,12 +88,33 @@ pub(crate) fn bundled(ctx: &ExecCtx, peer: &Peer, bundled: Bundled) -> Result<()
             "this network follows no {channel} over link {link}"
         )));
     }
+    let was = kept(ctx, &key)?;
+    for n in was.on_the_way.union(&was.waiting) {
+        let said = SAID_OF.get(ctx, n)?;
+        let is_said_anew = was.says.is_some() && said == was.says;
+        let is_about_it = said.is_none() || is_said_anew;
+        if is_about_it {
+            SAID_OF.put(ctx, n, &bundled.note);
+        }
+    }
     let coming = Coming {
         says: Some(bundled.note),
-        ..kept(ctx, &key)?
+        ..was
     };
     COMING.put(ctx, &key, &coming);
     ask_once_whole(ctx, key)
+}
+
+fn each_word_said_of(ctx: &QueryCtx, holds: &BTreeSet<u64>, newest: &str) -> Result<String, Error> {
+    let mut words = Vec::new();
+    for n in holds.iter().rev() {
+        let said = SAID_OF.get(ctx, n)?.unwrap_or_else(|| newest.to_owned());
+        let is_new = !said.is_empty() && !words.contains(&said);
+        if is_new {
+            words.push(said);
+        }
+    }
+    Ok(words.join("\n"))
 }
 
 /// Has what waits composed and asked for in the next block, in a run of its own, unless the channel
@@ -142,16 +166,18 @@ pub(crate) fn ask_for_votes(ctx: &ExecCtx, link: LinkId, channel: String) -> Res
     let Some(motion) = motion else {
         return Ok(());
     };
+    let says = each_word_said_of(ctx, &holds, &says)?;
+    let of_the_core = waiting
+        .iter()
+        .filter(|arrived| holds.contains(&arrived.n))
+        .find(|arrived| matches!(arrived.released.what, What::Core { .. }))
+        .map(|arrived| arrived.released.note.as_str());
     let coming = Coming {
         asked: holds,
         refused: None,
         ..coming
     };
     COMING.put(ctx, &key, &coming);
-    let of_the_core = waiting
-        .iter()
-        .find(|arrived| matches!(arrived.released.what, What::Core { .. }))
-        .map(|arrived| arrived.released.note.as_str());
     let says = match says.is_empty() {
         true => of_the_core.unwrap_or_default(),
         false => &says,

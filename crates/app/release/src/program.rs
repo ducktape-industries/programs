@@ -11,7 +11,7 @@ use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
     ANSWERS, ARRIVALS, ASKING, AUTO, BUNDLED_TO, BUNDLES, CAUGHT_UP_TO, CHECKSUMS, COMING, FOLLOWS,
     GOING, HEARD, HEARS, HELD_FOR, ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL,
-    NEXT_IN, NOTES, ORIGINS, PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
+    NEXT_IN, NOTES, ORIGINS, PENDING, PUBLISHED, SAID_OF, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
 };
 use crate::{Compared, Op, PROGRAM, Query, Reply, Ring, bundles, coming};
 
@@ -105,6 +105,7 @@ impl Program for Release {
         GOING.waited.table(),
         AUTO.table(),
         COMING.table(),
+        SAID_OF.table(),
         BUNDLES.table(),
         BUNDLED_TO.table(),
         HELD_FOR.table(),

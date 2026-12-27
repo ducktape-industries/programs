@@ -35,16 +35,16 @@ One that carries the newest release's code with another note, params, source or 
 published that code and when, since nothing tells a follower of a note alone.
 
 `Bundle { channel, note }` is what a publisher says after its last `Publish`: that what the channel
-carries now goes together, with `note`, what all of it brings in plain words. Programs are published
-one by one, so without it a follower would ask its validators again for each one that comes; until it
-hears the word it asks for nothing. Whoever published the channel's newest release says it, so an
-account that may publish one program ends its own publishing. `SendBundle` tells it to the followers a
-page a block, as `Send` does. The word (`Bundled`) names no release: it is about every one that came
-before it, and crosspond hands over what one network sends another in the order it was sent. So release
-keeps that order: the word waits while a release of the channel is still told to its followers, whose last
-page sends it on, and it goes to nobody once something newer was published, whose own word is still to
-come. A link still being caught up is passed over by those pages and hears the word at the end of its
-`CatchUp`.
+carries now goes together, with `note`, what the releases since the last such word bring in plain
+words. Programs are published one by one, so without it a follower would ask its validators again for
+each one that comes; until it hears the word it asks for nothing. Whoever published the channel's
+newest release says it, so an account that may publish one program ends its own publishing.
+`SendBundle` tells it to the followers a page a block, as `Send` does. The word (`Bundled`) names no
+release: it is about every one that came before it, and crosspond hands over what one network sends
+another in the order it was sent. So release keeps that order: the word waits while a release of the
+channel is still told to its followers, whose last page sends it on, and it goes to nobody once
+something newer was published, whose own word is still to come. A link still being caught up is passed
+over by those pages and hears the word at the end of its `CatchUp`.
 
 A release is told to every following link, in the newest version of the protocol both ends speak or,
 for a kind of release that version has no word for, in the oldest that has. A network that speaks no
@@ -358,6 +358,10 @@ stateDiagram-v2
 - Code that states a grant the halo program does not give it yet brings that grant into the same vote,
   and the request says so in words, a line each. A grant too new for this release to name leaves all of
   that program's grants out: nobody can agree to what is not said.
+- A publisher sends its programs as each is ready, so several words may have come by the time a vote is
+  asked for. The request says each word said of what the update holds, the newest first. `SAID_OF` keeps
+  what was said of an arrival after it came and before anything newer did, until that arrival landed or
+  gave way to a newer one: a Set that was taken back leaves it waiting with its own word.
 - Each release is asked for once: `asked` keeps the arrivals the last ask held, and another ask goes out
   only where the update holds one it did not, since it reaches whoever declined the last one too. So an
   update of the same releases stays as it was asked when newer rules begin: valset puts its core on them by

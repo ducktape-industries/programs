@@ -40,6 +40,7 @@ pub const TOLD_GO: Set<u64> = Set::new("told_go/");
 pub const GOING: Several = Several::new("going/", "going_with/");
 pub const AUTO: Set<(LinkId, String)> = Set::new("auto/");
 pub const COMING: Map<(LinkId, String), Coming> = Map::new("coming/");
+pub const SAID_OF: Map<u64, String> = Map::new("said_of/");
 pub const HELD_FOR: Set<(ProgramId, u64)> = Set::new("held_for/");
 pub const LANDS: Map<(u64, ProgramId), Brought> = Map::new("lands/");
 pub const ASKING: Set<u64> = Set::new("asking/");

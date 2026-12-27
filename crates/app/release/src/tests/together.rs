@@ -325,6 +325,70 @@ fn a_release_after_the_word_waits_for_the_next_word_and_the_same_vote_is_not_ask
 }
 
 #[test]
+fn a_vote_says_every_word_of_what_it_holds_and_none_of_what_landed() {
+    let host = follows();
+    arrives(&host, 1, chat(NEW, Params::Kept), NEW);
+    hears_they_go_together(&host, "Rooms open faster.");
+    assert_eq!(the_one_ask(&host).1, "Rooms open faster.");
+    arrives(&host, 2, web(WEB_APP), WEB_APP);
+    hears_they_go_together(&host, "Pages load at once.");
+    let both = "Pages load at once.\nRooms open faster.";
+    assert_eq!(the_one_ask(&host).1, both);
+    let at = chat_is_scheduled(&host, NEW, HOLDER);
+    chat_ends(&host, (at, NEW), None);
+    host.take_emitted();
+    arrives(&host, 3, board(NEW), NEW);
+    hears_they_go_together(&host, "Boards keep their order.");
+    let left = "Boards keep their order.\nPages load at once.";
+    assert_eq!(the_one_ask(&host).1, left);
+}
+
+#[test]
+fn a_word_said_again_before_anything_newer_came_is_the_one_the_vote_says() {
+    let host = follows();
+    arrives(&host, 1, chat(NEW, Params::Kept), NEW);
+    hears_they_go_together(&host, "Rooms open faster.");
+    assert_eq!(the_one_ask(&host).1, "Rooms open faster.");
+    let last = Released {
+        n: 2,
+        ..released(STABLE, board(NEW))
+    };
+    arrive(&host, &peer(THEIRS), last).unwrap();
+    hears_the_word(&host, "Boards open faster.");
+    hears_the_word(&host, "Boards keep their order.");
+    fetched_at(&host, 2, NEW);
+    let both = "Boards keep their order.\nRooms open faster.";
+    assert_eq!(the_one_ask(&host).1, both);
+}
+
+#[test]
+fn a_release_whose_set_was_taken_back_waits_with_its_own_word() {
+    let host = follows();
+    arrives(&host, 1, chat(NEW, Params::Kept), NEW);
+    hears_they_go_together(&host, "Rooms open faster.");
+    let at = chat_is_scheduled(&host, NEW, HOLDER);
+    let taken_back = Why::Cancelled { by: Some(HOLDER) };
+    chat_ends(&host, (at, NEW), Some(taken_back));
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    arrives(&host, 2, board(NEW), NEW);
+    hears_they_go_together(&host, "Boards keep their order.");
+    let both = "Boards keep their order.\nRooms open faster.";
+    assert_eq!(the_one_ask(&host).1, both);
+}
+
+#[test]
+fn a_core_nothing_was_said_of_is_asked_for_by_its_own_note_and_not_by_what_was_left_out() {
+    let host = follows();
+    a_core_comes(&host, IN_FORCE + 1);
+    hears_the_word(&host, "");
+    arrives(&host, 2, chat(OF_NEWER_RULES, Params::Kept), OF_NEWER_RULES);
+    hears_they_go_together(&host, "Rooms open faster.");
+    assert_eq!(coming(&host).asked, [1].into());
+    let note = released(STABLE, core(IN_FORCE + 1, NEW, LIVE)).note;
+    assert_eq!(the_one_ask(&host).1, note);
+}
+
+#[test]
 fn a_publisher_from_before_that_word_has_its_releases_asked_for_as_they_come() {
     let host = follows();
     let by_hand = Op::Follow {
@@ -424,8 +488,8 @@ fn an_ask_that_was_refused_says_why_and_is_made_again_with_the_next_word() {
     assert_eq!(refused.asked, [].into());
     let why = refused.refused.unwrap();
     assert!(why.contains("approvals"), "{why}");
-    hears_they_go_together(&host, "");
-    assert_eq!(asked_of_the_validators(&host).len(), 1);
+    hears_they_go_together(&host, "Rooms open faster.");
+    assert_eq!(the_one_ask(&host).1, "Rooms open faster.");
     assert_eq!(coming(&host).refused, None);
 }
 

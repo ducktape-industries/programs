@@ -89,7 +89,8 @@ pub struct Answered {
 }
 
 /// What a followed channel brings next, gathered until every release of it is here and its publisher
-/// said that they go together: the validators are then asked for one vote for all of it.
+/// said that they go together: the validators are then asked for one vote for all of it. says is the
+/// publisher's newest such word, null while it may send more.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Coming {
     pub link: LinkId,
@@ -98,7 +99,6 @@ pub struct Coming {
     pub on_the_way: BTreeSet<u64>,
     /// The arrivals that wait for the vote.
     pub waiting: BTreeSet<u64>,
-    /// What the publisher said of them all as it said that they go together; null while it may send more.
     pub says: Option<String>,
     /// The arrivals the validators were last asked for.
     pub asked: BTreeSet<u64>,
@@ -331,7 +331,7 @@ pub mod op {
         CarryOn = 20,
         #[tool_op(
             ends = at_once,
-            description = "Say that what channel carries now goes together and that no more of it is on its way, with note, what all of it brings in plain words: each following network then asks its validators for one vote for the update, as every release of it has arrived there. Say it after the last Publish, also of a single release: until then a follower fetches what came and asks nobody. Said again with nothing new published and the same note, it is done already. Whoever published the channel's newest release, or the vote or release's holder; refused not_found where the channel carries nothing.",
+            description = "Say that what channel carries now goes together and that no more of it is on its way, with note, what the releases since the last such word bring in plain words: each following network then asks its validators for one vote for the update, as every release of it has arrived there, and says every word that came for what the update holds, so note names what it is about. Say it after the last Publish, also of a single release: until then a follower fetches what came and asks nobody. Said again with nothing new published and the same note, it is done already. Whoever published the channel's newest release, or the vote or release's holder; refused not_found where the channel carries nothing.",
             example = crate::examples::bundle
         )]
         Bundle { channel: String, note: String } = 21,
