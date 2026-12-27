@@ -942,6 +942,12 @@ pub enum Query {
     #[ask(Reply::WebPages(Vec<Open<LinkedPage>>))]
     #[tool_query(description = "The web pages these messages of a resource link that say something of themselves: for each the seq of its message, the address as the message writes it, and the page's title, with what it is about and its picture where it has them. What a page says is what the app of whoever wrote the message read there (ShowWebPage), and nobody checked it.", example = examples::web_pages)]
     WebPages { resource: Resource, seqs: Vec<u64> } = 114,
+    #[ask(Reply::Following(PageResponse<Resource>))]
+    #[tool_query(description = "The resources whose conversations an account follows: each its program made it follow, as chat does for a room it seats an account in, and each it chose to follow. Whether it follows one of them, and which threads there, is Followed.", example = examples::following)]
+    Following {
+        account: AccountNumber,
+        page: PageRequest,
+    } = 115,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1044,6 +1050,7 @@ pub enum Reply {
     Across(Option<Open<Across>>) = 93,
     LastResort(Option<Vec<u8>>) = 94,
     WebPages(Vec<Open<LinkedPage>>) = 95,
+    Following(PageResponse<Resource>) = 96,
 }
 
 #[derive(

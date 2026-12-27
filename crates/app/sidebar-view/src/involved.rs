@@ -4,7 +4,7 @@
 //! a place read here, or a post in one, asks its own page again and no other.
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations_contract::{Address, ReadPosition};
+use conversations_contract::{Address, Label, ReadPosition};
 use futures::future::try_join_all;
 use view::Task;
 use view::host::unanswered;
@@ -136,20 +136,24 @@ async fn lit_of(host: Host, places: Vec<(Address, ReadPosition)>) -> Result<Vec<
     Ok(lit.into_iter().flatten().collect())
 }
 
-async fn filed(host: &Host, at: Address) -> Result<Option<Lit>, Error> {
+pub(crate) async fn label_of(host: &Host, at: &Address) -> Result<Option<Label>, Error> {
     let resource = at.resource.clone();
     let label = host
         .query(conversations_contract::ask::Label { resource })
         .await;
-    let label = match label {
-        Ok(label) => label,
-        Err(unread) if unanswered(&unread) => return Err(unread),
+    match label {
+        Ok(label) => Ok(label),
+        Err(unread) if unanswered(&unread) => Err(unread),
         Err(refused) => {
-            let place = conversations_contract::link::path(&at, None).join("/");
+            let place = conversations_contract::link::path(at, None).join("/");
             host.log(format!("Sidebar: the label of {place} refused: {refused}"));
-            None
+            Ok(None)
         }
-    };
+    }
+}
+
+async fn filed(host: &Host, at: Address) -> Result<Option<Lit>, Error> {
+    let label = label_of(host, &at).await?;
     Ok(label.map(|label| Lit {
         program: at.resource.program.clone(),
         item: label.path.join("/"),

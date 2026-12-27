@@ -95,6 +95,21 @@ fn every_name_a_program_had_reaches_its_conversations_through_a_rename_back_too(
 }
 
 #[test]
+fn what_an_account_follows_names_a_renamed_program_as_it_is_now() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    talk.seat(GENERAL, &BO, true);
+    renamed(&mut talk, ROOMS, RENAMED);
+    let asked = Query::Following {
+        account: 2,
+        page: PageRequest::first(10),
+    };
+    let Reply::Following(page) = talk.ask(asked) else {
+        panic!("Following answers a page");
+    };
+    assert_eq!(page.items, [general(RENAMED)]);
+}
+
+#[test]
 fn kept_as_answers_the_name_a_programs_conversations_are_kept_under() {
     let mut talk = Talk::with_room(Posting::Anyone);
     let kept = |talk: &Talk, program: &str| {

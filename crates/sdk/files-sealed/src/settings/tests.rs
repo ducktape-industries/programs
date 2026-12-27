@@ -128,6 +128,31 @@ fn fields_that_join_together_give_way_together_to_an_account_that_keeps_one_of_t
 }
 
 #[test]
+fn a_family_was_kept_from_its_first_value_on_whatever_became_of_it_since() {
+    let declared = declared();
+    let mut values = Values::default();
+    let tone = [("emoji/tone".to_owned(), number(5))];
+    values.keep(&declared, Write::Edit, tone).unwrap();
+    assert!(!values.has_ever_kept("desk/"));
+    let row = [("desk/a".to_owned(), flag(true))];
+    values.keep(&declared, Write::Edit, row).unwrap();
+    assert!(values.has_ever_kept("desk/"));
+    let gone = [("desk/a".to_owned(), None)];
+    values.keep(&declared, Write::Edit, gone).unwrap();
+    let batch = values.stage(device(b"laptop"), 0, 10).unwrap().unwrap();
+    assert!(values.has_ever_kept("desk/"), "while its removal flies");
+    values.arrive(&declared, 1, Arrived::new(), Some(&batch));
+    assert!(values.keys(&declared, "desk/").is_empty());
+    assert!(values.has_ever_kept("desk/"), "and once it landed");
+
+    let mut another = Values::default();
+    let removal = Some((entry("desk/a", Kind::Flag), None));
+    let held = Arrived::from([("id1".to_owned(), removal)]);
+    another.arrive(&declared, 1, held, None);
+    assert!(another.has_ever_kept("desk/"), "on every device");
+}
+
+#[test]
 fn an_edit_stays_visible_while_its_batch_flies_and_lands_as_the_received_value() {
     let declared = declared();
     let mut values = Values::default();

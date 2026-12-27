@@ -39,7 +39,9 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   account has no value. `Offer` is what an earlier build kept on this device, offered at every
   opening: it stands only where the account keeps nothing of the same field, or of one that joins
   with it. A view writes only the values that moved, since one that writes a whole row back undoes
-  what another device has set in it meanwhile.
+  what another device has set in it meanwhile. A value taken away is kept as taken away, so
+  `Shared::has_ever_kept` tells a family nothing was ever set in from one the person emptied, on every
+  device that has joined.
 - **Joining.** A device joins the account once it has read the folder to its end for the first
   time. What the account keeps then stands, its removals too, and what this device had set in a field
   the account keeps anything of, without having received it, is let go, so a second device shows what

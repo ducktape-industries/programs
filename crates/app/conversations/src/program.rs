@@ -4,8 +4,8 @@ use ::program::requires::Requires;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 
 use crate::listen::{
-    choose_for_many, chosen, chosen_by, followed, listen, listened, notices_cut, set_notices,
-    watch, watched,
+    choose_for_many, chosen, chosen_by, followed, following, listen, listened, notices_cut,
+    set_notices, watch, watched,
 };
 use crate::ops::{delete, edit, edit_over, post, react};
 use crate::queries::{
@@ -627,6 +627,9 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         }
         Query::Watching { account, page } => {
             (Reply::Watching(watched(ctx, account, &page)?), vec![])
+        }
+        Query::Following { account, page } => {
+            (Reply::Following(following(ctx, account, &page)?), vec![])
         }
         Query::Chosen { account, resource } => (chosen(ctx, account, &key(&resource)?)?, vec![]),
         Query::ChosenBy { resource, accounts } => {

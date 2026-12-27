@@ -6,7 +6,9 @@ use std::collections::BTreeSet;
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
 use identity_contract as role;
 
-use crate::state::{FOLLOWING, LISTENERS, LISTENING, NOTICES, TAKING_PART, WATCHERS, WATCHING};
+use crate::state::{
+    FOLLOWED, FOLLOWING, LISTENERS, LISTENING, NOTICES, TAKING_PART, WATCHERS, WATCHING,
+};
 use crate::{
     AccountChoice, AccountNumber, Followed, MsgRow, Notices, PageRequest, PageResponse, Principal,
     Resource,
@@ -166,6 +168,17 @@ pub(crate) fn watched(
     page: &PageRequest,
 ) -> Result<PageResponse<Resource>, Error> {
     let page = WATCHING
+        .range_of(ctx, &account, page)?
+        .map(|(_, root_key)| root_key);
+    Ok(resources(page, |key| key.as_str()).map(|(resource, _)| resource))
+}
+
+pub(crate) fn following(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<Resource>, Error> {
+    let page = FOLLOWED
         .range_of(ctx, &account, page)?
         .map(|(_, root_key)| root_key);
     Ok(resources(page, |key| key.as_str()).map(|(resource, _)| resource))

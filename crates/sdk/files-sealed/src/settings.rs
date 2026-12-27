@@ -353,7 +353,7 @@ impl Values {
         declared.entry(key).and_then(|entry| self.get(&entry))
     }
 
-    pub fn keys(&self, declared: &Declared, prefix: &str) -> BTreeSet<String> {
+    fn entries_under(&self, prefix: &str) -> impl Iterator<Item = &Entry> {
         let from = Entry {
             key: prefix.to_owned(),
             kind: Kind::Flag,
@@ -361,18 +361,22 @@ impl Values {
         let maps = [&self.received, &self.first, &self.edits]
             .into_iter()
             .chain(self.flight.iter().map(|batch| &batch.values));
-        let mut keys = BTreeSet::new();
-        for map in maps {
-            let below = map
-                .range(from.clone()..)
-                .take_while(|(entry, _)| entry.key.starts_with(prefix));
-            for (entry, _) in below {
-                if declared.holds(entry) && self.get(entry).is_some() {
-                    keys.insert(entry.key.clone());
-                }
-            }
-        }
-        keys
+        maps.flat_map(move |map| {
+            map.range(from.clone()..)
+                .map(|(entry, _)| entry)
+                .take_while(move |entry| entry.key.starts_with(prefix))
+        })
+    }
+
+    pub fn keys(&self, declared: &Declared, prefix: &str) -> BTreeSet<String> {
+        self.entries_under(prefix)
+            .filter(|entry| declared.holds(entry) && self.get(entry).is_some())
+            .map(|entry| entry.key.clone())
+            .collect()
+    }
+
+    pub fn has_ever_kept(&self, prefix: &str) -> bool {
+        self.entries_under(prefix).next().is_some()
     }
 
     fn known(&self, entry: &Entry) -> bool {

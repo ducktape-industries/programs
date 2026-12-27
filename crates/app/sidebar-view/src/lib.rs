@@ -3,6 +3,7 @@
 //! that and tells the host what moved, before the draw, which only reads.
 mod acts;
 mod asking;
+mod begins;
 mod carried;
 mod choices;
 mod desk;
@@ -44,6 +45,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use files_sealed::settings::{Seat, Shared};
+use notifications_contract::Filed;
 use serde::{Deserialize, Serialize};
 use view::accounts::Accounts;
 use view::labels::{Glances, Labels};
@@ -113,6 +115,8 @@ pub struct Sidebar {
     desk_drawn: DeskDrawn,
     #[serde(skip)]
     notices: Notices,
+    #[serde(skip)]
+    begins: Reread<Vec<Filed>>,
     #[serde(skip)]
     involved: involved::Involved,
     #[serde(skip)]
@@ -359,6 +363,7 @@ impl Sidebar {
         self.once_moved(Step::Labels, Self::ask_labels_of_what_no_program_titled, cx);
         self.once_moved(Step::Known, Self::remember_what_workspace_was_told, cx);
         self.follow_glances(cx);
+        self.begin_desk(cx);
         self.follow_notices(cx);
         self.read_tidy(cx);
         self.follow_tidiers(cx);

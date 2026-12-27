@@ -253,6 +253,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Listening { .. }
         | Query::Notices { .. }
         | Query::Watching { .. }
+        | Query::Following { .. }
         | Query::PostedIn { .. }
         | Query::Saved { .. }
         | Query::Attached { .. }
@@ -290,9 +291,10 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         Reply::Repliers(repliers) => {
             names.rows(repliers.iter_mut().flat_map(|(_, rows)| rows.iter_mut()))
         }
-        Reply::Listening(page) | Reply::Watching(page) | Reply::PostedIn(page) => {
-            names.resources(page.items.iter_mut())
-        }
+        Reply::Listening(page)
+        | Reply::Watching(page)
+        | Reply::PostedIn(page)
+        | Reply::Following(page) => names.resources(page.items.iter_mut()),
         Reply::Notices(page) => names.resources(page.items.iter_mut().map(|(at, _)| at)),
         Reply::Sealing(heads) | Reply::Heads(heads) | Reply::SpokenAt(heads) => {
             names.resources(heads.iter_mut().map(|(at, _)| at))

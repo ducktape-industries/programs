@@ -6798,6 +6798,11 @@
               114,
               "WebPages",
               "Query__WebPages"
+            ],
+            [
+              115,
+              "Following",
+              "Query__Following"
             ]
           ]
         }
@@ -7356,6 +7361,25 @@
               [
                 "roots",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Following",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -9469,6 +9493,11 @@
               95,
               "WebPages",
               "Reply__WebPages"
+            ],
+            [
+              96,
+              "Following",
+              "Reply__Following"
             ]
           ]
         }
@@ -9692,6 +9721,18 @@
           "fields": {
             "unnamed_fields": [
               "Followed"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Following",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Resource>"
             ]
           }
         }

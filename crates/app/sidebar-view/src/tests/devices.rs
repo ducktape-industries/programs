@@ -374,6 +374,49 @@ fn a_phone_beside_a_tidied_desk_shows_that_desk_and_a_row_either_takes_off_stays
     assert_eq!(phone.desk(), ["plan", "walk"]);
 }
 
+fn is_seated_in_founders(device: &mut Device) {
+    use conversations::{Conversations, Query, Reply};
+    device.cx.host().handle::<Asked<Conversations>>(|query| {
+        Ok(match query {
+            Query::Following { .. } => follows(&["founders"]),
+            Query::Label { resource } => Reply::Label(Some(conversations::Label {
+                title: format!("#{}", resource.id),
+                path: vec![resource.id],
+            })),
+            other => panic!("the sidebar asked conversations {other:?}"),
+        })
+    });
+    device.cx.host().stand::<Conversations>().moved();
+    device.turn();
+}
+
+#[test]
+fn what_a_desk_began_with_is_every_devices_and_one_emptied_begins_with_nothing_on_any() {
+    let net = network();
+    let key = net.key_of(net.me());
+    let mut desktop = Device::opens(&net, key, None, &TestAppContext::new());
+    settle(&net, &mut [&mut desktop]);
+    assert!(desktop.desk().is_empty(), "seated nowhere yet");
+    is_seated_in_founders(&mut desktop);
+    settle(&net, &mut [&mut desktop]);
+    assert_eq!(desktop.desk(), ["founders"]);
+    let key = net.another_key(net.me());
+    let mut phone = Device::opens(&net, key, None, &TestAppContext::new());
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    assert_eq!(phone.desk(), ["founders"]);
+
+    phone.removes("chat", "founders");
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    is_seated_in_founders(&mut desktop);
+    is_seated_in_founders(&mut phone);
+    let key = net.another_key(net.me());
+    let mut tablet = Device::opens(&net, key, None, &TestAppContext::new());
+    is_seated_in_founders(&mut tablet);
+    let devices = &mut [&mut desktop, &mut phone, &mut tablet];
+    settle(&net, devices);
+    assert!(devices.iter_mut().all(|device| device.desk().is_empty()));
+}
+
 #[test]
 fn an_app_put_on_desk_is_on_every_device_as_is_one_an_earlier_sidebar_kept_with_the_items() {
     let net = network();

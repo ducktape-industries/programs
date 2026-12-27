@@ -569,37 +569,51 @@ impl Rows {
         read: Option<u64>,
         told: &[Filed],
     ) -> Writes {
-        let mut writes = Writes::default();
         if filer(windows) != Some(windows.here) {
-            return writes;
+            return Writes::default();
         }
+        Writes {
+            open: self.rows_filed(told),
+            noticed: read.filter(|read| self.noticed.is_none_or(|point| *read > point)),
+            ..Writes::default()
+        }
+    }
+
+    pub(crate) fn begun(&self, places: &[Filed]) -> Writes {
+        Writes {
+            open: self.rows_filed(places),
+            ..Writes::default()
+        }
+    }
+
+    fn rows_filed(&self, filed: &[Filed]) -> Vec<(String, OpenItem)> {
+        let mut rows: Vec<(String, OpenItem)> = Vec::new();
         let mut place = self.next_place();
-        for told in told.iter().filter(|told| !told.item.is_empty()) {
-            let program = self.current(&told.program).to_owned();
-            let item = match self.belongs(&program, &told.item) {
+        for filed in filed.iter().filter(|filed| !filed.item.is_empty()) {
+            let program = self.current(&filed.program).to_owned();
+            let item = match self.belongs(&program, &filed.item) {
                 Some(Belongs::Nowhere) => continue,
                 Some(Belongs::To(item)) => item,
-                None => told.item.clone(),
+                None => filed.item.clone(),
             };
             let key = open_key(&program, &item);
-            let held = self.open.contains_key(&key) | writes.open.iter().any(|(at, _)| *at == key);
+            let held = self.open.contains_key(&key) | rows.iter().any(|(at, _)| *at == key);
             if held {
                 continue;
             }
             let row = OpenItem {
                 program,
                 item,
-                title: told.title.clone(),
+                title: filed.title.clone(),
                 place,
                 favourite: false,
                 pushed: false,
                 group: None,
             };
             place += 1;
-            writes.open.push((key, row));
+            rows.push((key, row));
         }
-        writes.noticed = read.filter(|read| self.noticed.is_none_or(|point| *read > point));
-        writes
+        rows
     }
 
     pub(crate) fn starred(&self, program: &str, item: &str, title: &str) -> Writes {

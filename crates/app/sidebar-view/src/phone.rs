@@ -281,7 +281,8 @@ impl Sidebar {
             .children(self.phone_tidy_status(tongue, theme, ladder, cx));
         if rows.is_empty() {
             let none_kept = kept.is_empty();
-            let is_told = self.desk_ready() & !(none_kept & self.waits_for_its_desk());
+            let is_yet_to_come = self.waits_for_its_desk() | self.may_yet_begin();
+            let is_told = self.desk_ready() & !(none_kept & is_yet_to_come);
             let says = match (is_told, none_kept) {
                 (false, _) => return page("phone-desk", 0, column, theme),
                 (true, true) => design::empty_state(

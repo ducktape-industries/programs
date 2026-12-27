@@ -176,7 +176,7 @@ that leads nowhere. On a phone the unfolded head then opens the screen, and its 
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening the host tells (`slot.showing_from`) other than the sidebar's own looks, a notice the person was told
-(below), or a double click on an item line of Workspace, or Put on Desk or Star in an item
+(below), by Desk itself as it begins (below), or a double click on an item line of Workspace, or Put on Desk or Star in an item
 line's menu. The app itself can be a row too, one that names a program and no item (`OpenItem::is_an_app`):
 only the person puts it there, from Resources (below) or by the same two acts on an app filed in
 Workspace, never an opening of it, and it leaves by the person's own acts alone. A row is taken over only by an
@@ -194,6 +194,16 @@ whose line and trails call it as the rail does (`model.rs`'s `names_an_app` says
 The view asks each program `slot.titled` names for the titles and the endings of the rows it holds of that program, asks afresh when those rows
 change, and lets the ask go when the program leaves
 `slot.titled`.
+
+A Desk no row has ever stood on begins with the places whose conversations its person already
+follows (`begins.rs`), so a newcomer finds the rooms the network seated them in on the first Desk
+they see. The copy that files notices asks conversations' `Following`, as many as its window shows, and
+each one's `Label`, and puts them on Desk in one write, as rows like any other. It asks once the shared
+settings have settled and the renames are heard, and only while no device of the account ever kept a row
+(`Shared::has_ever_kept`): a Desk its person emptied, or one in use, gets none. The question stands while
+Desk holds no row, so a person who follows nothing yet gets the first room they are seated in. A place whose label is not
+theirs to read is left out, and a conversations that is missing or older than the question leaves Desk
+empty. A phone says that nothing is on Desk only once this was answered.
 
 A notice raises a row only where the person was told of it (one filed under the quickchat Tidy
 holds aside, below), as the notifications role
@@ -237,7 +247,7 @@ attribution holds (`Received`, a standing read), as it moves or as Desk opens, t
 notices sends `Received { through }`, so another device catching up raises no banner for it, and the push
 sender knows that a device is up here: it gives an alert a minute to be seen before it wakes the phone,
 and wakes no phone for one that was. While no sidebar is open nothing is told, a notifier sending no op,
-and the push sender wakes the phone at once. A page Desk takes in tells nothing by itself. Nothing else raises a row by itself: not the centre's unread list, and
+and the push sender wakes the phone at once. A page Desk takes in tells nothing by itself. Beside a notice and how Desk begins, nothing raises a row by itself: not the centre's unread list, and
 not an entry filed in Workspace.
 
 Which item an address belongs to is its program's to say, never Desk's: Desk cuts no address and

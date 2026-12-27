@@ -413,6 +413,11 @@ impl Shared {
         keys
     }
 
+    pub fn has_ever_kept(&self, prefix: &str) -> bool {
+        let mut queued = self.queued.iter().flat_map(|(_, items)| items);
+        self.values.has_ever_kept(prefix) || queued.any(|(key, _)| key.starts_with(prefix))
+    }
+
     fn visible(&self) -> BTreeMap<String, Value> {
         let keys = self.keys("").into_iter();
         keys.map(|key| (key.clone(), self.bytes(&key))).collect()

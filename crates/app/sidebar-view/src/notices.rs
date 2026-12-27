@@ -26,7 +26,7 @@ impl Notices {
 }
 
 impl Sidebar {
-    fn files_notices(&self) -> bool {
+    pub(crate) fn files_notices(&self) -> bool {
         self.desk_ready()
             & self.shared.settled()
             & self.desk.rows.heard_renames

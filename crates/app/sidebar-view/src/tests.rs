@@ -27,6 +27,7 @@ use std::rc::Rc;
 mod apart;
 mod apps;
 mod asking;
+mod begins;
 mod by_hand;
 mod by_keys;
 mod devices;
@@ -2473,6 +2474,20 @@ pub(crate) fn shared(cx: &TestAppContext, tree: &Rc<Tree>) {
         .handle::<Asked<Hierarchy>>(move |asked| Ok(answering.answer(asked)));
     cx.host().never::<Asked<Programs>>();
     cx.host().never::<Asked<subscriptions::Subscriptions>>();
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(|query| match query {
+            conversations::Query::Following { .. } => Ok(follows(&[])),
+            other => panic!("the sidebar asked conversations {other:?}"),
+        });
+}
+
+fn follows(rooms: &[&str]) -> conversations::Reply {
+    let room = |id: &&str| conversations::Resource::new("chat", "room", id);
+    conversations::Reply::Following(conversations::PageResponse {
+        height: 1,
+        items: rooms.iter().map(room).collect(),
+        next: None,
+    })
 }
 
 fn network_running(cx: &TestAppContext, runs: &'static [&'static str]) {
@@ -5125,6 +5140,7 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
                     }))
                 }
                 conversations::Query::Label { .. } => conversations::Reply::Label(None),
+                conversations::Query::Following { .. } => follows(&[]),
                 other => panic!("Tidy asked conversations {other:?}"),
             })
         });

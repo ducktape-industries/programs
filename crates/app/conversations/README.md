@@ -344,7 +344,7 @@ resource only where its `Discussable` answers for that same resource; for any ot
 
 chat's room rows (its `Channels`, `Channel`, `Names`, `Seated`), who is in a conversation (`Access`,
 `Sealing`, `Hearing`, `Hears`, `Hearers`, `Members`, `Nameable`) and each account's own lists (`Listening`,
-`Notices`, `Watching`, `Chosen`, `ChosenBy`, `Followed`, `PostedIn`, `HasPosted`, `Unread`, `Busy`, `Holders`)
+`Notices`, `Watching`, `Following`, `Chosen`, `ChosenBy`, `Followed`, `PostedIn`, `HasPosted`, `Unread`, `Busy`, `Holders`)
 still answer anyone. So who takes part in a private conversation is visible to everyone on the
 network: a stranger can learn which two accounts a direct room or a quickchat is between, and which
 account keeps a page or a task, though not its title or what is said there.
@@ -647,6 +647,11 @@ replied or received a notice. A new network's founding procedure uses it for chi
 `Query::PostedIn { account, page }` answers the channels an account wrote in the timeline of, kept
 as each post is noted (beside `Followed`'s room seq): a post adds its room whenever the author's
 list misses it.
+
+`Query::Following { account, page }` answers the resources whose conversations an account follows: each
+its program made it follow (`Op::Follow`, as chat sends for a room it seats an account in) and each it
+chose to follow or to hear every message of, until it is let go. It is one index read by account, so
+it names no title and says nothing of what was said there. The app's Desk begins with it.
 
 Each account saves messages for itself. `Op::Save { resource, seq, saved }` saves the
 message for the sender's account, or takes it back out (`saved: false`): any account may, for

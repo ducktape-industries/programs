@@ -788,6 +788,13 @@ pub(crate) fn watching() -> Query {
     }
 }
 
+pub(crate) fn following() -> Query {
+    Query::Following {
+        account: 21,
+        page: twenty(),
+    }
+}
+
 pub(crate) fn chosen() -> Query {
     Query::Chosen {
         account: 21,
