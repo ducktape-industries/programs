@@ -553,7 +553,7 @@ fn a_sealed_conversation_that_started_again_says_so_above_the_first_message_sinc
     }
 }
 
-fn hosted_row(key: &str, time: u64) -> Row {
+pub(super) fn hosted_row(key: &str, time: u64) -> Row {
     Row {
         key: key.into(),
         time,

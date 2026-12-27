@@ -1,10 +1,11 @@
 //! Words at their whole width (`Given::full_width`): the reader's own in a box at the
 //! right, anyone else's under a small name, what is under way in one line over the field, and off,
 //! every message as it stood before.
+use super::frame::{hosted_row, rows_answered};
 use super::linked::{NOW, Works, ada_the_agent, bound, linking, says, standing, task};
 use super::*;
 use ::store::standings::{On, Stage};
-use conversations::frame::Given;
+use conversations::frame::{Given, Piece, Row, Rows};
 use conversations::{Block, Mark, Span};
 use harness::{ActivityState, Asking, PostDetails, PostFacts, TurnNow};
 use view::design::Type;
@@ -763,6 +764,43 @@ fn on_a_desktop_words_the_days_line_and_the_field_begin_at_one_edge_and_bare_wor
         let replies = cx.style("chat-message-m1-replies");
         assert_eq!(replies.border_widths.left.is_none(), full_width);
         assert!(cx.has_text("1 reply"));
+    }
+}
+
+#[test]
+fn an_embedders_row_begins_where_the_messages_do() {
+    let edge = |cx: &TestAppContext, key: &str| {
+        drawn_px(cx.style(key).padding.left.map(Into::into)).expect("how far in it is set")
+    };
+    for (touch, message) in [
+        (true, "chat-message-m1-row"),
+        (false, "chat-message-m1-card"),
+    ] {
+        let said = Row {
+            pieces: vec![Piece::Said("Out by noon.".into())],
+            ..hosted_row("said", 4_000_000_000_000)
+        };
+        let rows = Rows {
+            items: vec![hosted_row("told", 4_000_000_000_001), said],
+            ..Rows::default()
+        };
+        let serve = |cx: &mut TestAppContext| {
+            rows_answered(cx, rows);
+        };
+        let (mut cx, _view) = match touch {
+            true => drawn(true, page_wide(), Talk::new(), serve),
+            false => at_a_desk(true, Talk::new(), serve),
+        };
+        let given = Given {
+            full_width: true,
+            rows: Some(1),
+            ..Given::default()
+        };
+        framed(&mut cx, &given);
+        let words = edge(&cx, message);
+        for row in ["hosted-said", "hosted-told"] {
+            assert_eq!(edge(&cx, row), words, "{row}, touch {touch}");
+        }
     }
 }
 

@@ -338,14 +338,16 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   input of the app host's: its render tests draw frames of their own, kept in the app
   repository beside its render tests (the tree `pages-comments-open` holds these), which an app change
   replaces when the host's tests need a newer frame.
-- With `inline`, a frame whose address names a message is a card of that message, as a link's card draws
-  it, and no room. It reads that one row (`Rows::Around` with a limit of 1) and holds it: it pages, follows
-  and goes to no other, has no Latest, no unread line and nothing to write in. Where the reader stands
-  in the room and how far they read are neither changed nor told by it. The message's replies open
-  below it without asking `THREAD_OPEN`. It takes no height until its message is read and no answer
-  is to come to anything the view asked for it (`Conversation::settle_card`): the thread, a picture, the
-  cards of what it links or what links it, a web page. So what stands around it moves once, whichever
-  read comes last; what can't be read holds nothing back, and a message that is gone says so.
+- With `inline`, a frame whose address names a message is a card of that message, as a link's card draws it,
+  and no room. It reads that one row (`Rows::Around` with a limit of 1) and holds it: it pages, follows and
+  goes to no other, has no Latest, no unread line and nothing to write in. It stands alone, so nothing marks
+  it as the message its link names, while a reply a link names is marked among the others
+  (`Conversation::marked_as_linked`). Where the reader stands in the room and how far they read are neither
+  changed nor told by it. The message's replies open below it without asking `THREAD_OPEN`. It takes no
+  height until its message is read and no answer is to come to anything the view asked for it
+  (`Conversation::settle_card`): the thread, a picture, the cards of what it links or what links it, a web
+  page. So what stands around it moves once, whichever read comes last; what can't be read holds nothing
+  back, and a message that is gone says so.
 - A link in this view's own form is framed by the card itself, which frames every view alike and hands
   only that it does (`view::Given::inline`). The view then gives itself what a program that shows one
   message in a card gives it (`Given::a_cards_message`), and how it is laid out (`Conversation::laid_out_as`), a
@@ -732,12 +734,13 @@ buttons, and so does an agent's in the largest letters.
 
 ## Words at their whole width
 
-`Given::full_width` turns this on for one frame, and off each message stands beside its face. The
-words stay the size they are and what stood around them goes (`ui/full.rs`, and `ui/phone/full.rs`
-for what a phone alone draws). On a desktop the messages, the field and what stands between them (the
-line over it, a message being edited, the count of those chosen) stand in one column of at most 768 px in
-the middle of the pane, since a wider line is hard to read along, and begin at one edge in it (`full::edge`);
-the hover's actions, the arrows' cells and an author's status stay as they were:
+`Given::full_width` turns this on for one frame, and off each message stands beside its face. The words stay
+the size they are and what stood around them goes (`ui/full.rs`, and `ui/phone/full.rs` for what a phone
+alone draws). On a desktop the messages, the field and what stands between them (the line over it, a message
+being edited, the count of those chosen) stand in one column of at most 768 px in the middle of the pane,
+since a wider line is hard to read along, and begin at one edge in it (`full::edge`), the rows an embedder
+supplies among them too (`full::inset`); the hover's actions, the arrows' cells and an author's status stay
+as they were:
 
 - A ground means one thing: the reader's own, their words and the field they write in. Their words stand
   in a soft box at the right with their time at its left, under no face and no name, and what they hand

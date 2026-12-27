@@ -100,6 +100,10 @@ pub(super) fn far_edge(chat: &Conversation) -> Rems {
     }
 }
 
+pub(super) fn inset<E: Styled>(row: E, chat: &Conversation, pane: Pane) -> E {
+    row.pl(edge(chat, pane)).pr(far_edge(chat))
+}
+
 pub(super) fn edge_or(chat: &Conversation, pane: Pane, beside_faces: Rems) -> Rems {
     match chat.full_width {
         true => edge(chat, pane),

@@ -27,6 +27,13 @@ impl Conversation {
         self.room.as_ref().and_then(|room| room.focused) == Some((pane, seq))
     }
 
+    /// Whether a message is marked as the one a link names. It is so among others alone, and the one
+    /// message a link's card shows has none beside it.
+    pub(crate) fn marked_as_linked(&self, pane: Pane, seq: u64) -> bool {
+        let stands_alone = pane == Pane::Timeline && self.inline_post().is_some();
+        self.message_focused(pane, seq) && !stands_alone
+    }
+
     /// What to write in the open conversation's field: nothing until its title is read, since a
     /// guess would turn into the title before the reader's eyes. A direct room is made as the first
     /// message goes, so until then it has none.

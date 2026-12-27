@@ -72,7 +72,7 @@ pub(super) fn row(
         super::actions::open(chat, pane, seq, mode, window, cx);
     });
     let is_lifted = chat.is_lifted((pane, seq));
-    let is_chosen = chat.has_the_menu((pane, seq)) || chat.message_focused(pane, seq);
+    let is_chosen = chat.has_the_menu((pane, seq)) || chat.marked_as_linked(pane, seq);
     let is_lit = is_chosen && !is_lifted;
     let begins = match chat.full_width {
         true => full::TOP,
@@ -90,7 +90,7 @@ pub(super) fn row(
         .children(lifted::row_heard(chat, message, pane, begins, cx))
         .when(is_lit, |row| row.bg(theme.accent_soft))
         .role(Role::Article)
-        .when(chat.message_focused(pane, seq), |row| {
+        .when(chat.marked_as_linked(pane, seq), |row| {
             row.aria_description("Linked message")
         })
         .aria_label(heard)

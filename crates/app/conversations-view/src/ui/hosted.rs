@@ -19,7 +19,7 @@ use crate::find::Found;
 use crate::hosted::{key, said};
 use crate::in_place::toggles;
 use crate::message::blocks_heard;
-use crate::{Conversation, words};
+use crate::{Conversation, Pane, words};
 
 fn ink(tone: Tone, theme: &Theme) -> Hsla {
     match tone {
@@ -243,18 +243,20 @@ fn message(
         .flex_col()
         .child(head)
         .child(said.min_w_0().text_color(ink));
-    div()
+    let told_at = match chat.full_width {
+        true => full::inset(div(), chat, Pane::Timeline),
+        false => (div().px(columns.edge).gap(columns.gap))
+            .child(div().w(columns.face).flex_none().children(face)),
+    };
+    told_at
         .id(id.clone())
         .w_full()
-        .px(columns.edge)
         .pt(space::SM)
         .pb(space::HAIR)
         .flex()
         .items_start()
-        .gap(columns.gap)
         .text_type(ladder.body)
         .text_color(theme.foreground)
-        .child(div().w(columns.face).flex_none().children(face))
         .child(told)
         .into_any_element()
 }
@@ -312,12 +314,14 @@ fn small_line(
     let told: Vec<String> = told.collect();
     let says = actors.iter().chain(&told).map(String::as_str);
     let head = chat.accounts.once_named(head, says);
-    let mut drawn = div()
+    let told_at = match chat.full_width {
+        true => full::inset(div(), chat, Pane::Timeline),
+        false => div().pl(columns.words()).pr(columns.edge),
+    };
+    let mut drawn = told_at
         .id(id.clone())
         .relative()
         .w_full()
-        .pl(columns.words())
-        .pr(columns.edge)
         .py(space::XS)
         .flex()
         .flex_col()

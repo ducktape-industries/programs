@@ -20,7 +20,7 @@ pub(super) const TOP: Rems = space::MD;
 const BETWEEN: Rems = space::XXS;
 
 pub(super) fn edges<E: Styled>(row: E, chat: &Conversation, pane: Pane) -> E {
-    row.pl(edge(chat, pane)).pr(far_edge(chat)).pt(TOP)
+    full::inset(row, chat, pane).pt(TOP)
 }
 
 pub(super) fn content(

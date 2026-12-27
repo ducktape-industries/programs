@@ -174,7 +174,7 @@ impl Seen {
             proposal: chat.proposal(message),
             diagnostics: chat.post_debug_line(message),
             current_find: chat.find_current() == Some(seq),
-            focused: chat.message_focused(pane, seq),
+            focused: chat.marked_as_linked(pane, seq),
             quotes,
             tagged,
             links: chat
@@ -280,7 +280,7 @@ pub fn card(
     let cells = Cells::of(chat, &message, pane, active);
     let has_the_menu = chat.has_the_menu((pane, seq)) && !message.deleted && seq > 0;
     let ranged = !message.deleted && chat.copy.is_some_and(|range| range.holds(pane, seq));
-    let focused = chat.message_focused(pane, seq);
+    let focused = chat.marked_as_linked(pane, seq);
     let accented = has_the_menu || focused;
     let message_cell = div()
         .id(format!("chat-message-{id}"))
@@ -431,7 +431,7 @@ pub fn row(
     cx: &mut Context<Conversation>,
 ) -> AnyElement {
     let (id, seq) = (&message.id, message.seq);
-    let focused = chat.message_focused(pane, seq);
+    let focused = chat.marked_as_linked(pane, seq);
     let row = div()
         .id(format!("chat-message-{id}-row"))
         .when_some(chat.rises(pane, id), |row, motion| row.motion(motion))

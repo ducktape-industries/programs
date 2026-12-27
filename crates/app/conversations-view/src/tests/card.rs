@@ -619,6 +619,27 @@ fn a_card_of_a_whole_conversation_opens_at_its_newest_and_leaves_the_reader_wher
 }
 
 #[test]
+fn a_cards_one_message_is_not_marked_as_the_linked_one_and_a_reply_among_others_is() {
+    let (root, reply) = (17, 19);
+    let marked = |cx: &TestAppContext, seq: u64| {
+        let row = format!("chat-message-m{seq}-row");
+        cx.interactivity(&row).aria.description.is_some()
+    };
+    for touch in [false, true] {
+        let talk = talk_of(20, 3);
+        for named in [root, reply] {
+            let (mut cx, _view) = unfolds_on(&talk, named, |cx| cx.simulate_touch(touch));
+            is_laid_out(&mut cx);
+            assert!(!marked(&cx, root), "a link to {named}, touch {touch}");
+            assert_eq!(marked(&cx, reply), named == reply, "touch {touch}");
+        }
+        let (mut cx, _view) = embedded_on(&talk, root, false, |cx| cx.simulate_touch(touch));
+        is_laid_out(&mut cx);
+        assert!(marked(&cx, root), "in its room, touch {touch}");
+    }
+}
+
+#[test]
 fn the_replies_of_a_cards_message_stand_in_a_box_of_their_own() {
     use crate::threads_open::{ListFit, Tallest};
     let root = 17;
