@@ -22,7 +22,7 @@ use view_wire::{
     MediaState, MediaStatus, MicCommand, Node, Patch, Playback, RemoteMedia, Request,
     RichTextHighlightStyle, RichTextHover, RichTextRuns, Style, StyleId, SvgSource,
     SvgTransformation, TakenEdit, TextChange, TextNode, TextRange, TextToken, TextTransform,
-    Tooltip, TooltipResponse, TrackState, WebCommand, WebState, WidgetCommand, click,
+    Tooltip, TooltipResponse, TrackState, WIRE_LEVEL, WebCommand, WebState, WidgetCommand, click,
     interactivity, keyboard, mouse,
 };
 
@@ -2597,6 +2597,28 @@ fn a_view_built_before_the_bodies_level_is_answered_the_bytes_main_wrote() {
         }
         assert_eq!(moved(&main, &built), Vec::<String>::new(), "{MESSAGE}");
     }
+}
+
+#[test]
+fn a_kind_main_has_not_comes_at_a_level_of_its_own() {
+    written("level.bin", &methods::encode(&WIRE_LEVEL));
+    let mains = main_wrote("level.bin").map(|level| methods::decode::<u32>(&level).unwrap());
+    let is_past_mains = mains.is_none_or(|main| main < WIRE_LEVEL);
+    let main = main_wrote("methods.bin").map(|main| methods::decode::<Methods>(&main).unwrap());
+    for kind in methods::ALL.iter().chain(methods::former::ALL) {
+        let since = methods::since(kind).unwrap();
+        assert!((1..=WIRE_LEVEL).contains(&since), "{kind} at {since}");
+        let is_new = (main.as_ref()).is_some_and(|main| !main.contains_key(*kind));
+        assert!(
+            !is_new || (since == WIRE_LEVEL && is_past_mains),
+            "{kind} is new: WIRE_LEVEL goes one past main's ({mains:?}), and its row says that level"
+        );
+    }
+    assert!(
+        methods::GONE
+            .iter()
+            .all(|gone| methods::since(gone).is_none())
+    );
 }
 
 #[test]

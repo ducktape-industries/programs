@@ -147,8 +147,9 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
 - **Who speaks:** each `VoiceItem::Room` names who is in the room and who
   speaks, and `at_ms`, how much input audio the call had sent then; the
   transcript names each input fragment by those cues. The huddle view offers
-  Call an agent only on a host at wire level 74 or later (a fitted frame; `at_ms` and
-  the lend's `tracks` are older); an older host is told to update. A change
+  Call an agent only on a host that lists `voice.lend` and `host.framing` (a fitted
+  frame, from wire level 74; `at_ms` and the lend's `tracks` are older), and draws no
+  such button on any other: an app from before them, or a web page. A change
   of speakers is told to the model as silent context
   (`session.thinking.append`, "Speaking now: ada (7)."), and at connect it is
   told it is in a group huddle and speaks only when called by name or plainly

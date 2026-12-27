@@ -5031,6 +5031,25 @@ fn an_app_that_lists_no_choices_is_asked_for_none_and_is_not_called_older() {
     assert!(cx.find("older-host").is_none(), "{:?}", cx.texts());
 }
 
+#[test]
+fn in_a_pane_of_its_own_the_sidebar_does_not_call_the_app_older() {
+    use view::methods::{self, HostMethods, Hosted, WatchSlotWindows};
+    let mut cx = TestAppContext::new();
+    let of_a_pane = (methods::ALL.iter()).filter(|kind| !kind.starts_with("slot."));
+    let hosted = Hosted {
+        level: view::wire::WIRE_LEVEL - 1,
+        kinds: of_a_pane.map(|kind| (*kind).to_owned()).collect(),
+    };
+    cx.host().refuse_unlisted(&hosted);
+    cx.host()
+        .handle::<HostMethods>(move |()| Ok(hosted.clone()));
+    shared(&cx, &Rc::new(Tree::default()));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<WatchSlotWindows>().len(), 1);
+    assert!(cx.find("older-host").is_none(), "{:?}", cx.texts());
+}
+
 type Quickchat = Rc<std::cell::RefCell<Vec<conversations::MsgRow>>>;
 
 const TIDIER: u64 = 17;

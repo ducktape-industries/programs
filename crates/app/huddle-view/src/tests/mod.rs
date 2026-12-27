@@ -6,8 +6,9 @@
 //! finger, in `phone.rs`.
 use view::methods::{
     AudioDevice, AudioDevices, AudioKind, CameraDevice, CameraDevices, ChainStatus, ClockTicks,
-    Facing, Float, HostFloat, HostPlacement, HostSession, HostShow, HostTitle, HostUnfloat,
-    KeyState, MicrophoneChime, MicrophoneDevices, NodeStatus, Place, Placement, Session, WatchKey,
+    Facing, Float, HostFloat, HostMethods, HostPlacement, HostSession, HostShow, HostTitle,
+    HostUnfloat, Hosted, KeyState, Method, MicrophoneChime, MicrophoneDevices, NodeStatus, Place,
+    Placement, Session, WatchKey,
 };
 use view::testing::{StreamSender, TestAppContext};
 use view::wire::list::UniformListScrollStrategy;
@@ -1427,6 +1428,15 @@ fn wayland_floats_with_no_pin_and_says_so_once() {
 #[test]
 fn a_host_that_cannot_float_keeps_the_room_in_place() {
     let (mut cx, _ticks) = hosted();
+    let floats = [HostFloat::KIND, HostUnfloat::KIND, HostPlacement::KIND];
+    let kinds = view::methods::ALL
+        .iter()
+        .filter(|kind| !floats.contains(kind));
+    let phone = Hosted {
+        level: view::wire::WIRE_LEVEL - 1,
+        kinds: kinds.map(|kind| (*kind).to_owned()).collect(),
+    };
+    cx.host().handle::<HostMethods>(move |()| Ok(phone.clone()));
     let unknown = view::methods::refusal::UNKNOWN_REQUEST;
     cx.host().refuse::<HostPlacement>(unknown, "no float here");
     cx.host().refuse::<HostFloat>(unknown, "no float here");
@@ -1449,6 +1459,7 @@ fn a_host_that_cannot_float_keeps_the_room_in_place() {
         assert!(cx.find("huddle-pin").is_none(), "{size:?}: no pin");
         assert!(cx.find("huddle-back").is_none(), "{size:?}: no back");
     }
+    assert!(cx.find("older-host").is_none(), "{:?}", cx.texts());
     cx.simulate_click("huddle-leave");
     assert!(cx.find("huddle-entry").is_some());
     assert!(camera_piece(&cx).is_none());

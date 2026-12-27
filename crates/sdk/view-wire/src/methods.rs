@@ -130,13 +130,16 @@ pub trait Listed {
 
 macro_rules! methods {
     (
-        also: [$($also:expr),* $(,)?];
-        $($(#[$doc:meta])* $name:ident, $kind:literal, $request:ty, $reply:ty $(, $refused:path)? $(=> $lasts:path)?;)*
+        also: [$($also:expr => $also_since:literal),* $(,)?];
+        $($(#[$doc:meta])* $name:ident, $kind:literal, $since:literal, $request:ty, $reply:ty $(, $refused:path)? $(=> $lasts:path)?;)*
     ) => {
         $(method!($(#[$doc])* $name, $kind, $request, $reply $(, $refused)? $(=> $lasts)?);)*
 
         /// Every kind, so a host can assert it answers each one.
         pub const ALL: &[&str] = &[$($also,)* $($kind),*];
+
+        pub(in crate::methods) const SINCE: &[(&str, u32)] =
+            &[$(($also, $also_since),)* $(($kind, $since)),*];
 
         pub(in crate::methods) fn listed(kind: &str) -> Option<older::Bodies> {
             match kind {
@@ -154,6 +157,11 @@ macro_rules! methods {
 }
 
 pub mod former;
+
+pub fn since(kind: &str) -> Option<u32> {
+    let mut kinds = SINCE.iter().chain(former::SINCE);
+    kinds.find_map(|(known, since)| (*known == kind).then_some(*since))
+}
 
 /// Names no host answers, though a view on a network that has not updated may still ask by one. The
 /// README says when a name may end so and what each left such a view without. One that another name
@@ -1886,6 +1894,10 @@ impl Hosted {
         self.kinds.iter().any(|known| known == kind)
     }
 
+    pub fn is_older_than(&self, kind: &str) -> bool {
+        !self.has(kind) && since(kind).is_some_and(|since| self.level < since)
+    }
+
     pub fn draws(&self, node: crate::NodeKind) -> bool {
         match self.level < crate::BODIES_LEVEL {
             true => self.level >= node.since(),
@@ -2259,46 +2271,46 @@ pub struct CatchAsk {
 }
 methods! {
     also: [
-        "program.query",
-        "op.submit",
-        "program.changes",
-        HostWidget::KIND,
-        HostMethods::KIND,
-        "program.watch",
+        "program.query" => 1,
+        "op.submit" => 1,
+        "program.changes" => 1,
+        HostWidget::KIND => 1,
+        HostMethods::KIND => 1,
+        "program.watch" => 5,
     ];
     /// `chain.status`: the connected node's status.
-    ChainStatus, "chain.status", (), NodeStatus;
+    ChainStatus, "chain.status", 1, (), NodeStatus;
     /// `chain.network`: every member as the connected node sees it.
-    ChainNetwork, "chain.network", (), NetworkStatus;
+    ChainNetwork, "chain.network", 1, (), NetworkStatus;
     /// `invite.create`: mint one invite, once (never retried).
-    InviteCreate, "invite.create", CreateInvite, Invite;
+    InviteCreate, "invite.create", 1, CreateInvite, Invite;
     /// `chain.blocks`: a page of finalized blocks, newest first.
-    ChainBlocks, "chain.blocks", BlockPage, BlockList;
+    ChainBlocks, "chain.blocks", 1, BlockPage, BlockList;
     /// `chain.block`: one finalized block; `None` where the node has none by
     /// that name.
-    ChainBlock, "chain.block", BlockAsk, Option<Block>;
-    ChainTx, "chain.tx", TxAsk, Option<Located>;
+    ChainBlock, "chain.block", 1, BlockAsk, Option<Block>;
+    ChainTx, "chain.tx", 1, TxAsk, Option<Located>;
     /// `blob.get`: a blob by `sha256:<hex>` or `sha1:<hex>` id, unframed;
     /// `None` where the node holds no blob by that id.
-    BlobGet, "blob.get", String, Option<Vec<u8>> => Option::is_some;
+    BlobGet, "blob.get", 1, String, Option<Vec<u8>> => Option::is_some;
     // `blob.manifest`: what the view in a code blob declares, by the
     // blob's `sha256:<hex>` or `sha1:<hex>` id: the host reads the manifest
     // as it would to seat the view, without fetching the bytes into the
     // view. Any blob may be named, as with `blob.get`. `None` where the
     // node holds no blob by that id. A manifest this host cannot read says
     // something of the host, which the next one may read, so it does not last.
-    BlobManifest, "blob.manifest", String, Option<Manifested> => is_what_the_blob_says;
+    BlobManifest, "blob.manifest", 1, String, Option<Manifested> => is_what_the_blob_says;
     /// `blob.section`: one custom section of a blob, read on the host as `blob.manifest` reads
     /// the blob, so the rest of its bytes never reach the view.
-    BlobSection, "blob.section", SectionAsk, Option<Sectioned> => Option::is_some;
+    BlobSection, "blob.section", 51, SectionAsk, Option<Sectioned> => Option::is_some;
     /// `link.read`: what a `duck://` link names, read off chain from the node that serves it
     /// (an egress link: a shared service's `GET`); refused for a link nothing serves so. A web
     /// address is no such link: `link` never fetches one, so what a view read cannot leave by it.
-    LinkRead, "link.read", LinkAsk, LinkContent;
+    LinkRead, "link.read", 23, LinkAsk, LinkContent;
     /// `host.session`: a subscription to [`Session`], an item per change.
-    HostSession, "host.session", (), Session;
+    HostSession, "host.session", 1, (), Session;
     /// `host.visible`: whether the view is on screen, an item per change.
-    HostVisible, "host.visible", (), bool;
+    HostVisible, "host.visible", 1, (), bool;
     /// `host.float`: this view's pane in a window of its own, laid out at
     /// the request's size and never under its minimum, kept above other
     /// windows where the platform can. Floating already: only `on_top` is
@@ -2308,14 +2320,14 @@ methods! {
     /// (Wayland, always). A host that cannot float a pane (a phone) answers
     /// none of `host.float`, `host.unfloat` and `host.placement`:
     /// [`refusal::UNKNOWN_REQUEST`].
-    HostFloat, "host.float", Float, Placement;
+    HostFloat, "host.float", 1, Float, Placement;
     /// `host.unfloat`: the pane back onto the desk it left (the main
     /// window's when that one is gone). Nothing while not floating.
-    HostUnfloat, "host.unfloat", (), ();
+    HostUnfloat, "host.unfloat", 1, (), ();
     /// `code.open`: a text the host keeps parsed for this view, under the handle it answers.
-    CodeOpen, "code.open", CodeSource, u32;
+    CodeOpen, "code.open", 44, CodeSource, u32;
     /// `code.close`: the host lets a `code.open` handle go.
-    CodeClose, "code.close", u32, ();
+    CodeClose, "code.close", 44, u32, ();
     /// `host.placement`: a subscription, an item per change of where this
     /// view's pane is ([`Placement`]); the first item is the state at
     /// subscribe. `host.float` itself, the host's own controls (keeping a
@@ -2323,17 +2335,17 @@ methods! {
     /// each move it. Refused [`refusal::UNKNOWN_REQUEST`] at subscribe by a
     /// host that cannot float: a view that hears that hides its float
     /// control.
-    HostPlacement, "host.placement", (), Placement;
+    HostPlacement, "host.placement", 1, (), Placement;
     /// `host.badge`: the count of things unread in the view, shown on its
     /// tab (the app words it "N unread").
-    HostBadge, "host.badge", i64, ();
-    HostNetworkMark, "host.network_mark", Option<[u8; 32]>, ();
+    HostBadge, "host.badge", 1, i64, ();
+    HostNetworkMark, "host.network_mark", 75, Option<[u8; 32]>, ();
     /// `link.visit`: a link opened ([`Visit`]). A `duck://` one opens in the app, where
     /// [`Visit::place`] says. An `https://` one opens in the view that declares
     /// [`Capability::Browse`] (as its `host.route`) when the app has one and a web view, else in the
     /// system browser, whatever the place. Any other scheme is refused `malformed_request`. Only a
     /// person's press or key in the view opens one, else `needs_gesture`.
-    LinkVisit, "link.visit", Visit, ();
+    LinkVisit, "link.visit", 102, Visit, ();
     /// `host.route`: a subscription, one item per `duck://` link opened into
     /// this view: the path after the view's own segment (`tx/<hash>` of
     /// `duck://<chain>/explorer/tx/<hash>`). The route is delivered DECODED:
@@ -2359,66 +2371,66 @@ methods! {
     /// piece's rule ([`crate::Node::Web`]): `https://`, or `http://` on this
     /// machine, no user name or password. One waits per view: a second link
     /// before the view reads the first replaces it.
-    HostRoute, "host.route", (), String;
+    HostRoute, "host.route", 1, (), String;
     /// `host.showing`: the route this view shows now, in the grammar
     /// `host.route` hands it (`general` for a room `duck://<chain>/chat/general`
     /// opens); empty for none. The host judges a pane's place from what
     /// one turn of its view sent, so this and the `host.title` of the same
     /// place go in either order within that turn.
-    HostShowing, "host.showing", String, ();
+    HostShowing, "host.showing", 1, String, ();
     /// `clock.ticks`: an item per period, in milliseconds.
-    ClockTicks, "clock.ticks", i64, ();
+    ClockTicks, "clock.ticks", 1, i64, ();
     /// `host.log`: one line to the host's log.
-    HostLog, "host.log", String, ();
+    HostLog, "host.log", 1, String, ();
     /// `clipboard.read`: the clipboard's text.
-    ClipboardRead, "clipboard.read", (), Clipboard;
+    ClipboardRead, "clipboard.read", 1, (), Clipboard;
     /// `clipboard.write`: text onto the clipboard.
-    ClipboardWrite, "clipboard.write", String, ();
+    ClipboardWrite, "clipboard.write", 1, String, ();
     /// `notify.post`: hand the host a notice; it says what it did.
-    NotifyPost, "notify.post", Notification, Delivery;
+    NotifyPost, "notify.post", 1, Notification, Delivery;
     /// `notify.seen`: the reader has seen what this view posted under a
     /// tag; the host marks this view's rows under it read and takes down
     /// its standing banner. Another view's rows are never touched.
-    NotifySeen, "notify.seen", String, ();
+    NotifySeen, "notify.seen", 1, String, ();
     // `store.get`: the value this view keeps under a key on this device,
     // for the network and the key seated in hand (with no key seated, the
     // device's own); `None` where it keeps none. A view sees only its own
     // program's keys, only on the network it runs on and only for the key
     // it runs with: two accounts signed in on one device keep apart.
-    StoreGet, "store.get", String, Option<Vec<u8>>;
+    StoreGet, "store.get", 1, String, Option<Vec<u8>>;
     /// `store.set`: keep a value under a key, or drop it with `None`.
-    StoreSet, "store.set", (String, Option<Vec<u8>>), ();
+    StoreSet, "store.set", 1, (String, Option<Vec<u8>>), ();
     /// `store.changes`: a subscription, one item per key another instance
     /// of this program (a pane's view, its notifier) changed on this device
     /// for the network in hand, once the value is kept: a `store.get` asked
     /// after the item reads it. A set of the value already kept changes
     /// nothing and is told to no one. An instance never hears its own sets.
-    StoreChanges, "store.changes", (), String;
+    StoreChanges, "store.changes", 1, (), String;
     // `store.list`: the keys this view keeps under a prefix (empty: every
     // key), as `store.get` scopes them, in byte order. A host older than
     // this method refuses it `unknown_request`: a view reads that as
     // nothing kept and goes on with its defaults.
-    StoreList, "store.list", String, Vec<String>;
+    StoreList, "store.list", 1, String, Vec<String>;
     /// `chain.heads`: a subscription, one item per finalized block, oldest
     /// first, from the tip at subscribe on. Heights may skip where the host
     /// could not fill a gap (a reconnect, a node with no archive); a view
     /// that must see every block reads the gap with `chain.blocks`.
-    ChainHeads, "chain.heads", (), Head;
+    ChainHeads, "chain.heads", 1, (), Head;
     /// `program.describe`: an op as its program says a person reads it,
     /// from the `ducktape.describe` module in the program's current code;
     /// `None` where the code carries none or it cannot read these bytes.
-    ProgramDescribe, "program.describe", (String, Vec<u8>), Option<Description>;
+    ProgramDescribe, "program.describe", 1, (String, Vec<u8>), Option<Description>;
     /// `host.title`: the name of the view's window, shown by the host
     /// beside the program's name, on one line; empty clears it. At most 80
     /// chars; the host trims longer names and drops control characters,
     /// bidi controls and line or paragraph separators. It names the place
     /// `host.showing` reports by the end of the same turn.
-    HostTitle, "host.title", String, ();
+    HostTitle, "host.title", 1, String, ();
     /// `host.show`: bring up one of the host's own places ([`Place`]).
     /// Only a person's press or key in the view brings one up, as with
     /// [`LinkVisit`]: a request without one is refused `needs_gesture`. A
     /// host older than this method refuses it `unknown_request`.
-    HostShow, "host.show", Place, ();
+    HostShow, "host.show", 1, Place, ();
     /// `live.publish`: a subscription that IS the published track; its
     /// items are [`Publishing`]: `Waiting` while the room's program has not
     /// granted the track, the subscriber count as it moves, and `Cut` when
@@ -2430,13 +2442,13 @@ methods! {
     /// `malformed_request`, `bad_proof`;
     /// [`refusal::LIVE_UNAVAILABLE`]). A reconnect publishes the track again
     /// on the new connection.
-    LivePublishTrack, "live.publish", LivePublish, Publishing;
+    LivePublishTrack, "live.publish", 1, LivePublish, Publishing;
     /// `live.send`: one object onto a track this view publishes. Answered
     /// only when it names no track the view publishes
     /// (`live_not_published`) or does not decode: a 60 Hz sender pays no
     /// reply per frame. A refused object is told on the track's
     /// `live.publish` subscription.
-    LiveSendObject, "live.send", LiveSend, ();
+    LiveSendObject, "live.send", 1, LiveSend, ();
     /// `live.subscribe`: a subscription to a track; items [`LiveItem`]:
     /// `Waiting` while the room's program has not granted it, then
     /// [`LiveItem::Opened`] and what the track carries. Ends with a refusal
@@ -2445,7 +2457,7 @@ methods! {
     /// [`refusal::LIVE_UNAVAILABLE`]). A reconnect subscribes again from
     /// [`LiveStart::Latest`], and the next item is a fresh
     /// [`LiveItem::Opened`].
-    LiveSubscribeTrack, "live.subscribe", LiveSubscribe, LiveItem;
+    LiveSubscribeTrack, "live.subscribe", 1, LiveSubscribe, LiveItem;
     /// `live.tracks`: a subscription to a room's track list; items
     /// [`Watching`]: `Waiting` while the room's program has not granted
     /// watching the room, then an `Announce` per track up at subscribe
@@ -2456,14 +2468,14 @@ methods! {
     /// refusal (`not_granted`: the grant taken back; `malformed_request`,
     /// `bad_proof`; [`refusal::LIVE_UNAVAILABLE`]). A reconnect says every
     /// track that was up went down, then announces again what is up.
-    LiveTracks, "live.tracks", String, Watching;
+    LiveTracks, "live.tracks", 1, String, Watching;
     /// `session.watch`: a subscription to a room's session (`abi::session`), the room's
     /// program being this view's own; items [`SessionItem`], a `Reset` first. While it
     /// lives the host keeps this account's input track up, so the session's leader stamps
     /// it `Joined`; it drops the track as the subscription ends, and the leader stamps it
     /// `Left`. One per room per view: a second is refused `duplicate_track`. Ends with
     /// [`refusal::NO_SESSION`] where the sessions role holds none for the room.
-    SessionWatch, "session.watch", String, SessionItem;
+    SessionWatch, "session.watch", 18, String, SessionItem;
     /// `session.send`: one input to a room this view watches. The host numbers it past the
     /// last tick it heard from the leader and past the input before it, signs it as this view's
     /// statement and puts it on the input track, in the order the view asked, and answers
@@ -2474,22 +2486,22 @@ methods! {
     /// (`needs_gesture`); the ones after it, while the watch lives, do not. Refused
     /// `live_not_published` where the view watches no such room; a send that does not
     /// reach the track is told as `SessionItem::Rejected`.
-    SessionSendInput, "session.send", SessionSend, Queued;
+    SessionSendInput, "session.send", 18, SessionSend, Queued;
     /// `camera.devices`: the cameras the host can open, as listed now
     /// (ask again after a piece reports one `Gone`). A host that captures
     /// nothing does not answer it: [`refusal::UNKNOWN_REQUEST`].
-    CameraDevices, "camera.devices", (), Vec<CameraDevice>;
+    CameraDevices, "camera.devices", 1, (), Vec<CameraDevice>;
     /// `microphone.devices`: the microphones and speakers the host can
     /// open, as listed now. A host that captures nothing does not answer
     /// it: [`refusal::UNKNOWN_REQUEST`].
-    MicrophoneDevices, "microphone.devices", (), AudioDevices;
+    MicrophoneDevices, "microphone.devices", 1, (), AudioDevices;
     /// `microphone.chime`: the host's test chime (0.6 s, two notes) on a
     /// speaker, by an output id `microphone.devices` listed (`None`: the
     /// system's), answered once it has sounded. Apart from any microphone
     /// piece: the speaker test works muted. Refused
     /// [`refusal::HOST_FAULT`] when the speaker does not play; a host that
     /// plays nothing does not answer it: [`refusal::UNKNOWN_REQUEST`].
-    MicrophoneChime, "microphone.chime", Option<String>, ();
+    MicrophoneChime, "microphone.chime", 1, Option<String>, ();
     /// `file.pick`: the person picks files on this device in the system's
     /// own picker ([`Pick`]), answered with each one picked ([`Picked`]);
     /// cancelled, none. Only a press or key opens the picker: a request
@@ -2497,7 +2509,7 @@ methods! {
     /// whose system has no picker, or a pick it cannot open (one that is
     /// not a file), is refused [`refusal::HOST_FAULT`], naming the file by
     /// its name alone.
-    FilePick, "file.pick", Pick, Vec<Picked>;
+    FilePick, "file.pick", 1, Pick, Vec<Picked>;
     // `op.put`: the blobs of a [`PutBlobs`] put on the network as one
     // bundle in the person's name, answered once the network holds the
     // bundle (the blobs role's `Held`), so an op naming them may follow at
@@ -2536,16 +2548,16 @@ methods! {
     // on as they came. To put again is safe: the same blobs are the same
     // ids, in a bundle of their own. The answer waits as long as the
     // network takes to hold the bundle.
-    OpPut, "op.put", PutBlobs, Putting;
+    OpPut, "op.put", 1, PutBlobs, Putting;
     /// `op.allow`: the person's one yes, under a press, to this view's ops on the role program it
     /// names, for as long as the view is open; answered once given.
-    OpAllow, "op.allow", String, ();
+    OpAllow, "op.allow", 40, String, ();
     // `op.bulk`: the steps as one frame of the seated key, run in order and kept all or none, the
     // person confirming every step on one card where any step needs one ([`Bulked`]).
-    OpBulk, "op.bulk", Vec<BulkStep>, Bulked, Bulked::refused;
-    FileRelease, "file.release", Vec<u64>, ();
-    FileSave, "file.save", SaveFile, bool;
-    ClipboardFiles, "clipboard.files", (), Pasted;
+    OpBulk, "op.bulk", 88, Vec<BulkStep>, Bulked, Bulked::refused;
+    FileRelease, "file.release", 1, Vec<u64>, ();
+    FileSave, "file.save", 1, SaveFile, bool;
+    ClipboardFiles, "clipboard.files", 1, (), Pasted;
     // `file.read`: `len` bytes from `offset` of a file the view holds, by
     // the handle `file.pick`, `clipboard.files` or a drop gave it: any
     // file, of any kind and any size, read as it is, at any offset, as
@@ -2555,163 +2567,163 @@ methods! {
     // hold, or a range past the file's size as held.
     // [`refusal::HOST_FAULT`]: the file cannot be read, or its size changed
     // since it was held.
-    FileRead, "file.read", ReadFile, Vec<u8>;
-    CallLane, "lane.call", LaneCall, Vec<u8>;
-    VoiceConnect, "voice.open", VoiceOpen, VoiceItem;
-    VoiceSendEvent, "voice.send", VoiceSend, ();
-    VoiceMuting, "voice.mute", VoiceMute, ();
-    VoiceSealOffer, "voice.seal", VoiceSeal, VoiceSealed;
-    VoiceAcceptAnswer, "voice.accept", VoiceAccept, ();
-    VoiceFarewellEvent, "voice.farewell", VoiceFarewell, ();
-    VoiceOutputRoute, "voice.output", VoiceOutput, ();
-    HostRandom, "host.random", u32, Vec<u8>;
-    StoreSecretGet, "store.secret_get", String, Option<Vec<u8>>;
-    StoreSecretSet, "store.secret_set", (String, Option<Vec<u8>>), ();
-    HostDebug, "host.debug", (), bool;
-    PerfViews, "perf.views", PerfAsk, PerfPage;
-    PerfRecord, "perf.record", (), bool;
-    KeySign, "key.sign", Signing, Vec<u8>;
-    ChainFacts, "chain.facts", FactsAsk, FactsPage;
-    ChainSlowBlocks, "chain.slow_blocks", SlowBlocksAsk, SlowBlocksPage;
-    ChainStorage, "chain.storage", storage::StorageAsk, storage::StoragePage;
-    ChainTraffic, "chain.traffic", traffic::Ask, traffic::Page;
+    FileRead, "file.read", 3, ReadFile, Vec<u8>;
+    CallLane, "lane.call", 43, LaneCall, Vec<u8>;
+    VoiceConnect, "voice.open", 9, VoiceOpen, VoiceItem;
+    VoiceSendEvent, "voice.send", 9, VoiceSend, ();
+    VoiceMuting, "voice.mute", 9, VoiceMute, ();
+    VoiceSealOffer, "voice.seal", 38, VoiceSeal, VoiceSealed;
+    VoiceAcceptAnswer, "voice.accept", 38, VoiceAccept, ();
+    VoiceFarewellEvent, "voice.farewell", 40, VoiceFarewell, ();
+    VoiceOutputRoute, "voice.output", 42, VoiceOutput, ();
+    HostRandom, "host.random", 4, u32, Vec<u8>;
+    StoreSecretGet, "store.secret_get", 4, String, Option<Vec<u8>>;
+    StoreSecretSet, "store.secret_set", 4, (String, Option<Vec<u8>>), ();
+    HostDebug, "host.debug", 5, (), bool;
+    PerfViews, "perf.views", 13, PerfAsk, PerfPage;
+    PerfRecord, "perf.record", 13, (), bool;
+    KeySign, "key.sign", 7, Signing, Vec<u8>;
+    ChainFacts, "chain.facts", 7, FactsAsk, FactsPage;
+    ChainSlowBlocks, "chain.slow_blocks", 8, SlowBlocksAsk, SlowBlocksPage;
+    ChainStorage, "chain.storage", 11, storage::StorageAsk, storage::StoragePage;
+    ChainTraffic, "chain.traffic", 11, traffic::Ask, traffic::Page;
     /// `chain.catalog`: a page of the apps the connected node's catalog offers.
-    ChainCatalog, "chain.catalog", catalog::CatalogAsk, catalog::CatalogPage;
+    ChainCatalog, "chain.catalog", 28, catalog::CatalogAsk, catalog::CatalogPage;
     /// `chain.packed`: a page of every blob the connected node's pack holds, each with its kind, of
     /// which `op.put` puts any under that kind ([`BlobBody::Offered`]); `unknown_request` before.
-    ChainPacked, "chain.packed", catalog::CatalogAsk, catalog::PackPage;
+    ChainPacked, "chain.packed", 101, catalog::CatalogAsk, catalog::PackPage;
     /// `chain.core`: the core the connected node's release channel offers its network, which
     /// `op.put` puts ([`BlobBody::Offered`]); `unknown_request` where the app or that node is older
     /// than the offer.
-    ChainCore, "chain.core", (), catalog::CoreOffer;
+    ChainCore, "chain.core", 96, (), catalog::CoreOffer;
     /// `chain.door`: where one halo answers this app, and which halo it is; `None` where no halo
     /// stands there.
-    ChainDoor, "chain.door", HaloAt, Option<HaloDoor>;
-    ChainCoreSource, "chain.core_source", (), Option<Vec<u8>>;
-    ChainTxs, "chain.txs", TxRange, TxPage;
-    FilePreview, "file.preview", PreviewFiles, bool;
-    ClipboardImage, "clipboard.image", SaveFile, ();
+    ChainDoor, "chain.door", 96, HaloAt, Option<HaloDoor>;
+    ChainCoreSource, "chain.core_source", 102, (), Option<Vec<u8>>;
+    ChainTxs, "chain.txs", 7, TxRange, TxPage;
+    FilePreview, "file.preview", 8, PreviewFiles, bool;
+    ClipboardImage, "clipboard.image", 17, SaveFile, ();
     /// `link.press`: a press on a link in a view's text. With the secondary modifier held (⌘ on a
     /// Mac) the host opens it in a pane as a `link.visit` would and answers [`Pressed::Opened`];
     /// otherwise it opens nothing and answers [`Pressed::Preview`]; `unknown_request` before.
-    LinkPress, "link.press", String, Pressed;
+    LinkPress, "link.press", 31, String, Pressed;
     /// `voice.lend`: a subscription that IS the lend of this view's room to one voice call that a
     /// view of program `to` joins (`voice.join`); dropping it ends that call. The host publishes
     /// the call's audio as the lent track while it is claimed. `unknown_request` before.
-    VoiceLendRoom, "voice.lend", VoiceLend, VoiceLent;
+    VoiceLendRoom, "voice.lend", 43, VoiceLend, VoiceLent;
     /// `voice.join`: `voice.open` whose call hears a room lent to this view's program (its
     /// people's microphones mixed with this person's) and speaks on the lent track as well as
     /// the speaker, telling [`VoiceItem::Room`]. Refused `malformed_request` when no lend of
     /// that room waits for this view's program; `unknown_request` before.
-    VoiceJoinRoom, "voice.join", VoiceJoin, VoiceItem;
+    VoiceJoinRoom, "voice.join", 43, VoiceJoin, VoiceItem;
     /// `slot.windows`: a subscription for the view seated in the app's sidebar slot: every window and the item each pane shows, an item per change, the first at subscribe.
-    WatchSlotWindows, "slot.windows", (), SlotWindows;
+    WatchSlotWindows, "slot.windows", 45, (), SlotWindows;
     /// `slot.rail`: a subscription for the slot's view: the rail as it stands, an item per change, the first at subscribe.
-    WatchSlotRail, "slot.rail", (), SlotRail;
+    WatchSlotRail, "slot.rail", 45, (), SlotRail;
     /// `slot.unread`: a subscription for the slot's view: each item this network's notification centre holds unread notices about, with how many, an item per change, the first at subscribe.
-    WatchSlotUnread, "slot.unread", (), SlotUnread;
+    WatchSlotUnread, "slot.unread", 65, (), SlotUnread;
     /// `slot.findable`: the slot's view hands the host the rows Search matches under Items, replacing the ones it handed before.
-    SetSlotFindable, "slot.findable", SlotFindable, ();
+    SetSlotFindable, "slot.findable", 45, SlotFindable, ();
     /// `host.items`: a subscription, one item per link the host is about to open into this program: the view answers its item with `host.item`.
-    WatchItemAsks, "host.items", (), ItemAsk;
+    WatchItemAsks, "host.items", 45, (), ItemAsk;
     /// `host.item`: the item a `host.items` ask's route belongs to, in `host.showing`'s grammar. For
     /// a place a conversation sits at, it is the path that place's program names in its
     /// conversations label, the item a notice about the place is filed under. A route that names
     /// none of the program's items is answered with an empty item.
-    AnswerItem, "host.item", ItemIs, ();
+    AnswerItem, "host.item", 45, ItemIs, ();
     /// `slot.listed`: a subscription for the slot's view: the programs on this network whose notifier answers `slot.list`, an item per change, the first at subscribe.
-    WatchSlotListed, "slot.listed", (), SlotListed;
+    WatchSlotListed, "slot.listed", 45, (), SlotListed;
     /// `slot.list`: a subscription for the slot's view: the first rows of a program's list, which that program's notifier answers, an item each time they move.
-    SlotList, "slot.list", ListAsk, Listing;
+    SlotList, "slot.list", 45, ListAsk, Listing;
     /// `notify.lists`: a subscription for a notifier: each ask of its program's list opening and closing; it answers an open ask with `notify.list`, and again each time its rows move.
-    WatchListAsks, "notify.lists", (), ListAsked;
+    WatchListAsks, "notify.lists", 45, (), ListAsked;
     /// `notify.list`: a notifier's rows for an open `notify.lists` ask.
-    AnswerList, "notify.list", ListAnswer, ();
+    AnswerList, "notify.list", 45, ListAnswer, ();
     /// `slot.close`: the slot's view closes every pane of its network, in any window, that shows this item.
-    CloseSlotItem, "slot.close", SlotItem, ();
-    WatchSlotFolderListed, "slot.folder_listed", (), SlotListed;
-    SlotFolderList, "slot.folder_list", FolderAsk, FolderListing;
-    WatchFolderAsks, "notify.folder_lists", (), FolderAsked;
-    AnswerFolderList, "notify.folder_list", FolderAnswer, ();
-    WatchSlotTitled, "slot.titled", (), SlotListed;
-    SlotTitles, "slot.titles", TitleAsk, Titles;
-    WatchTitleAsks, "notify.titles", (), TitleAsked;
-    AnswerTitles, "notify.title", TitleAnswer, ();
+    CloseSlotItem, "slot.close", 45, SlotItem, ();
+    WatchSlotFolderListed, "slot.folder_listed", 48, (), SlotListed;
+    SlotFolderList, "slot.folder_list", 48, FolderAsk, FolderListing;
+    WatchFolderAsks, "notify.folder_lists", 48, (), FolderAsked;
+    AnswerFolderList, "notify.folder_list", 48, FolderAnswer, ();
+    WatchSlotTitled, "slot.titled", 48, (), SlotListed;
+    SlotTitles, "slot.titles", 48, TitleAsk, Titles;
+    WatchTitleAsks, "notify.titles", 48, (), TitleAsked;
+    AnswerTitles, "notify.title", 48, TitleAnswer, ();
     /// `slot.endings`: a subscription to which of some items of one program have ended, an item
     /// each time they move, as that program's notifier tells them. `unknown_request` before.
-    SlotEndings, "slot.endings", TitleAsk, Endings;
+    SlotEndings, "slot.endings", 56, TitleAsk, Endings;
     /// `notify.endings`: the slot's open asks of which items of this program have ended.
     /// `unknown_request` before.
-    WatchEndingAsks, "notify.endings", (), TitleAsked;
+    WatchEndingAsks, "notify.endings", 56, (), TitleAsked;
     /// `notify.ended`: a notifier's answer to an ask `notify.endings` opened.
-    AnswerEnded, "notify.ended", EndedAnswer, ();
+    AnswerEnded, "notify.ended", 56, EndedAnswer, ();
     /// `host.frame_ask`: an ask of the view that embeds this one, answered with what the embedder answers. Each ask ends once: answered by the embedder (`host.frame_answer`), or refused [`refusal::UNHEARD`] when no embedder hears it as it is asked, when its embed drops `on_ask`, or when the embedder's view goes before answering; a framed view let go ends its asks with it. A notice that wants no answer is `host.frame_tell`.
-    FrameAsk, "host.frame_ask", FrameAsking, Vec<u8>;
+    FrameAsk, "host.frame_ask", 50, FrameAsking, Vec<u8>;
     /// `host.frame_tell`: a notice to the view that embeds this one, answered by the host as it hands it on and holding nothing open: the embedder hears it as `Event::FrameAsked` with no `ask` and answers nothing. Refused [`refusal::UNHEARD`] when no embedder hears this view.
-    FrameTell, "host.frame_tell", FrameAsking, ();
+    FrameTell, "host.frame_tell", 50, FrameAsking, ();
     /// `host.frame_answer`: the embedder's answer to an ask its frame made (`Event::FrameAsked` with an `ask`), which ends that ask; an ask answered already, refused or whose frame is gone takes none.
-    FrameAnswer, "host.frame_answer", FrameAnswering, ();
+    FrameAnswer, "host.frame_answer", 50, FrameAnswering, ();
     /// `store.turn`: a subscription that IS this instance's turn on a store key, exclusive across
     /// every instance and process of its program on this device: its one item says the turn is
     /// held, and dropping it lets the turn go. `unknown_request` before.
-    StoreTurn, "store.turn", String, ();
+    StoreTurn, "store.turn", 52, String, ();
     /// `notify.change`: a notice about one attribution change to this person: the host reads the change, refuses one not to this person, files an added one under what the change names and reads away the rows filed for a withdrawn or transferred-out one. `unknown_request` before.
-    NotifyChange, "notify.change", NoticeOfChange, Delivery;
+    NotifyChange, "notify.change", 53, NoticeOfChange, Delivery;
     /// `host.read_places`: a subscription to where this person has read the conversations of the named program on this device, as the host keeps it from what conversations' views show: the first item every such place, then an item per move with the places that moved. `unknown_request` before.
-    WatchReadPlaces, "host.read_places", String, ReadPlaces;
+    WatchReadPlaces, "host.read_places", 53, String, ReadPlaces;
     /// `host.notice_counts`: a subscription to how many of this person's notices linked into each conversation of the named program are unread, as the host's notification centre keeps them while it files and reads notices: the first item every conversation with a count above 0, then an item per move with the counts that moved. `unknown_request` before.
-    WatchNoticeCounts, "host.notice_counts", String, NoticeCounts;
+    WatchNoticeCounts, "host.notice_counts", 58, String, NoticeCounts;
     /// `host.shown`: where this person has read a conversation the view draws itself, which the host keeps forward only, as it keeps a framed conversation's `conversations.shown`. `unknown_request` before.
-    TellShown, "host.shown", ReadPlace, ();
+    TellShown, "host.shown", 53, ReadPlace, ();
     /// `notify.seen_all`: the reader has seen everything this view posted itself (`notify.post`): the host marks those rows of its program read and takes down their banners. Rows filed from attribution changes and another view's rows are never touched. `unknown_request` before.
-    NotifySeenAll, "notify.seen_all", (), ();
+    NotifySeenAll, "notify.seen_all", 53, (), ();
     /// `host.key`: a subscription to this network's device key ([`KeyState`]): the state at subscribe, then an item per change, handed before the `host.session` item the same change moves. `unknown_request` before.
-    WatchKey, "host.key", (), KeyState;
+    WatchKey, "host.key", 53, (), KeyState;
     /// `slot.creatables`: every label the app's views name in their manifest's `creates` line, an item at subscribe and one per change.
-    WatchSlotCreatables, "slot.creatables", (), Creatables;
+    WatchSlotCreatables, "slot.creatables", 57, (), Creatables;
     /// `slot.create`: asks the view of a program to make one thing of a label, answered once when it is made or let go.
-    SlotCreate, "slot.create", Creatable, Created;
+    SlotCreate, "slot.create", 57, Creatable, Created;
     /// `host.create_asks`: the asks `slot.create` hands this view, an item each.
-    WatchCreateAsks, "host.create_asks", (), CreateAsk;
+    WatchCreateAsks, "host.create_asks", 57, (), CreateAsk;
     /// `host.created`: this view's one answer to an ask, which ends it.
-    AnswerCreated, "host.created", CreateAnswer, ();
+    AnswerCreated, "host.created", 57, CreateAnswer, ();
     /// `slot.showing_from`: a subscription for the slot's view: each time a pane comes to show an
     /// item, that item, what the pane showed until then, and the number of the `link.visit` that
     /// opened it ([`SlotShowingFrom`]).
-    WatchSlotShowingFrom, "slot.showing_from", (), SlotShowingFrom;
+    WatchSlotShowingFrom, "slot.showing_from", 76, (), SlotShowingFrom;
     /// `text.measure`: how big each run draws on this host, in the view's style units before the host's text scale, in the order asked. `unknown_request` before.
-    MeasureText, "text.measure", Vec<TextRun>, Vec<TextSize>;
+    MeasureText, "text.measure", 61, Vec<TextRun>, Vec<TextSize>;
     /// `op.held`: a subscription to the writes the host holds for this view's program, network and key ([`Held`]). `unknown_request` before.
-    OpHeld, "op.held", (), Held;
+    OpHeld, "op.held", 66, (), Held;
     /// `key.mls`: one `mls_keys::Call` on this device's MLS member of a program's groups, which the host holds for that program's own view; answered with the call's answer. A call that changes the member is refused `wrong_state` unless this view holds `key.mls_turn`. `unknown_request` before.
-    KeyMls, "key.mls", KeysAsk, Vec<u8>;
+    KeyMls, "key.mls", 67, KeysAsk, Vec<u8>;
     /// `key.mls_turn`: a subscription that IS this view's turn on a program's MLS member, exclusive across every view and process of this device: its one item says the turn is held, and the host saves the member as it ends. `unknown_request` before.
-    KeyMlsTurn, "key.mls_turn", String, ();
+    KeyMlsTurn, "key.mls_turn", 67, String, ();
     /// `host.framing`: a subscription for a view drawn in another's [`Node::Embed`](crate::Node::Embed): what its embedder hands it and how the embed lays the frame out ([`Framing`]), an item at subscribe and one per change. A view in a pane is handed `Framing::default()`.
-    FramingGiven, "host.framing", (), Framing;
-    WatchReadParts, "host.read_parts", Vec<ReadPart>, Vec<PartRead>;
-    StartReadDisplay, "host.start_read_display", Vec<ReadStart>, ();
-    SlotOldestUnread, "slot.oldest_unread", SlotItem, Option<String>;
-    WatchSlotItemed, "slot.itemed", (), SlotListed;
-    SlotItemsOf, "slot.items_of", TitleAsk, ItemsOf;
-    WatchItemsOfAsks, "notify.items_of", (), TitleAsked;
-    AnswerItemsOf, "notify.item_of", ItemsOfAnswer, ();
+    FramingGiven, "host.framing", 74, (), Framing;
+    WatchReadParts, "host.read_parts", 79, Vec<ReadPart>, Vec<PartRead>;
+    StartReadDisplay, "host.start_read_display", 79, Vec<ReadStart>, ();
+    SlotOldestUnread, "slot.oldest_unread", 79, SlotItem, Option<String>;
+    WatchSlotItemed, "slot.itemed", 80, (), SlotListed;
+    SlotItemsOf, "slot.items_of", 80, TitleAsk, ItemsOf;
+    WatchItemsOfAsks, "notify.items_of", 80, (), TitleAsked;
+    AnswerItemsOf, "notify.item_of", 80, ItemsOfAnswer, ();
     /// `host.navigate`: this view's step in its window's history, which the host keeps across every view in the window ([`Navigation`]). `Back` is asked at a press or key, else refused `needs_gesture`. `unknown_request` before.
-    HostNavigate, "host.navigate", Navigation, ();
+    HostNavigate, "host.navigate", 84, Navigation, ();
     /// `host.return`: a subscription to the places the host returns this view to: each a place the view named in `host.navigate`, or the empty place, its root. One waits per view: a newer one replaces one the view has not read. `unknown_request` before.
-    HostReturn, "host.return", (), Vec<u8>;
-    SetSlotTrails, "slot.trails", SlotTrails, ();
+    HostReturn, "host.return", 84, (), Vec<u8>;
+    SetSlotTrails, "slot.trails", 85, SlotTrails, ();
     /// `invite.device`: a fresh device invite to the node in hand, once (never retried); refused
     /// `invite_unsupported` by a host that holds no access info for it.
-    InviteDevice, "invite.device", (), DeviceInvite;
+    InviteDevice, "invite.device", 85, (), DeviceInvite;
     /// `host.acts`: what this view offers to run now ([`ActsOffered`]), each act under a key of the view's own that names one target and one action and is never used for another: its whole list first, then what changed. The app lists them beside its own commands in Spotlight and its gateway, under this view's network and account, and drops them when the view goes or its connection moves. A view sends it only where [`Hosted::has`] names it; `unknown_request` before.
-    OfferActs, "host.acts", ActsOffered, ();
+    OfferActs, "host.acts", 89, ActsOffered, ();
     /// `host.act_runs`: a subscription to the runs of this view's offered acts ([`ActRun`]), each handed once, to the subscription open when it was asked: a later subscription is never handed it again. `unknown_request` before.
-    WatchActRuns, "host.act_runs", (), ActRun;
+    WatchActRuns, "host.act_runs", 89, (), ActRun;
     /// `host.act_ran`: this view's one answer to a run, once its act is done or refused ([`ActRan`]). A run whose view, connection or subscription ends first reads to its asker as not confirmed, and an answer after that is dropped. `unknown_request` before.
-    AnswerActRun, "host.act_ran", ActRan, ();
+    AnswerActRun, "host.act_ran", 89, ActRan, ();
     /// `slot.doorless`: a subscription for the slot's view: the programs on `slot.rail` whose view declares no door of its own (`manifest::doorless`), which a link opens and no list of doors shows, an item per change, the first at subscribe. `unknown_request` before.
-    WatchSlotDoorless, "slot.doorless", (), SlotDoorless;
+    WatchSlotDoorless, "slot.doorless", 90, (), SlotDoorless;
     /// `link.catch`: [`CatchAsk::url`], an `https://` page, handed to the system browser as
     /// `link.visit` hands one, once the host listens at [`CatchAsk::back`], a loopback `http://`
     /// address with a port on this computer; the first request to `back`'s path is answered with
@@ -2724,15 +2736,15 @@ methods! {
     /// it over and the older is refused `host_fault`; a view's catches end with it. A host that
     /// cannot listen on this computer (a phone, the web) and one older than it answer
     /// `unknown_request`.
-    LinkCatch, "link.catch", CatchAsk, String;
+    LinkCatch, "link.catch", 91, CatchAsk, String;
     /// `notify.told`: `notify.change` of a [`NoticeTold`], which tells a notice another device received apart from one the person read. A view sends it where [`Hosted::has`] names it. `unknown_request` before.
-    NotifyTold, "notify.told", NoticeTold, Delivery;
+    NotifyTold, "notify.told", 94, NoticeTold, Delivery;
     /// `host.reads_owed`: a subscription to what this device read that the account's record does not hold yet ([`ReadsOwed`]), an item at subscribe and one per change. Marks past a page follow as those of the page are told. Any program's notifier may ask, which is how a network says who carries its people's reads: one carries at a time on a network, a later subscription takes the seat and the earlier one ends refused `unknown_request`, as one asked by a view that is no notifier is, and before.
-    WatchReadsOwed, "host.reads_owed", (), ReadsOwed;
+    WatchReadsOwed, "host.reads_owed", 94, (), ReadsOwed;
     /// `host.reads_taken`: marks the account's record holds. The host joins each with this device's own, reads the notices they pass and takes their banners down; a mark this device read past stays owed. Answered once they are kept, and only to the notifier whose `host.reads_owed` stands: `unknown_request` to any other.
-    TakeReads, "host.reads_taken", ReadsTaken, ();
+    TakeReads, "host.reads_taken", 94, ReadsTaken, ();
     /// `host.reads_told`: owed marks, sealed. The host itself writes the one op that keeps them, the notifications role's `Read`, and signs it as this person, only for marks it owes: no view or notifier names the program, the op or what else it says. Answered once a block carries it, with whether there was anything to tell; refused as that op is, `stale` where another device told of one of the places since: take that in, and tell again. Answered to whom `host.reads_taken` is.
-    TellReads, "host.reads_told", Vec<SealedMark>, bool;
+    TellReads, "host.reads_told", 94, Vec<SealedMark>, bool;
     /// `op.farewell`: the one op the host sends for this view once it goes, however it goes: its
     /// pane or window closed, another key seated, the view stopped, the app quit. New code that takes
     /// the view's place takes its farewell over, to replace, take back or leave for when it goes
@@ -2746,7 +2758,7 @@ methods! {
     /// person did since. A device that never runs again says nothing, so a program still has to bear
     /// a person who never said goodbye. A host of an older app sends nothing after a crash.
     /// `unknown_request` before.
-    OpFarewell, "op.farewell", Option<Call>, ();
+    OpFarewell, "op.farewell", 95, Option<Call>, ();
     /// `host.card`: puts how far along one of this view's own things is on the device's lock screen
     /// ([`CardAsk`]), and keeps it moving with the app closed until the thing is over, the person
     /// takes it off, or `host.card_lower`. Honoured at a press or key, else `needs_gesture`; answered
@@ -2754,23 +2766,23 @@ methods! {
     /// `host_fault` with why where it could not be put up or kept moving. Up already, it stays.
     /// A device with no such cards, and a host older than this, do not list it in `host.methods`,
     /// where a view looks before it offers one, and answer `unknown_request`.
-    RaiseHostCard, "host.card", CardAsk, ();
+    RaiseHostCard, "host.card", 97, CardAsk, ();
     /// `host.card_lower`: takes this view's card of that link path off; one that is not up is off
     /// already. `unknown_request` as `host.card`.
-    LowerHostCard, "host.card_lower", Vec<String>, ();
+    LowerHostCard, "host.card_lower", 97, Vec<String>, ();
     /// `host.cards`: a subscription to the link paths of this view's cards that are up on this
     /// device, all of them an item, the first at subscribe. Listed and `unknown_request` as
     /// `host.card`.
-    WatchHostCards, "host.cards", (), Vec<Vec<String>>;
-    HostHaptic, "host.haptic", Haptic, ();
-    HostFelt, "host.felt", Haptic, bool;
-    FileShrink, "file.shrink", ShrinkPicture, Vec<[u8; 4]>;
+    WatchHostCards, "host.cards", 97, (), Vec<Vec<String>>;
+    HostHaptic, "host.haptic", 97, Haptic, ();
+    HostFelt, "host.felt", 97, Haptic, bool;
+    FileShrink, "file.shrink", 97, ShrinkPicture, Vec<[u8; 4]>;
     /// `slot.choices`: a subscription for the slot's view: what the person chose about the app itself and finds on each of their devices ([`Choices`]), each thing once and none they never chose, an item at subscribe and one per change. The view keeps them where their other devices read them. `unknown_request` before.
-    WatchSlotChoices, "slot.choices", (), Choices;
+    WatchSlotChoices, "slot.choices", 98, (), Choices;
     /// `slot.choices_taken`: what the person's devices keep of them. The host takes each choice made after its own ([`Choice::is_later_than`]) of a thing it knows and in words it reads, and leaves the rest. `unknown_request` before.
-    TakeChoices, "slot.choices_taken", Choices, ();
+    TakeChoices, "slot.choices_taken", 98, Choices, ();
     /// `host.before`: a subscription to whether the window holds a visit before the one this view stands in, in whichever view it was, an item at subscribe and one per change. True, `Back` returns there; false, there is nowhere to return to, and a page of the view is left for the page under it. `unknown_request` before.
-    HostBefore, "host.before", (), bool;
+    HostBefore, "host.before", 101, (), bool;
     /// `link.page`: what the web page at an `https://` address says of itself, in its Open Graph tags,
     /// read from this device as opening it reads it, but with nothing of the person's: no cookie, no
     /// account, no word of which network or view asks. Only an address the person's own hand gave this
@@ -2782,15 +2794,15 @@ methods! {
     /// no title, or is one only this device or its own network reaches. A device that reads no page
     /// (the web) and a host older than this do not list it in `host.methods`, and answer
     /// `unknown_request`.
-    LinkPage, "link.page", String, Option<LinkedPage>;
+    LinkPage, "link.page", 107, String, Option<LinkedPage>;
     /// `spotlight.found`: a subscription for the view the person picked to lay out the app's search window ([`Capability::Spotlight`]): what they typed and what was found for it ([`SpotlightFound`]), an item at subscribe and one per change, each whole. The view orders and groups the rows and places each with a [`crate::Node::SpotlightRow`]. The host draws them and runs one only as the person presses it, or presses Enter, which takes the first the view placed until they move from it. `unknown_request` before.
-    WatchSpotlightFound, "spotlight.found", (), SpotlightFound;
+    WatchSpotlightFound, "spotlight.found", 108, (), SpotlightFound;
     /// `op.out`: whether the write this view asked as request `id` (`op.submit`, `op.bulk`) is on its
     /// way. Answered once: `true` as soon as nothing is left to ask the person about it, at once where
     /// nothing was; `false` where it ended before that, as one they declined does, and for a request
     /// that is no write under way. A view that says in words that something is being done says it from
     /// `true` on, never while the person still decides. `unknown_request` before.
-    OpOut, "op.out", u64, bool;
+    OpOut, "op.out", 113, u64, bool;
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how

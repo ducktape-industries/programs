@@ -666,7 +666,7 @@ fn pack(cx: &TestAppContext, lists: Lists) {
         let kinds: Vec<String> = kinds.filter(|kind| kind != ChainPacked::KIND).collect();
         cx.host().handle::<HostMethods>(move |()| {
             Ok(Hosted {
-                level: view::wire::WIRE_LEVEL - 1,
+                level: 100,
                 kinds: kinds.clone(),
             })
         });

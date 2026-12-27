@@ -65,7 +65,7 @@ fn an_app_from_before_the_cards_is_asked_for_none_and_not_said_to_be_old() {
     ];
     let kinds = ALL.iter().filter(|kind| !of_cards.contains(kind));
     let before = Hosted {
-        level: view::wire::WIRE_LEVEL - 1,
+        level: 96,
         kinds: kinds.map(|kind| (*kind).to_owned()).collect(),
     };
     cx.host().handle::<HostMethods>(move |_| Ok(before.clone()));

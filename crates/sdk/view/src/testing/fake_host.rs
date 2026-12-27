@@ -230,7 +230,7 @@ impl FakeHost {
         self.0.borrow_mut().press_is_spent = true;
     }
 
-    pub(super) fn refuse_unlisted(&self, hosted: &methods::Hosted) {
+    pub fn refuse_unlisted(&self, hosted: &methods::Hosted) {
         let refused = |request: &Request| {
             let message = format!("unknown request `{}`", request.kind);
             Some(Event::Response {

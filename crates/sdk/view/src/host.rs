@@ -787,14 +787,14 @@ impl Host {
     pub(crate) fn lacked(&self) -> Vec<String> {
         let registry = self.registry.borrow();
         let unlisted = |kind: &&String| match &registry.hosted {
-            Some(hosted) => hosted.level < crate::wire::WIRE_LEVEL && !hosted.has(kind),
+            Some(hosted) => hosted.is_older_than(kind),
             None => kind.as_str() == <methods::HostMethods as Method>::KIND,
         };
-        let older = registry
+        let reads_other_bodies = registry
             .hosted
             .as_ref()
-            .is_some_and(|hosted| hosted.level < crate::wire::WIRE_LEVEL);
-        let misread = registry.misread.iter().filter(|_| older);
+            .is_some_and(|hosted| hosted.level < crate::wire::BODIES_LEVEL);
+        let misread = registry.misread.iter().filter(|_| reads_other_bodies);
         registry
             .unknown
             .iter()

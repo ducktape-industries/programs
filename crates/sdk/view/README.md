@@ -2209,7 +2209,7 @@ view in `VIEWS`, runs `wasm-opt`, checks the ABI and prints the size;
 proves no view reaches a crate in `VIEW_FORBIDDEN`. Wire bytes are
 held by `view-wire/tests/golden.rs` against main's build on forge's merge line:
 `gates.toml#tests` runs it at main with `WIRE_GOLDEN_OUT` set, which writes the
-samples (`frame.bin`, `methods.bin`, `units.json`), then among the change's tests with
+samples (`frame.bin`, `methods.bin`, `units.json`, `level.bin`), then among the change's tests with
 `WIRE_GOLDEN_BASE` naming them, and fails when a method's sampled bytes move or main's
 frame reads otherwise. No sample's bytes are committed. The shape, `schema.txt`, is committed, since deploy checks
 read it at the commit an app pins, and is regenerated with `WIRE_GOLDEN_WRITE=1`.
@@ -2326,7 +2326,9 @@ with `#[serde(default)]`; a variant at its enum's end; a method; a manifest
 line. Nothing that crosses is moved or retyped, and the merge line holds every
 change to it against main's build (above). An append sets `WIRE_LEVEL` one past
 the level main has as it lands, and no two share one: an app may pin the commit
-between them, and says that level without knowing the later append.
+between them, and says that level without knowing the later append. A method
+says that level right after its kind in `methods!` (`methods::since`), and the
+same test fails for a new one whose level main has already.
 
 Each side reads what the other appended. The reader (`view-wire`
 `codec/read.rs`) steps over a struct's fields and a sparse struct's keys it
@@ -2397,9 +2399,10 @@ kind, and fall back on `unknown_request`.
 
 The first time the host refuses a request `unknown_request`, the SDK asks
 `host.methods` once. When the host refuses that too (a host before wire levels),
-or does not list the refused kind while its level is below the view's, the
-view has asked for something the host lacks, and from then on the SDK draws
-one line above the view's root:
+or was built before the refused kind came (`Hosted::is_older_than`: it does not
+list the kind, and its level is below `methods::since` of it), a newer app would
+answer what this one does not, and from then on the SDK draws one line above the
+view's root:
 "This app is older than this view. Update the app to see everything.", a
 status with a close button named "Dismiss". Closed, it stays closed for this
 host's level and the view's own (`WIRE_LEVEL`): where the view declares
@@ -2409,11 +2412,22 @@ draws nothing, and a host or a view of another level draws it again; a view
 that declares no `store` keeps it closed for its run. A refusal of a kind the
 host lists is that request's own (no reader's account
 to show), and a host whose level is below the view's says nothing while the
-view asks for nothing it lacks. A host at the view's level or above that
-does not list a kind has none of it on its platform (a phone or a web page
-floats no pane, so `host.placement` is neither listed nor answered): no line,
-and the view's own `unknown_request` handling stands. A view no host refused
-asks nothing more.
+view asks for nothing it lacks. A kind that came at the host's level or before
+it, and that the host does not list, is one its device has none of (a phone or a
+web page floats no pane, so `host.placement` is neither listed nor answered) or
+the place the view stands in (a view in a pane is told no `slot.*`): no line,
+however far the app is behind the view, and the view's own `unknown_request`
+handling stands. A kind newer than the app draws the line on
+every device, for an app from before a kind cannot say which devices will have
+it: a view that can do without one asks `Hosted::has` first. A request refused
+`malformed_request`, or an answer the view cannot read, is the app's age only on a
+host below level 95 (`BODIES_LEVEL`), which has other bodies. From 95 on the host
+read the request and could not act on it (`file.shrink` of blobs that hold no
+picture), and a newer app could not either: no line. A variant appended to a
+request since is refused the same way by a host that does not know it, so a view
+sends one only where `Hosted` says the host takes it (`Hosted::takes_in`,
+`Hosted::puts_offered`).
+A view no host refused asks nothing more.
 
 What still needs a new app: a new ability of the host's own (a method it
 answers, a node it draws, a style it applies, an event it makes). The view
@@ -2451,7 +2465,8 @@ its root.
 `FakeHost` (`src/testing/fake_host.rs`) that answers by a request's shape.
 An ask waits for its answer, so a test says what comes back:
 `handle::<Method>`, `refuse`, or `never` for one that stays out; an ask
-nothing answers fails the test, naming it. `runs(&[program])` answers which
+nothing answers fails the test, naming it. `refuse_unlisted(&hosted)` refuses every kind that
+`Hosted` leaves out, as the app does where it does not list one. `runs(&[program])` answers which
 programs the network runs, for a view that asks through `Running`, and tells
 its followers when it is called again. `runs_no_bulk()` makes it a network at a
 protocol before `Version::Bulk`, and answers the words a view says of that. `spends_the_press()` has the

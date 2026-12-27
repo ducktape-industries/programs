@@ -58,16 +58,16 @@ pub struct CatalogCode {
 
 methods! {
     also: [];
-    LinkOpen, "link.open", String, ();
-    LinkOpenFrom, "link.open_from", LinkFrom, ();
-    LinkWindow, "link.window", String, ();
-    LinkPane, "link.pane", String, ();
-    OpCatalogPut, "op.catalog_put", CatalogPut, ();
-    OpCorePut, "op.core_put", String, ();
-    HostId, "host.id", String, String;
-    FrameGiven, "host.framed", (), Framed;
-    WatchSlotShowing, "slot.showing", (), SlotShowing;
-    SoundPlay, "sound.play", SaveFile, ();
+    LinkOpen, "link.open", 1, String, ();
+    LinkOpenFrom, "link.open_from", 76, LinkFrom, ();
+    LinkWindow, "link.window", 1, String, ();
+    LinkPane, "link.pane", 18, String, ();
+    OpCatalogPut, "op.catalog_put", 28, CatalogPut, ();
+    OpCorePut, "op.core_put", 96, String, ();
+    HostId, "host.id", 1, String, String;
+    FrameGiven, "host.framed", 50, (), Framed;
+    WatchSlotShowing, "slot.showing", 54, (), SlotShowing;
+    SoundPlay, "sound.play", 12, SaveFile, ();
 }
 
 /// An ask turned into the name the other side knows it by.

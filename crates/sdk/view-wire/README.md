@@ -39,6 +39,13 @@ is kept or added because it may be wanted one day.
 What moves is named by when it does, never by how it looks on one screen ([Movement](#movement)): a
 new look is a pose, a curve or a field of the when it plays at.
 
+A method enters with the wire level it came at, right after its kind in `methods!`. An app of a lower
+level is then said to be old where a view asks for the kind, and an app of that level or a later one
+that does not list it never is: its device has none, or the place the view stands in
+([view](../view/README.md), "A host built at another commit"). A variant appended to a request enters
+with what `Hosted` says of it (`Hosted::takes_in`), which a view asks before it sends one: a host that
+does not know it refuses the request `malformed_request`, and nothing there says the app is old.
+
 The tables under "What a view asks" hold every name of `methods::ALL`, the one under "Names that went"
 every name of `methods::former::ALL`, and the one under "Names nothing took over" every name of
 `methods::GONE`; a test refuses a name in the code without its row, and a row without its name.
