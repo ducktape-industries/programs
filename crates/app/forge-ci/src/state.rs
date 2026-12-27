@@ -1,6 +1,7 @@
 //! What forge-ci keeps: the repositories it is turned on for, each run and each check as one row of
 //! its own shape, and the indexes that find them.
 use ::program::{Error, ExecCtx, Principal, QueryCtx, code, corrupt, not_found};
+use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use forge_ci_contract::runner::{CheckOutput, Input, Keep};
 use forge_ci_contract::{Enrolment, Event, Need, State};
@@ -55,7 +56,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
 ];
 
 /// One workflow file run for one event, with everything read when it started; once started itself,
-/// one that `goes_on` keeps its line beside a newer run.
+/// one that `goes_on` keeps its line beside a newer run. `awaited`: its file says someone waits on
+/// what a push of it makes.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct RunRow {
     pub(crate) id: u64,
@@ -72,6 +74,7 @@ pub(crate) struct RunRow {
     pub(crate) goes_on: bool,
     pub(crate) cache: Option<Cached>,
     pub(crate) jobs: Vec<Job>,
+    pub(crate) awaited: Later<bool>,
 }
 
 /// A call that asked for checks: what they are of, in words and as an address, and how many of the

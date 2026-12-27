@@ -410,6 +410,20 @@ fn latest_replaces_started_queued_and_waiting_jobs_but_not_a_dispatchs() {
 }
 
 #[test]
+fn a_pushs_check_goes_ahead_only_where_its_file_says_someone_waits_on_it() {
+    let awaited = BUILD.replace("[on]", "[on]\nawaited = true");
+    for (file, ahead) in [(BUILD, false), (awaited.as_str(), true)] {
+        let mut world = World::new();
+        world.main_with(file);
+        let offers = world.offered(MAC.1);
+        let turns: Vec<(bool, bool)> = (offers.iter())
+            .map(|offer| (offer.ahead, offer.first.0))
+            .collect();
+        assert_eq!(turns, [(ahead, false)]);
+    }
+}
+
+#[test]
 fn a_supersede_no_rule_names_is_read_as_none() {
     let mut world = World::new();
     let never = BUILD.replace("[on]", "[on]\nsupersede = 'never'");

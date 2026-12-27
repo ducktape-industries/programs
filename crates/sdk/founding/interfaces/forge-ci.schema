@@ -2657,6 +2657,10 @@
               [
                 "jobs",
                 "Vec<Job>"
+              ],
+              [
+                "awaited",
+                "Later<bool>"
               ]
             ]
           }

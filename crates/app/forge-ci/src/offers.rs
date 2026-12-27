@@ -192,7 +192,7 @@ pub(crate) fn offer_of(
             line: format!("{name} {}", cache.branch),
             writes: cache.writes,
         },
-        ahead: !matches!(run.event, Event::Push { .. }),
+        ahead: run.awaited.0 || !matches!(run.event, Event::Push { .. }),
         first: Later(matches!(run.event, Event::Merge { .. })),
     })
 }

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, Principal, QueryCtx, wrong_state};
+use abi::open::Later;
 use forge_ci_contract::runner::{From, Input};
 use forge_ci_contract::{Event, State};
 use forge_contract::{CheckState, Watched};
@@ -343,6 +344,7 @@ fn stored(
         goes_on: may_go_on && !takes_its_line_whole,
         cache,
         jobs,
+        awaited: Later(parsed.is_some_and(|parsed| parsed.awaited)),
     };
     RUNS.put(ctx, &run.id, &run);
     RUNS_OF_EVENT.insert(ctx, &(run.repo.clone(), abi::encode(&run.event), run.id));

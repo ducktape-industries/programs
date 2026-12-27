@@ -148,6 +148,7 @@ the commit's status `<file>` is `Errored`, and `Runs` of the event answers why.
 | `dispatch` | a `Dispatch` of forge's with an event type it names |
 | `trigger` | `Trigger { repo, commit }`; true unless set false |
 | `supersede` | `"latest"`: a push or dispatch of the file ends its older runs at once, even started ones. `"waiting"`: it waits for the one that goes to end, so one run of the file goes at a time (see Runs). Any other text is the default |
+| `awaited` | true where someone waits on what a push of the file makes, as the readers of a release each push builds do: its checks go with those of a change. Unless set, a push's checks go behind them all |
 
 A push, a dispatch and a trigger read the files at the run's commit. A change's run (`Opened`,
 `Updated`) reads them as merging the change into its target would leave them, so its steps may be
@@ -266,7 +267,7 @@ holds:
 | `keep` | the files folder its log goes in, as `log` |
 | `outputs` | where what it leaves in `OUT` goes: files under `keep`'s `out`, named in no report, or a blob each, of this kind, named in its report |
 | `cache` | the line of build state it starts from, and whether a pass writes it |
-| `ahead` | whether someone waits on it: a merge line, whoever is to merge the change it checks, or whoever asked for its run by a dispatch or a trigger. It goes before a push's check, which nothing waits on; a rerun is its run's again |
+| `ahead` | whether someone waits on it: a merge line, whoever is to merge the change it checks, whoever asked for its run by a dispatch or a trigger, or, for a push, those its file says do (`awaited`). It goes before any other push's check, which nothing waits on; a rerun is its run's again |
 | `first` | whether a merge line waits on it, and with it every change behind. It goes before the other checks that are `ahead` |
 
 An offer, like each row forge-ci answers, stands in an `Open`, so it can gain a field at its end and

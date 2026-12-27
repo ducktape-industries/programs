@@ -47,6 +47,8 @@ struct On {
     trigger: bool,
     supersede: Option<String>,
     #[serde(default)]
+    awaited: bool,
+    #[serde(default)]
     dispatch: Vec<String>,
 }
 
@@ -127,6 +129,7 @@ impl StartedRun {
 
 pub(crate) struct Workflow {
     pub(crate) started_run: StartedRun,
+    pub(crate) awaited: bool,
     pub(crate) name: Option<String>,
     pub(crate) notify: Option<Notify>,
     push: Vec<String>,
@@ -182,6 +185,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
     let names = |event: &str| file.on.change.iter().any(|named| named == event);
     Ok(Workflow {
         started_run: StartedRun::named(file.on.supersede.as_deref()),
+        awaited: file.on.awaited,
         name: file.name,
         notify: file.notify,
         opened: names("opened"),
