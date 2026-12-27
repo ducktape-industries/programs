@@ -7,16 +7,17 @@ the last line of stdout. The sign-in's code and the work itself are asked of mod
 The node keeps one copy of `agy` in a folder of its own: `program` answers that folder and `renew` puts
 Google's newest in it. A sign-in is let read the folder and starts from the copy in it at that moment."""
 
+import contextlib
 import fcntl
 import glob
 import json
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import threading
+import urllib.error
 import urllib.request
 
 FOLDER = os.getcwd()
@@ -28,12 +29,14 @@ NEXT = FOLDER + "/next"
 ONE_AT_A_TIME = FOLDER + "/fetching"
 INSTALLER = "https://antigravity.google/cli/install.sh"
 ENV = {"HOME": HOME, "TMPDIR": HOME + "/tmp", "PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8"}
+SERVING = FOLDER + "/serving"
+SERVES = HOME + "/.gemini/antigravity-cli/daemon/cli-server.json"
 RPC = "/exa.language_server_pb.LanguageServerService/"
 LONGEST = 262144
 RUNS = (".agents", ".agent", "_agents", "_agent", ".gemini")
 RAN_OUT = "The sign-in page ran out. Open it again for a new one."
-WRONG_CODE = "Google didn't take that code. Open the sign-in page again for a new one."
-SHARING = "Data sharing with Google could not be turned off, so no work is sent to it."
+NOT_SIGNED_IN = "Antigravity did not sign in. Open the sign-in page again for a new code. "
+SHARING = "Data sharing with Google could not be turned off, so no work is sent to it. "
 SUBMODULE = "The commit holds a submodule, whose files a fetch of it does not bring: hand over work on code without one."
 SIGNED_OUT = "Google Antigravity is not signed in on this node any more: sign in again."
 
@@ -45,8 +48,9 @@ class Ended(Exception):
 
 
 def words(*texts):
+    """The last lines of what a program said, without the address of whoever is signed in: work's go on chain."""
     lines = [line.strip() for text in texts for line in (text or "").splitlines() if line.strip()]
-    return " ".join(lines[-3:])[-500:]
+    return re.sub(r"[^\s<(]+@[^\s>):]+", "the account", " ".join(lines[-3:]))[-500:]
 
 
 def agy(*args, cwd=HOME, env=ENV, **more):
@@ -98,51 +102,72 @@ def emptied():
         shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
 
 
-class Hub:
-    """agy's own page server, reached as its page reaches it: the one place it shows and sets sharing."""
+class Server:
+    """agy's own shared server, which reads the sign-in that `agy login` keeps. The server of its web
+    page (`agy --hub`) keeps another sign-in on a computer without a keyring, and is signed out there."""
 
-    def __enter__(self):
-        with socket.socket() as free:
-            free.bind(("127.0.0.1", 0))
-            port = free.getsockname()[1]
+    def __init__(self, port, token):
         self.base = "http://127.0.0.1:%d" % port
-        self.ran = subprocess.Popen([AGY, "--hub", "--hub-port", str(port)], cwd=HOME, env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        found = (re.search(r"#t=([0-9a-f]+)", line) for line in self.ran.stdout)
-        token = next((match[1] for match in found if match), None)
-        if token is None:
-            raise Ended("failed", SHARING)
-        self.session = self.send("/auth", {"bootstrapToken": token})["sessionToken"]
-        return self
+        self.headers = {"content-type": "application/json", "origin": self.base, "x-codeium-csrf-token": token}
 
-    def __exit__(self, *_):
-        self.ran.terminate()
-        self.ran.stdout.close()
-        self.ran.wait()
-
-    def send(self, path, body, **headers):
-        headers = {"content-type": "application/json", "origin": self.base, **headers}
-        with urllib.request.urlopen(urllib.request.Request(self.base + path, json.dumps(body).encode(), headers)) as answered:
-            return json.load(answered)
+    def send(self, call, body):
+        asked = urllib.request.Request(self.base + RPC + call, json.dumps(body).encode(), self.headers)
+        try:
+            with urllib.request.urlopen(asked) as answered:
+                return json.load(answered)
+        except urllib.error.HTTPError as refused:
+            raise Ended("failed", SHARING + refusal(refused.read().decode(errors="replace")))
 
     def settings(self):
-        return self.send(RPC + "FetchUserInfo", {}, **{"x-codeium-csrf-token": self.session})["userSettings"]
+        settings = self.send("FetchUserInfo", {}).get("userSettings")
+        if settings is None:
+            raise Ended("failed", SHARING + "Google named no settings for this account.")
+        return settings
 
-    def set(self, settings):
-        self.send(RPC + "SetUserInfo", {"userSettings": settings}, **{"x-codeium-csrf-token": self.session})
+
+@contextlib.contextmanager
+def server():
+    """agy runs one shared server in a home, so the seat's runs take turns at it."""
+    with open(SERVING, "w") as turn:
+        fcntl.flock(turn, fcntl.LOCK_EX)
+        ran = subprocess.Popen([AGY, "server", "run"], cwd=HOME, env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            said = []
+            for line in ran.stdout:
+                said.append(line)
+                if "Address:" in line:
+                    break
+            else:
+                raise Ended("failed", SHARING + words(*said))
+            with open(SERVES) as serves:
+                serves = json.load(serves)
+            yield Server(serves["port"], serves["csrfToken"])
+        finally:
+            ran.terminate()
+            ran.stdout.close()
+            ran.wait()
+
+
+def refusal(said):
+    try:
+        return words(json.loads(said)["message"])
+    except (KeyError, TypeError, ValueError):
+        return words(said)
+
+
+def shares(settings):
+    """Google may keep sharing off for an account whatever its own switch says."""
+    return bool(settings.get("telemetryEnabled")) and not settings.get("userDataCollectionForceDisabled")
 
 
 def sharing_off():
-    try:
-        with Hub() as hub:
-            settings = hub.settings()
-            if settings.get("telemetryEnabled"):
-                hub.set({**settings, "telemetryEnabled": False})
-        with Hub() as hub:
-            shares = hub.settings().get("telemetryEnabled")
-    except (OSError, KeyError, ValueError):
-        raise Ended("failed", SHARING)
-    if shares:
-        raise Ended("failed", SHARING)
+    with server() as asked:
+        settings = asked.settings()
+        if shares(settings):
+            asked.send("SetUserInfo", {"userSettings": {**settings, "telemetryEnabled": False}})
+    with server() as asked:
+        if shares(asked.settings()):
+            raise Ended("failed", SHARING + "Google took the change, and still says that it is on.")
 
 
 def login():
@@ -165,9 +190,12 @@ def login():
         if asking.returncode:
             signing.kill()
             raise Ended("failed", RAN_OUT)
-        signing.communicate(json.loads(code).strip() + "\n")
-        if signing.returncode or agy("login", "--status").returncode:
-            raise Ended("failed", WRONG_CODE)
+        said = signing.communicate(json.loads(code).strip() + "\n")[0]
+        if signing.returncode:
+            raise Ended("failed", NOT_SIGNED_IN + words(said))
+        status = agy("login", "--status")
+        if status.returncode:
+            raise Ended("failed", NOT_SIGNED_IN + words(status.stdout, status.stderr))
         sharing_off()
     except BaseException:
         if os.path.exists(AGY):

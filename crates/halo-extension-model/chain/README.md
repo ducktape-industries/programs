@@ -87,7 +87,8 @@ a patch, and each step it was not let take (`handed::Done`).
   The node keeps one copy for every sign-in to start from, so a page opens without waiting for that
   download, and fetches Google's newest over it after each page it opened.
 - Data sharing with Google is turned off and read back before a sign-in counts and before each run;
-  where that fails, nothing is sent.
+  where that fails, nothing is sent and the refusal quotes Google's reason. It is asked of `agy server`,
+  which reads the sign-in `agy login` keeps: `agy --hub` keeps its own on a computer without a keyring.
 - `agy` reads and edits files and runs no command, so nothing handed over can print the sign-in that
   stands beside it. For the same reason the code arrives without `.agents` and its like, whose hooks
   `agy` would run, with its links as plain files, and not at all where it holds a submodule.
