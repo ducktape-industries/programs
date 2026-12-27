@@ -96,6 +96,8 @@ pub enum Route {
     Folder(String),
     /// one file, by path
     File(String),
+    /// what a link or the window's history leads to, by path, not yet read to be a folder or a file
+    Linked(String),
     /// every snapshot, newest first
     History,
     /// one snapshot, by its id, and what it changed
@@ -113,7 +115,7 @@ impl Route {
 
     pub(crate) fn path(&self) -> String {
         match self {
-            Route::Folder(path) | Route::File(path) => path.clone(),
+            Route::Folder(path) | Route::File(path) | Route::Linked(path) => path.clone(),
             Route::Places | Route::History | Route::Snapshot(_) => String::new(),
         }
     }
@@ -121,8 +123,10 @@ impl Route {
     pub(crate) fn visit(&self) -> String {
         match self {
             Route::Places => String::new(),
-            Route::Folder(path) if path == ROOT => ROOT.to_owned(),
-            Route::Folder(path) | Route::File(path) => path.trim_start_matches('/').to_owned(),
+            Route::Folder(path) | Route::Linked(path) if path == ROOT => ROOT.to_owned(),
+            Route::Folder(path) | Route::File(path) | Route::Linked(path) => {
+                path.trim_start_matches('/').to_owned()
+            }
             Route::History => HISTORY_VISIT.to_owned(),
             Route::Snapshot(id) => format!("{SNAPSHOT_VISIT}{}", abi::hex(id.digest())),
         }
@@ -144,7 +148,7 @@ impl Route {
         match self {
             Route::Folder(path) => Some(path),
             Route::File(path) => Some(parent_of(path)),
-            Route::Places | Route::History | Route::Snapshot(_) => None,
+            Route::Linked(_) | Route::Places | Route::History | Route::Snapshot(_) => None,
         }
     }
 
@@ -166,7 +170,7 @@ impl Route {
     }
 
     pub(crate) fn in_the_open(&self, view: &Files) -> Route {
-        let (Route::Folder(path) | Route::File(path)) = self else {
+        let (Route::Folder(path) | Route::File(path) | Route::Linked(path)) = self else {
             return self.clone();
         };
         let clear = view.clear_to(path);

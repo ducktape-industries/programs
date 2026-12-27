@@ -381,6 +381,59 @@ fn the_route_here_opens_this_nodes_pane() {
     assert!(cx.find("nodes-this").is_some(), "{:?}", cx.texts());
 }
 
+fn here_on_a_phone(cx: &mut TestAppContext) {
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    cx.open::<Nodes>();
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    routes.send("here".into());
+    cx.run_until_parked();
+    assert!(cx.find("nodes-page").is_none(), "no list on the way");
+    assert_eq!(cx.interactivity("nodes-here").page, Some(1));
+}
+
+#[test]
+fn on_a_phone_the_route_here_opens_this_nodes_page_and_no_list_on_the_way() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    respond(&mut cx);
+    cx.host().never::<ChainStatus>();
+    here_on_a_phone(&mut cx);
+    cx.host().handle::<ChainStatus>(|()| Ok(status()));
+    cx.host().answer_held::<ChainStatus>();
+    cx.run_until_parked();
+    assert!(cx.find("nodes-this").is_some(), "{:?}", cx.texts());
+    assert_eq!(cx.interactivity("nodes-picked").page, Some(1));
+}
+
+#[test]
+fn a_status_refused_to_the_route_here_says_why_there_and_back_leads_to_the_list() {
+    for goes_back in [true, false] {
+        let mut cx = TestAppContext::new();
+        node(&mut cx);
+        respond(&mut cx);
+        cx.host().never::<ChainStatus>();
+        here_on_a_phone(&mut cx);
+        cx.host()
+            .refuse::<ChainStatus>("unavailable", "the node is catching up");
+        cx.host().answer_held::<ChainStatus>();
+        cx.run_until_parked();
+        assert!(
+            cx.find("nodes-status-refused").is_some(),
+            "{:?}",
+            cx.texts()
+        );
+        cx.host().handle::<ChainStatus>(|()| Ok(status()));
+        match goes_back {
+            true => cx.simulate_back(),
+            false => cx.simulate_click("nodes-status-retry"),
+        }
+        cx.run_until_parked();
+        assert_eq!(cx.find("nodes-page").is_some(), goes_back);
+        assert_eq!(cx.find("nodes-this").is_some(), !goes_back);
+    }
+}
+
 #[test]
 fn loading_waits_for_the_host() {
     let mut cx = TestAppContext::new();

@@ -283,6 +283,9 @@ it opens that change), `<repo>/<path>` on the default branch, or
 commit. A ref with `/` in it is asked for by every name its path may begin with
 (`RefsNamed`): the longest run of whole segments that names a branch (else a tag) wins,
 and a first segment of the repository's oid length in lowercase hex is a commit.
+Until those are read the link is a place of its own (`Nav::linked`), one visit from the press on: on a
+phone a page named for the file, with no depth, since the ref decides how many folders the file is in,
+and with why and a way to ask again where they are refused.
 A ref that names nothing says the branch doesn't exist (it may have merged) and
 offers the same path on the default branch, split where the default branch's
 root holds the path's first name.

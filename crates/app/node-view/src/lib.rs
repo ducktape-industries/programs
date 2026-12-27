@@ -85,6 +85,8 @@ pub(crate) enum Pick {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Screen {
     Nodes,
+    /// This node, by a link, until its status says which it is.
+    Here,
     Picked(Pick),
     Storage(storages::Page),
 }
@@ -195,6 +197,9 @@ impl Nodes {
 
     pub(crate) fn pages(&self) -> Pages<Screen> {
         let mut pages = Pages::root(Screen::Nodes);
+        if self.here & !self.opened {
+            pages.push(Screen::Here);
+        }
         if self.opened {
             pages.push(Screen::Picked(self.pick.clone()));
         }
@@ -231,6 +236,7 @@ impl Nodes {
         }
         self.here = route == "here";
         self.pick_here(cx);
+        cx.notify();
     }
 
     fn pick_here(&mut self, cx: &mut Context<Self>) {
@@ -254,6 +260,7 @@ impl Nodes {
     }
 
     pub(crate) fn close_page(&mut self) {
+        self.here = false;
         let Some(page) = self.open() else {
             self.opened = false;
             return;

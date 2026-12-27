@@ -161,6 +161,8 @@ pub enum Nav {
         SharedString,
         EventListener<ClickEvent>,
     ),
+    /// A page a link is on its way to, how far over the root not known yet: it has a Back, no depth.
+    Arriving(EventListener<ClickEvent>),
     /// A page under another with no Back of its own (the Expo `Header`
     /// with neither `back` nor `root`, `Header.tsx:16`, `:23`): the 17
     /// title over the hairline. It is on no stack the view moves, so it
@@ -192,6 +194,9 @@ impl Nav {
     ) -> Self {
         Self::Landed(depth, Box::new(back), list.into(), Box::new(show_list))
     }
+    pub fn arriving(back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        Self::Arriving(Box::new(back))
+    }
 }
 
 /// One page's frame: a title row (`{id}-title`, [`Ladder::header`] tall)
@@ -212,7 +217,7 @@ pub fn page(
     theme: &Theme,
 ) -> Page {
     let id = id.into();
-    let own_back = matches!(nav, Nav::Back(..) | Nav::Landed(..));
+    let own_back = matches!(nav, Nav::Back(..) | Nav::Landed(..) | Nav::Arriving(_));
     let mut trailing = Vec::new();
     let over_the_root = |depth: usize| Some(u32::try_from(depth).unwrap_or(u32::MAX));
     let (root, depth, nav, nav_named) = match nav {
@@ -233,6 +238,10 @@ pub fn page(
             let back = back_control(&id, None, back, ladder, theme);
             (false, over_the_root(depth), Some(back), false)
         }
+        Nav::Arriving(back) => {
+            let back = back_control(&id, None, back, ladder, theme);
+            (false, None, Some(back), false)
+        }
         Nav::Child => (false, None, None, false),
     };
     Page {
@@ -245,6 +254,7 @@ pub fn page(
         nav,
         nav_named,
         own_back,
+        still_read: false,
         goes_on: None,
         opens: None,
         shrinks: None,
@@ -416,6 +426,7 @@ pub struct Page {
     nav: Option<AnyElement>,
     nav_named: bool,
     own_back: bool,
+    still_read: bool,
     goes_on: Option<String>,
     opens: Option<Opens>,
     shrinks: Option<ElementId>,
@@ -474,6 +485,10 @@ impl Page {
     }
     pub fn goes_on(mut self, name: impl Into<String>) -> Self {
         self.goes_on = Some(name.into());
+        self
+    }
+    pub fn still_read(mut self) -> Self {
+        self.still_read = true;
         self
     }
     pub fn opens(
@@ -583,6 +598,10 @@ impl IntoElement for Page {
                 let heading = titled(&id, self.title, self.opens, &ladder, &theme)
                     .text_type(title)
                     .font_weight(FontWeight::MEDIUM);
+                let heading = match self.still_read {
+                    true => heading.aria_busy(true).motion(super::shows_if_it_lasts()),
+                    false => heading,
+                };
                 let words = div()
                     .flex_grow(1.)
                     .min_w_0()
@@ -972,6 +991,20 @@ mod tests {
             assert!(format!("{list:?}").contains("Requests"), "{list:?}");
             assert_eq!(list.children().len(), glyph_and_words, "{list:?}");
         }
+    }
+
+    #[test]
+    fn a_page_on_its_way_has_a_back_and_no_depth_to_slide_by() {
+        let theme = Theme::light();
+        let drawn = |nav: Nav| {
+            let (node, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+                page("file", "lib.rs", nav, &super::super::TOUCH, &theme)
+            });
+            let depth = node.interactivity().and_then(|drawn| drawn.page);
+            (depth, format!("{node:?}").contains("file-back"))
+        };
+        assert_eq!(drawn(Nav::back(2, |_, _, _| {})), (Some(2), true));
+        assert_eq!(drawn(Nav::arriving(|_, _, _| {})), (None, true));
     }
 
     #[test]

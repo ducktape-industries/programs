@@ -46,10 +46,11 @@ pub(crate) fn link(chain: &str, path: &str) -> Option<String> {
 
 type Open = fn(&mut Files, Route, &mut Context<Files>);
 
-/// The path on its way to the page it opens: any page opened first ends it.
+/// The path on its way to the page it opens, or why it does not: any page opened first ends it.
 pub(crate) struct Opening {
     path: String,
     open: Open,
+    refused: Option<Error>,
     _read: Task<()>,
 }
 
@@ -76,7 +77,7 @@ impl Files {
     fn open_route(&mut self, route: Route, cx: &mut Context<Self>) {
         let mut pages = self.on_screen().clone();
         match self.page() {
-            Route::File(_) | Route::Snapshot(_) => pages.replace(route),
+            Route::File(_) | Route::Linked(_) | Route::Snapshot(_) => pages.replace(route),
             Route::Places | Route::Folder(_) | Route::History => pages.push(route),
         }
         self.goes_to(pages, false, cx);
@@ -112,7 +113,32 @@ impl Files {
             cx.notify();
             return;
         }
-        self.open_through(path, Self::land_routed, cx);
+        self.go_to(path, Self::land_routed, cx);
+    }
+
+    fn go_to(&mut self, path: String, open: Open, cx: &mut Context<Self>) {
+        let refusal = self.history.as_ref().and_then(|history| history.failed());
+        let has_what_stays = match self.page() {
+            Route::Places => self.has_the_history() & refusal.is_none(),
+            Route::Linked(_) => false,
+            Route::Folder(_) | Route::File(_) | Route::History | Route::Snapshot(_) => true,
+        };
+        match has_what_stays {
+            true => self.open_through(path, open, cx),
+            false => open(self, Route::Linked(path), cx),
+        }
+    }
+
+    pub(crate) fn read_linked(&mut self, path: String, cx: &mut Context<Self>) {
+        let opening = self.opening.as_ref();
+        let is_read = opening.is_some_and(|opening| opening.refused.is_none());
+        if !is_read {
+            self.open_through(path, Self::land_where_it_stands, cx);
+        }
+    }
+
+    pub(crate) fn unopened(&self) -> Option<&Error> {
+        self.opening.as_ref()?.refused.as_ref()
     }
 
     pub(crate) fn open_folder_of(&mut self, path: &str, cx: &mut Context<Self>) {
@@ -127,6 +153,11 @@ impl Files {
         self.open_from_places(route, cx);
     }
 
+    fn land_where_it_stands(&mut self, route: Route, cx: &mut Context<Self>) {
+        self.visits.replaces();
+        self.open_from_places(route, cx);
+    }
+
     fn land_returned(&mut self, route: Route, cx: &mut Context<Self>) {
         self.visits.returned();
         self.open_from_places(route, cx);
@@ -136,7 +167,7 @@ impl Files {
         let visit = String::from_utf8(place).unwrap_or_default();
         match Route::visited(&visit) {
             Some(route) => self.land_returned(route, cx),
-            None => self.open_through(format!("/{visit}"), Self::land_returned, cx),
+            None => self.go_to(format!("/{visit}"), Self::land_returned, cx),
         }
     }
 
@@ -152,28 +183,37 @@ impl Files {
         let (reader, device) = (self.reader.account, self.device());
         let read = queries::entry(cx.host(), path.clone(), clear, reader, device);
         let asked = path.clone();
-        let read = cx.land(read, move |view, found, cx| {
-            view.opening = None;
-            match found {
-                Ok(found) => {
-                    let route = match found {
-                        At::Entry(entry) => Route::of(&entry),
-                        At::Shut(folder) => Route::Folder(folder),
-                        At::Nothing => Route::File(asked),
-                    };
-                    open(view, route, cx);
-                }
-                Err(refusal) => {
-                    view.note = Some(Note::Refused(design::sentence(&refusal)));
-                    cx.notify();
-                }
+        let read = cx.land(read, move |view, found, cx| match found {
+            Ok(found) => {
+                view.opening = None;
+                let route = match found {
+                    At::Entry(entry) => Route::of(&entry),
+                    At::Shut(folder) => Route::Folder(folder),
+                    At::Nothing => Route::File(asked),
+                };
+                open(view, route, cx);
             }
+            Err(refusal) => view.does_not_open(refusal, cx),
         });
         self.opening = Some(Opening {
             path,
             open,
+            refused: None,
             _read: read,
         });
+        cx.notify();
+    }
+
+    fn does_not_open(&mut self, refusal: Error, cx: &mut Context<Self>) {
+        let stands_there = matches!(self.page(), Route::Linked(_));
+        match self.opening.as_mut().filter(|_| stands_there) {
+            Some(opening) => opening.refused = Some(refusal),
+            None => {
+                self.opening = None;
+                self.note = Some(Note::Refused(design::sentence(&refusal)));
+            }
+        }
+        cx.notify();
     }
 
     pub(crate) fn open_as_the_reader_now(&mut self, cx: &mut Context<Self>) {

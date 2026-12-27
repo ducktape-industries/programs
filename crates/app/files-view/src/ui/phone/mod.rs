@@ -32,6 +32,7 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         Route::Places => places::places(view, cx, k),
         Route::Folder(path) => folder::folder(view, &path, cx, k),
         Route::File(path) => file::file(view, &path, cx, k),
+        Route::Linked(path) => linked(view, &path, cx, k),
         Route::History => history::history(view, cx, k),
         Route::Snapshot(id) => snapshot::snapshot(view, id, cx, k),
     };
@@ -61,6 +62,18 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         .children(view.aloud(cx))
         .when_some(back, |root, back| root.on_back(back))
         .into_any_element()
+}
+
+fn linked(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
+    let title = crate::state::name_of(path).to_owned();
+    let page = page("files-linked", title, view, cx, k);
+    let body = match view.unopened() {
+        Some(refusal) => refused("files-linked", refusal, cx, k),
+        None => waiting("files-linked-reading", words::READING, k),
+    };
+    let copied = path_to_copy(view, path, cx, k);
+    let scroller = scroller("files-page").children(copied);
+    page.child(scroller.child(body)).into_any_element()
 }
 
 fn nav(view: &Files, cx: Cx) -> Nav {

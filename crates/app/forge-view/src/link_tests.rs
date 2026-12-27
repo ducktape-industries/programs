@@ -921,3 +921,77 @@ fn back_from_a_change_its_link_opened_leads_to_the_changes() {
         );
     });
 }
+
+#[test]
+fn a_code_link_is_one_visit_from_the_press_on_and_its_file_is_put_where_it_stands() {
+    let (mut cx, view) = phone();
+    cx.host().never::<Ask>();
+    follow(&mut cx, &format!("project/blob/{COMMIT}/src/lib.rs/L2-L3"));
+    assert!(cx.has_text("lib.rs"), "{:?}", cx.texts());
+    let depth = |cx: &TestAppContext, page: &str| cx.interactivity(page).page;
+    assert_eq!(depth(&cx, "forge-page-landing"), None, "not known yet");
+    assert_eq!(visits(&cx), 1);
+    assert_eq!(cx.back_handler(), None, "Back leads to the link");
+    let on_its_way = place(&cx);
+    with_refs(&mut cx);
+    cx.host().answer_held::<Ask>();
+    cx.run_until_parked();
+    assert_eq!(open_file(&view), Some(b"src/lib.rs".to_vec()));
+    assert_eq!(depth(&cx, "forge-page-blob"), Some(3));
+    assert_eq!((visits(&cx), cx.back_handler()), (1, None));
+    let file = place(&cx);
+    follow(&mut cx, "project/change/1");
+    cx.host().stream::<HostReturn>().send(on_its_way);
+    cx.run_until_parked();
+    assert_eq!((place(&cx), visits(&cx)), (file, 2));
+}
+
+#[test]
+fn a_code_link_whose_ref_could_not_be_read_says_why_and_is_read_again_where_it_stands() {
+    let (mut cx, view) = phone();
+    cx.host().handle::<Ask>(|query| match &query {
+        Query::RefsNamed { names, .. }
+            if names.iter().any(|name| name.ends_with(COMMIT.as_bytes())) =>
+        {
+            Err(view::host::Error::new("unavailable", "the node is away"))
+        }
+        _ => Ok(answer(&query, "default")),
+    });
+    follow(&mut cx, &format!("project/blob/{COMMIT}/src/lib.rs"));
+    assert!(cx.find("forge-page-landing").is_some());
+    assert!(
+        cx.find("forge-landing-refused").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    with_refs(&mut cx);
+    press(&mut cx, "forge-landing-retry");
+    assert_eq!(open_file(&view), Some(b"src/lib.rs".to_vec()));
+    assert_eq!(visits(&cx), 1);
+}
+
+#[test]
+fn a_code_link_whose_ref_is_gone_shows_its_reading_until_the_root_tells_where_its_path_begins() {
+    let is_the_root = |query: &Query| matches!(query, Query::Tree { .. });
+    let is_the_head = |query: &Query| match query {
+        Query::RefsNamed { names, .. } => !names.iter().any(|name| name.ends_with(b"j-9")),
+        _ => false,
+    };
+    let holds: [fn(&Query) -> bool; 2] = [is_the_root, is_the_head];
+    for is_held in holds {
+        let (mut cx, view) = phone();
+        cx.host().handle_or_hold::<Ask>(move |query| {
+            (!is_held(&query)).then(|| Ok(answer(&query, "default")))
+        });
+        follow(&mut cx, "project/blob/j-9/gone/src/lib.rs");
+        assert!(cx.find("forge-page-landing").is_some());
+        assert!(cx.has_text(crate::words::READING_TREE), "{:?}", cx.texts());
+        with_refs(&mut cx);
+        cx.host().answer_held::<Ask>();
+        cx.run_until_parked();
+        let gone = Some(("j-9/gone".into(), "src/lib.rs".into()));
+        view.read(|forge| assert_eq!(forge.nav().gone, gone));
+        assert!(cx.find("forge-page-missing").is_some());
+        assert_eq!(visits(&cx), 1);
+    }
+}

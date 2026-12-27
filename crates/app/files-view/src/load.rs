@@ -61,6 +61,11 @@ impl Files {
             Route::File(_) => {
                 self.rest_history();
             }
+            Route::Linked(_) => {
+                self.rest_history();
+                self.folder.rest();
+                self.file.rest();
+            }
         }
         if matches!(*self.roots, Loadable::Idle | Loadable::Failed(_)) {
             self.read_roots(cx);
@@ -78,6 +83,7 @@ impl Files {
                 self.read_file(path, clear, !all, cx);
             }
             Route::Snapshot(id) => self.read_snapshot(id, cx),
+            Route::Linked(path) => self.read_linked(path, cx),
         }
         let is_read = match self.pages.top() {
             Route::History => self.has_the_history(),
@@ -88,7 +94,7 @@ impl Files {
         }
     }
 
-    fn has_the_history(&self) -> bool {
+    pub(crate) fn has_the_history(&self) -> bool {
         let history = self.history.as_ref();
         history.is_some_and(|history| !(history.is_loading() | history.stands_in()))
     }

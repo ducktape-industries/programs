@@ -80,6 +80,7 @@ pub(crate) const TITLE: &str = "Title";
 pub(crate) const RESIZE_COLUMN: &str = "Resize the column";
 pub(crate) const SCROLL_TABLE: &str = "Scroll the table sideways";
 pub(crate) const GONE: &str = "This page no longer exists";
+pub(crate) const GONE_HINT: &str = "It was deleted, or its link is wrong.";
 pub(crate) const NEVER_LANDED: &str = "The last edit never reached the network";
 pub(crate) const MAY_HAVE_LANDED: &str =
     "Someone changed the same words before it was known whether yours were saved, so look first";

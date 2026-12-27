@@ -180,17 +180,14 @@ impl Forge {
 
     fn settle_showing(&mut self, cx: &mut Context<Self>) {
         let showing = self.shown_route();
-        if self.nav.linked.is_none() {
-            let depth = self.nav.depth();
-            let left = self.settled.replace((showing.clone(), depth));
-            let leaves_the_page =
-                left.is_none_or(|(route, under)| route != showing || under < depth);
-            let is_a_step = std::mem::take(&mut self.stepped) && leaves_the_page;
-            if !is_a_step {
-                self.visits.replaces();
-            }
-            self.visits.settle(depth, self.place(), cx);
+        let depth = self.nav.depth();
+        let left = self.settled.replace((showing.clone(), depth));
+        let leaves_the_page = left.is_none_or(|(route, under)| route != showing || under < depth);
+        let is_a_step = std::mem::take(&mut self.stepped) && leaves_the_page;
+        if !is_a_step {
+            self.visits.replaces();
         }
+        self.visits.settle(depth, self.place(), cx);
         cx.set_showing(showing);
     }
 }

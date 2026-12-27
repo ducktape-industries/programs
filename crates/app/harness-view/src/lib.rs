@@ -175,6 +175,8 @@ pub struct Agents {
     acting: Option<Rc<Sent>>,
     #[serde(skip)]
     routing: Option<Task<()>>,
+    #[serde(skip)]
+    arriving: Option<Arriving>,
     // what chat calls each room the reads came upon this session, as `rooms` says it
     #[serde(skip)]
     called: read::RoomNames,
@@ -193,6 +195,12 @@ pub struct Agents {
     accounts: Accounts,
     #[serde(skip)]
     pub(crate) visits: view::Visits,
+}
+
+/// A link under a finger whose screen is still looked up, or why it leads nowhere.
+pub(crate) struct Arriving {
+    route: String,
+    pub(crate) nowhere: Loadable<String>,
 }
 
 const AGENTS_PLACE: &str = "agents";
@@ -657,6 +665,10 @@ impl Agents {
 
     /// The reader asked for what was refused, or something was written that it rests on.
     fn read_again(&mut self, cx: &mut Context<Self>) {
+        if let Some(arriving) = &self.arriving {
+            let route = arriving.route.clone();
+            self.open_route(&route, cx);
+        }
         tell(&self.roll, cx, Roll::read);
         tell(self.work_shown(), cx, work::State::read);
         tell(&self.record, cx, record::State::read_refused);
@@ -763,6 +775,9 @@ impl Agents {
             self.opening = None;
         }
         self.routing = None;
+        if self.arriving.take().is_some() {
+            self.visits.replaces();
+        }
         self.payload = None;
         self.keys.end();
         if screen.is_a_tab() {
@@ -855,7 +870,10 @@ impl Agents {
     pub(crate) fn parent_name(&self) -> String {
         match self.parent() {
             _ if self.reads_a_stretch() => "Progress".to_owned(),
-            Screen::Agent(agent) => self.agent_name(agent),
+            Screen::Agent(agent) => match self.agent_name(agent) {
+                unread if unread.is_empty() => "Agent".to_owned(),
+                name => name,
+            },
             Screen::Work => "Work".to_owned(),
             Screen::Stats => "Stats".to_owned(),
             Screen::Subject | Screen::Thread(_) => "Conversation".to_owned(),
@@ -874,6 +892,7 @@ impl Agents {
         let of_a_stretch = usize::from(self.on_page.is_of_a_stretch());
         let of_an_agent = usize::from(self.opened_from.is_some());
         match self.screen {
+            _ if self.arriving.is_some() => 1,
             Screen::List | Screen::Stats | Screen::Work => 0,
             Screen::Agent(_) | Screen::Team => 1,
             Screen::Subject => 1 + of_an_agent + of_a_stretch,
@@ -889,6 +908,9 @@ impl Agents {
     }
 
     fn place(&self) -> String {
+        if let Some(arriving) = &self.arriving {
+            return arriving.route.clone();
+        }
         let page = match (self.screen, &self.subject) {
             _ if self.shows_the_root() => String::new(),
             (Screen::List, _) => AGENTS_PLACE.to_owned(),
@@ -971,7 +993,8 @@ impl Agents {
 
     fn settle_showing(&mut self, cx: &mut Context<Self>) {
         let showing = self.route();
-        if self.routing.is_none() {
+        let stays_where_it_was = self.routing.is_some() && self.arriving.is_none();
+        if !stays_where_it_was {
             let (depth, place) = (self.depth(), self.place().into_bytes());
             self.visits.settle(depth, place, cx);
         }
@@ -981,6 +1004,7 @@ impl Agents {
     fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
         self.home = Screen::default();
         if let Some(agent) = links::create_target(route) {
+            self.arrive(route, cx);
             return self.continue_create(agent, cx);
         }
         if let Some((agent, tab, span)) = links::usage_target(route) {
@@ -1019,6 +1043,7 @@ impl Agents {
             };
             Ok((found, called))
         };
+        self.arrive(route, cx);
         self.routing = Some(cx.land(finding, move |view, found, cx| {
             view.routing = None;
             match found {
@@ -1036,15 +1061,42 @@ impl Agents {
                     );
                     view.notice = Some(format!("{name} has no conversation in {place} yet."));
                 }
-                Err(refusal) => {
-                    view.notice = Some(format!(
-                        "Couldn’t open the link: {}",
-                        design::sentence(&refusal)
-                    ));
-                    cx.notify();
-                }
+                Err(refusal) => view.does_not_open(refusal, cx),
             }
         }));
+    }
+
+    fn arrive(&mut self, route: &str, cx: &mut Context<Self>) {
+        let is_unread = self.screen.is_a_tab() && self.roll().roster.ready().is_none();
+        let nothing_read_stands = self.arriving.is_some() || is_unread;
+        let has_a_page = !self.desktop && nothing_read_stands;
+        if !has_a_page {
+            return;
+        }
+        self.arriving = Some(Arriving {
+            route: route.to_owned(),
+            nowhere: Loadable::Idle,
+        });
+        cx.notify();
+    }
+
+    fn does_not_open(&mut self, refusal: view::host::Error, cx: &mut Context<Self>) {
+        match &mut self.arriving {
+            Some(arriving) => arriving.nowhere = Loadable::Failed(refusal),
+            None => {
+                let why = design::sentence(&refusal);
+                self.notice = Some(format!("Couldn’t open the link: {why}"));
+            }
+        }
+        cx.notify();
+    }
+
+    fn leads_nowhere(&mut self, why: String, cx: &mut Context<Self>) {
+        match &mut self.arriving {
+            Some(arriving) => arriving.nowhere = Loadable::Ready(why),
+            None => self.notice = Some(why),
+        }
+        cx.notify();
     }
 
     fn continue_create(&mut self, agent: u64, cx: &mut Context<Self>) {
@@ -1083,24 +1135,15 @@ impl Agents {
                         ..
                     } if Some(*manager) == view.me => view.resume(agent, &profile.name, cx),
                     _ => {
-                        view.notice = Some(format!(
-                            "{} isn't an agent of yours waiting for harness.",
-                            profile.name
-                        ));
-                        cx.notify();
+                        let name = &profile.name;
+                        let why = format!("{name} isn't an agent of yours waiting for harness.");
+                        view.leads_nowhere(why, cx);
                     }
                 },
                 Ok((None, _)) => {
-                    view.notice = Some(format!("No account {agent} to hand to harness."));
-                    cx.notify();
+                    view.leads_nowhere(format!("No account {agent} to hand to harness."), cx);
                 }
-                Err(refusal) => {
-                    view.notice = Some(format!(
-                        "Couldn’t open the link: {}",
-                        design::sentence(&refusal)
-                    ));
-                    cx.notify();
-                }
+                Err(refusal) => view.does_not_open(refusal, cx),
             }
         }));
     }

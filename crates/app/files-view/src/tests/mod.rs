@@ -1,11 +1,8 @@
-//! Files over the fake node: the real `files` program seated beside the
-//! boot set, its tree seeded through its own commits, the view opened as
-//! the dev account (named `dev`, so its home is `/home/dev`). Tests by
-//! what they cover: `model` (the rules both designs read), `desktop`
-//! (the pages under a pointer), `beside` (a list with what was opened
-//! from it at its side), `newer` (the history while snapshots come),
-//! `phone` (the screens under a finger).
+//! Files over the fake node: the real `files` program seated beside the boot set, its tree seeded
+//! through its own commits, the view opened as the dev account (named `dev`, so its home is
+//! `/home/dev`). Each file of tests says at its head what it covers.
 mod beside;
+mod by_link;
 mod desktop;
 mod groups;
 mod model;

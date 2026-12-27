@@ -17,9 +17,10 @@ type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement {
     let k = &super::kit(view, ladder, cx);
-    let screen = match view.doc.is_some() {
-        true => page(view, cx, k),
-        false => places(view, cx, k),
+    let screen = match (&view.doc, view.shows_the_list()) {
+        (Some(doc), _) => page(view, doc, cx, k),
+        (None, false) => unread(view, cx, k),
+        (None, true) => places(view, cx, k),
     };
     let dismiss = cx.listener(|view: &mut Pages, _: &(), _, cx| {
         let side = view.side;
@@ -47,7 +48,7 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
         ),
         _ => None,
     };
-    let pops = view.doc.is_some() && view.visits.pops(1);
+    let pops = !view.shows_the_list() && view.visits.pops(1);
     let back = pops.then(|| cx.listener(|view: &mut Pages, _: &BackEvent, _, cx| view.close(cx)));
     let find_key = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
         view.find_key(event, window, cx)
@@ -188,20 +189,40 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         .into_any_element()
 }
 
-fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
-    let theme = k.theme;
-    let Some(doc) = &view.doc else {
-        return div().into_any_element();
-    };
-    let title = doc.called();
+fn over_the_list(view: &Pages, cx: Cx) -> Nav {
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.step_back(cx));
+    match view.visits.pops(1) {
+        true => Nav::back_to(1, words::PAGES.to_owned(), back),
+        false => Nav::back(1, back),
+    }
+}
+
+fn unread(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
+    let nav = over_the_list(view, cx);
+    let (title, says_it_reads) = super::unread::title(view);
+    let page = design::page("pages-page", title, nav, &k.ladder, &k.theme);
+    let page = match says_it_reads {
+        true => page.still_read(),
+        false => page,
+    };
+    page.children(super::note(view, cx, k))
+        .child(
+            div()
+                .id("pages-scroll")
+                .flex_1()
+                .min_h_0()
+                .child(super::unread::body(view, cx, k)),
+        )
+        .into_any_element()
+}
+
+fn page(view: &Pages, doc: &Doc, cx: Cx, k: &Kit) -> AnyElement {
+    let theme = k.theme;
+    let title = doc.called();
     let acts = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.open_page_menu(cx));
     let discussion =
         cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Discussion, cx));
-    let nav = match view.visits.pops(1) {
-        true => Nav::back_to(1, words::PAGES.to_owned(), back),
-        false => Nav::back(1, back),
-    };
+    let nav = over_the_list(view, cx);
     let is_open = view.open_page.page_menu.is_some();
     let page = design::page("pages-page", title, nav, &k.ladder, &theme);
     let page = match view.open_page.is_just_made {

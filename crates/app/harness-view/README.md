@@ -304,6 +304,10 @@ as well, since whose agents are the reader's own orders it. A conversation that 
 read, "At rest" where it gave none, and neither until that is known.
 
 A page of the phone is pushed by the app, which waits for none, so the phone's own pages open as they are.
+A link that names an agent at a place, or an account to set up, says its page only once that is looked up.
+Agents that were read stay until then. In a view the link itself opened there are none, so the link has a
+page of its own (`Arriving`), one visit from the press on, which says where it leads nowhere or could not
+be looked up; its conversation takes that place with no slide.
 
 ## What is wrong in a form
 

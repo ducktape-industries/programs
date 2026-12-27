@@ -119,7 +119,8 @@ storages are left, after `Unlist`, so no file is deleted on the word of the one 
 
 ## This node
 
-A `host.route` of `here` opens this pane, as soon as the node's status has landed; `node/<a key in hex>`
+A `host.route` of `here` opens this pane, as soon as the node's status has landed. Until then a phone
+shows this node's own page (`Screen::Here`), which says why where the status is refused. `node/<a key in hex>`
 opens that computer's (vote-view's `ui::unasked` links there), and any other route leaves the pick as it is. The app's Settings opens Nodes so, as its This node section.
 
 Disk, Blob store, Program state and Growth, then Storage and Network. Storage reads

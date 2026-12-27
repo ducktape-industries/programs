@@ -114,7 +114,7 @@ pointer. Pick the ladder once per render, then hand it to every piece.
 | A phone page writes | What it is |
 |---|---|
 | `let ladder = window.ladder();` | The sizes for this pane: the Expo app's under a finger, the desktop's under a pointer, and `ladder.narrow` where the pane is narrower than the smallest phone ("In large letters"). Every `design` piece takes `&ladder`. |
-| `design::page(id, title, nav, &ladder, &theme)` | A screen that fills a phone: its title row over its body. Every such screen draws one (the paragraph below). `nav` is `Nav::back(taps, step)` for a page with a Back, `Nav::landed(taps, step, list, show_list)` for one a link landed on, which names its list too ("The window's history"), `Nav::Child` for a view's first page and `Nav::root(reader)` for one the reader's face leads; `.caption(..)` and `.trailing(..)` add a line under the title and a button beside it, `.mark(..)` draws what stands on the title's own line, such as the dot on a page that is live or the room a thread is in, `.opens(says, press)` makes the title a button inside its heading, and `.drops(says, is_open, press)` one that opens the page's menu, with a chevron after its words. The head alone says the title: the body never says it again, so a page has no title row of its own under it. What such a row would hold goes in the head as `.trailing(..)`, and a status leads the first line of facts. |
+| `design::page(id, title, nav, &ladder, &theme)` | A screen that fills a phone: its title row over its body. Every such screen draws one (the paragraph below). `nav` is `Nav::back(taps, step)` for a page with a Back, `Nav::landed(taps, step, list, show_list)` for one a link landed on, which names its list too ("The window's history"), `Nav::arriving(step)` for one a link leads to while how many taps over the root it is is still read, `Nav::Child` for a view's first page and `Nav::root(reader)` for one the reader's face leads; `.caption(..)` and `.trailing(..)` add a line under the title and a button beside it, `.still_read()` marks a title that says no more than that the page is being read, so it is unseen for the first moment as any sign of reading is, `.mark(..)` draws what stands on the title's own line, such as the dot on a page that is live or the room a thread is in, `.opens(says, press)` makes the title a button inside its heading, and `.drops(says, is_open, press)` one that opens the page's menu, with a chevron after its words. The head alone says the title: the body never says it again, so a page has no title row of its own under it. What such a row would hold goes in the head as `.trailing(..)`, and a status leads the first line of facts. |
 | `design::title_row(id, TitleRow { back, rises }, &ladder, &theme)` | The title row alone, for a screen whose row holds something else, such as a search field: fill it and set it over the body. `back` says whether what you put in it leads with a Back, and `rises` that the row goes up into the bar over a phone's main view (below). |
 | `design::row(id, &ladder, &theme)` with `design::row_words(design::row_title(..)).child(design::row_caption(..))`, `design::lead(..)`, `design::chevron(..)` | A list row and its words; a row with a caption is `.min_h(ladder.row_tall)`. |
 | `design::back_to(id, place, &ladder, &theme, back)` | The way out of what is open: a chevron and the name of the place it goes to. A page under a phone's title row goes back by `Nav::back`. |
@@ -1655,6 +1655,12 @@ page that stands, for what it shows may be gone, and turned back to, all of it i
 theme, text size or device and a resync let go of what is kept, and the page to come is then drawn as
 it is. `src/until_read.rs` is the whole of it.
 
+A home that was never read is nothing to keep. A view opened by a link draws the place the link names
+from the route on, with the signs of its reading in it, and says there why it does not open where it does
+not. Drawn first, its home would slide in unread, and the place over it, for a person who asked for one
+page. So a test opens the view by `host.route` with its reads held, at a phone's size, and finds that
+page alone and its depth the same before the reads and after.
+
 ### Rows that stand
 
 A memo a row still costs a list its length: each frame builds every row's
@@ -2074,7 +2080,9 @@ part is `view::Visits`, one field of its state:
   names the place at once, marked `routed()`, and marks `replaces()` when the read shows a page
   further on (a message that turns out to stand in a thread): the visit is rewritten and that
   page is where the link landed. Named without the mark it is a second visit, and every link
-  followed from there adds two.
+  followed from there adds two. What it draws meanwhile has the depth of the page to come, or none
+  (`Nav::arriving`) where that is what it reads: the app slides one page over another only where
+  both have a depth and the two differ, so what was read is put where its reading stood.
 - **Return.** `Visits::follow(cx, |view| &mut view.visits, |view, place, cx| ..)` in `attach`
   hands the view the place the window's Back or Forward leads to: show it and settle, marked
   `returned()`.

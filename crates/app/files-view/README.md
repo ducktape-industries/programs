@@ -99,6 +99,12 @@ that lasts is said by a bar over the page (`coming`), and the pointer and the ke
 The note of a page goes with it: a line that takes room is gone in the drawing that takes its place
 back, or it would lie over the next page's path as it fades.
 
+A path a link names is a file or a folder, which only a read tells. Where the reader stands at a page
+that was read, it stays until then. Where nothing was read yet, as in a Files the link itself opened, the
+path has a page of its own from the press on (`Route::Linked`), which says that it is read and, where it
+is refused, why, with a way to ask again. The file or the folder takes its place at the same depth and in
+the same visit (`land_where_it_stands`), and that page is what `Left` keeps until a folder's rows are read.
+
 ## A folder stands still as a file opens beside it
 
 In a pane wide enough for two columns each is the page its path has alone (`folder::folder`,

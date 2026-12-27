@@ -91,10 +91,10 @@ pub(super) fn landing(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let path = match &forge.nav().linked {
-        Some(segments) => segments.join("/").into_bytes(),
-        None => forge.nav().goto.clone().unwrap_or_default(),
-    };
+    if let Some((segments, _)) = forge.linked_segments() {
+        return linked(forge, &segments, nav, cx, (ladder, theme));
+    }
+    let path = forge.nav().goto.clone().unwrap_or_default();
     let dir = forge.nav().folder.clone().unwrap_or_default();
     let reading = match forge.tree_query(dir) {
         Some(tree) => parts::stage(forge, &tree, READING.0, READING.1, cx, (ladder, theme)).err(),
@@ -110,6 +110,29 @@ pub(super) fn landing(
     )
     .children(reading)
     .into_any_element()
+}
+
+fn linked(
+    forge: &Forge,
+    segments: &[String],
+    nav: Nav,
+    cx: &mut Context<Forge>,
+    (ladder, theme): (&Ladder, &Theme),
+) -> AnyElement {
+    let name = segments.last().cloned().unwrap_or_default();
+    let refs = forge.linked_refs_query().into_iter();
+    let head = forge.head_query();
+    let mut names_its_ref = refs
+        .chain([forge.repo_query()])
+        .chain(head)
+        .chain(forge.tree_query(Vec::new()));
+    let unread = names_its_ref.find_map(|query| {
+        parts::stage(forge, &query, READING.0, READING.1, cx, (ladder, theme)).err()
+    });
+    design::page("forge-page-landing", name, nav, ladder, theme)
+        .caption(forge.repo_name())
+        .children(unread)
+        .into_any_element()
 }
 
 fn file_page(

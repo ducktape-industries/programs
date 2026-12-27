@@ -4,6 +4,7 @@
 use view::design::{Ladder, Nav};
 use view::prelude::*;
 
+use crate::ui::{placeholders, waiting_as};
 use crate::words::network;
 use crate::{Agents, Screen};
 
@@ -16,6 +17,7 @@ mod parts;
 pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let (page, sheet) = match view.screen {
+        _ if view.arriving.is_some() => (arriving(view, cx, &theme, ladder), None),
         Screen::List => (agents::page(view, cx, &theme, ladder), None),
         Screen::Stats => (agents::stats(view, cx, &theme, ladder), None),
         Screen::Work => (agents::work(view, cx, &theme, ladder), None),
@@ -56,6 +58,7 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
 fn nav(view: &Agents, cx: &mut Context<Agents>) -> Nav {
     let back = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.step_back(cx));
     match (view.depth(), view.me) {
+        _ if view.arriving.is_some() => Nav::arriving(back),
         (0, Some(me)) => Nav::root(view.faces().of(me)),
         (0, None) => Nav::Child,
         (depth, _) if view.visits.landed_on(depth) => {
@@ -64,6 +67,25 @@ fn nav(view: &Agents, cx: &mut Context<Agents>) -> Nav {
         }
         (depth, _) => Nav::back(depth, back),
     }
+}
+
+fn arriving(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    const LINK: &str = "agents-link";
+    let page = page("agents-link-page", "Agents", view, cx, theme, ladder);
+    let Some(arriving) = &view.arriving else {
+        return page.into_any_element();
+    };
+    let nowhere = &arriving.nowhere;
+    let page = match nowhere {
+        Loadable::Idle => page.still_read(),
+        _ => page,
+    };
+    let unread = waiting_as(placeholders::lines, LINK, nowhere, cx, theme, ladder);
+    let why = nowhere.ready().map(|why| {
+        let id = "agents-link-nowhere";
+        design::empty_state(id, "bot", "Nothing to open", why.clone(), ladder, theme)
+    });
+    page.children(unread).children(why).into_any_element()
 }
 
 fn name_key(agent: u64) -> String {

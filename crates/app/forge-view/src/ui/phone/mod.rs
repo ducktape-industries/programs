@@ -72,7 +72,9 @@ fn page(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
         }
         depth => {
             let back = cx.listener(|forge, _: &ClickEvent, window, cx| forge.step_back(window, cx));
+            let is_on_its_way = forge.nav().linked.is_some();
             match forge.visits.landed_on(depth) {
+                _ if is_on_its_way => Nav::arriving(back),
                 true => {
                     let show = cx.listener(|forge, _: &ClickEvent, window, cx| {
                         forge.show_page_under(window, cx)

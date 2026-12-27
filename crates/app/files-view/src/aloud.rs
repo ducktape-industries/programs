@@ -28,7 +28,7 @@ impl Files {
                 let row = snapshot.row.as_ref()?;
                 Some(words::opened(words::message_or_none(&row.message)))
             }),
-            Route::Places | Route::Folder(_) | Route::History => None,
+            Route::Places | Route::Folder(_) | Route::Linked(_) | Route::History => None,
         };
         let seal = crate::sealing::stands_said(self, &self.page().path()).map(Said::polite);
         let found = crate::searching::found_said(self).map(Said::polite);

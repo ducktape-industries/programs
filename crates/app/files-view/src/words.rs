@@ -60,6 +60,7 @@ pub const LIST_SIGNED_OUT: &str = "Sign in to say who can edit it";
 pub const SIGNED_OUT: &str = "Sign in to have a home";
 pub const FINDING_HOME: &str = "Finding your home";
 
+pub const READING: &str = "Reading";
 pub const READING_FOLDER: &str = "Reading the folder";
 pub const READING_FILE: &str = "Reading the file";
 pub const PLAY: &str = "Play";

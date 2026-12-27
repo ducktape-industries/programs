@@ -8,7 +8,7 @@ use view::prelude::*;
 use crate::doc::{Doc, Row};
 use crate::edit::{Landing, Target};
 use crate::focus::Focus;
-use crate::open_page::Opening;
+use crate::open_page::{Opening, Unopened};
 use crate::store;
 use crate::visited::Visit;
 use crate::{Pages, words};
@@ -123,13 +123,16 @@ impl Pages {
 
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
         let number = self.visit.shown();
-        let visit = self.shown_page().map(|page| Visit { page, number });
+        let page = self.page_stood_at();
+        let visit = page.map(|page| Visit { page, number });
         let depth = usize::from(visit.is_some());
         let place = visit.map(Visit::place).unwrap_or_default();
         self.visits.settle(depth, place, cx);
-        let open = self.doc.as_ref();
-        let title = open.map(crate::doc::Doc::called);
-        cx.set_showing(open.map_or_else(String::new, |doc| doc.page.id.to_string()));
+        let title = match &self.doc {
+            Some(doc) => Some(doc.called()),
+            None => self.listed_title(),
+        };
+        cx.set_showing(page.map_or_else(String::new, |page| page.to_string()));
         cx.set_title(title.unwrap_or_default());
     }
 
@@ -174,10 +177,24 @@ impl Pages {
         self.doc.as_ref().map(|doc| doc.page.id)
     }
 
+    fn page_stood_at(&self) -> Option<PageId> {
+        self.shown_page().or(self.kept)
+    }
+
     pub(crate) fn shows_the_list(&self) -> bool {
-        let is_left_for_a_page =
-            (self.opening.as_ref()).is_some_and(|opening| !opening.from_the_list);
-        self.doc.is_none() & !is_left_for_a_page
+        self.page_stood_at().is_none()
+    }
+
+    pub(crate) fn unopened(&self) -> Option<&Unopened> {
+        self.opening.as_ref()?.unopened.as_ref()
+    }
+
+    pub(crate) fn listed_title(&self) -> Option<String> {
+        self.page_stood_at().and_then(|page| self.title_of(page))
+    }
+
+    fn stands_unread(&self) -> bool {
+        self.doc.is_none() & self.kept.is_some()
     }
 
     fn wanted_page(&self) -> Option<PageId> {
@@ -209,24 +226,50 @@ impl Pages {
             Ok::<_, Error>(opened.map(|opened| (opened, seed)))
         };
         let read = cx.land(read, move |view, read, cx| {
-            view.opening = None;
             match read {
                 Ok(Some(((row, sync), seed))) => {
+                    view.opening = None;
                     let read = Doc::of(row, sync, seed >> 1);
                     let doc = view.take_left(page).unwrap_or(read);
                     view.show(doc, landing, cx)
                 }
-                Ok(None) => view.note = Some(words::GONE.into()),
-                Err(refusal) => view.note = Some(design::sentence(&refusal)),
+                Ok(None) => view.does_not_open(Unopened::Gone),
+                Err(refusal) => view.does_not_open(Unopened::Refused(design::sentence(&refusal))),
             }
             cx.notify();
         });
+        let on_the_list = self.kept.is_none() & self.places.lists_pages();
+        let has_what_stays = self.doc.is_some() | on_the_list;
+        if !has_what_stays {
+            self.begin_visit(page, landing);
+            self.kept = Some(page);
+        }
         self.opening = Some(Opening {
             page,
             landing,
-            from_the_list: self.kept.is_none() & self.places.lists_pages(),
+            unopened: None,
             _read: read,
         });
+    }
+
+    fn does_not_open(&mut self, why: Unopened) {
+        let stands_there = self.stands_unread();
+        match self.opening.as_mut().filter(|_| stands_there) {
+            Some(opening) => opening.unopened = Some(why),
+            None => {
+                self.opening = None;
+                self.note = Some(match why {
+                    Unopened::Gone => words::GONE.to_owned(),
+                    Unopened::Refused(sentence) => sentence,
+                });
+            }
+        }
+    }
+
+    pub(crate) fn open_again(&mut self, cx: &mut Context<Self>) {
+        if let Some(opening) = self.opening.take() {
+            self.visit(opening.page, opening.landing, cx);
+        }
     }
 
     pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
@@ -242,7 +285,10 @@ impl Pages {
     }
 
     pub(crate) fn show(&mut self, mut doc: Doc, landing: Option<Landing>, cx: &mut Context<Self>) {
-        self.begin_visit(doc.page.id, landing);
+        let began_unread = self.stands_unread() & (self.kept == Some(doc.page.id));
+        if !began_unread {
+            self.begin_visit(doc.page.id, landing);
+        }
         self.leave_page(cx);
         self.put_by(cx);
         doc.by = doc.by.or(self.me);

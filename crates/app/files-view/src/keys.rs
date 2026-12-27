@@ -34,7 +34,7 @@ impl Files {
         let row = match self.page() {
             Route::File(path) => Some(path.clone()),
             Route::Folder(folder) => on_the_way(folder, left),
-            Route::Places | Route::History | Route::Snapshot(_) => None,
+            Route::Linked(_) | Route::Places | Route::History | Route::Snapshot(_) => None,
         };
         self.keys.entries = self.keys.entries.goes_to(row.unwrap_or_default(), 0);
     }

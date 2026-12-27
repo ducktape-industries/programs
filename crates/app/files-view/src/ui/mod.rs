@@ -89,6 +89,10 @@ const READ_UNSEEN_MS: u32 = 200;
 
 fn coming(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
     view.left.as_ref()?;
+    let says_so_itself = matches!(view.page(), Route::Linked(_));
+    if says_so_itself {
+        return None;
+    }
     let reads = match view.pages.top() {
         Route::History => words::READING_HISTORY,
         _ => words::READING_FOLDER,
@@ -109,6 +113,7 @@ fn page(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         Route::Places => places::places(view, cx, k),
         Route::Folder(path) => folder::folder(view, &path, None, false, cx, k),
         Route::File(path) => file::file(view, &path, cx, k),
+        Route::Linked(_) => linked(view, cx, k),
         Route::History => history::history(view, None, cx, k),
         Route::Snapshot(id) => history::snapshot(view, id, cx, k),
     }
@@ -123,6 +128,9 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
     let (list, detail) = match view.page().clone() {
         Route::Places => {
             return scrolled("files-page", places::places(view, cx, k)).into_any_element();
+        }
+        Route::Linked(_) => {
+            return scrolled("files-page", linked(view, cx, k)).into_any_element();
         }
         Route::Folder(path) => {
             let folder = view.folder_at(&path);
@@ -167,6 +175,13 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
         .into_any_element()
 }
 
+fn linked(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
+    match view.unopened() {
+        Some(refusal) => refused("files-linked", refusal, cx, k),
+        None => reading("files-linked-reading", words::READING, k),
+    }
+}
+
 fn scrolled(id: &'static str, content: AnyElement) -> Stateful<Div> {
     div()
         .id(id)
@@ -194,7 +209,7 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
     ];
     let shown = match view.page() {
         Route::History | Route::Snapshot(_) => 1,
-        Route::Places | Route::Folder(_) | Route::File(_) => 0,
+        Route::Places | Route::Folder(_) | Route::File(_) | Route::Linked(_) => 0,
     };
     let routes: Vec<Route> = tabs.iter().map(|(_, _, route)| route.clone()).collect();
     let count = routes.len();

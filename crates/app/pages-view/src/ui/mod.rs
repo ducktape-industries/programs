@@ -23,6 +23,7 @@ pub(crate) mod phone;
 mod reads;
 mod tables;
 pub(crate) mod tree;
+mod unread;
 
 const SIDE_W: f32 = 340.;
 
@@ -103,7 +104,7 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
     let k = &kit(view, ladder, cx);
     let body = match view.doc.is_some() {
         true => blocks::paper(view, cx, k).into_any_element(),
-        false => blocks::unread_paper(view, k),
+        false => unread::body(view, cx, k),
     };
     let scroll = div()
         .id("pages-scroll")
@@ -254,8 +255,7 @@ fn search_field(view: &Pages, cx: Cx, k: &Kit) -> Div {
 fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let Some(doc) = &view.doc else {
-        let title = (view.opening.as_ref()).and_then(|opening| view.title_of(opening.page));
-        let title = title.unwrap_or_else(|| words::READING_PAGE.to_owned());
+        let (title, _) = unread::title(view);
         return design::page_header("pages-head", title, &k.ladder, &theme).into_any_element();
     };
     let title = doc.called();

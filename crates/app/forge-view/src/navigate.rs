@@ -195,7 +195,7 @@ impl Forge {
         }
     }
 
-    fn linked_segments(&self) -> Option<(Vec<String>, Option<Lines>)> {
+    pub(crate) fn linked_segments(&self) -> Option<(Vec<String>, Option<Lines>)> {
         let mut segments = self.nav.linked.clone()?;
         let lines = segments
             .last()
@@ -267,36 +267,43 @@ impl Forge {
         };
         let (refs, hash) = match (refs, hash) {
             (Ok(refs), Ok(hash)) => (refs, hash),
+            (Err(_), _) | (_, Err(_)) if self.touch => return,
             (Err(said), _) | (_, Err(said)) => {
-                self.nav.linked = None;
+                self.leaves_the_link();
                 self.notice = said;
                 cx.notify();
                 return;
             }
         };
         if let Some((rev, path)) = linked(&segments, &refs, oid_hex(hash)) {
-            self.nav.linked = None;
+            self.leaves_the_link();
             self.nav.rev = Some(rev);
             return self.land_path(path, lines, cx);
         }
-        let names: Vec<Vec<u8>> = match self.tree_query(Vec::new()) {
-            None => Vec::new(),
-            Some(root) => match self.stage(&root) {
-                Stage::Loading => return,
-                Stage::Ready(Reply::Tree { page, .. }) => {
-                    page.items.iter().map(|entry| entry.name.clone()).collect()
-                }
-                Stage::Failed(_) | Stage::Ready(_) => Vec::new(),
-            },
+        let root = self.tree_query(Vec::new());
+        let mut reads = self.head_query().into_iter().chain(root.clone());
+        if reads.any(|query| matches!(self.stage(&query), Stage::Loading)) {
+            return;
+        }
+        let names: Vec<Vec<u8>> = match root.and_then(|root| self.ready(&root)) {
+            Some(Reply::Tree { page, .. }) => {
+                page.items.iter().map(|entry| entry.name.clone()).collect()
+            }
+            _ => Vec::new(),
         };
         let at = (1..segments.len())
             .find(|at| names.iter().any(|name| name == segments[*at].as_bytes()))
             .unwrap_or(1)
             .min(segments.len());
-        self.nav.linked = None;
+        self.leaves_the_link();
         self.open_tab(RepoTab::Code, cx);
         self.nav.gone = Some((segments[..at].join("/"), segments[at..].join("/")));
         cx.notify();
+    }
+
+    fn leaves_the_link(&mut self) {
+        self.nav.linked = None;
+        self.visits.replaces();
     }
 
     pub(crate) fn open_gone(&mut self, cx: &mut Context<Self>) {

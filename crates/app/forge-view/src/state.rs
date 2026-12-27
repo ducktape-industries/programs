@@ -228,7 +228,6 @@ pub(crate) struct Nav {
     /// `code/[...path].tsx`), the desktop in its notice
     #[serde(skip)]
     pub missing: Option<Vec<u8>>,
-    #[serde(skip)]
     pub linked: Option<Vec<String>>,
     pub gone: Option<(String, String)>,
     pub marked: Option<Marked>,

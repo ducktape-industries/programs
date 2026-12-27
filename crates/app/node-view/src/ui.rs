@@ -70,6 +70,22 @@ pub(crate) fn render(
             .child(scroller("nodes-pane").child(pane))
             .into_any_element()
         }
+        (true, Screen::Here) => {
+            let close = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.back(cx));
+            let page = design::page(
+                "nodes-here",
+                words::HERE,
+                Nav::back(1, close),
+                ladder,
+                &theme,
+            );
+            let page = match view.tip().status.failed().is_some() {
+                true => page,
+                false => page.still_read(),
+            };
+            page.child(list::status_to_come(view, ladder, &theme, cx))
+                .into_any_element()
+        }
         (true, Screen::Nodes) => root(view, ladder, &theme)
             .children(said)
             .child(list::render(ladder, &theme, cx))

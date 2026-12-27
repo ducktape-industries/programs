@@ -128,7 +128,11 @@ impl Files {
         let folder = page.lists().and_then(|path| self.guarded_at(path));
         let file = match page {
             Route::File(path) => self.guarded_at(path),
-            Route::Places | Route::Folder(_) | Route::History | Route::Snapshot(_) => None,
+            Route::Places
+            | Route::Folder(_)
+            | Route::Linked(_)
+            | Route::History
+            | Route::Snapshot(_) => None,
         };
         let file = file.filter(|at| folder.as_ref() != Some(at));
         let reader = self.reader.account.map(Party::Account);

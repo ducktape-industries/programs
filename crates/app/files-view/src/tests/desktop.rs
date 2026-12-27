@@ -2131,7 +2131,7 @@ fn a_folder_that_cannot_be_read_has_its_own_page_say_why() {
     assert_eq!(page(&cx).as_deref(), Some("home/dev/docs"));
 }
 
-fn holds_the_rows_of_shared(cx: &TestAppContext, net: &Network, reads_files: bool) {
+pub(super) fn holds_the_rows_of_shared(cx: &TestAppContext, net: &Network, reads_files: bool) {
     let chain = net.clone();
     let answers = move |query: files::Query| match &query {
         files::Query::Listing { path, .. } if path == "/shared" => None,

@@ -30,6 +30,7 @@ pub(crate) const IN_SYNC: &str = "in sync";
 pub(crate) const NODE_KEY: &str = "node key";
 pub(crate) const ADDRESS: &str = "Address";
 pub(crate) const THIS_NODE: &str = "this node";
+pub(crate) const HERE: &str = "This node";
 pub(crate) const DOESNT_PROPOSE: &str = "Doesn't propose";
 pub(crate) const SIGNED: &str = "Signed";
 pub(crate) const PATH: &str = "Path";

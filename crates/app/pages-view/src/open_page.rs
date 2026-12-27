@@ -57,13 +57,18 @@ pub(crate) struct OpenPage {
     pub(crate) is_just_made: bool,
 }
 
-/// A page asked for and still being read: what was on the screen before it, a page or the list, stays
-/// there until it is here, and asking for another, or for the one on the screen, ends the read.
+/// A page asked for: still being read, or why it is not here.
 pub(crate) struct Opening {
     pub(crate) page: pages_contract::PageId,
     pub(crate) landing: Option<Landing>,
-    pub(crate) from_the_list: bool,
+    pub(crate) unopened: Option<Unopened>,
     pub(crate) _read: Task<()>,
+}
+
+/// Why a page asked for is not here.
+pub(crate) enum Unopened {
+    Gone,
+    Refused(String),
 }
 
 /// A picture of the page, by the address written for it, shown once its file is read and is one: it

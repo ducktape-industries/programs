@@ -500,3 +500,116 @@ fn a_page_opened_by_its_address_is_said_to_be_read_and_not_called_untitled() {
     assert_eq!(shown(&mut cx, &pages).1, Some(PLANS));
     assert!(cx.find("pages-reading").is_none());
 }
+
+fn a_link_opens(cx: &mut TestAppContext) -> Entity<Pages> {
+    let routes = cx.host().stream::<HostRoute>();
+    let pages = cx.open::<Pages>();
+    cx.simulate_touch(true);
+    follows(cx, &routes, PLANS);
+    pages
+}
+
+fn drawn_depth(cx: &TestAppContext) -> Option<u32> {
+    let screens = ["pages-page", "pages-places"].into_iter();
+    let mut drawn = screens.filter(|screen| cx.find(screen).is_some());
+    let depth = cx.interactivity(drawn.next()?).page;
+    assert_eq!(drawn.next(), None, "one screen at a time");
+    depth
+}
+
+#[test]
+fn on_the_phone_a_page_a_link_opens_comes_in_once_and_is_read_where_it_stands() {
+    let mut cx = TestAppContext::new();
+    lists_one(&cx);
+    cx.host().never::<Asked>();
+    let pages = a_link_opens(&mut cx);
+    assert_eq!(drawn_depth(&cx), Some(1), "{:?}", cx.texts());
+    assert!(cx.find("pages-reading").is_some());
+    assert_eq!(steps(&cx), [visit(PLANS, 1)], "Back leads to the link");
+    assert_eq!(cx.back_handler(), None);
+    lists_one(&cx);
+    cx.host().answer_held::<Asked>();
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx, &pages), (None, Some(PLANS)));
+    assert!(cx.find("pages-reading").is_none());
+    assert_eq!(drawn_depth(&cx), Some(1));
+    assert_eq!(steps(&cx), [visit(PLANS, 1)], "one press is one visit");
+}
+
+#[test]
+fn back_from_a_page_still_read_with_no_visit_before_leads_to_the_list_and_lets_go_of_the_read() {
+    let mut cx = TestAppContext::new();
+    lists_one(&cx);
+    cx.host().never::<Asked>();
+    let before = cx.host().stream::<view::methods::HostBefore>();
+    let pages = a_link_opens(&mut cx);
+    before.send(false);
+    cx.run_until_parked();
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert_eq!(drawn_depth(&cx), Some(0));
+    assert_eq!(steps(&cx).last(), Some(&replaced("")));
+    lists_one(&cx);
+    cx.host().answer_held::<Asked>();
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx, &pages), (None, None));
+    assert!(cx.has_text("The harbor"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_page_a_link_opens_that_is_gone_says_so_where_it_would_stand() {
+    for touch in [true, false] {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(false)));
+        let pages = a_link_opens(&mut cx);
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, None));
+        assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
+        assert!(!cx.has_text(words::PAGES) & !cx.has_text(words::READING_PAGE));
+        assert_eq!(steps(&cx), [visit(PLANS, 1)]);
+    }
+}
+
+#[test]
+fn a_page_a_link_opens_that_is_refused_says_why_and_is_read_again_where_it_would_stand() {
+    const WHY: &str = "The node is gone";
+    let mut cx = TestAppContext::new();
+    lists_one(&cx);
+    cx.host().refuse::<Asked>("unavailable", WHY);
+    let pages = a_link_opens(&mut cx);
+    let says_why = |cx: &TestAppContext| cx.texts().iter().any(|text| text.contains(WHY));
+    assert!(says_why(&cx), "{:?}", cx.texts());
+    assert_eq!(drawn_depth(&cx), Some(1));
+    lists_one(&cx);
+    cx.simulate_click("pages-page-retry");
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx, &pages), (None, Some(PLANS)));
+    assert!(!says_why(&cx));
+}
+
+#[test]
+fn on_the_phone_the_list_stays_until_the_page_picked_from_it_is_read_and_if_it_is_not() {
+    for is_there in [true, false] {
+        let mut cx = TestAppContext::new();
+        lists_one(&cx);
+        let pages = cx.open::<Pages>();
+        cx.simulate_touch(true);
+        cx.run_until_parked();
+        cx.host().never::<Asked>();
+        cx.simulate_click("pages-tree-3");
+        cx.run_until_parked();
+        assert_eq!(drawn_depth(&cx), Some(0), "{:?}", cx.texts());
+        assert!(cx.has_text("The harbor") & cx.find("pages-reading").is_none());
+        match is_there {
+            true => lists_one(&cx),
+            false => answer(&cx, Rc::new(Cell::new(false))),
+        }
+        cx.host().answer_held::<Asked>();
+        cx.run_until_parked();
+        let (note, open) = shown(&mut cx, &pages);
+        assert_eq!(open, is_there.then_some(PLANS));
+        assert_eq!(note.as_deref(), (!is_there).then_some(words::GONE));
+        assert_eq!(drawn_depth(&cx), Some(u32::from(is_there)));
+    }
+}

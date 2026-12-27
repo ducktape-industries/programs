@@ -572,3 +572,99 @@ fn the_tab_a_look_opens_on_is_its_root_and_each_page_past_it_a_place_of_its_own(
         assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(place.into())));
     }
 }
+
+const WORK_LINK: &str = "12/chat/general";
+
+fn opened_unread(net: Net, link: &str) -> (TestAppContext, Shared) {
+    let (mut cx, shared) = seated_in(TestAppContext::new(), net, EDDY, |cx| {
+        cx.simulate_touch(true);
+        cx.open::<Agents>();
+    });
+    cx.simulate_resize(390., 844.);
+    cx.host().stream::<HostRoute>().send(link.into());
+    cx.run_until_parked();
+    (cx, shared)
+}
+
+fn drawn(cx: &TestAppContext) -> (&'static str, Option<u32>) {
+    let pages = [
+        "agents-page",
+        "agents-link-page",
+        "conversation-page",
+        "agent-page",
+    ];
+    let mut drawn = pages.into_iter().filter(|page| cx.find(page).is_some());
+    let page = drawn.next().expect("a page");
+    assert_eq!(drawn.next(), None, "one page at a time");
+    (page, cx.interactivity(page).page)
+}
+
+#[test]
+fn a_conversation_a_link_opens_comes_in_once_and_is_looked_up_where_it_stands() {
+    use view::methods::{HostNavigate, Navigation};
+    let held = Net {
+        holds: Some(|_| true),
+        ..Net::default()
+    };
+    let (mut cx, net) = opened_unread(held, WORK_LINK);
+    let steps = |cx: &TestAppContext| cx.host().requests::<HostNavigate>();
+    assert_eq!(drawn(&cx), ("agents-link-page", None), "{:?}", cx.texts());
+    assert!(cx.find("agents-link-loading").is_some());
+    assert_eq!(cx.back_handler(), None, "Back leads to the link");
+    assert_eq!(steps(&cx), [Navigation::Visit(WORK_LINK.into())]);
+    net.borrow_mut().holds = None;
+    cx.host().answer_held::<Query<harness::Harness>>();
+    cx.run_until_parked();
+    assert_eq!(drawn(&cx), ("conversation-page", Some(2)));
+    let stands = Navigation::Replace("thread/7".into());
+    assert_eq!(steps(&cx).last(), Some(&stands), "one press is one visit");
+    assert_eq!(cx.back_handler(), None);
+}
+
+#[test]
+fn a_link_that_could_not_be_looked_up_says_why_and_is_looked_up_again_where_it_stands() {
+    let away = Net {
+        holds: Some(|query| !matches!(query, harness::Query::ThreadAt { .. })),
+        refuses: Some(|query| matches!(query, harness::Query::ThreadAt { .. })),
+        ..Net::default()
+    };
+    let (mut cx, net) = opened_unread(away, WORK_LINK);
+    assert_eq!(drawn(&cx), ("agents-link-page", None));
+    let says_why = cx.find("agents-link-refused").is_some();
+    assert!(says_why, "{:?}", cx.texts());
+    assert!(cx.find("agents-notice").is_none());
+    net.borrow_mut().refuses = None;
+    tap(&mut cx, &["agents-link-retry"]);
+    assert_eq!(drawn(&cx), ("conversation-page", Some(2)));
+}
+
+#[test]
+fn a_link_that_leads_nowhere_says_so_and_back_with_no_visit_before_leads_to_the_agents() {
+    let held = Net {
+        holds: Some(|_| true),
+        ..Net::default()
+    };
+    let (mut cx, _) = opened_unread(held, &format!("create/{ADA}"));
+    let why = "Ada isn't an agent of yours waiting for harness.";
+    assert!(cx.has_text(why), "{:?}", cx.texts());
+    assert_eq!(drawn(&cx), ("agents-link-page", None));
+    cx.host().stream::<view::methods::HostBefore>().send(false);
+    cx.run_until_parked();
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert_eq!(drawn(&cx), ("agents-page", Some(0)));
+    assert!(!cx.has_text(why));
+}
+
+#[test]
+fn the_agents_a_reader_stands_at_stay_until_the_conversation_a_link_opens_is_found() {
+    let (mut cx, net) = phone(Net::default(), EDDY);
+    net.borrow_mut().holds = Some(|query| matches!(query, harness::Query::ThreadAt { .. }));
+    cx.host().stream::<HostRoute>().send(WORK_LINK.into());
+    cx.run_until_parked();
+    assert_eq!(drawn(&cx), ("agents-page", Some(0)), "{:?}", cx.texts());
+    net.borrow_mut().holds = None;
+    cx.host().answer_held::<Query<harness::Harness>>();
+    cx.run_until_parked();
+    assert_eq!(drawn(&cx), ("conversation-page", Some(2)));
+}

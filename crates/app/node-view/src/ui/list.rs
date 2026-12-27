@@ -190,6 +190,25 @@ fn picked(view: &Nodes, one_page: bool, pick: &Pick) -> Option<bool> {
     (!one_page).then(|| view.pick == *pick)
 }
 
+pub(super) fn status_to_come(
+    view: &Nodes,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> AnyElement {
+    let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.retry(cx));
+    match view.tip().status.failed() {
+        Some(refusal) => {
+            let why = design::sentence(refusal);
+            design::refused("nodes-status", why, ladder, theme, retry).into_any_element()
+        }
+        None => design::waiting("nodes-status-loading", words::READING_STATUS, theme)
+            .px(design::space::BLOCK)
+            .py(design::space::SM)
+            .into_any_element(),
+    }
+}
+
 fn network_row(
     view: &Nodes,
     one_page: bool,
@@ -200,22 +219,8 @@ fn network_row(
     let tip = view.tip();
     let status = match &*tip.status {
         Loadable::Ready(status) | Loadable::Reloading(status, _) => status,
-        Loadable::Failed(refusal) => {
-            let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.retry(cx));
-            return design::refused(
-                "nodes-status",
-                design::sentence(refusal),
-                ladder,
-                theme,
-                retry,
-            )
-            .into_any_element();
-        }
-        Loadable::Idle | Loadable::Loading(_) => {
-            return design::waiting("nodes-status-loading", words::READING_STATUS, theme)
-                .px(design::space::BLOCK)
-                .py(design::space::SM)
-                .into_any_element();
+        Loadable::Failed(_) | Loadable::Idle | Loadable::Loading(_) => {
+            return status_to_come(view, ladder, theme, cx);
         }
     };
     let answering = tip.answering();
