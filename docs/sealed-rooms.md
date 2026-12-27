@@ -347,10 +347,11 @@ reaches a device only from one that has it.
 ## The recovery words
 
 A person who has lost every device has no device to be handed the account by. Their recovery words
-stand in for one: 24 words whose 32-byte secret is a signing key of the account and derives, under a
-label of its own, an X-Wing key (X25519 and ML-KEM-768 together, since what is sealed to it stays on
-a public chain). The app publishes the public half as the words are made, or as a person types words
-made earlier once more (identity's `PublishRecoveryKey`).
+stand in for one: 12 words that hold 16 random bytes, from which a 32-byte secret is derived, or on
+an older paper 24 words that are that secret's own bytes. The secret is a signing key of the account
+and derives, under a label of its own, an X-Wing key (X25519 and ML-KEM-768 together, since what is
+sealed to it stays on a public chain). The app publishes the public half as the words are made, or as
+a person types words made earlier once more (identity's `PublishRecoveryKey`).
 
 - In each pass of `keep_account`, once the device is in its account's group and before it archives
   anything, it leaves the group's archive key of that epoch to every recovery key that holds none

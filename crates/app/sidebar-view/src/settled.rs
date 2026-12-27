@@ -78,7 +78,7 @@ impl Sidebar {
                 let folds = [self.opened.stamp(), self.unfolded.stamp()];
                 let own = match step {
                     Step::Lists => vec![followed],
-                    _ => vec![levels, moved],
+                    _ => vec![levels, moved, self.ended.stamp()],
                 };
                 (folds.into_iter().chain(self.slot.offers()).chain(own)).collect()
             }

@@ -206,8 +206,8 @@ fn a_note_of_desk_comes_in_once_no_hand_is_there_and_the_rows_go_along_as_it_doe
 }
 
 /// The sidebar as an app starts it: Workspace is read before any program's notifier is heard.
-struct Started {
-    cx: TestAppContext,
+pub(super) struct Started {
+    pub(super) cx: TestAppContext,
     titled: StreamSender<WatchSlotTitled>,
     titles: StreamSender<SlotTitles>,
     endings: StreamSender<SlotEndings>,
@@ -225,7 +225,7 @@ fn rooms_over_a_folder() -> Rc<Tree> {
 }
 
 impl Started {
-    fn on(mut cx: TestAppContext, touch: bool) -> Started {
+    pub(super) fn on(mut cx: TestAppContext, touch: bool) -> Started {
         use view::methods::{HostSession, Session};
         let session = cx.host().stream::<HostSession>();
         let titled = cx.host().stream::<WatchSlotTitled>();
@@ -252,14 +252,14 @@ impl Started {
         }
     }
 
-    fn hears_chats_notifier(&mut self) {
+    pub(super) fn hears_chats_notifier(&mut self) {
         self.titled.send(SlotListed {
             programs: vec!["chat".into()],
         });
         self.cx.run_until_parked();
     }
 
-    fn tells(&mut self, titled: &[(&str, &str)], ended: &[&str]) {
+    pub(super) fn tells(&mut self, titled: &[(&str, &str)], ended: &[&str]) {
         self.titles.send(titles(titled));
         self.endings.send(Endings {
             items: ended.iter().map(|item| (*item).to_owned()).collect(),

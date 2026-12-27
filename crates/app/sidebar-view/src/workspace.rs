@@ -312,16 +312,35 @@ impl Sidebar {
         if wanted_already {
             return;
         }
-        let Some(rows) = self.workspace.levels.get(holder).and_then(Held::shown) else {
+        let level = self.workspace.levels.get(holder);
+        let Some((level, rows)) = level.and_then(|level| Some((level, level.shown()?))) else {
             return;
         };
         let let_go_here = (self.workspace.moved.iter()).filter(|moved| moved.into == *holder);
         for row in (rows.page.items.iter()).chain(let_go_here.map(|moved| &moved.row)) {
             let inner = as_holder(row);
-            if self.opened.contains(&inner) {
+            if self.opened.contains(&inner) | self.stands_by_what_it_holds(level, row) {
                 self.wanted_under(&inner, wanted);
             }
         }
+    }
+
+    fn stands_by_what_it_holds(&self, level: &Held, row: &Row) -> bool {
+        match row {
+            Row::Entry(address) => self.entry_has_ended(address) & self.holds(level, address),
+            Row::Folder(_) => false,
+        }
+    }
+
+    fn entry_has_ended(&self, address: &str) -> bool {
+        resource(address).is_some_and(|(program, item)| self.has_ended(&program, &item))
+    }
+
+    fn holds(&self, level: &Held, address: &str) -> bool {
+        let inner = Holder::Entry(address.to_owned());
+        let held_before_it_moved = (self.workspace.moved.iter())
+            .any(|moved| moved.holds & (as_holder(&moved.row) == inner));
+        level.holds(address) | held_before_it_moved
     }
 
     fn drawn_under(&self) -> DrawnUnder {
@@ -804,20 +823,17 @@ impl Sidebar {
         let Some((program, item)) = resource(address) else {
             return;
         };
-        let named = (program.clone(), item.clone());
-        if self.ended.contains(&named) {
+        if !self.is_drawn(level, address, drawn_under) {
             return;
         }
         let title = match self.entry_title(&program, &item) {
-            TitleRead::Untitled => return,
-            TitleRead::Unread => None,
+            TitleRead::Unread | TitleRead::Untitled => None,
             TitleRead::Titled(title) => Some(title),
         };
         let inner = Holder::Entry(address.to_owned());
-        let held_before_it_moved = (self.workspace.moved.iter())
-            .any(|moved| moved.holds & (as_holder(&moved.row) == inner));
-        let holds = level.holds(address) | held_before_it_moved;
+        let holds = self.holds(level, address);
         let unfolded = holds & self.opened.contains(&inner);
+        let ended = self.has_ended(&program, &item);
         lines.push((
             depth,
             Line::Filed {
@@ -828,11 +844,39 @@ impl Sidebar {
                 title,
                 holds,
                 unfolded,
+                ended,
             },
         ));
         if unfolded {
             self.held_lines(&inner, depth + 1, drawn_under, lines);
         }
+    }
+
+    fn is_drawn(&self, level: &Held, address: &str, drawn_under: &DrawnUnder) -> bool {
+        let Some((program, item)) = resource(address) else {
+            return false;
+        };
+        if self.entry_title(&program, &item) == TitleRead::Untitled {
+            return false;
+        }
+        if !self.has_ended(&program, &item) {
+            return true;
+        }
+        let inner = Holder::Entry(address.to_owned());
+        self.holds(level, address) && self.may_draw_a_row_under(&inner, drawn_under)
+    }
+
+    fn may_draw_a_row_under(&self, holder: &Holder, drawn_under: &DrawnUnder) -> bool {
+        let level = self.workspace.levels.get(holder);
+        let Some((level, rows)) = level.and_then(|level| Some((level, level.shown()?))) else {
+            return true;
+        };
+        let drawn = self.rows_drawn_in(holder, rows, drawn_under);
+        let has_a_row = drawn.into_iter().any(|row| match row {
+            Row::Folder(_) => true,
+            Row::Entry(address) => self.is_drawn(level, address, drawn_under),
+        });
+        has_a_row | rows.page.next.is_some()
     }
 
     pub(crate) fn workspace_entries(&self) -> Vec<(String, String)> {

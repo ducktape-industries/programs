@@ -384,7 +384,8 @@ impl Sidebar {
         };
         let held =
             (self.desk.rows.open).contains_key(&self.desk.rows.key(&item.program, &item.item));
-        let desk = (!held).then_some(Offer::Desk);
+        let ended = self.has_ended(&item.program, &item.item);
+        let desk = (!held & !ended).then_some(Offer::Desk);
         let files = self.ungrouped_here(item).then_some(Offer::File);
         let stands_loose = matches!(menu.target, Target::Row(_))
             & !self.desk.rows.is_starred(&item.program, &item.item);

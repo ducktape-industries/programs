@@ -26,6 +26,7 @@ use std::rc::Rc;
 
 mod apart;
 mod apps;
+mod archived;
 mod asking;
 mod begins;
 mod by_hand;

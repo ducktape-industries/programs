@@ -49,6 +49,7 @@ pub(crate) enum Line {
         icon: Option<String>,
         holds: bool,
         unfolded: bool,
+        ended: bool,
     },
     Entry {
         program: String,
@@ -286,7 +287,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
             kept,
             ..
         } => {
-            let mark = kept.then(|| kept_mark(&id, ladder, theme));
+            let mark = kept.then(|| standing_mark(format!("{id}-kept"), "lock", ladder, theme));
             let row = folder(
                 id.clone(),
                 name,
@@ -346,9 +347,12 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
             icon,
             holds,
             unfolded,
+            ended,
             ..
         } => match holds {
             true => {
+                let archived = ended
+                    .then(|| standing_mark(format!("{id}-archived"), "archive", ladder, theme));
                 let title = title.as_deref();
                 let folds = raise.clone();
                 let body = opens(&id);
@@ -373,6 +377,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                 item_row(id.clone(), wears, active, depth, ladder, theme)
                     .aria_expanded(*unfolded)
                     .child(face(body, &id, icon, None, title, wears, ladder, theme))
+                    .children(archived)
                     .child(fold)
             }
             false => {
@@ -484,11 +489,11 @@ pub(crate) fn more(
     design::item(row, view::Role::TreeItem, false)
 }
 
-fn kept_mark(id: &str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let lock = design::icon("lock", ladder.icon_row);
+fn standing_mark(id: String, glyph: &'static str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let glyph = design::icon(glyph, ladder.icon_row);
     div()
-        .id(SharedString::from(format!("{id}-kept")))
-        .child(design::sidebar_lead(lock, false, theme))
+        .id(SharedString::from(id))
+        .child(design::sidebar_lead(glyph, false, theme))
 }
 
 #[allow(clippy::too_many_arguments)]

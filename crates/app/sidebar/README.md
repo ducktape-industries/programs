@@ -493,7 +493,7 @@ for its head and Tidy's line while a tidy that ended is not heard or can be take
 the columns a group's gear and fold stand in. Below the
 picker the view shows one of two ways, picked there and kept in the store (a view state saved with
 the Linear way this view once had reads as Workspace). An item line of either opens its menu by a right press or the
-Menu key: Put on Desk while Desk holds no row of it, Add to Workspace while the hierarchy holds it
+Menu key: Put on Desk while Desk holds no row of it and it has not ended, Add to Workspace while the hierarchy holds it
 Ungrouped (filed last at the top, and Workspace shows), and Star or Unstar. A line that can be carried
 has Move up and Move down there too, each while there is a place that way: they are for whoever has no
 drag, and go past a folded head, not into it (`design::moves_beside`). An app's line in Resources opens its
@@ -510,8 +510,12 @@ shows as one line at the top:
   told. An entry whose program gives it no label goes by its own name, or by its program's where that
   is only an id. Until one of these is read its row stands in its place with a bar where the name
   goes, pressed and carried as any other, so no row under it moves as names come. One its
-  program told to have no title, or to have ended, is not drawn. A press opens its item for a look (a `link.visit` with a number, which the host names back
-  on `slot.showing_from`), which leaves Desk alone, and a double click puts it on Desk; an entry that something is filed under (the hierarchy's
+  program told to have no title is not drawn. One it told to have ended, as an archived room, is drawn
+  only while something filed under it is, at any depth, so that what is still alive there is found
+  where it was filed: its row then has an archive mark before its fold and no dot, and is not offered to
+  Desk, which holds an ended row only while it is starred. The level under it is read while it is folded
+  too, and until that is read to its end its row stays. A press opens its item for a look (a `link.visit` with a number, which the host names back
+  on `slot.showing_from`), which leaves Desk alone, and a double click puts it on Desk, unless it has ended; an entry that something is filed under (the hierarchy's
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
   `Level` read for as many lines as the column fits, that many more each time it is scrolled near
   where it goes on, and a row two shown levels both hold is drawn only under the one hierarchy
@@ -588,7 +592,7 @@ them (star, ×, gear, a program's + and arrow) is a keyboard stop of its own:
 | it somewhere else | Alt+↑ or Alt+↓ takes it up, ↑ and ↓ go from place to place, Enter or Space lets it go, any other key leaves it; a screen reader's actions Move up and Move down move it one place, on a phone too |
 
 What is drawn as a dot, an icon or a star is said: a row's name ends in `unread`, a folded group's in
-`unread inside`, and a row's description is its program (an app's row says App), the folder it is in and that it is starred. A
+`unread inside`, and a row's description is its program (an app's row says App), the folder it is in, that it is starred and that it is archived. A
 line of Now says who, what and where. What happens while the person is elsewhere in the sidebar is told
 once by `told.rs` (`design::Told`): a change the network refused, where Tidy stands, a note of Desk's and
 each place a carried row comes to. A press that goes away with what it did (Clear, a tidy's Undo, a note's

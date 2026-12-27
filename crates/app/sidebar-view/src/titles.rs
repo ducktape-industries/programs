@@ -172,6 +172,10 @@ impl Sidebar {
         }
     }
 
+    pub(crate) fn has_ended(&self, program: &str, item: &str) -> bool {
+        self.ended.contains(&(program.to_owned(), item.to_owned()))
+    }
+
     fn endings_heard(
         &mut self,
         program: &str,

@@ -133,6 +133,9 @@ impl Sidebar {
     }
 
     pub(crate) fn put_on_desk(&mut self, item: &Picked, cx: &mut Context<Self>) {
+        if self.has_ended(&item.program, &item.item) {
+            return;
+        }
         let writes = self
             .desk
             .rows
