@@ -371,10 +371,10 @@ impl Pages {
             return;
         }
         if files.is_empty() & text.is_empty() {
-            self.note = Some(words::NOTHING_TO_PASTE.to_owned());
+            self.says_of_the_page(words::NOTHING_TO_PASTE.to_owned());
             return;
         }
-        (self.note).take_if(|said| said.as_str() == words::NOTHING_TO_PASTE);
+        (self.open_page.said).take_if(|said| said.as_str() == words::NOTHING_TO_PASTE);
         let names: Vec<&str> = files.iter().map(Held::name).collect();
         let is_words = files.is_empty() | !only_names(&text, &names);
         if is_words {

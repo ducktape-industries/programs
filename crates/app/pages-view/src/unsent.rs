@@ -523,7 +523,7 @@ impl Pages {
                 (false, _) => {}
             }
             match view.is_open(key) {
-                true => view.note = Some(refusal),
+                true => view.says_of_the_page(refusal),
                 false => view.say_refused(key),
             }
         })
@@ -747,7 +747,7 @@ impl Pages {
             doc.refused(why.to_owned());
         }
         match is_open {
-            true => self.note = Some(why.to_owned()),
+            true => self.says_of_the_page(why.to_owned()),
             false => self.say_refused(key),
         }
     }

@@ -80,6 +80,8 @@ pub(crate) struct Seen {
     photos: Vec<Photo>,
     others: Vec<String>,
     refused: Option<String>,
+    /// Why the page takes none of the photos.
+    untaken: Option<String>,
 }
 
 impl Seen {
@@ -130,13 +132,8 @@ pub(crate) async fn look_at(host: Host, page: PageId, files: Vec<Held>) -> Seen 
             Err(refusal) => seen.refused = Some(design::sentence(&refusal)),
         }
     }
-    let takes_them = match seen.photos.is_empty() {
-        true => Ok(()),
-        false => store::takes_pictures(&host, page).await,
-    };
-    if let Err(why) = takes_them {
-        seen.photos.clear();
-        seen.refused = Some(why);
+    if !seen.photos.is_empty() {
+        seen.untaken = store::takes_pictures(&host, page).await.err();
     }
     seen
 }
@@ -283,8 +280,7 @@ impl Pages {
         cx.notify();
         let Some(key) = self.open_key() else { return };
         if let Some(why) = self.takes_none() {
-            self.note = Some(why.to_owned());
-            return;
+            return self.says_of_the_page(why.to_owned());
         }
         let multiple = !matches!(to, To::Place(_));
         let ask = cx.host().ask::<FilePick>(Pick { multiple });
@@ -327,13 +323,18 @@ impl Pages {
         if names.is_empty() {
             return;
         }
+        let is_anothers = self.held(key).is_some_and(|doc| doc.is_anothers());
+        let not_theirs = is_anothers.then(|| words::NOT_YOUR_PAGE.to_owned());
+        if let Some(why) = seen.untaken.or(not_theirs) {
+            return match self.is_open(key) {
+                true => self.says_of_the_page(why),
+                false => self.tells(key, words::left_before(&names)),
+            };
+        }
         let writes_in = self.open_page.focus.row().filter(|_| self.is_open(key));
         let Some(doc) = self.held(key) else {
             return self.tells(key, words::left_before(&names));
         };
-        if doc.is_anothers() {
-            return self.tells(key, words::NOT_YOUR_PAGE.to_owned());
-        }
         let asked = to.block();
         let is_there = doc.row(asked).is_some();
         let at = match is_there {
@@ -507,10 +508,12 @@ impl Pages {
         let Some(upload) = self.uploads.at.get_mut(&at) else {
             return;
         };
-        let said = words::did_not_go_up(&upload.name, why);
-        upload.stage = Stage::Stopped(said.clone());
+        let name = upload.name.clone();
+        upload.stage = Stage::Stopped(words::did_not_go_up(&name, why));
         if !self.is_open(key) {
-            self.tells(key, said);
+            if let Some(title) = self.left.get(&key).map(Doc::called) {
+                self.tells(key, words::did_not_go_up_to(&title, &name, why));
+            }
             self.uploads.at.remove(&at);
             self.drop_saved(cx);
         }

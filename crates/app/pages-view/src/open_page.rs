@@ -17,6 +17,7 @@ use crate::{Pages, offer, present, sections, sight, store};
 
 #[derive(Default)]
 pub(crate) struct OpenPage {
+    pub(crate) said: Option<String>,
     pub(crate) present: present::Present,
     pub(crate) working: Reread<Vec<harness_contract::Mark>>,
     pub(crate) turns: working_view::Turns,
@@ -60,6 +61,23 @@ pub(crate) struct OpenPage {
 }
 
 impl Pages {
+    /// Says `said` of the page open, in place of whatever was said. What is said of anything else is a
+    /// `note`, so one that stands was said later.
+    pub(crate) fn says_of_the_page(&mut self, said: String) {
+        self.note = None;
+        self.open_page.said = Some(said);
+    }
+
+    /// What was said last, of the page open or of anything else.
+    pub(crate) fn said_last(&self) -> Option<String> {
+        self.note.clone().or_else(|| self.open_page.said.clone())
+    }
+
+    pub(crate) fn dismisses_what_was_said(&mut self) {
+        self.note = None;
+        self.open_page.said = None;
+    }
+
     pub(crate) fn settle_access(&mut self, cx: &mut Context<Self>) {
         let Some((page, _)) = self.shown_page().zip(self.me) else {
             return;

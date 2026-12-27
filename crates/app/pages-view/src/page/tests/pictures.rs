@@ -111,17 +111,22 @@ impl Studio {
         ada.cx.run_until_parked();
         let given: Rc<RefCell<Vec<Vec<u8>>>> = Rc::default();
         let host = ada.cx.host();
-        let held = given.clone();
-        host.handle::<FileRead>(move |read| {
-            let files = held.borrow();
-            let from = read.offset as usize;
-            Ok(files[read.file as usize][from..from + read.len as usize].to_vec())
-        });
         host.ends::<OpPut>(|put| Ok(Putting::Held(vec![CHUNK; put.blobs.len()])));
         host.handle::<Files>(|_| Ok(filed()));
         host.handle::<Asked<files::Files>>(holds_every_picture);
         host.handle::<BlobGet>(|_| Ok(Some(png(4, 3))));
-        Studio { net, ada, given }
+        let studio = Studio { net, ada, given };
+        studio.reads_files();
+        studio
+    }
+
+    fn reads_files(&self) {
+        let given = self.given.clone();
+        self.ada.cx.host().handle::<FileRead>(move |read| {
+            let files = given.borrow();
+            let from = read.offset as usize;
+            Ok(files[read.file as usize][from..from + read.len as usize].to_vec())
+        });
     }
 
     fn file(&self, name: &str, bytes: Vec<u8>) -> Picked {
@@ -242,7 +247,7 @@ impl Studio {
     }
 
     fn note(&self) -> Option<String> {
-        self.ada.pages.read(|view| view.note.clone())
+        self.ada.pages.read(Pages::said_last)
     }
 
     fn went(&self, place: BlockId) -> Option<Sent> {
@@ -537,7 +542,7 @@ fn a_picture_lands_in_a_page_left_since_and_one_that_stops_there_says_so_where_t
         let has_landed = |studio: &Studio| !studio.pictures()[0].1.is_empty();
         assert_eq!(has_landed(&studio), lands);
         let said = studio.note().unwrap_or_default();
-        assert_eq!(said.contains("cat.png did not go up"), !lands, "{said}");
+        assert_eq!(said.contains("cat.png did not go up to "), !lands, "{said}");
         assert!(studio.ada.pages.read(|view| view.left.is_empty()));
         goes_to(&mut studio.ada.cx, &studio.ada.pages, SHARED);
         let shown = match lands {
@@ -660,12 +665,56 @@ fn a_page_of_anothers_home_takes_no_picture_and_says_why() {
     assert_eq!(studio.note(), why);
     assert!(studio.ada.cx.host().requests::<FilePick>().is_empty());
     let desk = &mut studio.ada;
-    desk.cx.update(&desk.pages, |view, _, _| view.note = None);
+    desk.cx
+        .update(&desk.pages, |view, _, _| view.dismisses_what_was_said());
     let cat = studio.photo("cat.png");
     studio.lets_go_over(PAPER, vec![cat]);
     assert_eq!(studio.note(), why);
     assert_eq!(studio.let_go(), [[0]]);
     assert!(studio.ada.cx.host().requests::<OpPut>().is_empty());
+    goes_to(&mut studio.ada.cx, &studio.ada.pages, SHARED);
+    assert_eq!(studio.note(), None);
+}
+
+#[test]
+fn what_is_said_of_a_page_is_not_said_over_the_next_one() {
+    let kept = Access {
+        readers: Readers::Peers(vec![ADA]),
+        ..Access::OPEN
+    };
+    let taken_away = Access {
+        posting: Posting::Closed,
+        ..Access::OPEN
+    };
+    for (access, said) in [(kept, words::NO_PICTURE_HERE), (taken_away, words::GONE)] {
+        let mut studio = Studio::of(&["one", "two"]);
+        studio.has_another_page();
+        studio.has_access(access);
+        let cat = studio.photo("cat.png");
+        studio.lets_go_over("pages-line-5", vec![cat]);
+        assert_eq!(studio.note().as_deref(), Some(said));
+        goes_to(&mut studio.ada.cx, &studio.ada.pages, OTHER);
+        assert_eq!(studio.note(), None, "{said}");
+    }
+}
+
+#[test]
+fn a_picture_for_a_page_that_takes_none_and_was_left_meanwhile_is_said_to_go_nowhere() {
+    let mut studio = Studio::of(&["one", "two"]);
+    studio.has_another_page();
+    studio.keeps_the_page_to_ada();
+    let host = studio.ada.cx.host();
+    host.never::<FileRead>();
+    let cat = studio.photo("cat.png");
+    studio.lets_go_over("pages-line-5", vec![cat]);
+    goes_to(&mut studio.ada.cx, &studio.ada.pages, OTHER);
+    studio.reads_files();
+    host.answer_held::<FileRead>();
+    studio.ada.cx.run_until_parked();
+    let said = words::left_before(&["cat.png".to_owned()]);
+    assert_eq!(studio.note(), Some(said));
+    assert_eq!(studio.let_go(), [[0]]);
+    assert_eq!(studio.laid(), [line("one"), line("two")]);
 }
 
 #[test]

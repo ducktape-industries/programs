@@ -263,7 +263,7 @@ impl Pages {
             Some(opening) => opening.unopened = Some(why),
             None => {
                 self.opening = None;
-                self.note = Some(match why {
+                self.says_of_the_page(match why {
                     Unopened::Gone => words::GONE.to_owned(),
                     Unopened::Refused(sentence) => sentence,
                 });
@@ -569,7 +569,7 @@ mod tests {
 
     fn shown(cx: &mut TestAppContext, pages: &Entity<Pages>) -> (Option<String>, Option<u64>) {
         cx.update(pages, |view, _, _| {
-            (view.note.clone(), view.doc.as_ref().map(|doc| doc.page.id))
+            (view.said_last(), view.doc.as_ref().map(|doc| doc.page.id))
         })
     }
 

@@ -160,6 +160,10 @@ pub(crate) fn did_not_go_up(name: &str, why: &str) -> String {
     format!("{name} did not go up: {}.", design::clause(why))
 }
 
+pub(crate) fn did_not_go_up_to(title: &str, name: &str, why: &str) -> String {
+    format!("{name} did not go up to {title}: {}.", design::clause(why))
+}
+
 pub(crate) fn left_before(names: &[String]) -> String {
     format!("The page was left before {} could go in.", names.join(", "))
 }

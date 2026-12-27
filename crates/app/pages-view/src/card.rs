@@ -80,7 +80,7 @@ impl Pages {
             let unframed = div().id("pages-unframed").w_full();
             return Some(unframed.into_any_element());
         }
-        let names_a_page = self.doc.is_some() | self.opening.is_some() | self.note.is_some();
+        let names_a_page = self.doc.is_some() | self.opening.is_some() | self.said_last().is_some();
         if !(self.in_a_card & names_a_page) {
             return None;
         }
@@ -89,7 +89,7 @@ impl Pages {
         }
         let k = &ui::kit(self, ladder, cx);
         let shows_history = self.doc.is_some() & (self.side == Side::History);
-        let note = self.note.clone().filter(|_| self.opening.is_none());
+        let note = self.said_last().filter(|_| self.opening.is_none());
         let shown = match (&self.doc, note) {
             (Some(_), _) if shows_history => history::panel(self, cx, k, None).into_any_element(),
             (Some(_), _) => self.words_to_read(cx, k),

@@ -779,7 +779,7 @@ fn a_paste_that_brings_nothing_says_why() {
     let net = Net::of(&["one "]);
     let mut desks = Desk::both(&net);
     let [ada, _] = &mut desks;
-    let said = |ada: &Desk| ada.pages.get().note.clone();
+    let said = |ada: &Desk| ada.pages.get().said_last();
     let holds = |ada: &Desk, words: &'static str| {
         (ada.cx.host()).handle::<ClipboardFiles>(move |_| Ok(copied(words)));
     };

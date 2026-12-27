@@ -710,7 +710,8 @@ would be everyone's. The view goes by the page's own `Discussable`, which it rea
 and which the offer on an empty page goes by too: before a picker opens, once the files are seen, and
 right before step 4, as the page may be kept from others while a picture goes up.
 A page in another account's home takes none from anyone else, since pages would refuse its place, and
-that is said before a picker opens too (`Doc::is_anothers`).
+that is said before a picker opens too (`Doc::is_anothers`). What is said of the page open goes as that
+page is left (`OpenPage::said`); what is said over another names what it speaks of (`Pages::note`).
 
 Words pasted win over a picture that came with them, since a sheet or a document copies its words with
 a picture of themselves. Where the text only names the files, as a file manager's does, the pictures

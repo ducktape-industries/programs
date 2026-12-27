@@ -20,7 +20,7 @@ pub(crate) struct Aloud {
 
 impl Pages {
     pub(crate) fn aloud(&self, cx: &App) -> [Stateful<Div>; 5] {
-        let note = self.note.clone().map(Said::alert);
+        let note = self.said_last().map(Said::alert);
         let unsaved = match self.doc.as_ref().map(|doc| &doc.saving) {
             Some(Saving::Refused(why)) => Some(Said::alert(why.clone())),
             _ => None,

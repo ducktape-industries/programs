@@ -492,9 +492,9 @@ fn my_place(shown: bool) -> (&'static str, &'static str) {
 }
 
 fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<Div> {
-    let note = view.note.clone()?;
+    let note = view.said_last()?;
     let dismiss = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.note = None;
+        view.dismisses_what_was_said();
         cx.notify();
     });
     let line = div()
