@@ -12,7 +12,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 const SWEEP_MS: f32 = 360.;
 const WHOLE_TURN: f32 = 0.9999;
 const RING_WIDTH: f32 = 3.;
-const CHECK_SHARE: f32 = 0.6;
+const MARK_SHARE: f32 = 0.6;
 
 const EVEN: [f32; 4] = [0.2, 0.0, 0.0, 1.0];
 const SETS_OFF: [f32; 4] = [0.4, 0.0, 1.0, 1.0];
@@ -294,14 +294,37 @@ pub fn swept(share: f32, was: Option<f32>, ring: Ring, tone: Hsla, ground: Hsla)
         .child(LEFT.drawn(share, was, ring, tone))
 }
 
-pub fn closed_ring(ring: Ring, just_now: bool, theme: &Theme) -> Div {
-    let tone = theme.success;
+/// What a closed ring says of its end.
+#[derive(Clone, Copy)]
+pub struct Closed {
+    mark: &'static str,
+    tone: Hsla,
+}
+
+impl Closed {
+    pub fn done(theme: &Theme) -> Self {
+        Self {
+            mark: "check",
+            tone: theme.success,
+        }
+    }
+
+    pub fn turned_down(theme: &Theme) -> Self {
+        Self {
+            mark: "minus",
+            tone: theme.danger,
+        }
+    }
+}
+
+pub fn closed_ring(ring: Ring, just_now: bool, closed: &Closed) -> Div {
+    let tone = closed.tone;
     let fades = Timing {
         delay_ms: SWEEP_MS as u32,
         ..CHANGE
     };
     let whole = arc(Arc { from: 0., to: 1. }, ring, tone);
-    let check = icon("check", of_px(px(ring.side * CHECK_SHARE))).text_color(tone);
+    let mark = icon(closed.mark, of_px(px(ring.side * MARK_SHARE))).text_color(tone);
     let over = |id: &'static str, comes: Motion| {
         let over = div().id(id).absolute().inset_0();
         over.when(just_now, |over| over.motion(comes))
@@ -315,7 +338,7 @@ pub fn closed_ring(ring: Ring, just_now: bool, theme: &Theme) -> Div {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(check),
+                .child(mark),
         )
 }
 
@@ -344,7 +367,7 @@ pub fn done_ring(
         .size(px(side))
         .child(swept(share, was, ring, tone, ground))
         .when(is_whole, |shown| {
-            shown.child(closed_ring(ring, closes_now, theme))
+            shown.child(closed_ring(ring, closes_now, &Closed::done(theme)))
         })
 }
 

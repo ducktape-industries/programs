@@ -1515,7 +1515,7 @@ pub async fn read(
             })
         })
         .collect();
-    let open = open::read(host).await?;
+    let open = open::read(host, reader.account).await?;
     let voting = voting::read(host, reader, open.asks, takes_sets).await?;
     let votes = open.votes.into_iter();
     let votes = votes.filter(|vote| !voting.waits_for_the_reader(vote));

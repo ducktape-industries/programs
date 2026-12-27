@@ -60,8 +60,12 @@ pub fn approves(vote: &Vote, shown: Shown) -> Option<Div> {
         ladder,
         theme,
     } = shown;
-    let approvals = ducklink::mint(chain, approvals_contract::PROGRAM, &[]);
-    let link = approvals.filter(|_| vote.waits_on(reader))?;
+    if !vote.waits_on(reader) {
+        return None;
+    }
+    let request = vote.approval.map(|n| n.to_string());
+    let path: Vec<&str> = request.iter().map(String::as_str).collect();
+    let link = ducklink::mint(chain, approvals_contract::PROGRAM, &path)?;
     let id = ElementId::Name(format!("vote-approve-{}", vote.id).into());
     let open = design::open_button(id, "Open Approvals", link, ladder, theme);
     Some(div().child(open.kind(Kind::Primary)))

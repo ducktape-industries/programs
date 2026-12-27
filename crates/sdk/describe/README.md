@@ -28,7 +28,8 @@ read in better words (`make wasm-programs`).
 as a name, a program as a link, a hash short. It may gain kinds at its end, and
 whoever adds one says how the first kinds put it (`Value::in_first_kinds`, which
 the compiler makes them answer): an op inside an op (`Value::Op`, below) as its
-bytes. `tell` writes each value in the first kinds, which every reader
+bytes, and something a program keeps (`Value::Item`, below) as the words the op has
+for it. `tell` writes each value in the first kinds, which every reader
 knows, and beside it as it is, in an `abi::open::Open`, where it holds a later
 one; the wire a view reads it over does the same. So a reader built before a
 kind shows that part as the first kinds put it and the rest as ever: a person
@@ -45,6 +46,12 @@ follows this one, its fields take the field's place, one level deep, and an op
 nobody can say stays its bytes. A description is anyone's bytes, so it has one
 carried op asked, its first: any other is shown as its bytes. So no view and no
 card meets a `Value::Op`.
+
+An op that names something a program keeps, such as a room by its id, gives it as
+`Value::Item`: the program, the path of its links and the op's own words for it.
+The module reads nothing but the op, so it knows no name: a view asks the program
+for it now (`view::labels::of_paths`), and shows the op's words where there is none.
+What does not exist until the op has run is no item yet.
 
 ## What an op takes away
 

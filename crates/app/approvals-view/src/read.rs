@@ -57,7 +57,9 @@ pub(crate) struct Given {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Shown {
     pub(crate) asked: Asked,
-    pub(crate) open: bool,
+    /// Whether it is the reader's to answer: whoever is asked may decline it, even where nothing is
+    /// left to approve, and its asker can only take it back.
+    pub(crate) waits: bool,
     pub(crate) status: Option<LinkStatus>,
     pub(crate) actions: Vec<LinkAction>,
     pub(crate) answers: Vec<Reply>,
@@ -72,11 +74,14 @@ pub(crate) struct Reply {
 }
 
 impl Shown {
-    /// Whether it is the reader's to answer: whoever is asked may decline it, even where nothing is
-    /// left to approve, and its asker can only take it back.
-    pub(crate) fn waits(&self) -> bool {
-        let answers = |action: &LinkAction| action.label == approvals_contract::DECLINE;
-        self.open && self.actions.iter().any(answers)
+    pub(crate) fn by_its_row(asked: Asked, answers: Vec<Reply>) -> Shown {
+        Shown {
+            asked,
+            waits: answers.is_empty(),
+            status: None,
+            actions: Vec::new(),
+            answers,
+        }
     }
 
     pub(crate) fn signed(&self, reader: Option<u64>) -> Option<&Reply> {
@@ -97,6 +102,10 @@ pub(crate) struct Held {
 }
 
 impl Held {
+    pub(crate) fn origin(&self, n: u64) -> Option<String> {
+        self.origins.get(&n).cloned().flatten()
+    }
+
     fn suggested(&self, n: u64) -> Option<Suggested> {
         Some(Suggested {
             asks: self.asks.get(&n)?.clone(),
@@ -218,6 +227,11 @@ impl Source {
         let rows = pages.flat_map(|page| page.items);
         let rows = rows.filter_map(|row| row.read());
         suggested.extend(join_all(rows.map(|row| self.keep(row))).await);
+        let each = suggested.values().map(|suggested| &*suggested.asks);
+        let names = self.item_names(each).await;
+        for suggested in suggested.values_mut() {
+            suggested.asks = suggested.asks.called(&names);
+        }
         Ok(suggested)
     }
 
@@ -321,7 +335,12 @@ impl Source {
                 None => Ok(Vec::new()),
             }
         };
-        let asks = self.asks(n, &approval.target);
+        let target = &approval.target;
+        let asks = async {
+            let asks = self.asks(n, target).await;
+            let names = self.item_names([&*asks]).await;
+            asks.called(&names)
+        };
         let source = &self;
         let answers = join_all(approval.answers.into_iter().map(|answer| async move {
             Reply {
@@ -333,6 +352,9 @@ impl Source {
         }));
         let (status, actions, asks, from, answers) =
             futures::join!(status, actions, asks, self.origin(n), answers);
+        let actions = actions?;
+        let is_open = approval.state == State::Open;
+        let answers_it = |action: &LinkAction| action.label == approvals_contract::DECLINE;
         Ok(Some(Shown {
             asked: Asked {
                 n,
@@ -342,9 +364,9 @@ impl Source {
                 at: None,
                 asks,
             },
-            open: approval.state == State::Open,
+            waits: is_open && actions.iter().any(answers_it),
             status: status?,
-            actions: actions?,
+            actions,
             answers,
         }))
     }

@@ -25,6 +25,7 @@ use view::testing::TestAppContext;
 use super::*;
 
 mod grown;
+mod items;
 mod linked;
 mod lists;
 mod many;

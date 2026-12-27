@@ -410,6 +410,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
         Value::Time(millis) => mono(date(*millis)).into_any_element(),
         Value::Bytes { len, preview: head } => mono(preview(*len, head)).into_any_element(),
         Value::Op { op, .. } => mono(bytes_preview(op)).into_any_element(),
+        Value::Item { said, .. } => div().child(clip(said)).into_any_element(),
         Value::List(items) => div()
             .flex()
             .flex_wrap()

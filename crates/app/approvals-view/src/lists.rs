@@ -8,14 +8,15 @@ use std::rc::Rc;
 use approvals_contract::{Answered, headline};
 use view::accesskit::AriaCurrent;
 use view::accounts::Names;
-use view::design::{Ladder, Nav, Page, Presses, Rows, Stand, space};
+use view::design::{Ladder, Nav, Page, Presses, Rows, Stand, Tone, space};
 use view::methods::ChainHeads;
 use view::prelude::*;
 use view::{Div, FontWeight, Paged, Stateful};
 
 use crate::alike::{self, Group};
 use crate::describe::Asks;
-use crate::read::{Given, Held, Source, Waiting};
+use crate::read::{Asked, Given, Held, Reply, Shown, Source, Waiting};
+use crate::send::Stands;
 use crate::{Requests, Screen, Tab, ui, words};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,6 +138,27 @@ impl Lists {
 
     pub(crate) fn given(&self) -> &[Given] {
         self.answers.rows()
+    }
+
+    pub(crate) fn told(&self, n: u64) -> Option<Shown> {
+        let mut waiting = self.waits().into_iter().flat_map(|waiting| &waiting.asked);
+        if let Some(asked) = waiting.find(|asked| asked.n == n) {
+            return Some(Shown::by_its_row(asked.clone(), Vec::new()));
+        }
+        let given: Vec<&Given> = (self.given().iter())
+            .filter(|given| given.asked.n == n)
+            .collect();
+        let asked = Asked {
+            from: self.held.borrow().origin(n),
+            ..given.first()?.asked.clone()
+        };
+        let answers = given.iter().rev().map(|given| Reply {
+            by: self.reader,
+            answered: given.answered.clone(),
+            height: given.height,
+            at: given.at,
+        });
+        Some(Shown::by_its_row(asked, answers.collect()))
     }
 
     pub(crate) fn groups(&self) -> &[Group] {
@@ -502,10 +524,7 @@ fn waiting_row(
     let why = design::wraps(div().flex().items_start().gap(space::SM), ladder)
         .child(two_lines(design::beside(div()), ladder).child(said.clone()))
         .children(age);
-    let stopped = numbers.iter().find_map(|n| {
-        let stop = view.answering.stop_of(*n)?;
-        Some((*n, words::stopped(names, stop, &first.asks)))
-    });
+    let stopped = stopped(view, &numbers);
     let wearer = view.accounts.faces().of(first.asker);
     let does = does(names, waiting, group);
     let from = first.from.as_deref();
@@ -515,15 +534,15 @@ fn waiting_row(
     let rest = design::heard(
         stopped
             .iter()
-            .map(|(_, why)| why.clone())
+            .map(|(_, said, _)| said.clone())
             .chain([words::asked_by(&wearer.name)])
             .chain(from.map(str::to_owned))
             .chain(since)
             .chain(does.iter().map(Does::heard)),
     );
-    let stopped = stopped.map(|(n, why)| {
+    let stopped = stopped.map(|(n, said, tone)| {
         let id = format!("approval-waiting-refused-{n}");
-        ui::refusal(id, why, ladder, theme)
+        design::status(id, said, tone, theme).text_type(ladder.caption)
     });
     let id = match group.is_alone() {
         true => format!("approval-waiting-{n}"),
@@ -564,6 +583,24 @@ fn waiting_row(
         .children(tick.map(|tick| tick.when(!ladder.touch, |tick| tick.mt(space::SM))))
         .child(design::beside(made.press(at, place, words, Role::Button)));
     made.row(at, said, row)
+}
+
+fn stopped(view: &Requests, numbers: &[u64]) -> Option<(u64, String, Tone)> {
+    let stops = numbers.iter().filter_map(|n| {
+        let stop = view.answering.stop_of(*n)?;
+        Some((*n, stop.stands))
+    });
+    let stops: Vec<(u64, Stands)> = stops.collect();
+    let (n, stands) = *stops.first()?;
+    let (word, tone) = words::stands(stands);
+    let said = match numbers.len() {
+        1 => design::capital(word),
+        of => {
+            let alike = stops.iter().filter(|(_, other)| *other == stands);
+            format!("{} of {of} {word}", alike.count())
+        }
+    };
+    Some((n, said, tone))
 }
 
 fn two_lines(words: Div, ladder: &Ladder) -> Div {

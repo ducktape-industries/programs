@@ -3,7 +3,9 @@ use abi::open::Open;
 use programs::{Op, Step};
 use valset::{Motion, Part, Valset};
 use view::methods::Submit;
+use view::prelude::Query;
 use view::testing::TestAppContext;
+use vote_view::open;
 
 use computers::READER;
 
@@ -63,6 +65,27 @@ fn steps(motion: &Motion) -> Vec<Step> {
         other => panic!("unexpected op: {other:?}"),
     });
     changes.collect()
+}
+
+const REQUEST: u64 = 41;
+
+fn approvals_answers(cx: &TestAppContext, asked: impl Fn() -> Vec<valset::Asked> + 'static) {
+    cx.host()
+        .handle::<Query<approvals_contract::Contract>>(move |query| {
+            let approvals_contract::Query::Choice { program, key } = query else {
+                panic!("unexpected query: {query:?}");
+            };
+            assert_eq!(program, valset::PROGRAM);
+            let (id, who) = key.split_once('/').expect("a motion and whom it asks");
+            let who: u64 = who.parse().expect("an account");
+            let waits = |asked: &valset::Asked| {
+                open::id(asked.motion.bytes()) == id && asked.waits_on.contains(&who)
+            };
+            let is_asked = asked().iter().any(waits);
+            Ok(approvals_contract::Reply::Choice(
+                is_asked.then_some(REQUEST),
+            ))
+        });
 }
 
 fn request(motion: &Motion, note: String, waits_on: Vec<u64>) -> valset::Asked {

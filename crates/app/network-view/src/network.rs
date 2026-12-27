@@ -169,7 +169,7 @@ pub async fn read(host: Host, reader: Reader, picked: Option<String>) -> Result<
     let (validators, members, open, protocol, voices, values) = futures::try_join!(
         validators(&host),
         host.query(ask::Members),
-        votes::read(&host),
+        votes::read(&host, reader.account),
         schedule_view::protocol(&host),
         schedule_view::voices(&host, &reader),
         values(&host, network.block_time_ms),

@@ -2068,6 +2068,20 @@ fn every_method() -> Vec<Sampled> {
                 ],
             }),
         ),
+        exchange::<ProgramDescribe>(
+            ("chat".into(), vec![5]),
+            Some(Description {
+                title: "Archive channel".into(),
+                fields: vec![Field {
+                    label: "channel".into(),
+                    value: Value::Item {
+                        program: "chat".into(),
+                        path: vec!["design".into()],
+                        said: "#design".into(),
+                    },
+                }],
+            }),
+        ),
         exchange::<LivePublishTrack>(
             LivePublish {
                 track: live_track("presence/3"),

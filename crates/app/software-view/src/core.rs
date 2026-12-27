@@ -173,7 +173,7 @@ pub async fn read(host: Host, reader: Reader) -> Result<Core, Error> {
     let offers = offers.and_then(schedule_view::code_of);
     let (mut standing, open) = futures::try_join!(
         standing::read(&host, clock.height, &protocol, &voices, &newest),
-        open::read(&host),
+        open::read(&host, reader.account),
     )?;
     let is_recorded = standing.stands != Stands::Unrecorded;
     if is_recorded && !open.asks {

@@ -79,7 +79,8 @@ fn an_open_vote_says_what_changes_who_asked_and_where_the_reader_answers() {
     );
     has_none(&cx, &[&named("ask", &motion), &named("take-back", &motion)]);
     press(&mut cx, &format!("vote-approve-{}", id(&motion)));
-    assert!(visited(&cx).ends_with("ducktape-industries/approvals"));
+    let request = format!("ducktape-industries/approvals/{REQUEST}");
+    assert!(visited(&cx).ends_with(&request), "{}", visited(&cx));
     assert!(sent(&cx).is_empty(), "a vote is answered in Approvals");
 }
 

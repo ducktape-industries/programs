@@ -165,17 +165,20 @@ pub(crate) fn showing(
     let Some(card) = view.card.as_ref().map(Entity::get) else {
         return design::waiting("approvals-reading", words::READING, theme).into_any_element();
     };
+    if let Some(shown) = card.drawn() {
+        return match view.titled {
+            true => under_its_title(view, &card, shown, ladder, theme, cx),
+            false => alone(view, &card, shown, ladder, theme, cx),
+        };
+    }
     match &*card.read {
-        Loadable::Idle | Loadable::Loading(_) => {
-            design::waiting("approvals-reading", words::READING, theme).into_any_element()
-        }
         Loadable::Failed(refusal) => {
             let retry =
                 cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.read_again(cx));
             design::refused("approval", design::sentence(refusal), ladder, theme, retry)
                 .into_any_element()
         }
-        Loadable::Ready(None) | Loadable::Reloading(None, _) => design::empty_state(
+        Loadable::Ready(_) | Loadable::Reloading(..) => design::empty_state(
             "no-such-approval",
             "circle-check",
             words::GONE,
@@ -184,10 +187,9 @@ pub(crate) fn showing(
             theme,
         )
         .into_any_element(),
-        Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _) => match view.titled {
-            true => under_its_title(view, &card, shown, ladder, theme, cx),
-            false => alone(view, &card, shown, ladder, theme, cx),
-        },
+        Loadable::Idle | Loadable::Loading(_) => {
+            design::waiting("approvals-reading", words::READING, theme).into_any_element()
+        }
     }
 }
 
@@ -238,7 +240,13 @@ fn under_its_title(
         .child(by(wearer, &answered, ladder, theme))
         .children(origin(view, card, shown, ladder, theme, cx))
         .child(boxed("approval-op", theme).child(told))
-        .children(stopped(view, shown, ladder, theme))
+        .children(stopped(
+            view,
+            "approval-stopped",
+            &shown.asked,
+            ladder,
+            theme,
+        ))
         .children(verbs)
         .into_any_element()
 }
@@ -365,6 +373,7 @@ fn alone(
             .into_any_element(),
         Asks::Several { ops, groups } => several(within, n, ops, groups, ladder, theme),
     };
+    let stopped = stopped(view, "approval-stopped", &shown.asked, ladder, theme);
     div()
         .id("approval")
         .role(Role::Group)
@@ -377,9 +386,7 @@ fn alone(
         .border_color(theme.border)
         .child(head)
         .child(div().p(space::BLOCK).child(asks))
-        .children(
-            stopped(view, shown, ladder, theme).map(|said| said.px(space::BLOCK).pb(space::BLOCK)),
-        )
+        .children(stopped.map(|said| said.px(space::BLOCK).pb(space::BLOCK)))
         .children(
             answer(view, card, shown, ladder, theme, cx)
                 .map(|answer| div().px(space::BLOCK).pb(space::BLOCK).child(answer)),
@@ -418,7 +425,7 @@ fn origin(
         arriving: false,
         slim: false,
     };
-    let open = open_origin(link, cx);
+    let open = open_beside(link, cx);
     let drawn = design::link_card("approval-origin", drawn, ladder, theme, toggle, open);
     Some(div().bg(theme.background).child(drawn))
 }
@@ -430,7 +437,7 @@ fn origin_said<'a>(view: &'a Requests, link: &'a str) -> Option<&'a str> {
     (!view.origins.is_coming(link)).then(said)
 }
 
-fn open_origin(
+fn open_beside(
     link: &str,
     cx: &Context<Requests>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
@@ -463,7 +470,7 @@ fn copy_link(
 fn standing(names: &Names, shown: &Shown, reader: Option<u64>) -> String {
     let signed = shown.signed(reader);
     let answers = answered_beside(names, shown, |reply| Some(reply) != signed);
-    let waits = shown.waits().then(|| words::WAITS_FOR_YOU.to_owned());
+    let waits = shown.waits.then(|| words::WAITS_FOR_YOU.to_owned());
     let waits = waits.map(|said| format!(" · {said}")).unwrap_or_default();
     format!("{answers}{waits}")
 }
@@ -504,6 +511,7 @@ fn answer(
             };
             signature::signature(signed, ladder, theme).into_any_element()
         }
+        (None, None) if shown.waits => div().into_any_element(),
         (None, None) => return None,
     };
     let place = div()
@@ -571,7 +579,7 @@ pub(crate) fn by_with_its_origin(
         .role(Role::Link)
         .aria_label(words::open_origin(&origin))
         .focusable()
-        .on_click(open_origin(link, cx));
+        .on_click(open_beside(link, cx));
     let said = div().when(!ladder.narrow, Styled::flex_none).child(said);
     design::wraps(beside_its_face(wearer, ladder, theme), ladder)
         .child(said)
@@ -667,12 +675,12 @@ fn facts(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    let fact = |id: String, label: &str, value: AnyElement, is_copied: bool| {
+    let fact = |id: String, label: &str, value: AnyElement, is_pressed: bool| {
         div()
             .id(id)
             .max_w_full()
             .flex()
-            .map(|fact| match is_copied && ladder.touch {
+            .map(|fact| match is_pressed && ladder.touch {
                 true => fact.flex_col(),
                 false => design::wraps(fact.gap(space::XS), ladder),
             })
@@ -696,7 +704,7 @@ fn facts(
                 let id = format!("approval-op-field-{at}");
                 let place = format!("{place}-{at}");
                 let drawn = value(within, place, own, ladder, theme);
-                fact(id, &own.label, drawn, own.is_to_copy())
+                fact(id, &own.label, drawn, own.is_pressed())
             });
             let rest = told.in_full.iter();
             own.chain(rest.map(|rest| in_full(words::IN_FULL, rest)))
@@ -724,10 +732,41 @@ fn value(
     theme: &Theme,
 ) -> AnyElement {
     let said = fact.text(within.view.names());
-    match fact.is_to_copy() {
-        true => copied(within, place, &fact.label, said, ladder, theme),
-        false => plain(said),
+    let link = fact.link(within.view.chain.as_deref());
+    match (link, fact.is_to_copy()) {
+        (Some(link), _) => opened(within, place, link, said, ladder, theme),
+        (None, true) => copied(within, place, &fact.label, said, ladder, theme),
+        (None, false) => plain(said),
     }
+}
+
+fn opened(
+    Within { cx, .. }: Within<'_>,
+    place: String,
+    link: String,
+    said: String,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let hovered = theme.muted;
+    let open = open_beside(&link, cx);
+    let item = div()
+        .id(format!("approval-item-{place}"))
+        .min_w_0()
+        .when(ladder.touch, |item| {
+            item.min_h(ladder.hit).flex().items_center()
+        })
+        .cursor_pointer()
+        .text_decoration_1()
+        .hover(move |style| style.text_color(hovered))
+        .child(div().min_w_0().child(said.clone()));
+    design::pressed(item, ladder)
+        .resource(link)
+        .role(Role::Link)
+        .aria_label(words::open(&said))
+        .focusable()
+        .on_click(open)
+        .into_any_element()
 }
 
 fn plain(said: String) -> AnyElement {
@@ -853,16 +892,16 @@ pub(crate) fn columns(cells: Vec<AnyElement>, ladder: &Ladder) -> Div {
     div().flex().items_start().gap(space::MD).children(columns)
 }
 
-fn stopped(
+pub(crate) fn stopped(
     view: &Requests,
-    shown: &Shown,
+    id: impl Into<ElementId>,
+    asked: &Asked,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let names = view.names();
-    let stop = view.answering.stop_of(shown.asked.n)?;
-    let why = words::stopped(names, stop, &shown.asked.asks);
-    Some(refusal("approval-stopped", why, ladder, theme))
+    let stop = view.answering.stop_of(asked.n)?;
+    let why = words::stopped(view.names(), stop, &asked.asks);
+    Some(refusal(id, why, ladder, theme))
 }
 
 pub(crate) fn refusal(

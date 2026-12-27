@@ -4,6 +4,7 @@ use abi::version::Version;
 
 use super::older::BOARD;
 use super::*;
+use crate::tests::REQUEST;
 
 const LATER: &str = "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Start a vote for Chat once Programs has changed.";
 const WAITS_FOR: &str = "The validators' computers take the new code first. Enough of them have to be on for this, and it can take a few minutes.";
@@ -456,7 +457,7 @@ fn an_open_vote_shows_how_far_it_is_and_leads_whoever_it_waits_for_to_their_requ
     assert_eq!(opens(&mut cx, &see), vote_page);
     let approvals = opens(&mut cx, &approve);
     assert!(
-        approvals.ends_with("ducktape-industries/approvals"),
+        approvals.ends_with(&format!("ducktape-industries/approvals/{REQUEST}")),
         "{approvals}"
     );
 

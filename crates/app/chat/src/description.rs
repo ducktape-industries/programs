@@ -222,12 +222,12 @@ pub fn describe(op: &Op) -> Description {
         }
         Op::SetNewcomersRoom { channel_id } => {
             let (title, room) = match channel_id {
-                Some(id) => ("Seat each new person in a room", room_title(id)),
-                None => ("Seat new people in no room", "—".to_owned()),
+                Some(id) => ("Seat each new person in a room", room(id)),
+                None => ("Seat new people in no room", Value::text("—")),
             };
             return Description {
                 title: title.into(),
-                fields: vec![field("channel", Value::text(room))],
+                fields: vec![field("channel", room)],
             };
         }
         Op::Announced(activity) => {
@@ -297,14 +297,17 @@ pub fn describe(op: &Op) -> Description {
             };
         }
     };
-    let mut all = channel_description_fields(channel);
-    all.extend(fields);
-    let shown = match op {
+    let (shown, held) = match op {
         Op::CreateChannel { name, .. }
         | Op::CreateChannelWithMeta { name, .. }
-        | Op::CreateChannelInviting { name, .. } => format!("#{name}"),
-        _ => room_title(channel),
+        | Op::CreateChannelInviting { name, .. } => {
+            (format!("#{name}"), Value::Text(room_title(channel)))
+        }
+        _ => (room_title(channel), room(channel)),
     };
+    let mut all = vec![field("channel", held)];
+    all.extend(between(channel));
+    all.extend(fields);
     Description {
         title: format!("{title} · {shown}"),
         fields: all,
@@ -340,15 +343,22 @@ fn room_title(channel_id: &str) -> String {
     }
 }
 
-fn channel_description_fields(channel_id: &str) -> Vec<Field> {
-    let mut fields = vec![field("channel", Value::Text(room_title(channel_id)))];
-    fields.extend(dm_peers(channel_id).map(|(a, b)| {
-        field(
-            "between",
-            Value::List(vec![Value::Account(a), Value::Account(b)]),
-        )
-    }));
-    fields
+fn room(channel_id: &str) -> Value {
+    let said = room_title(channel_id);
+    match is_direct(channel_id) {
+        true => Value::Text(said),
+        false => Value::Item {
+            program: crate::PROGRAM.to_owned(),
+            path: vec![channel_id.to_owned()],
+            said,
+        },
+    }
+}
+
+fn between(channel_id: &str) -> Option<Field> {
+    let (one, other) = dm_peers(channel_id)?;
+    let peers = vec![Value::Account(one), Value::Account(other)];
+    Some(field("between", Value::List(peers)))
 }
 
 fn principal_description(principal: &Principal) -> Value {

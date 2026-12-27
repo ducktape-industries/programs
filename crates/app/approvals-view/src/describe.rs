@@ -8,6 +8,7 @@ use view::methods::{Description, Field, ProgramDescribe, Value};
 use view::prelude::*;
 
 use crate::alike::{self, Group};
+use crate::items::untailed;
 use crate::read::Source;
 use crate::words;
 
@@ -52,6 +53,14 @@ impl Fact {
         shown(&self.value, names)
     }
 
+    pub(crate) fn link(&self, chain: Option<&str>) -> Option<String> {
+        let Value::Item { program, path, .. } = &self.value else {
+            return None;
+        };
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        ducklink::mint(chain?, program, &path)
+    }
+
     /// Whether a signer holds it against what another place shows, letter by letter: a key, a
     /// digest, bytes written whole.
     pub(crate) fn is_to_copy(&self) -> bool {
@@ -64,12 +73,24 @@ impl Fact {
             | Value::Program(_)
             | Value::Amount { .. }
             | Value::Time(_)
+            | Value::Item { .. }
             | Value::List(_) => false,
         }
+    }
+
+    pub(crate) fn is_pressed(&self) -> bool {
+        self.is_to_copy() || matches!(self.value, Value::Item { .. })
     }
 }
 
 impl Asks {
+    pub(crate) fn ops(&self) -> &[Said] {
+        match self {
+            Asks::One(said) => std::slice::from_ref(said),
+            Asks::Several { ops, .. } => ops,
+        }
+    }
+
     pub(crate) fn told(&self) -> Option<&Told> {
         match self {
             Asks::One(said) => said.told(),
@@ -79,10 +100,7 @@ impl Asks {
 
     pub(crate) fn is_read(&self) -> bool {
         let read = |said: &Said| matches!(said, Said::Described(_));
-        match self {
-            Asks::One(said) => read(said),
-            Asks::Several { ops, .. } => ops.iter().all(read),
-        }
+        self.ops().iter().all(read)
     }
 
     pub(crate) fn accounts(&self) -> Vec<u64> {
@@ -93,10 +111,7 @@ impl Asks {
             }
             Said::Unread(_) => Vec::new(),
         };
-        match self {
-            Asks::One(said) => named(said),
-            Asks::Several { ops, .. } => ops.iter().flat_map(named).collect(),
-        }
+        self.ops().iter().flat_map(named).collect()
     }
 
     pub(crate) fn is_told_whole_in_a_card(&self, names: &Names) -> bool {
@@ -210,6 +225,7 @@ impl Source {
             Ok(decoded) => decoded.to_string(),
             Err(_) => abi::hex(bytes),
         });
+        let title = untailed(description.title, &description.fields);
         let facts = description.fields.into_iter().map(|field| Fact {
             value: field.value,
             label: field.label,
@@ -217,7 +233,7 @@ impl Source {
         Said::Described(Told {
             program: program.to_owned(),
             vote: None,
-            title: description.title,
+            title,
             facts: facts.collect(),
             in_full,
             decoded: decoded.ok(),
@@ -289,6 +305,7 @@ fn cut(value: &Value) -> bool {
         | Value::Program(_)
         | Value::Hash(_)
         | Value::Amount { .. }
+        | Value::Item { .. }
         | Value::Time(_) => false,
     }
 }
@@ -310,6 +327,7 @@ fn shown(value: &Value, names: &Names) -> String {
             items.join(", ")
         }
         Value::Op { op, .. } => shown(&Value::bytes(op), names),
+        Value::Item { said, .. } => said.clone(),
     }
 }
 

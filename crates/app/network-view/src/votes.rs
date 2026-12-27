@@ -296,8 +296,8 @@ pub async fn carried(host: &Host, roles: &abi::Roles, vote: open::Vote) -> Resul
 }
 
 /// How many votes pass one, and every vote that is open.
-pub async fn read(host: &Host) -> Result<(u64, Vec<Vote>), Error> {
-    let stands = open::read(host).await?;
+pub async fn read(host: &Host, reader: Option<u64>) -> Result<(u64, Vec<Vote>), Error> {
+    let stands = open::read(host, reader).await?;
     let roles = roles(host, stands.votes.iter()).await?;
     let votes = stands.votes.into_iter();
     let votes = votes.map(|vote| carried(host, &roles, vote));

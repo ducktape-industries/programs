@@ -7,6 +7,7 @@ mod batch;
 mod card;
 mod describe;
 mod gather;
+mod items;
 mod lists;
 mod read;
 mod send;
@@ -260,9 +261,14 @@ impl Requests {
         self.copied.rest();
         let (reader, held) = (self.reader, self.held.clone());
         let request = self.screen.request();
-        self.card = request.map(|n| cx.new(|cx| Card::open(n, reader, held, cx)));
+        let lists = self.lists.as_ref();
+        self.card = request.map(|n| {
+            let by_its_row = lists.and_then(|lists| lists.get().told(n));
+            cx.new(|cx| Card::open(n, reader, held, by_its_row, cx))
+        });
         let card = self.card.as_ref();
         self.hearing_card = card.map(|card| cx.subscribe(card, Self::card_was_read));
+        self.name_origins(cx);
     }
 
     fn card_was_read(&mut self, _: Entity<Card>, _: &CardRead, cx: &mut Context<Self>) {
@@ -288,12 +294,12 @@ impl Requests {
 
     fn origin_of_the_card(&self) -> Option<String> {
         let card = self.card.as_ref().map(Entity::get)?;
-        card.shown()?.asked.from.clone()
+        card.drawn()?.asked.from.clone()
     }
 
     fn origins_to_name(&self) -> Vec<String> {
         let card = self.card.as_ref().map(Entity::get);
-        let shown = card.as_deref().and_then(Card::shown);
+        let shown = card.as_deref().and_then(Card::drawn);
         let lists = self.lists.as_ref().map(Entity::get);
         let waiting = lists.as_deref().and_then(Lists::waits);
         let batch = self.answering.batch();
@@ -314,7 +320,7 @@ impl Requests {
         let card = self.card.as_ref()?.get();
         let shown = card.shown()?;
         let answered = shown.answers.iter().any(|reply| reply.by == reader);
-        Some(match (answered, shown.waits()) {
+        Some(match (answered, shown.waits) {
             (true, _) => Tab::History,
             (false, true) => Tab::Waiting,
             (false, false) => self.tab,
@@ -452,7 +458,7 @@ impl Requests {
 
     pub(crate) fn link(&self) -> Option<String> {
         let card = self.card.as_ref()?.get();
-        self.link_of(card.shown()?.asked.n)
+        self.link_of(card.drawn()?.asked.n)
     }
 
     pub(crate) fn link_of(&self, n: u64) -> Option<String> {

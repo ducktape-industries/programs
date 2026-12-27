@@ -24,7 +24,7 @@ use view::prelude::*;
 use view::testing::TestAppContext;
 
 use super::computers::{self, Computers, READER, RUNNING};
-use super::{asked, has_none, press, reads, request, says, started, steps};
+use super::{approvals_answers, asked, has_none, press, reads, request, says, started, steps};
 use crate::Software;
 use crate::adding::{op, to_add, with_needs};
 use crate::pack::{Landing, Pack, Runs};
@@ -252,6 +252,8 @@ fn programs_answer(
 }
 
 fn valset_answers(cx: &TestAppContext, votes: bool, chain: Held) {
+    let held = chain.clone();
+    approvals_answers(cx, move || held.borrow().asked.clone());
     let held = chain.clone();
     cx.host().handle::<Asked<Valset>>(move |query| {
         if let valset::Query::Voices { .. } = query {

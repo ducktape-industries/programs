@@ -123,15 +123,14 @@ fn a_long_operation_is_no_part_of_its_rows_name_and_is_told_last() {
 }
 
 #[test]
-fn a_row_that_was_refused_says_why() {
+fn a_row_that_was_refused_says_so_first() {
     let book = three();
     book.refuse(5, 0, "unauthorized", "step 0: only the room's owner");
     let mut cx = wide(&book);
     press(&mut cx, "approval-waiting-5");
     press(&mut cx, "approval-verb-0");
-    let rest = described(&cx, "approval-waiting-5").to_lowercase();
-    let why = rest.find("only the room's owner");
-    assert!(why.is_some() && why < rest.find("asked by"), "{rest}");
+    let rest = described(&cx, "approval-waiting-5");
+    assert!(rest.starts_with("Refused. Asked by tech"), "{rest}");
 }
 
 #[test]

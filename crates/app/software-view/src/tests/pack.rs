@@ -102,6 +102,7 @@ fn vote(motion: &Motion) -> Voted {
         voters: Vec::new(),
         request: None,
         unasked: Vec::new(),
+        approval: None,
     })
 }
 

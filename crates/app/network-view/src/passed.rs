@@ -118,6 +118,7 @@ pub async fn read(host: &Host, id: &str) -> Result<Option<Passed>, Error> {
         voters: Vec::new(),
         request: None,
         unasked: Vec::new(),
+        approval: None,
     };
     let asked_by = match kept.asked_by {
         Some(account) => Some(who::name(host, account).await?),

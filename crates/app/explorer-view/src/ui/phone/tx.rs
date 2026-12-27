@@ -338,6 +338,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) 
         Value::Time(millis) => data(date(*millis)).into_any_element(),
         Value::Bytes { len, preview: head } => data(preview(*len, head)).into_any_element(),
         Value::Op { op, .. } => data(bytes_preview(op)).into_any_element(),
+        Value::Item { said, .. } => div().child(clip(said)).into_any_element(),
         Value::List(items) => div()
             .flex()
             .flex_wrap()

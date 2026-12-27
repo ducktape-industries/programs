@@ -7,6 +7,7 @@ use ::program::requires;
 use abi::open::Open;
 use abi::role::halo::Capability as Grant;
 use abi::version::Version;
+use approvals_contract::Contract as Approvals;
 use crosspond::Crosspond;
 use egress_contract as egress;
 use identity::Identity;
@@ -711,6 +712,26 @@ pub fn open(net: Net) -> TestAppContext {
     on_chain(net).0
 }
 
+pub const REQUEST: u64 = 41;
+
+fn approvals_answers(cx: &TestAppContext, held: Held) {
+    cx.host().handle::<Query<Approvals>>(move |query| {
+        let approvals_contract::Query::Choice { program, key } = query else {
+            panic!("unexpected query: {query:?}");
+        };
+        assert_eq!(program, valset::PROGRAM);
+        let (vote, who) = key.split_once('/').expect("a motion and whom it asks");
+        let who: u64 = who.parse().expect("an account");
+        let waits = |asked: &Asked| {
+            vote_view::open::id(asked.motion.bytes()) == vote && asked.waits_on.contains(&who)
+        };
+        let is_asked = held.borrow().asked.iter().any(waits);
+        Ok(approvals_contract::Reply::Choice(
+            is_asked.then_some(REQUEST),
+        ))
+    });
+}
+
 pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
     let (touch, account, route) = (net.touch, net.account, net.route.clone());
@@ -739,6 +760,7 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
             other => panic!("unexpected query: {other:?}"),
         })
     });
+    approvals_answers(&cx, held.clone());
     halo_answers(&cx, held.clone());
     identity_answers(&cx, held.clone());
     release_answers(&cx, held.clone());

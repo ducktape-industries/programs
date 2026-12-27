@@ -48,6 +48,7 @@ const READ_FROM_BEFORE: &[(&str, &[&str])] = &[(
 
 const NEVER_IN_BORSH: &[(&str, &str)] = &[
     ("Value", "Op"),
+    ("Value", "Item"),
     ("Capability", "Recording"),
     ("Capability", "Spotlight"),
 ];

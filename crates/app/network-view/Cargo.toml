@@ -38,6 +38,8 @@ crosspond-contract = { path = "../../system/crosspond/contract" }
 profile-contract = { path = "../profile/contract" }
 
 [dev-dependencies]
+# where the reader is asked for their vote
+approvals-contract = { path = "../approvals/contract" }
 valset = { path = "../../system/valset" }
 halo = { path = "../../system/halo" }
 programs = { path = "../../system/programs" }

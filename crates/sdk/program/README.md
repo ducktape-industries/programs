@@ -21,7 +21,8 @@ someone else's signature: whom to ask, and the program that fills the approvals 
 `Env::ask_to_vote_instead` where the validators have to vote for another; `WHOEVER_ASKED`
 where the refusing program does not know them; whoever sent the refused op reads it back with
 `Env::asked_in`, which takes the ask a refusal ends with and no other, since a name quoted before it
-may read like one: write nothing after it, and of several asks the one to send last), `export!`, `Awaiting` and `export_awaiting!` (an `async
+may read like one: write nothing after it, and of several asks the one to send last; a view takes a
+refusal apart at that ask with `Ending::of`, since a person has no use for how an op is asked), `export!`, `Awaiting` and `export_awaiting!` (an `async
 fn execute(ctx: Ctx, op)` whose `ctx.call(target, &op).await` waits, parked between
 blocks when it must, for the target's answer, and which sets its own answer after its last
 wait, since what it set before one is lost; `Call::ticket` starts that same call and

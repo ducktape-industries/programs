@@ -54,7 +54,6 @@ pub const REFUSED: &str = "refused";
 pub const OVER_ALREADY: &str = "over already";
 pub const NOT_KNOWN: &str = "not known yet";
 pub const WAITS_ITS_TURN: &str = "waits its turn";
-pub const LANDED: &str = "landed";
 pub const NEED_PRESS: &str = "waiting for your press";
 pub const UNRECORDED: &str = "ran, not recorded";
 pub const TODAY: &str = "Today";
@@ -231,6 +230,15 @@ pub fn moment(millis: u64) -> String {
 
 pub fn ran_unrecorded(why: &str) -> String {
     format!("The op ran, but your answer is not recorded: {why}")
+}
+
+pub fn stands(stands: Stands) -> (&'static str, Tone) {
+    match stands {
+        Stands::Refused => (REFUSED, Tone::Danger),
+        Stands::NeedsPress => (NEED_PRESS, Tone::Quiet),
+        Stands::Unrecorded => (UNRECORDED, Tone::Warning),
+        Stands::Unknown => (NOT_KNOWN, Tone::Warning),
+    }
 }
 
 pub fn approve_after(stands: Option<Stands>) -> &'static str {

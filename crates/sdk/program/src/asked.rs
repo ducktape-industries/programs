@@ -2,7 +2,7 @@
 //! refusal names them, or the validators for a vote, which reaches a program that fills no role by the
 //! scheduler, and the program that takes the request; and, where the signer has to send something else
 //! than what was refused, those ops, or for a vote that one.
-//! Whoever sent the refused op reads the sentence back here.
+//! Whoever sent the refused op, or shows its refusal to a person, reads the sentence back here.
 use abi::AccountNumber;
 
 use crate::Env;
@@ -41,6 +41,41 @@ pub enum Unsigned {
         role: String,
         op: Vec<u8>,
     },
+}
+
+/// The ask a refusal ends with, after what it `said`: whom it asks, for what, and `through` which program.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ending<'a> {
+    pub said: &'a str,
+    pub signer: &'a str,
+    pub through: Option<&'a str>,
+    pub what: Unsigned,
+}
+
+impl<'a> Ending<'a> {
+    pub fn of(refusal: &'a str) -> Option<Self> {
+        let through_a_program = || {
+            let (before, what) = refusal.rsplit_once(" to sign ")?;
+            let (before, program) = before.rsplit_once(" through ")?;
+            crate::is_id(program).then_some((before, Some(program), what))
+        };
+        let by_themselves = || {
+            let (before, what) = refusal.rsplit_once(" to send ")?;
+            Some((before, None, what))
+        };
+        let (before, through, what) = through_a_program().or_else(by_themselves)?;
+        let (said, signer) = before.rsplit_once("Ask ")?;
+        Some(Self {
+            said,
+            signer,
+            through,
+            what: unsigned(what)?,
+        })
+    }
+
+    pub fn signers(&self) -> Vec<AccountNumber> {
+        accounts_in(self.signer)
+    }
 }
 
 fn is_a_role(role: &str) -> bool {
@@ -92,12 +127,11 @@ impl Env {
     /// of anyone's, such as an account's name, and read like an ask.
     pub fn asked_in(&self, refusal: &str) -> Option<Asked> {
         let approvals = self.role(abi::role::APPROVALS).ok()?;
-        let (before, what) = refusal.rsplit_once(&format!(" through {approvals} to sign "))?;
-        let (_, signer) = before.rsplit_once("Ask ")?;
-        Some(Asked {
-            signers: accounts_in(signer),
-            is_the_asker: signer == WHOEVER_ASKED,
-            what: unsigned(what)?,
+        let ending = Ending::of(refusal)?;
+        (ending.through == Some(approvals.as_str())).then(|| Asked {
+            signers: ending.signers(),
+            is_the_asker: ending.signer == WHOEVER_ASKED,
+            what: ending.what,
         })
     }
 
@@ -159,7 +193,7 @@ fn accounts_in(signer: &str) -> Vec<AccountNumber> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Asked, Unsigned, WHOEVER_ASKED};
+    use super::{Asked, Ending, Unsigned, WHOEVER_ASKED};
     use crate::MockHost;
 
     #[test]
@@ -259,6 +293,32 @@ mod tests {
         assert!(the_asker.is_the_asker & the_asker.signers.is_empty());
         for other in ["this op as their vote", "this commit"] {
             assert_eq!(read(env.ask_to_sign("account 1", other)), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_comes_apart_at_its_ask_whether_or_not_a_program_takes_requests() {
+        let mut env = MockHost::env("m");
+        for through in [None, Some("o/approvals")] {
+            if let Some(approvals) = through {
+                env.roles = MockHost::roles_with(abi::role::APPROVALS, approvals);
+            }
+            let ask = env.ask_to_sign("Ada (account 1)", "this op");
+            let refusal = format!("the plan is Ada's. {ask}");
+            let ending = Ending::of(&refusal).expect("an ask");
+            assert_eq!(ending.said, "the plan is Ada's. ");
+            assert_eq!(ending.signer, "Ada (account 1)");
+            assert_eq!(ending.signers(), [1]);
+            assert_eq!(ending.through, through);
+            assert_eq!(ending.what, Unsigned::Itself);
+            let vote = env.ask_the_vote();
+            let vote = Ending::of(&vote).expect("an ask");
+            assert_eq!(vote.what, Unsigned::ByTheScheduler);
+            let other = env.ask_to_sign("Ada (account 1)", "this commit");
+            assert_eq!(Ending::of(&other), None, "nothing says what is signed");
+        }
+        for words in ["the room is closed", "Ask Ada to send this op to Bob"] {
+            assert_eq!(Ending::of(words), None, "{words}");
         }
     }
 

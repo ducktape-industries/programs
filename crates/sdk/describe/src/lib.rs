@@ -116,6 +116,13 @@ pub enum Value {
         to: To,
         op: Vec<u8>,
     },
+    /// Something a program keeps, at `path` in its links: a room, a page. `said` is what the op
+    /// alone says of it, for a reader who is not told its name.
+    Item {
+        program: String,
+        path: Vec<String>,
+        said: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -149,6 +156,7 @@ impl Value {
             | Value::Bytes { .. } => self.clone(),
             Value::List(items) => Value::List(items.iter().map(Value::in_first_kinds).collect()),
             Value::Op { op, .. } => Value::bytes(op),
+            Value::Item { said, .. } => Value::text(said),
         }
     }
 

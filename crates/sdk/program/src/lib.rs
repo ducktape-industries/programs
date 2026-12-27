@@ -38,7 +38,7 @@ pub use abi::{
     Blob, BlobHeader, BlobId, CryptoOp, CryptoReply, Entry, HashKind, Message, Root, Scheme, is_id,
     is_name,
 };
-pub use asked::{Asked, Unsigned, WHOEVER_ASKED, instead};
+pub use asked::{Asked, Ending, Unsigned, WHOEVER_ASKED, instead};
 pub use awaiting::{Awaiting, Ctx, Placed, all};
 #[cfg(not(target_arch = "wasm32"))]
 pub use chain::{Acts, Book, IdentityAnswers, MAX_DEPTH, MockChain, OpenPreparation, OpenRead};

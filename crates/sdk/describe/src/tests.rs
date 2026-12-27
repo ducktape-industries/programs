@@ -378,6 +378,32 @@ fn a_reader_that_does_not_know_a_carried_op_shows_its_bytes() {
 }
 
 #[test]
+fn a_reader_that_does_not_know_an_item_shows_what_the_op_says_of_it() {
+    let item = |said: &str| Value::Item {
+        program: "o/chat".into(),
+        path: vec!["9f2c".into()],
+        said: said.into(),
+    };
+    let rooms = || Value::List(vec![item("#9f2c"), Value::text("DM")]);
+    let asked = carrying(vec![field("in", item("#9f2c")), field("rooms", rooms())]);
+    assert_eq!(
+        Description::told(&asked.clone().tell()),
+        Some(asked.clone())
+    );
+    let first = Description::decode(&abi::encode(&asked)).unwrap();
+    assert_eq!(
+        first.fields,
+        [
+            field("in", Value::text("#9f2c")),
+            field(
+                "rooms",
+                Value::List(vec![Value::text("#9f2c"), Value::text("DM")])
+            ),
+        ]
+    );
+}
+
+#[test]
 fn an_op_inside_the_words_of_a_carried_one_is_its_bytes() {
     let to = || To::Program("chat".into());
     let said = Description {

@@ -20,7 +20,17 @@ use crate::{Requests, Screen, ui, words};
 
 type Marks<'a> = &'a dyn Fn(usize, &Asked) -> AnyElement;
 type Askers<'a> = &'a dyn Fn(&Asked) -> Div;
+type Refusals<'a> = &'a dyn Fn(&Asked) -> Option<Stateful<Div>>;
 type Steps = HashMap<u64, design::Moved<Option<Step>>>;
+
+/// What stands around each request that is written out: its mark, who asked, and why an answer to it
+/// did not land.
+#[derive(Clone, Copy)]
+struct Around<'a> {
+    marks: Marks<'a>,
+    askers: Askers<'a>,
+    refusals: Refusals<'a>,
+}
 
 pub(crate) fn chosen(
     view: &Requests,
@@ -62,6 +72,10 @@ pub(crate) fn chosen(
         let id = format!("approval-chosen-{n}");
         design::tick_box(id, label, on, enabled, ladder, theme, toggle).into_any_element()
     };
+    let refusals = |asked: &Asked| {
+        let id = format!("approval-refusal-{}", asked.n);
+        ui::stopped(view, id, asked, ladder, theme)
+    };
     let verbs = [Verb::Approve, Verb::Decline].map(|verb| {
         let (id, kind) = match verb {
             Verb::Approve => ("approval-approve-all", design::Kind::Primary),
@@ -78,9 +92,12 @@ pub(crate) fn chosen(
     let listed = written_out(
         Within { view, cx },
         &waiting.asked,
-        &askers,
         &groups,
-        &tick,
+        Around {
+            marks: &tick,
+            askers: &askers,
+            refusals: &refusals,
+        },
         ladder,
         theme,
     );
@@ -109,9 +126,12 @@ pub(crate) fn batch(
             written_out(
                 Within { view, cx },
                 &asked,
-                &askers,
                 &groups,
-                &marked,
+                Around {
+                    marks: &marked,
+                    askers: &askers,
+                    refusals: &|_| None,
+                },
                 ladder,
                 theme,
             )
@@ -198,9 +218,12 @@ pub(crate) fn answered(
     let listed = div().p(space::BLOCK).child(alike(
         Within { view, cx },
         &asked,
-        &askers,
         group,
-        &opens,
+        Around {
+            marks: &opens,
+            askers: &askers,
+            refusals: &|_| None,
+        },
         ladder,
         theme,
     ));
@@ -222,9 +245,8 @@ fn laid(listed: Div, foot: Div, theme: &Theme) -> Stateful<Div> {
 fn written_out(
     within: Within<'_>,
     asked: &[Asked],
-    askers: Askers<'_>,
     groups: &[&Group],
-    marks: Marks<'_>,
+    around: Around<'_>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
@@ -235,14 +257,12 @@ fn written_out(
         false => words::UNLIKE,
     };
     let head = (!alone.is_empty()).then(|| ui::head("approval-unlike", head, ladder, theme));
-    let alone = alone.iter().map(|group| {
-        let at = group.first();
-        let mark = marks(at, &asked[at]);
-        single(within, &asked[at], askers, mark, ladder, theme)
-    });
+    let alone = alone
+        .iter()
+        .map(|group| single(within, asked, group.first(), around, ladder, theme));
     let alike_ones = alike_ones
         .iter()
-        .map(|group| alike(within, asked, askers, group, marks, ladder, theme));
+        .map(|group| alike(within, asked, group, around, ladder, theme));
     div()
         .flex()
         .flex_col()
@@ -260,12 +280,14 @@ fn written_out(
 
 fn single(
     within: Within<'_>,
-    asked: &Asked,
-    askers: Askers<'_>,
-    mark: AnyElement,
+    asked: &[Asked],
+    at: usize,
+    around: Around<'_>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
+    let mark = (around.marks)(at, &asked[at]);
+    let asked = &asked[at];
     div()
         .id(format!("approval-single-{}", asked.n))
         .role(Role::Group)
@@ -285,7 +307,8 @@ fn single(
                 .gap(space::XS)
                 .children(ui::each_line(&asked.why))
                 .children(whole(within, asked, ladder, theme))
-                .child(askers(asked)),
+                .child((around.askers)(asked))
+                .children((around.refusals)(asked)),
         )
         .into_any_element()
 }
@@ -319,9 +342,8 @@ fn whole(within: Within<'_>, asked: &Asked, ladder: &Ladder, theme: &Theme) -> V
 fn alike(
     within: Within<'_>,
     asked: &[Asked],
-    askers: Askers<'_>,
     group: &Group,
-    marks: Marks<'_>,
+    around: Around<'_>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
@@ -329,14 +351,20 @@ fn alike(
     let varies = group.varies.unwrap_or_default();
     let values = group.members.iter().map(|at| {
         let one = &asked[*at];
-        div()
+        let value = div()
             .id(format!("approval-alike-value-{}", one.n))
             .flex()
             .items_center()
             .gap(space::SM)
             .text_type(ladder.secondary)
-            .child(marks(*at, one))
-            .children(told_apart(within, one, varies, ladder, theme))
+            .child((around.marks)(*at, one))
+            .children(told_apart(within, one, varies, ladder, theme));
+        div()
+            .flex()
+            .flex_col()
+            .gap(space::XXS)
+            .child(value)
+            .children((around.refusals)(one))
             .into_any_element()
     });
     div()
@@ -354,7 +382,7 @@ fn alike(
         ))
         .children(ui::each_line(&group.why))
         .children(act_of(within, first, group.varies, ladder, theme))
-        .child(askers(first))
+        .child((around.askers)(first))
         .child(ui::columns(values.collect(), ladder).pt(space::SM))
         .into_any_element()
 }
@@ -398,7 +426,10 @@ fn step_of(each: &Each) -> Option<Step> {
     match each.stood {
         Stood::Sending => Some(Step::Going),
         Stood::Next => Some(Step::Waits),
-        Stood::Landed => Some(Step::Done),
+        Stood::Landed => Some(match each.verb {
+            Verb::Approve => Step::Done,
+            Verb::Decline => Step::TurnedDown,
+        }),
         Stood::Over(_) | Stood::Stopped => None,
     }
 }
@@ -409,7 +440,8 @@ fn mark(each: &Each, steps: &Steps, ladder: &Ladder, theme: &Theme) -> AnyElemen
         let (id, word) = match now {
             Step::Going => ("sending", words::READING_ANSWER),
             Step::Waits => ("next", words::WAITS_ITS_TURN),
-            Step::Done => ("landed", words::LANDED),
+            Step::Done => ("landed", words::APPROVED),
+            Step::TurnedDown => ("declined", words::DECLINED),
         };
         let was = steps.get(&n).and_then(|moved| moved.from);
         return step(format!("approval-{id}-{n}"), word, now, was, ladder, theme)

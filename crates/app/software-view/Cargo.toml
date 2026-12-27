@@ -42,6 +42,8 @@ updates-contract = { path = "../updates/contract" }
 serde.workspace = true
 
 [dev-dependencies]
+# where the reader is asked for their vote
+approvals-contract = { path = "../approvals/contract" }
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 halo = { path = "../../system/halo" }

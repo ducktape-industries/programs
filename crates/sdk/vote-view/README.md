@@ -41,7 +41,9 @@ for and everybody declined is left out: valset keeps it only so that it can be a
 kind the view was built before stands in the list all the same, and reads as none (`Vote::read`). Its
 `unasked` are the validators still to vote whose key is on no account: valset asks the person who manages
 the account a validator's key is on, so for these nobody hears of the vote, and it can stand still with no
-sign of why. A computer that joined by invite is one until somebody takes its votes on.
+sign of why. A computer that joined by invite is one until somebody takes its votes on. Where the vote
+waits for the reader, its `approval` is the number of their request in Approvals (approvals' `Choice`,
+by valset's `request_key`), so the way there opens the request itself and not a list to look for it in.
 
 `counted` is only what valset counts votes for, a page at a time. A valset from before `Waiting` is asked
 `Ballots`, which tells every kind of vote that valset knows. One from before `Asked` has asked nobody, and
@@ -51,7 +53,7 @@ than a question into none.
 `ui` is what a page says of them where it offers something to vote on, so that a vote reads the same
 wherever a person meets it: under a press that starts one, that it changes nothing yet and who is asked
 (`starts`), and for the open one how many agreed, whether it waits for the reader, and the ways to
-Approvals and to the page that shows it whole (`open`). Where a vote has `unasked`, it names them and leads
+their request in Approvals and to the page that shows it whole (`open`). Where a vote has `unasked`, it names them and leads
 to that computer's page in Nodes (`unasked`, its link `node/<the key in hex>`). Nobody votes on a page: a validator's person
 answers a request in Approvals. Only where valset cannot ask them does Software cast their votes
 (crates/app/software-view, `voting.rs`).

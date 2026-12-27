@@ -534,6 +534,27 @@ pub async fn of_link<Q: Question>(host: &Host, link: &ducklink::Link) -> Option<
     }
 }
 
+pub async fn of_paths<Q: Question>(
+    host: &Host,
+    program: &str,
+    paths: &[Path],
+) -> BTreeMap<Path, Q::Answer> {
+    let Ok(interface) = schema::read_for(host, program, Q::QUERY).await else {
+        return BTreeMap::new();
+    };
+    let pages = paths.chunks(::store::LISTED as usize);
+    let pages =
+        pages.map(|paths| read_page::<Q>(host, program, &interface, paths, ::store::LISTED));
+    let answered = join_all(pages)
+        .await
+        .into_iter()
+        .filter_map(|read| match read {
+            Read::Answered(answers) => Some(answers),
+            Read::Refused | Read::Unstood => None,
+        });
+    answered.flatten().collect()
+}
+
 fn program_path(program: &str, path: &[String]) -> String {
     let program = crate::design::program_called(program);
     let told: Vec<&str> = (path.iter().map(String::as_str))

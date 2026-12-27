@@ -30,7 +30,7 @@ use view::prelude::*;
 use view::testing::TestAppContext;
 
 use super::computers::{self, Computers, READER, RUNNING, blob, code};
-use super::{asked, has_none, press, reads, request, says, started, steps};
+use super::{approvals_answers, asked, has_none, press, reads, request, says, started, steps};
 use crate::{Software, Went};
 
 mod allowed;
@@ -879,6 +879,8 @@ fn release_answers(cx: &TestAppContext, chain: Held) {
 }
 
 fn valset_answers(cx: &TestAppContext, chain: Held) {
+    let held = chain.clone();
+    approvals_answers(cx, move || held.borrow().asked.clone());
     cx.host().handle::<Asked<Valset>>(move |query| {
         let chain = chain.borrow();
         let is_known_to_all = matches!(

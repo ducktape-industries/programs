@@ -2,6 +2,8 @@
 //! that did not land. One table, so no view words them its own way (the
 //! Expo app's `src/write/words.ts:72-85`).
 
+use ::program::{Ending, Unsigned};
+
 use crate::bulk;
 use crate::host::{Ended, Error, may_have_left};
 use crate::methods::{Submitted, refusal};
@@ -77,7 +79,39 @@ pub fn sentence(error: &Error) -> String {
             "This network can’t take these changes as one yet. It can from protocol {}, once its validators vote it in.",
             bulk::BEGAN_AT_PROTOCOL
         ),
-        _ => error.message.clone(),
+        _ => for_a_person(&error.message),
+    }
+}
+
+const NEEDS_A_VOTE: &str = "This needs a vote of the network’s validators.";
+
+fn for_a_person(refusal: &str) -> String {
+    let Some(ending) = Ending::of(refusal) else {
+        return refusal.to_owned();
+    };
+    let named = match ending.signers().as_slice() {
+        [account] => ending.signer.strip_suffix(&format!(" (account {account})")),
+        _ => None,
+    };
+    match (&ending.what, named) {
+        (Unsigned::AsVoteOf(_) | Unsigned::ByTheScheduler | Unsigned::VoteInstead { .. }, _) => {
+            NEEDS_A_VOTE.to_owned()
+        }
+        (Unsigned::Itself | Unsigned::Instead { .. }, Some(name)) => {
+            format!("This needs {name}’s approval.")
+        }
+        (Unsigned::Itself | Unsigned::Instead { .. }, None) => match without_asks(ending.said) {
+            "" => refusal.to_owned(),
+            said => format!("{said}."),
+        },
+    }
+}
+
+fn without_asks(said: &str) -> &str {
+    let said = clause(said.trim_end());
+    match Ending::of(said) {
+        Some(ending) => without_asks(ending.said),
+        None => said,
     }
 }
 
@@ -194,6 +228,45 @@ mod tests {
         );
         let stopped = "activity is on the roster at code 0a but does not run: trap: no fuel";
         assert_eq!(sentence(&error("unknown_program", stopped)), stopped);
+    }
+
+    const KEPT_FROM: &str = "account 2 may not write design, a room of ducktape-industries/chat: it is Ada (account 7)'s, and its policy Only me (#7) lets its owner alone write it. The item's key is {\"utf8\":\"channel/design\"}. An AmendItem with add account 2, which its owner sends, lets it write this item from then on.";
+
+    fn read(refusal: &str) -> String {
+        sentence(&error("unauthorized", refusal))
+    }
+
+    #[test]
+    fn a_person_reads_whose_approval_it_needs_where_a_refusal_sends_an_agent_to_them() {
+        let owner = "Ada (account 7)";
+        for asks in [
+            format!("Ask {owner} through o/approvals to sign this op"),
+            format!("Ask {owner} to send this op"),
+        ] {
+            assert_eq!(
+                read(&format!("{KEPT_FROM} {asks}")),
+                "This needs Ada’s approval."
+            );
+        }
+        let voters =
+            "the person who manages each validator's computer, never the computer's own account,";
+        let vote =
+            format!("Ask {voters} through o/approvals to sign this op as a vote of the role halo");
+        let placed = format!("halo places it by the vote. {vote}");
+        assert_eq!(read(&placed), NEEDS_A_VOTE);
+        assert_eq!(read(&vote), NEEDS_A_VOTE);
+    }
+
+    #[test]
+    fn a_refusal_that_names_nobody_loses_the_ask_and_keeps_what_it_says() {
+        let owners = "only the network's owners, accounts 7 and 8, set it.";
+        let ask = "Ask one of them through o/approvals to sign this op";
+        assert_eq!(read(&format!("{owners} {ask}")), owners);
+        let by_number = "Ask account 7 through o/approvals to sign this op";
+        assert_eq!(read(&format!("{owners} {by_number}. {ask}")), owners);
+        assert_eq!(read(ask), ask, "it says nothing else");
+        let commit = format!("{owners} Ask account 7 through o/approvals to sign this commit");
+        assert_eq!(read(&commit), commit, "not the refused op");
     }
 
     #[test]

@@ -85,6 +85,7 @@ pub fn text(value: &Value) -> String {
             items.join(", ")
         }
         Value::Op { op, .. } => text(&Value::bytes(op)),
+        Value::Item { said, .. } => said.clone(),
     }
 }
 

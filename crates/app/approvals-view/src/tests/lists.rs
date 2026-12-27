@@ -124,6 +124,39 @@ fn a_row_opens_its_request_and_back_returns_to_the_list_it_came_from() {
 }
 
 #[test]
+fn a_picked_request_is_drawn_at_once_from_its_row_and_offers_verbs_once_it_is_read() {
+    let book = book();
+    let mut cx = alone(&book);
+    cx.host().never::<Asks<approvals::Approvals>>();
+    press(&mut cx, "approval-waiting-3");
+    let texts = cx.texts();
+    assert!(!shows(&cx, "approvals-reading"), "{texts:?}");
+    assert!(cx.has_text("Archive the old build room"), "{texts:?}");
+    assert!(cx.has_text("builds"), "{texts:?}");
+    assert!(shows(&cx, "approval-answer"), "its verbs have their place");
+    assert!(!shows(&cx, "approval-verb-0"), "{texts:?}");
+    cx.host()
+        .handle::<Asks<approvals::Approvals>>(move |query| book.answer(query));
+    cx.host().answer_held::<Asks<approvals::Approvals>>();
+    cx.run_until_parked();
+    assert!(shows(&cx, "approval-verb-0"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_picked_answer_is_drawn_at_once_with_what_the_reader_gave() {
+    let limit = asked(1, "Raise the upload limit", one(rename("uploads", "large")));
+    let book = Book::of(vec![answered(limit, ORTHORY, 950, Answered::Ran)]);
+    let mut cx = alone(&book);
+    press(&mut cx, "approval-tab-history");
+    cx.host().never::<Asks<approvals::Approvals>>();
+    press(&mut cx, "approval-answered-1-at-950");
+    let texts = cx.texts();
+    assert!(cx.has_text("Raise the upload limit"), "{texts:?}");
+    assert!(shows(&cx, "approval-signature"), "{texts:?}");
+    assert!(!shows(&cx, "approval-verb-0"), "{texts:?}");
+}
+
+#[test]
 fn a_wide_window_opens_a_request_beside_the_list() {
     let mut cx = alone(&book());
     cx.simulate_resize(1000., 700.);

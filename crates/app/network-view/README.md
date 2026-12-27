@@ -63,7 +63,7 @@ be asked for, each validator by its person. A validator whose key is on no accou
 pane says so in a line of its own and leads to that computer's page in Nodes, where whoever runs it takes
 its votes on (vote-view `ui::unasked`). It offers:
 
-- *Open Approvals*, where the request waits for the reader.
+- *Open Approvals*, which opens the request that waits for the reader.
 - *Ask the validators*, for a vote cast before anyone was asked, and *Ask them again*, once somebody
   declined and nobody is left to answer.
 - *Take back my vote* (`Unvote`), for the reader's own.

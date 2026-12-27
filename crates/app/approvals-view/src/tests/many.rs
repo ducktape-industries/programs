@@ -13,7 +13,7 @@ use super::{
     Book, CHIEF, EDDY, ProgramOp, archive, asked, hosting, one, press, ran, rename, shows, sign_in,
     step,
 };
-use crate::Requests;
+use crate::{Requests, words};
 
 const ORTHORY: u64 = super::ORTHORY;
 
@@ -198,6 +198,62 @@ fn decline_records_each_and_sends_no_op_of_theirs() {
     let bodies: Vec<Vec<u8>> = sent.into_iter().map(|call| call.body).collect();
     assert_eq!(bodies, declined);
     assert!(cx.has_text("3 declined"), "{:?}", cx.texts());
+}
+
+fn marked(cx: &TestAppContext, mark: &str) -> Option<String> {
+    let mark = cx.find(mark)?.interactivity()?;
+    mark.aria.label.as_ref().map(ToString::to_string)
+}
+
+#[test]
+fn a_declined_request_never_wears_the_mark_of_an_approved_one() {
+    let mut cx = wide(&three());
+    press(&mut cx, "approval-alike-3");
+    press(&mut cx, "approval-decline-all");
+    for n in [3, 4, 6] {
+        let declined = marked(&cx, &format!("approval-declined-{n}"));
+        assert_eq!(declined.as_deref(), Some(words::DECLINED), "{n}");
+        assert!(!shows(&cx, &format!("approval-landed-{n}")), "{n}");
+    }
+    let mut cx = wide(&three());
+    press(&mut cx, "approval-alike-3");
+    press(&mut cx, "approval-approve-all");
+    let approved = marked(&cx, "approval-landed-3");
+    assert_eq!(approved.as_deref(), Some(words::APPROVED));
+}
+
+#[test]
+fn why_one_was_refused_is_said_once_where_it_is_answered_again() {
+    let why = "only the room's owner";
+    let says_why = |cx: &TestAppContext| {
+        let texts = cx.texts().into_iter();
+        texts
+            .filter(|text| text.to_lowercase().contains(why))
+            .count()
+    };
+    let book = three();
+    book.refuse(5, 0, "unauthorized", "step 0: only the room's owner");
+    let mut cx = wide(&book);
+    press(&mut cx, "approval-waiting-5");
+    press(&mut cx, "approval-verb-0");
+    assert!(shows(&cx, "approval-stopped"), "{:?}", cx.texts());
+    assert!(cx.has_text("Refused"), "its row: {:?}", cx.texts());
+    assert_eq!(says_why(&cx), 1, "on its card: {:?}", cx.texts());
+    press(&mut cx, "approval-tick-5");
+    assert!(shows(&cx, "approval-refusal-5"), "{:?}", cx.texts());
+    assert_eq!(says_why(&cx), 1, "gathered: {:?}", cx.texts());
+}
+
+#[test]
+fn a_row_of_alike_requests_says_how_many_of_them_were_refused() {
+    let book = three();
+    book.refuse(4, 0, "unauthorized", "step 0: only the room's owner");
+    book.refuse(6, 0, "unauthorized", "step 0: only the room's owner");
+    let mut cx = wide(&book);
+    press(&mut cx, "approval-alike-3");
+    press(&mut cx, "approval-tick-5");
+    press(&mut cx, "approval-approve-all");
+    assert!(cx.has_text("2 of 2 refused"), "{:?}", cx.texts());
 }
 
 #[test]

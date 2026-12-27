@@ -84,7 +84,8 @@ fn a_press_starts_a_vote_and_the_setting_changes_once_enough_validators_agree() 
         ],
     );
     press(&mut cx, &format!("vote-approve-{}", id(&motion)));
-    assert!(visited(&cx).ends_with("ducktape-industries/approvals"));
+    let request = format!("ducktape-industries/approvals/{REQUEST}");
+    assert!(visited(&cx).ends_with(&request), "{}", visited(&cx));
     approve(&mut cx, &held, &motion, &[0]);
     reads(
         &cx,

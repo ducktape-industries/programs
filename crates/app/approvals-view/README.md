@@ -20,6 +20,10 @@ and these hold for every screen that signs:
   description carries long bytes only as a preview; the op's arguments then stand beneath in full.
 - A key, a digest, whole bytes and the arguments in full are copied by a press on them
   (`design::value_to_copy`), so a signer can hold them against what another place shows.
+- A thing a program keeps, such as a room, is called what that program calls it now (`src/items.rs`),
+  and a press opens it beside the request: two rooms may go by one name, and only the room itself
+  tells which it is. A title that ends in the op's own words for it, its id say, leaves them to that
+  field. Where its program does not answer, the description's own words for it stand.
 - An op nothing reads stands as its program, why it does not read, and its bytes.
 - There is no select-all. A selection is made of rows the reader ticked, a group being one row.
 - Labels are drawn apart from values, so a value cannot pass for another field.
@@ -47,14 +51,16 @@ Each list is one Tab stop (`design::rows`): the arrows walk its rows and, in Wai
 row's tick and the row, and Enter or Space does what a click there does. A screen
 reader names a row, and the press in it, by its request's headline, in History with the answer, as a
 person who sees it reads that first. All else the row draws describes the press (`design::heard`), so
-whatever a row comes to show is said too: why it was refused, who asked, where it came from and when,
-and the operation last, since it can be long.
+whatever a row comes to show is said too: how an answer that did not land stands, who asked, where it
+came from and when, and the operation last, since it can be long.
 Back, Done and Clear give the keys to the list the person came from, on the row they stood on.
 
 A row of either list carries no op, so the view reads what each request suggests and the link it came
-from once (approvals' `Numbered`) and keeps both, since neither ever changes. It asks for all the
-requests it does not hold yet at once, a page of them to a question, and the time a request last
-moved comes with them, so the block a row names is asked of the chain only where it is another.
+from once (approvals' `Numbered`) and keeps both, since neither ever changes. What the things an op
+names are called can change, so that is asked with each read of a list or a card and never kept. It
+asks for all the requests it does not hold yet at once, a page of them to a question, and the time a
+request last moved comes with them, so the block a row names is asked of the chain only where it is
+another.
 
 Waiting is read whole in one question, since a request can be alike with any other that waits.
 History is read a page at a time as it is scrolled (`view::Paged`). Both draw only the rows that
@@ -119,22 +125,30 @@ stands what each came from, which a press opens beside the list. Approve N and D
 them.
 
 Each request is answered in a frame of its own, oldest first, so one refused leaves the others
-standing. The refused one stays in Waiting with its reason, and offers Try again and Decline where
-it was told. A request that no longer waits by its turn is not sent. That one, and one answered
-elsewhere while its own answer was on the way, is no refusal: it stands apart with who answered it
-and how, that its asker took it back or that its vote passed, offers no verb and is not felt as a
-failure. One send is out at a time in the view: while it is, nothing else starts. Before each
-request stands a ring: empty until its turn, going round while it is sent, and closing into a check
-as it lands. An approval that went through is felt (`Haptic::Done`), once however many went
-together, and one that did not go is felt in its place (`Haptic::Failed`), so the person looks.
-Declining is felt as its press and no more, whether the request or the card that asks for their key,
-and so is an answer that may have gone.
+standing. The refused one stays in Waiting, where its row says that it was refused, and offers Try
+again and Decline where it was told. Why is said there alone, on its card and wherever it is written
+out to be answered again: a row is a summary, and the same reason twice on one screen reads as two.
+A request that no longer waits by its turn is not sent. That one, and one answered elsewhere while
+its own answer was on the way, is no refusal: it stands apart with who answered it and how, that its
+asker took it back or that its vote passed, offers no verb and is not felt as a failure. One send is
+out at a time in the view: while it is, nothing else starts. Before each request stands a ring:
+empty until its turn, going round while it is sent, and closing as it lands, into a check where it
+was approved and into a minus in the danger tone where it was declined. An approval that went
+through is felt (`Haptic::Done`), once however many went together, and one that did not go is felt
+in its place (`Haptic::Failed`), so the person looks. Declining is felt as its press and no more,
+whether the request or the card that asks for their key, and so is an answer that may have gone.
 
 The app asks the person itself about an identity removal, and one press opens one such question.
 Of several removals the first is asked; the host refuses the others with `needs_gesture`, unsent,
 and each then stands under its own Approve.
 
 ## The card
+
+A card picked from a list is drawn at once from what its row holds: the request, what it asks and
+where it came from, and in History the reader's own answer. How it stands and the verbs come with the
+card's own read, into the place that is kept for them (`approval-answer`), and nothing is told or
+sent before that read is in. A card another account then reads forgets its row, since one account
+never sees what another was offered.
 
 The first line of the request's why with Copy link beside it, the lines under it, who asked and how
 it stands (approvals' `LinkStatus` as a badge once answered), what it came from, the op in its
@@ -238,6 +252,7 @@ the program an `unknown_program` names, never by a sentence.
   account is never pressed by the next.
 - `Lists` (`lists.rs`) is one reader's two lists, made anew for another reader. The names its rows
   are sorted with come to it as the view's names change.
+- `Held` (`read.rs`) keeps what each request asks and came from, for the lists and the card alike.
 - `origins` is what the programs call what each request shown came from (`view::labels`), named again
   as the card or the lists are read.
 - `Answering` (`answering.rs`) is what the reader ticked or the batch sent from it, the one send that
@@ -254,6 +269,7 @@ A draw reads these and sends nothing. The first to show the lists notes that it 
 the lists and the window's history, `src/tests/linked.rs` a request opened by its link beside its
 lists and alone, `src/tests/many.rs` the gathering and what each press sends,
 `src/tests/grown.rs` the lists of a reader with hundreds of requests: what is asked and what is drawn,
+`src/tests/items.rs` what a room an op names is called and the press that opens it,
 `src/tests/titled.rs` the card under one that wrote its title, `src/tests/origin.rs` what a request
 came from and the press that opens it, `src/tests/reader.rs` a card whose reader changes,
 `src/tests/two_writers.rs` a request answered elsewhere under the press, `src/tests/signed.rs` the
