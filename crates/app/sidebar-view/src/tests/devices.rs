@@ -586,6 +586,30 @@ fn a_language_chosen_on_one_device_is_the_others_too_and_the_later_choice_stands
 }
 
 #[test]
+fn a_choice_the_app_names_with_any_text_follows_and_holds_up_no_other() {
+    let net = network();
+    let key = net.key_of(net.me());
+    let mut desktop = Device::opens(&net, key, None, &TestAppContext::new());
+    let key = net.another_key(net.me());
+    let mut phone = Device::opens(&net, key, None, &TestAppContext::new());
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    desktop.chooses("shortcut/linux/ducktape-industries/files/up", 1, "ctrl-u");
+    desktop.chooses("100%2F/%25", 1, "half");
+    desktop.chooses("language", 1, "ko");
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    for device in [&desktop, &phone] {
+        assert_eq!(
+            device.chosen(),
+            [
+                "100%2F/%25 1 half",
+                "language 1 ko",
+                "shortcut/linux/ducktape-industries/files/up 1 ctrl-u",
+            ]
+        );
+    }
+}
+
+#[test]
 fn what_two_devices_chose_apart_comes_to_one_choice_on_both() {
     let net = network();
     let key = net.key_of(net.me());

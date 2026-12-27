@@ -408,9 +408,11 @@ only while every row stands as the tidy left it, so a row moved, regrouped, adde
 it away, and a group folded or unfolded to look inside does not. It stands beside the line and, once the
 line is heard, in what Tidy asks. Pressing Tidy while it is tidying clears the record.
 
-The same settings hold what the person chose about the app itself, its language and its colours
-(`app/<name>`: the number and the words of a `Choice`; `sidebar-view/src/choices.rs`), so each is the
-same on every device they use. The app owns the choices and says its own (`slot.choices`); the view
+The same settings hold what the person chose about the app itself, such as its language, its colours
+and its shortcuts (`app/<name>`: the number and the words of a `Choice`; `sidebar-view/src/choices.rs`),
+so each is the same on every device they use. What a choice is named is the app's to say, any text at
+all, and a setting's name is one segment, so a `/` of the name is kept as `%2F` and a `%` as `%25`.
+The app owns the choices and says its own (`slot.choices`); the view
 keeps a later one for the account, and hands the app one another device made later
 (`slot.choices_taken`), by the wire's one rule (`Choice::is_later_than`). It waits for the settings
 to settle first, so a device that joins takes the account's before it says its own. The view asks

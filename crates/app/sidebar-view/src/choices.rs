@@ -1,6 +1,6 @@
-//! What the person chose about the app itself, its language and its look, on each of their devices:
-//! the app says its own choices (`slot.choices`), the shared settings Desk keeps hold the account's,
-//! and of one thing the later choice stands (`Choice::is_later_than`), here and there alike.
+//! What the person chose about the app itself, such as its language and its look, on each of their devices:
+//! the app says its choices (`slot.choices`), the shared settings Desk keeps hold the account's under one
+//! segment for each name (`segment_of`), and of one thing the later choice stands (`Choice::is_later_than`).
 use files_sealed::settings::{self, Field, Kind, Shared, Value, Write};
 use view::methods::{Choice, Hosted, Method as _, TakeChoices, WatchSlotChoices};
 use view::prelude::*;
@@ -17,13 +17,21 @@ pub(super) fn is_choice(key: &str) -> bool {
     key.starts_with(APP)
 }
 
+fn segment_of(name: &str) -> String {
+    name.replace('%', "%25").replace('/', "%2F")
+}
+
+fn name_of(segment: &str) -> String {
+    segment.replace("%2F", "/").replace("%25", "%")
+}
+
 fn kept(shared: &Shared) -> Vec<Choice> {
     let keys = shared.keys(APP).into_iter();
     keys.filter_map(|key| {
         let said = shared.value::<Vec<String>>(&key)?;
         let [number, value] = <[String; 2]>::try_from(said).ok()?;
         Some(Choice {
-            name: key.strip_prefix(APP)?.to_owned(),
+            name: name_of(key.strip_prefix(APP)?),
             number: number.parse().ok()?,
             value,
         })
@@ -33,7 +41,7 @@ fn kept(shared: &Shared) -> Vec<Choice> {
 
 fn field_of(choice: Choice) -> (String, Value) {
     let said = vec![choice.number.to_string(), choice.value];
-    let name = format!("{APP}{}", choice.name);
+    let name = format!("{APP}{}", segment_of(&choice.name));
     (name, Some(settings::encode(&said)))
 }
 
