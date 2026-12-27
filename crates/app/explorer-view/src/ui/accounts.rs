@@ -294,10 +294,11 @@ pub(super) fn key_id(
         .child(super::short_hash(view, named, &key.key, cx, look))
 }
 
-pub(super) fn last_used(last: Option<u64>) -> Div {
-    match last {
+pub(super) fn last_used(page: &OpenAccount, key: &identity_contract::Key) -> Div {
+    match page.last_signed(&key.key) {
         Some(last) => aged(last, words::last_used),
-        None => mono(words::NOT_USED_LATELY),
+        None if page.knows_activity() => mono(words::NOT_USED_LATELY),
+        None => div(),
     }
 }
 
@@ -310,7 +311,6 @@ fn side(
 ) -> impl IntoElement {
     let look = (&design::POINTER, theme);
     let devices = account.keys().iter().enumerate().map(|(index, key)| {
-        let last = page.last_signed(&key.key);
         let label = key.label.clone().unwrap_or_else(|| words::device(index));
         div()
             .id(format!("explorer-device-{}", abi::hex(&key.key)))
@@ -328,7 +328,7 @@ fn side(
                     .gap(design::space::SM)
                     .child(div().flex_1().min_w_0().truncate().child(label))
                     .child(
-                        last_used(last)
+                        last_used(page, key)
                             .flex_none()
                             .text_size(design::text::CAPTION)
                             .text_color(theme.muted),

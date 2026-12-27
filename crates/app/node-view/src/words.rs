@@ -49,8 +49,8 @@ pub(crate) const CHART_NOTE: &str =
     "Shaded columns: no measurement. Pointing at a block picks it on every chart.";
 pub(crate) const NO_NETWORK: &str =
     "This node doesn't report its validators' votes. Update the node.";
-pub(crate) const NOT_VOTING: &str =
-    "This node isn't voting right now, so it can't see the validators' votes.";
+pub(crate) const NOT_VOTING: &str = "The node this app is connected to isn't voting right now, so it can't see the validators' votes.";
+pub(crate) const ONLY_VALIDATOR: &str = "This is the only validator, so it can't be demoted or removed: the network would stop. Promote another computer first.";
 
 pub(crate) const WHOLE_NETWORK: &str = "What the whole network agrees on, like who may join and how often it makes a block, is in Network settings.";
 pub(crate) const NOBODY_ASKED: &str = "Nobody is asked for its votes";
@@ -311,6 +311,15 @@ pub(crate) fn path(row: &PeerObservation) -> String {
             })
             .collect::<Vec<_>>()
             .join(" and "),
+    }
+}
+
+/// The path said where the network is what a reader looks at, beside whether it is connected.
+pub(crate) fn path_from_here(row: &PeerObservation) -> String {
+    let is_apart = !row.local && row.paths.as_ref().is_some_and(Vec::is_empty);
+    match is_apart {
+        true => "not connected to this node".to_owned(),
+        false => path(row),
     }
 }
 

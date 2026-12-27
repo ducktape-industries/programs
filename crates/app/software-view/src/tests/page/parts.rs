@@ -173,6 +173,23 @@ fn an_app_on_a_page_of_its_own_is_read_again_from_that_page() {
 }
 
 #[test]
+fn what_is_read_of_an_app_by_itself_stands_under_what_is_known_already_and_all_at_once() {
+    let (mut cx, chain) = on_chain(running_files_waits());
+    let does = Network::default().does;
+    for app in ["app-files", "app-identity"] {
+        cx.host().never::<Asked<Halo>>();
+        press(&mut cx, app);
+        assert!(cx.find("apps-node-reading").is_some(), "{:?}", cx.texts());
+        has_none(&cx, &["apps-code"]);
+        halo_answers(&cx, chain.clone(), vec![LIVE], does.clone());
+        cx.host().answer_held::<Asked<Halo>>();
+        cx.run_until_parked();
+        has_none(&cx, &["apps-node-reading"]);
+        assert!(cx.find("apps-code").is_some(), "{:?}", cx.texts());
+    }
+}
+
+#[test]
 fn what_an_app_does_on_a_node_is_read_again_where_it_could_not_be_read() {
     let (mut cx, chain) = on_chain(Network {
         otherwise: |cx| {

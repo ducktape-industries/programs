@@ -50,6 +50,9 @@ pub(crate) const VALUE: &str = "Paste the value";
 pub(crate) const PUT: &str = "Put value";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const NO_VAULT: &str = "No node runs the vault yet, so there is nowhere to put a value.";
+pub(crate) fn already_yours(name: &str) -> String {
+    format!("You already have a secret named {name}.")
+}
 pub(crate) const WAITING: &str = "Waiting for you";
 pub(crate) const ANSWER_IN_APPROVALS: &str = "Approve or decline it in Approvals";
 pub(crate) const OPEN_APPROVALS: &str = "Open Approvals";

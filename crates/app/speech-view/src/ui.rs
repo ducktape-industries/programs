@@ -995,7 +995,7 @@ impl Render for Voice {
         let title = match &with {
             Some((true, agent)) => format!("Voice in the huddle · with {agent}"),
             Some((false, agent)) => format!("Voice · with {agent}"),
-            None => "Voice".to_owned(),
+            None => "Speech".to_owned(),
         };
         let budget = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.open_budget(cx));
         let owns_budget = self.owns_budget();

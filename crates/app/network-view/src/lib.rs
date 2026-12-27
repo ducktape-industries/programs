@@ -48,11 +48,15 @@ enum Place {
     Setting(Setting),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Busy {
-    Asking,
+    /// The press that asks, by its id.
+    Asking(String),
     TakingBack,
-    Following { link: u64, act: Act },
+    Following {
+        link: u64,
+        act: Act,
+    },
 }
 
 struct Said {
@@ -98,6 +102,9 @@ pub struct Operations {
     busy: Option<Busy>,
     #[serde(skip)]
     acting: Option<Task<()>>,
+    /// What a press that was taken did, said once the page has read what came of it.
+    #[serde(skip)]
+    taken: Option<String>,
     #[serde(skip)]
     said: Option<Said>,
     #[serde(skip)]
@@ -168,20 +175,22 @@ impl Operations {
     }
 
     fn read_network(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.network,
             |view, reading| network::read(reading.host(), view.reader.clone(), view.vote.clone()),
             Self::read_network,
+            Self::shows_what_came,
         );
     }
 
     fn read_following(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.following,
             |view, reading| following::read(reading.host(), view.reader.clone()),
             Self::read_following,
+            Self::shows_what_came,
         );
     }
 
@@ -284,13 +293,22 @@ impl Operations {
         cx.notify();
     }
 
-    fn is_listed(&self, setting: Setting) -> bool {
+    /// Whether this network has the setting, `None` until the program that keeps it has answered.
+    fn has(&self, setting: Setting) -> Option<bool> {
         match setting {
-            Setting::Following => matches!(self.following.ready(), Some(Some(_))),
-            Setting::Web => matches!(self.web.ready(), Some(Some(_))),
-            Setting::Logo => self.has_a_logo.ready() == Some(&true),
-            _ => true,
+            Setting::Following => answered(&self.following, Option::is_some),
+            Setting::Web => answered(&self.web, Option::is_some),
+            Setting::Logo => answered(&self.has_a_logo, |has| *has),
+            _ => Some(true),
         }
+    }
+
+    /// The settings to list: a row stands only once those before it do, so none pushes another down.
+    fn listed(&self) -> Vec<Setting> {
+        let settings = setting::GROUPS.iter().flat_map(|(_, settings)| *settings);
+        let known = settings.map_while(|setting| Some((*setting, self.has(*setting)?)));
+        let listed = known.filter(|(_, has)| *has);
+        listed.map(|(setting, _)| setting).collect()
     }
 
     /// The picked row's, else the first one's; none where no vote is open and none was picked.
@@ -303,7 +321,9 @@ impl Operations {
                 self.vote.clone().or(first).map(Place::Vote)
             }
             Screen::Settings => {
-                let picked = self.setting.filter(|setting| self.is_listed(*setting));
+                let picked = self
+                    .setting
+                    .filter(|setting| self.has(*setting) != Some(false));
                 Some(Place::Setting(picked.unwrap_or(Setting::Door)))
             }
         }
@@ -377,7 +397,9 @@ impl Operations {
                 field: values::first_field(setting).unwrap_or_default(),
                 why: IS_OPEN.to_owned(),
             },
-            Ok(Some(motion)) => return self.ask(motion, String::new(), cx),
+            Ok(Some(motion)) => {
+                return self.ask(ui::START.to_owned(), (motion, String::new()), cx);
+            }
             Ok(None) => return,
             Err(wrong) => wrong,
         };
@@ -393,9 +415,9 @@ impl Operations {
     }
 
     /// Has valset ask each validator's person: no press of this page is a vote.
-    fn ask(&mut self, motion: Motion, note: String, cx: &mut Context<Self>) {
+    fn ask(&mut self, press: String, (motion, note): (Motion, String), cx: &mut Context<Self>) {
         let work = submits(cx.host(), Op::Ask { motion, note });
-        self.act(Busy::Asking, work, cx);
+        self.act(Busy::Asking(press), work, cx);
     }
 
     fn take_back(&mut self, motion: Motion, cx: &mut Context<Self>) {
@@ -427,20 +449,20 @@ impl Operations {
         }
     }
 
-    fn done(&self, act: Busy) -> String {
+    fn done(&self, act: &Busy) -> String {
         let about = self.place().map(|place| self.title(&place));
         let about = about.unwrap_or_default();
         match act {
-            Busy::Asking => format!("The validators are asked: {about}"),
+            Busy::Asking(_) => format!("The validators are asked: {about}"),
             Busy::TakingBack => format!("Your vote is taken back: {about}"),
             Busy::Following { link, act } => {
                 let following = self.following.ready().and_then(Option::as_ref);
                 let mut networks = following.into_iter().flat_map(|each| &each.networks);
-                let network = networks.find(|network| network.link == link);
+                let network = networks.find(|network| network.link == *link);
                 let name = network.map(following::Network::title).unwrap_or_default();
-                let does = following::words(act, &name);
+                let does = following::words(*act, &name);
                 let is_asked = following.is_some_and(|following| {
-                    let press = network.map(|network| following.press(network, act));
+                    let press = network.map(|network| following.press(network, *act));
                     matches!(press, Some(Press::Asks(_)))
                 });
                 match is_asked {
@@ -452,18 +474,35 @@ impl Operations {
     }
 
     fn ends(&mut self, problems: Vec<String>, cx: &mut Context<Self>) {
-        let act = self.busy.take().filter(|_| problems.is_empty());
-        if let Some(act) = act {
-            let done = self.done(act);
-            self.results.say(done);
-            self.clear_the_entry();
-        }
+        let taken = self.busy.as_ref().filter(|_| problems.is_empty());
+        self.taken = taken.map(|act| self.done(act));
         self.said = Some(Said {
             place: self.place(),
             problems,
         });
+        if self.taken.is_none() {
+            self.busy = None;
+        }
+        self.network = self.network.set_aside();
+        self.following = self.following.set_aside();
         cx.notify();
         self.read_again(cx);
+    }
+
+    /// A press that was taken goes on turning until what came of it is read, or what it asked for
+    /// would stand there to be asked for once more.
+    fn shows_what_came(&mut self, cx: &mut Context<Self>) {
+        let is_reading = is_reread(&self.network) | is_reread(&self.following);
+        if is_reading {
+            return;
+        }
+        let Some(done) = self.taken.take() else {
+            return;
+        };
+        self.busy = None;
+        self.results.say(done);
+        self.clear_the_entry();
+        cx.notify();
     }
 
     fn act(
@@ -494,6 +533,16 @@ impl Operations {
             None => {}
         }
     }
+}
+
+/// What a program's answer says, `None` until it has given one or refused to.
+fn answered<T>(read: &Reread<T>, says: impl Fn(&T) -> bool) -> Option<bool> {
+    let refused = read.failed().map(|_| false);
+    read.ready().map(says).or(refused)
+}
+
+fn is_reread<T>(read: &Reread<T>) -> bool {
+    matches!(**read, Loadable::Reloading(..))
 }
 
 async fn submits(host: Host, op: Op) -> Result<Vec<String>, Error> {

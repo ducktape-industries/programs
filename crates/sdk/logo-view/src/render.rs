@@ -42,58 +42,36 @@ impl Logo {
             .items_center()
             .justify_center()
             .bg(theme.surface_raised);
-        if matches!(self.edit, Edit::Uploading { .. }) {
-            let cancel = cx.listener(|editor, _: &ClickEvent, _, cx| editor.cancel(cx));
-            return page
-                .child(tile.child(design::spinner("uploading", "Uploading", theme)))
-                .child(design::waiting("profile-uploading", "Uploading", theme))
-                .child(design::quiet(
-                    "The current logo stays until this one is saved.",
-                    theme,
-                ))
-                .child(
-                    design::button("cancel", "Cancel", ladder, theme, cancel).kind(Kind::Outline),
-                );
-        }
         let name = self.network();
+        let letter = (name.chars().take(1))
+            .flat_map(char::to_uppercase)
+            .collect::<String>();
         let tile = match logo {
-            Some(id) => tile
-                .role(Role::Image)
-                .aria_label(format!("The logo of {name}"))
-                .child(
-                    blob_img(vec![format!("sha256:{}", abi::hex(id))])
-                        .size_full()
-                        .object_fit(ObjectFit::Contain),
-                ),
-            None => {
-                let letter = (name.chars().take(1))
-                    .flat_map(char::to_uppercase)
-                    .collect::<String>();
+            Some(id) => {
+                let (before, letter) = (self.before, letter);
+                let comes = move || match before {
+                    Some(before) => picture(&before).into_any_element(),
+                    None => standing(&letter),
+                };
                 tile.role(Role::Image)
-                    .aria_label(format!(
-                        "{name} has no logo, and the letter {letter} stands for it"
-                    ))
-                    .child(letter)
+                    .aria_label(format!("The logo of {name}"))
+                    .child(picture(id).with_loading(comes))
             }
+            None => tile
+                .role(Role::Image)
+                .aria_label(format!(
+                    "{name} has no logo, and the letter {letter} stands for it"
+                ))
+                .child(letter),
         };
-        let mut page = page.child(tile);
-        match &self.edit {
+        let problem = match &self.edit {
             Edit::Failed(message) => {
                 let line = design::quiet(message.clone(), theme).id("profile-problem");
-                page = page.child(design::alerted(line));
+                Some(design::alerted(line))
             }
-            Edit::Picking { .. } => {
-                return page.child(design::waiting(
-                    "profile-picking",
-                    "Choosing an image",
-                    theme,
-                ));
-            }
-            Edit::Saving { .. } => {
-                return page.child(design::waiting("profile-saving", "Saving", theme));
-            }
-            Edit::Idle | Edit::Uploading { .. } => {}
-        }
+            _ => None,
+        };
+        let page = page.child(tile).children(problem);
         if *access == Access::Unowned {
             return page.child(design::quiet(
                 "Nobody may change the logo yet: this network has named no owners. Its validators' vote names them.",
@@ -106,12 +84,6 @@ impl Logo {
                 theme,
             ));
         }
-        let pick = cx.listener(|editor, _: &ClickEvent, _, cx| editor.pick(cx));
-        let clear = cx.listener(|editor, _: &ClickEvent, _, cx| editor.save(None, cx));
-        let (label, named) = match logo {
-            Some(_) => ("Change…", "Change the network logo"),
-            None => ("Choose image…", "Choose image for the network logo"),
-        };
         page.child(design::quiet(
             "Everyone on this network sees this logo.",
             theme,
@@ -121,18 +93,89 @@ impl Logo {
                 .flex()
                 .flex_wrap()
                 .gap(space::SM)
-                .child(
-                    design::button("change", label, ladder, theme, pick)
-                        .named(named)
-                        .kind(Kind::Outline),
-                )
-                .when(logo.is_some(), |row| {
-                    row.child(
-                        design::button("remove", "Remove", ladder, theme, clear)
-                            .named("Remove the network logo")
-                            .kind(Kind::Outline),
-                    )
-                }),
+                .child(self.changes(logo.is_some(), ladder, theme, cx))
+                .children(self.second(logo.is_some(), ladder, theme, cx)),
         )
     }
+
+    /// The press that puts a picture up says in its own place how far it is.
+    fn changes(
+        &self,
+        has_a_logo: bool,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let pick = cx.listener(|editor, _: &ClickEvent, _, cx| editor.pick(cx));
+        let (rests, named) = match has_a_logo {
+            true => ("Change…", "Change the network logo"),
+            false => ("Choose image…", "Choose image for the network logo"),
+        };
+        let goes = match &self.edit {
+            Edit::Picking { .. } => Some("Choosing"),
+            Edit::Uploading { .. } => Some("Uploading"),
+            Edit::Saving { removes: false, .. } => Some("Saving"),
+            _ => None,
+        };
+        let is_free = matches!(self.edit, Edit::Idle | Edit::Failed(_));
+        design::button("change", goes.unwrap_or(rests), ladder, theme, pick)
+            .named(goes.unwrap_or(named))
+            .kind(Kind::Outline)
+            .turns([rests, "Choosing", "Uploading", "Saving"])
+            .busy(goes.is_some())
+            .enabled(is_free | goes.is_some())
+            .into_any_element()
+    }
+
+    /// Beside a picture that is going up, the way out of it, which stays there until it is saved
+    /// and is over once it is being saved. Else what takes the logo off.
+    fn second(
+        &self,
+        has_a_logo: bool,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let goes_up = matches!(
+            self.edit,
+            Edit::Uploading { .. } | Edit::Saving { removes: false, .. }
+        );
+        if goes_up {
+            let cancel = cx.listener(|editor, _: &ClickEvent, _, cx| editor.cancel(cx));
+            let cancel = design::button("cancel", "Cancel", ladder, theme, cancel)
+                .kind(Kind::Outline)
+                .enabled(matches!(self.edit, Edit::Uploading { .. }));
+            return Some(cancel.into_any_element());
+        }
+        let clear = cx.listener(|editor, _: &ClickEvent, _, cx| editor.save(None, cx));
+        let removes = matches!(self.edit, Edit::Saving { removes: true, .. });
+        let label = match removes {
+            true => "Removing",
+            false => "Remove",
+        };
+        let is_free = matches!(self.edit, Edit::Idle | Edit::Failed(_));
+        let remove = design::button("remove", label, ladder, theme, clear)
+            .named(format!("{label} the network logo"))
+            .kind(Kind::Outline)
+            .turns(["Remove", "Removing"])
+            .busy(removes)
+            .enabled(is_free | removes);
+        has_a_logo.then(|| remove.into_any_element())
+    }
+}
+
+fn picture(id: &Digest) -> view::Img {
+    blob_img(vec![format!("sha256:{}", abi::hex(id))])
+        .size_full()
+        .object_fit(ObjectFit::Contain)
+}
+
+fn standing(letter: &str) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(letter.to_owned())
+        .into_any_element()
 }

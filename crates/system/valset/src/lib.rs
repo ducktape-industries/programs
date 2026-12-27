@@ -165,9 +165,9 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
         Motion::Setting(Setting::Limits(Some(limits))) => (
             "limit what a run and a block may spend".to_owned(),
             vec![
-                field("fuel for a frame", Value::count(limits.fuel)),
-                field("memory for a run", Value::count(limits.memory_bytes)),
-                field("fuel for a block", Value::count(limits.block_fuel)),
+                field("steps in a run", Value::count(limits.fuel)),
+                field("bytes a run may hold", Value::count(limits.memory_bytes)),
+                field("steps in a block", Value::count(limits.block_fuel)),
             ],
         ),
         Motion::Setting(Setting::Limits(None)) => (

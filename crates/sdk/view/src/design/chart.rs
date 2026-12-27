@@ -1,8 +1,7 @@
 //! A time series on the canvas: its line over a time axis, the grid under it, a dashed limit and
 //! the moment picked, drawn at the size layout gave its plot; before its data comes, its place. A
 //! chart that hears a pick is walked a point at a time by the arrows and by a screen reader's step.
-use super::{Ladder, STROKE, faded, fades_from, pulses, rem, space};
-use crate::motion::{Exit, Motion};
+use super::{Ladder, STROKE, fades_from, placeholder, pulses, rem, space};
 use crate::prelude::*;
 use crate::{Canvas, Div, FontWeight, Rems, Stateful};
 use gpui::accesskit::Action;
@@ -14,18 +13,15 @@ use crate::memo;
 const PLOT: Rems = rem(96.);
 const LABELS: Rems = rem(56.);
 const CENTERED: Rems = rem(-8.);
-const ABOVE: Rems = rem(-16.);
 const AXIS: Rems = rem(16.);
 const LINE: f32 = 1.5;
 const DASH: f32 = 4.;
+const DASHES: usize = 3;
 const TICKS: u64 = 4;
 const GLYPH: f32 = 0.55;
 const DAY: u64 = 86_400_000;
 const SHADES: [f32; 6] = [1., 0.72, 0.52, 0.38, 0.26, 0.14];
 const BESIDE: f32 = 0.45;
-const TO_COME: [f32; 12] = [
-    0.55, 0.85, 0.45, 0.7, 0.35, 0.6, 0.5, 0.8, 0.4, 0.65, 0.3, 0.55,
-];
 
 /// A series over time: each point a time in milliseconds and its value, drawn from 0 up to `top`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -404,25 +400,29 @@ pub fn chart_to_come(
     }
 }
 
+/// The plot's own box, with nothing in it that could be read as a measurement, and gone at once as
+/// the line comes, so the two are never seen through each other.
 fn to_come(theme: &Theme) -> Stateful<Div> {
-    let bar = |share| div().flex_1().h(relative(share)).bg(theme.border_strong);
-    let breathes = Motion {
-        exit: Some(Exit {
-            pose: faded(0.),
-            timing: STROKE,
-            ..Default::default()
-        }),
-        ..pulses()
-    };
-    div()
+    placeholder::bar(theme.surface_raised)
         .id("to-come")
         .absolute()
         .inset_0()
+        .motion(pulses())
+}
+
+/// What the dashed line across the plot is, under the plot: over it the words would cover what was
+/// measured there.
+fn legend(words: SharedString, ladder: &Ladder, theme: &Theme) -> Div {
+    let dash = || div().w(px(DASH)).h(px(1.)).bg(theme.warning);
+    let dashes = div().flex().flex_none().gap(px(DASH));
+    div()
         .flex()
-        .items_end()
+        .items_center()
         .gap(space::XS)
-        .children(TO_COME.map(bar))
-        .motion(breathes)
+        .text_type(ladder.tiny)
+        .text_color(theme.muted)
+        .child(dashes.children((0..DASHES).map(|_| dash())))
+        .child(div().min_w_0().child(words))
 }
 
 type Picked = Rc<dyn Fn(&Option<u64>, &mut Window, &mut App)>;
@@ -430,6 +430,8 @@ type Bounded = Box<dyn Fn(&Bounds<Pixels>, &mut Window, &mut App)>;
 
 /// One series under its head (its name, its value now and a note at the right), its plot with
 /// value labels at the left and time labels under it; hovered or pressed, it says the time picked.
+/// A pointer lets go of it as it leaves the plot, a finger, which leaves at once, by its next press
+/// outside it.
 pub struct Chart {
     id: SharedString,
     title: SharedString,
@@ -580,16 +582,8 @@ impl IntoElement for Chart {
                 .top(relative(1. - fraction))
                 .mt(CENTERED)
         });
-        let limit_label = self.limit.as_ref().map(|(value, text)| {
-            let fraction = (*value / top).clamp(0., 1.) as f32;
-            label(text.clone())
-                .right_0()
-                .top(relative(1. - fraction))
-                .mt(ABOVE)
-                .px(space::XXS)
-                .bg(theme.background)
-                .text_color(theme.warning)
-        });
+        let limited = self.limit.as_ref();
+        let limited = limited.map(|(_, words)| legend(words.clone(), &ladder, &theme));
         let grid: Vec<f64> = self.grid.iter().map(|(value, _)| *value).collect();
         let limit = self.limit.as_ref().map(|(value, _)| *value);
         let still = Span {
@@ -687,7 +681,6 @@ impl IntoElement for Chart {
             .children(shaded)
             .children(drawn)
             .children(marked)
-            .children(limit_label)
             .children(tip);
         let plotted = self.plotted;
         let presses: Vec<Picked> = (self.on_pick.iter().chain(&self.on_press))
@@ -711,18 +704,21 @@ impl IntoElement for Chart {
             };
             let (moved, moved_at) = (pick.clone(), at.clone());
             let (moved_sent, left_sent) = (sent.clone(), sent.clone());
-            area = area
-                .on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
-                    let picked = moved_at(event.position.x);
-                    if moved_sent.changed_to(picked) {
-                        moved(&picked, window, cx);
-                    }
-                })
-                .on_mouse_exit(move |_, window, cx| {
-                    if left_sent.changed_to(None) {
-                        pick(&None, window, cx);
-                    }
-                });
+            area = area.on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
+                let picked = moved_at(event.position.x);
+                if moved_sent.changed_to(picked) {
+                    moved(&picked, window, cx);
+                }
+            });
+            let lets_go = move |window: &mut Window, cx: &mut App| {
+                if left_sent.changed_to(None) {
+                    pick(&None, window, cx);
+                }
+            };
+            area = match ladder.touch {
+                true => area.on_mouse_down_out(move |_, window, cx| lets_go(window, cx)),
+                false => area.on_mouse_exit(move |_, window, cx| lets_go(window, cx)),
+            };
         }
         if !presses.is_empty() {
             area = area.on_mouse_down(
@@ -752,10 +748,14 @@ impl IntoElement for Chart {
             }
             _ => 1,
         };
-        let ticks = (1..parts).map(|index| {
+        let mut said_before = None;
+        let ticks = (1..parts).filter_map(|index| {
             let words = said_at(span.from + length * index / parts);
-            label(words.into()).left(relative(index as f32 / parts as f32))
+            let says_more = said_before.replace(words.clone()).as_ref() != Some(&words);
+            let tick = label(words.into()).left(relative(index as f32 / parts as f32));
+            says_more.then_some(tick)
         });
+        let ticks: Vec<Div> = ticks.collect();
         div()
             .id(self.id.clone())
             .flex()
@@ -782,7 +782,8 @@ impl IntoElement for Chart {
                             .flex_1()
                             .min_w_0()
                             .child(sensed)
-                            .child(div().relative().w_full().h(AXIS).children(ticks)),
+                            .child(div().relative().w_full().h(AXIS).children(ticks))
+                            .children(limited),
                     ),
             )
     }
@@ -860,8 +861,13 @@ mod tests {
             });
             chart("tide", "Tide", series, span, &ladder, &theme)
                 .reading("40 now", aside)
+                .plotted(Some(two_hundred_wide()), px(16.))
                 .on_pick(pick)
         }
+    }
+
+    fn two_hundred_wide() -> Bounds<Pixels> {
+        Bounds::new(point(px(0.), px(0.)), size(px(200.), px(96.)))
     }
 
     #[test]
@@ -883,6 +889,68 @@ mod tests {
         assert_eq!(value(&cx).as_deref(), Some("picked 3000"));
         cx.simulate_key_down("tide-plot", "escape");
         tide.read(|tide| assert_eq!(tide.picked, None));
+    }
+
+    fn texts(node: &crate::wire::Node) -> Vec<String> {
+        let own = match node {
+            crate::wire::Node::Text(text) => vec![text.content.to_string()],
+            _ => Vec::new(),
+        };
+        let within = node.children().iter().flat_map(texts);
+        let all = own.into_iter().chain(within);
+        all.filter(|text| !text.is_empty()).collect()
+    }
+
+    #[test]
+    fn a_finger_keeps_the_point_it_tapped_until_it_taps_outside() {
+        let mut cx = crate::testing::TestAppContext::new();
+        let tide = cx.open::<Tide>();
+        let taps = |cx: &mut crate::testing::TestAppContext, key: &str, x: f32| {
+            let down = MouseDownEvent {
+                button: MouseButton::Left,
+                position: point(px(x), px(10.)),
+                ..MouseDownEvent::default()
+            };
+            cx.simulate_mouse_down(key, down);
+            cx.run_until_parked();
+        };
+        let leaves = |cx: &crate::testing::TestAppContext| {
+            let plot = cx.interactivity("tide-plot");
+            plot.on_mouse_exit.is_some()
+        };
+        assert!(leaves(&cx), "a pointer that leaves lets go");
+        cx.simulate_touch(true);
+        cx.run_until_parked();
+        assert!(!leaves(&cx), "a finger leaves with every tap");
+        taps(&mut cx, "tide-plot", 100.);
+        tide.read(|tide| assert_eq!(tide.picked, Some(2_000)));
+        taps(&mut cx, "tide", 100.);
+        tide.read(|tide| assert_eq!(tide.picked, None));
+    }
+
+    #[test]
+    fn the_words_of_the_limit_and_the_ticks_stand_off_the_plot_and_no_two_ticks_say_the_same() {
+        let theme = Theme::light();
+        let span = Span {
+            from: 0,
+            to: 400,
+            picked: None,
+        };
+        let plotted = Bounds::new(point(px(0.), px(0.)), size(px(400.), px(96.)));
+        let (drawn, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+            chart(
+                "rate",
+                "Rate",
+                Series::default(),
+                span,
+                &crate::design::POINTER,
+                &theme,
+            )
+            .limit(1., "Cadence")
+            .ticks(|time| format!("t{}", time / 300))
+            .plotted(Some(plotted), px(16.))
+        });
+        assert_eq!(texts(&drawn), ["Rate", "t0", "t1", "Cadence"]);
     }
 
     #[test]

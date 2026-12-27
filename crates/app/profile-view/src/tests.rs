@@ -178,6 +178,31 @@ fn the_picker_is_not_the_picture_and_only_a_held_image_is_submitted() {
 }
 
 #[test]
+fn a_picture_goes_up_in_the_place_of_its_press_and_the_one_that_stands_stays_drawn() {
+    let mut cx = opened(true, true);
+    let host = cx.host();
+    host.never::<Submit<Profile>>();
+    let put = host.stream::<OpPut>();
+    let said = "Everyone on this network sees this logo.";
+    let is_off = |cx: &TestAppContext| cx.interactivity("cancel").aria.disabled == Some(true);
+    let goes = |cx: &TestAppContext| cx.interactivity("change").aria.label.clone();
+    cx.simulate_click("change");
+    cx.run_until_parked();
+    assert_eq!(goes(&cx).as_deref(), Some("Uploading"));
+    assert!(cx.has_text(said), "{:?}", cx.texts());
+    assert!(cx.interactivity("change").aria.busy & !is_off(&cx));
+    assert_eq!(
+        cx.interactivity("profile-mark").aria.label.as_deref(),
+        Some("The logo of lab")
+    );
+    put.send(Putting::Held(vec![[5; 32]]));
+    cx.run_until_parked();
+    assert_eq!(goes(&cx).as_deref(), Some("Saving"));
+    assert!(cx.has_text(said), "{:?}", cx.texts());
+    assert!(cx.interactivity("change").aria.busy & is_off(&cx));
+}
+
+#[test]
 fn on_a_phone_the_logo_has_a_title_row_and_the_name_once() {
     let mut cx = opened(true, true);
     cx.simulate_touch(true);
@@ -308,15 +333,14 @@ fn a_save_in_doubt_is_under_way_until_a_block_tells() {
     });
     cx.simulate_click("remove");
     cx.run_until_parked();
-    assert!(cx.has_text("Saving"), "{:?}", cx.texts());
-    assert!(cx.find("remove").is_none());
+    assert!(cx.interactivity("remove").aria.busy, "{:?}", cx.texts());
+    assert!(!cx.interactivity("change").aria.busy);
     heads.send(Head {
         height: 6,
         ..Head::default()
     });
     cx.run_until_parked();
-    assert!(!cx.has_text("Saving"), "{:?}", cx.texts());
-    assert!(cx.find("remove").is_some());
+    assert!(!cx.interactivity("remove").aria.busy, "{:?}", cx.texts());
 }
 
 #[test]
@@ -329,7 +353,7 @@ fn a_session_the_host_refuses_leaves_a_save_under_way() {
     host.stream::<HostSession>()
         .refuse("lost", "the host went away");
     cx.run_until_parked();
-    assert!(cx.has_text("Saving"), "{:?}", cx.texts());
+    assert!(cx.interactivity("remove").aria.busy, "{:?}", cx.texts());
 }
 
 #[test]

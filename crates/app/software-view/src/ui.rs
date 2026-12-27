@@ -144,10 +144,11 @@ fn shown(on: On, cx: &mut Context<Software>) -> AnyElement {
     let on_its_page = on.one_page && on.view.opened;
     if on_its_page {
         let name = title(Some(on.shelf), &place);
+        let runs_as = place.app().filter(|app| *app != name).map(str::to_owned);
         let back = Nav::back(1, back(cx));
         let page = design::page("apps-app-page", name, back, on.ladder, on.theme);
-        let page = match place.app() {
-            Some(app) => page.caption(app.to_owned()),
+        let page = match runs_as {
+            Some(app) => page.caption(app),
             None => page,
         };
         let pane = pane(on, &place, Named::ByTheHead, cx);

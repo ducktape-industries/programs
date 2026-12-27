@@ -45,7 +45,7 @@ fn each_row_says_its_state_where_it_is_and_what_it_signed() {
         row(&cx, 1),
         ["9c1e", "In sync", "10.0.0.2:4000 · signed 4,199"]
     );
-    assert_eq!(row(&cx, 2), ["5f0a", "Quiet", "— · last signed 3,871"]);
+    assert_eq!(row(&cx, 2), ["5f0a", "Quiet", "last signed 3,871"]);
     assert_eq!(row(&cx, 3), ["0102", "Doesn't propose", "10.0.0.9:4000"]);
     assert!(!cx.has_text(NOT_VOTING));
     heads.send(head());

@@ -136,10 +136,17 @@ pub fn caption(on: On) -> String {
     let waits = apps.iter().filter(|app| !shelf.is_update(app));
     let waits = waits.filter(|app| on.view.lacks(app).is_some()).count();
     let to_add = apps.len() - running;
+    let runs = many(running, "app runs", "apps run");
+    let runs = match waits {
+        0 => runs,
+        waits => format!(
+            "{runs}, {} of them not allowed yet",
+            design::grouped(waits as u64)
+        ),
+    };
     let said = [
-        Some(many(running, "app runs", "apps run")),
+        Some(runs),
         (to_add > 0).then(|| format!("{} to add", design::grouped(to_add as u64))),
-        (waits > 0).then(|| format!("{} not allowed yet", design::grouped(waits as u64))),
     ];
     let said: Vec<String> = said.into_iter().flatten().collect();
     said.join(" · ")

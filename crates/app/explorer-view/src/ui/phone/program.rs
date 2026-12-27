@@ -152,11 +152,6 @@ fn its_code(blob: &Manifested, listed: bool, k: &Look) -> Div {
                 "Declares",
                 words::declares(manifest),
             ),
-            fact(
-                "explorer-field-min-width",
-                "Min width",
-                words::min_width(manifest.min_width),
-            ),
             key_value(
                 "explorer-field-wire",
                 "Wire",

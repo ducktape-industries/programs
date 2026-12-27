@@ -13,13 +13,6 @@ pub struct Node {
     pub seat: Option<u32>,
 }
 
-impl Node {
-    /// Its address, or the dash where valset holds none.
-    pub fn shown_address(&self) -> &str {
-        self.address.as_deref().unwrap_or(crate::words::NO_VALUE)
-    }
-}
-
 /// The consensus keys and the memberships, as one list: validators in seat
 /// order, then residents in the order valset keeps them. Each key once.
 pub fn fold(validators: &[Vec<u8>], members: Vec<Membership>) -> Vec<Node> {

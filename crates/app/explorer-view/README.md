@@ -41,7 +41,8 @@ a typed name asks `Named`; a name, a face or whose key signed is asked for what 
 on screen (`view::accounts`). Only the account a page is about is read whole, for
 its devices. What accounts sent is counted by activity's `UsedBy` for the rows on
 screen, or for the one account whose page is open, so a block that moves nobody
-shown draws nothing.
+shown draws nothing. A device is "not used lately" only once the account's activity is
+read and names it nowhere: before that, and where the read was refused, nothing is said.
 
 The page of an account other than the reader's own has **Open DM**, on a desktop and a phone, while
 Chat runs and the account is not revoked (`dm_link`).

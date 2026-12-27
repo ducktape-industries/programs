@@ -119,7 +119,7 @@ fn keys_head(view: &Settings, count: usize, theme: &Theme) -> Stateful<Div> {
                 .text_color(theme.muted)
                 .child(count.to_string()),
         );
-    let add = view.shows_add_device.then(|| {
+    let add = (view.shows_add_device == Some(true)).then(|| {
         let open = |_: &ClickEvent, _: &mut Window, cx: &mut App| {
             cx.host()
                 .notify::<view::methods::HostShow>(view::methods::Place::AddDevice)
@@ -152,7 +152,7 @@ fn add_device_help(view: &Settings, theme: &Theme) -> Option<Stateful<Div>> {
         words::ADD_DEVICE_FROM_THE_ACCOUNT_MENU,
         theme,
     );
-    (!view.shows_add_device).then(|| help.pt(design::space::MD))
+    (view.shows_add_device == Some(false)).then(|| help.pt(design::space::MD))
 }
 
 fn who(

@@ -6,7 +6,7 @@ use view::accesskit::Invalid;
 use view::design::Kind;
 use view::prelude::*;
 
-use super::{Elsewhere, On, around, fact, group, heading, opens, quiet, vote};
+use super::{Elsewhere, On, START, around, fact, group, heading, opens, quiet, vote};
 use crate::setting::Setting;
 use crate::values::{self, Votable};
 use crate::{Busy, Operations};
@@ -139,7 +139,7 @@ fn fields(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<Div> {
             field(
                 on,
                 values::RUN_WORK,
-                "Work in one run, in millions",
+                "Work in one run, in millions of steps",
                 &entries.run_work,
                 cx,
             ),
@@ -153,7 +153,7 @@ fn fields(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<Div> {
             field(
                 on,
                 values::BLOCK_WORK,
-                "Work in one block, in millions",
+                "Work in one block, in millions of steps",
                 &entries.block_work,
                 cx,
             ),
@@ -173,12 +173,11 @@ fn asks_for_the_entry(on: On, setting: Setting, cx: &mut Context<Operations>) ->
     let pressed = cx.listener(move |view: &mut Operations, _: &ClickEvent, window, cx| {
         view.ask_for_what_is_entered(setting, window, cx);
     });
-    let busy = on.view.busy;
     let label = "Start the vote";
-    design::button("network-start", label, on.ladder, on.theme, pressed)
+    design::button(START, label, on.ladder, on.theme, pressed)
         .kind(Kind::Primary)
-        .enabled(busy.is_none())
-        .busy(busy == Some(Busy::Asking))
+        .enabled(on.view.busy.is_none())
+        .busy(on.view.busy == Some(Busy::Asking(START.to_owned())))
         .into_any_element()
 }
 

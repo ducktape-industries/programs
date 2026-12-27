@@ -138,9 +138,8 @@ fn devices(
         k,
     );
     let rows = keys.iter().enumerate().map(|(index, key)| {
-        let last = page.last_signed(&key.key);
         let label = key.label.clone().unwrap_or_else(|| words::device(index));
-        let used = in_the_tail(last_used(last), k);
+        let used = in_the_tail(last_used(page, key), k);
         let row = list_row(
             SharedString::from(format!("explorer-device-{}", abi::hex(&key.key))),
             k,
@@ -163,7 +162,8 @@ fn devices(
 
 fn programs_used(page: &OpenAccount, cx: Cx, k: &Look) -> Option<Div> {
     let used = page.programs_used();
-    if used.is_empty() {
+    let used_none = used.is_empty() & !page.reads_used();
+    if used_none {
         return None;
     }
     let chips = used
@@ -175,6 +175,7 @@ fn programs_used(page: &OpenAccount, cx: Cx, k: &Look) -> Option<Div> {
             .child(
                 div()
                     .id("explorer-used")
+                    .min_h(CHIP_H + space::SM * 2.)
                     .flex()
                     .gap(space::SM)
                     .py(space::SM)

@@ -298,6 +298,14 @@ fn add_a_device_on_the_account_pane_asks_the_host_for_its_add_a_device() {
 }
 
 #[test]
+fn neither_way_to_add_a_device_is_said_before_the_host_has_answered() {
+    let cx = fixture("before-host-answers", false);
+    assert!(cx.has_text("Laptop key"), "{:?}", cx.texts());
+    assert!(cx.find("settings/keys/add-device").is_none());
+    assert!(cx.find("settings/keys/help").is_none());
+}
+
+#[test]
 fn a_host_before_add_device_keeps_the_account_menu_sentence() {
     let cx = fixture("before-add-device", false);
     assert!(cx.find("settings/keys/add-device").is_none());

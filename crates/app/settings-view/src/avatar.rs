@@ -29,8 +29,8 @@ impl Settings {
             view.reads_files = hosted
                 .as_ref()
                 .is_some_and(|hosted| kinds.iter().all(|kind| hosted.has(kind)));
-            view.shows_add_device = hosted
-                .is_some_and(|hosted| hosted.level >= view::methods::Place::ADD_DEVICE_SINCE_LEVEL);
+            let since = view::methods::Place::ADD_DEVICE_SINCE_LEVEL;
+            view.shows_add_device = Some(hosted.is_some_and(|hosted| hosted.level >= since));
             cx.notify();
         })
         .detach();

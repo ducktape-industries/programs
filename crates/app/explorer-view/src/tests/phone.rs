@@ -570,13 +570,38 @@ fn an_account_page_says_reading_then_why_identity_refused() {
 
 #[test]
 fn an_accounts_activity_says_reading_then_why_it_was_refused() {
-    let cx = opened_over("account/3", |cx| cx.host().never::<Query<Activity>>());
+    let mut cx = opened_over("account/3", |cx| cx.host().never::<Query<Activity>>());
     shows(&cx, "Reading the activity");
+    for touch in [true, false] {
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        shows(&cx, "laptop");
+        assert!(
+            !cx.has_text(crate::words::NOT_USED_LATELY),
+            "{:?}",
+            cx.texts()
+        );
+    }
     let cx = opened_over("account/3", |cx| {
         cx.host()
             .refuse::<Query<Activity>>("unknown_program", "activity")
     });
     shows(&cx, "This network runs no program called activity.");
+    assert!(
+        !cx.has_text(crate::words::NOT_USED_LATELY),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn the_programs_an_account_used_have_their_place_before_they_are_read() {
+    let has_place = |cx: &TestAppContext| cx.find("explorer-used").is_some();
+    let cx = opened_over("account/3", |cx| cx.host().never::<Query<Activity>>());
+    assert!(has_place(&cx), "{:?}", cx.texts());
+    assert!(has_place(&opened("account/3")));
+    let cx = opened_over("account/3", |cx| index(cx, Vec::new));
+    assert!(!has_place(&cx), "{:?}", cx.texts());
 }
 
 #[test]

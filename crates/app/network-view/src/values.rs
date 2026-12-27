@@ -81,8 +81,8 @@ pub fn seconds(millis: u64) -> String {
     }
 }
 
-fn millions(work: u64) -> String {
-    format!("{} million", design::grouped(work / MILLION))
+fn steps(work: u64) -> String {
+    format!("{} million steps", design::grouped(work / MILLION))
 }
 
 fn megabytes(bytes: u64) -> String {
@@ -95,9 +95,9 @@ fn limits(limits: Option<Limits>) -> String {
     };
     format!(
         "{} and {} a run, {} a block",
-        millions(limits.fuel),
+        steps(limits.fuel),
         megabytes(limits.memory_bytes),
-        millions(limits.block_fuel)
+        steps(limits.block_fuel)
     )
 }
 
@@ -107,7 +107,7 @@ pub fn in_short(network: &Network, setting: Setting) -> Option<String> {
     match limits.and_then(|kept| kept.now) {
         Some(run) => Some(format!(
             "{}, {}",
-            millions(run.fuel),
+            steps(run.fuel),
             megabytes(run.memory_bytes)
         )),
         None => stands(network, setting),

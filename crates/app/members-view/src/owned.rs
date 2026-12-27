@@ -488,6 +488,7 @@ pub(crate) fn policy_page_of(
         true => words::policy_title(id),
         false => String::new(),
     });
+    let number = Some(words::policy_title(id)).filter(|number| *number != title);
     let stays = |_: &mut App| {};
     let shown = page::render(policy, "members-policy", &view.chain, stays, ladder, theme);
     let column = body("members-policy").child(shown);
@@ -498,7 +499,7 @@ pub(crate) fn policy_page_of(
         ladder,
         theme,
     )
-    .caption(words::policy_title(id))
+    .when_some(number, |page, number| page.caption(number))
     .child(column)
     .into_any_element()
 }

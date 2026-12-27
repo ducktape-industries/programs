@@ -2,6 +2,7 @@
 //! member picked, and a press that enacts asked first.
 use super::*;
 use crate::voting::said;
+use crate::words::ONLY_VALIDATOR;
 use abi::open::Open;
 use valset::{Motion, Op, Voted, Waiting};
 use view::Ended;
@@ -212,6 +213,35 @@ fn a_reader_who_votes_gets_what_each_member_may_become() {
 }
 
 #[test]
+fn the_only_validator_is_offered_neither_way_out_and_is_told_why() {
+    let mut cx = sheet(&THIS, 1, Vec::new());
+    cx.host().handle::<Query<Valset>>(|query| {
+        Ok(match query {
+            valset::Query::Validators => valset::Reply::Validators(vec![THIS.to_vec()]),
+            valset::Query::Memberships { .. } => valset::Reply::Memberships(page(vec![
+                membership(&RESIDENT, "10.0.0.9:4000", valset::Role::Resident),
+                membership(&THIS, "10.0.0.1:4000", valset::Role::Validator),
+            ])),
+            valset::Query::Voices { .. } => valset::Reply::Voices(vec![THIS.to_vec()]),
+            valset::Query::Waiting { .. } => valset::Reply::Waiting {
+                needed: 1,
+                page: page(Vec::new()),
+            },
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+    cx.host().landed();
+    cx.run_until_parked();
+    click(&mut cx, "nodes-row-0");
+    for id in ["nodes-demote", "nodes-remove"] {
+        assert!(cx.find(id).is_none(), "{id}: {:?}", cx.texts());
+    }
+    assert!(cx.has_text(ONLY_VALIDATOR), "{:?}", cx.texts());
+    click(&mut cx, "nodes-row-1");
+    assert!(cx.find("nodes-promote").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn what_the_whole_network_agrees_on_is_said_to_be_elsewhere() {
     let mut cx = sheet(&THIS, 2, one_vote_for_the_resident());
     assert!(cx.has_text(crate::words::WHOLE_NETWORK));
@@ -314,7 +344,9 @@ fn no_press_votes_before_the_votes_are_read() {
 fn respond_voter(cx: &mut TestAppContext, votes: Result<valset::Reply, Error>) {
     cx.host().handle::<Query<Valset>>(move |query| {
         Ok(match query {
-            valset::Query::Validators => valset::Reply::Validators(vec![THIS.to_vec()]),
+            valset::Query::Validators => {
+                valset::Reply::Validators(vec![THIS.to_vec(), OTHER.to_vec()])
+            }
             valset::Query::Memberships { .. } => valset::Reply::Memberships(page(vec![])),
             valset::Query::Voices { .. } => valset::Reply::Voices(vec![THIS.to_vec()]),
             valset::Query::Waiting { .. } => return votes.clone(),

@@ -680,6 +680,19 @@ fn a_refusal_is_told_at_once_and_an_ask_that_comes_when_it_comes() {
 }
 
 #[test]
+fn a_name_the_reader_has_already_is_said_to_be_theirs() {
+    let mut cx = routed("");
+    by_key(&mut cx, "secret-new");
+    cx.simulate_input("secret-new-name", "github");
+    let refused = "account 15 already has a secret named github";
+    cx.host()
+        .refuse::<Submit<secrets::Secrets>>("already_exists", refused);
+    by_key(&mut cx, "secret-make");
+    let (_, why) = heard(&cx, "secrets-refused-told").expect("why it was refused");
+    assert_eq!(why, "You already have a secret named github.");
+}
+
+#[test]
 fn a_value_on_this_device_is_hidden_from_a_reader_until_shown_and_its_copy_is_told() {
     let device = [9u8; 32];
     let seeds = sealing::seeds(&[5u8; sealing::DRAWN]).unwrap();

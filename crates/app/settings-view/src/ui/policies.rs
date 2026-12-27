@@ -22,7 +22,7 @@ const DEFAULTS_HELP: &str =
     "What each new item of yours links to. A row left on Inherit takes the wider one's.";
 const NAME: &str = "Name";
 const NAME_EMPTY: &str = "Name the policy.";
-const WHO_WRITES: &str = "Who may change items on it, beside you";
+const WHO_WRITES: &str = "Who may change items on it, besides you";
 const PERSON: &str = "Add someone it lets write";
 const KEPT: &str = "Removed, it still governs the items on it, nothing new links to it, and \
     your defaults that name it are cleared. To move its items too, use Move everything on it \

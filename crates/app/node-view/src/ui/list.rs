@@ -376,7 +376,7 @@ impl Member {
         if this {
             caption.push(words::THIS_NODE.to_owned());
         }
-        caption.push(node.shown_address().to_owned());
+        caption.extend(node.address.clone());
         match (&cells.status, cells.signed) {
             (Status::Quiet { since: Some(since) }, _) => {
                 caption.push(format!("last signed {}", design::grouped(*since)))
@@ -420,8 +420,8 @@ impl Member {
             Some(self.caption.replace(" · ", ", ")),
             disk.map(|percent| format!("{} {percent}%", words::STORAGE)),
         ];
-        let says: Vec<String> = says.into_iter().flatten().collect();
-        let says = says.join(". ");
+        let says = says.into_iter().flatten().filter(|says| !says.is_empty());
+        let says = says.collect::<Vec<String>>().join(". ");
         let status = design::status(
             ElementId::named_usize("nodes-status-word", index),
             self.status,

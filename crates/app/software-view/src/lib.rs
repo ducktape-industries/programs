@@ -566,6 +566,11 @@ impl Software {
         (picked.app == app).then_some(&picked.read)
     }
 
+    /// Whether an answer about the app is still to come, another app's standing there meanwhile.
+    fn is_reading(&self, app: &str) -> bool {
+        self.shown(app).is_none() && is_out(&self.picked)
+    }
+
     fn hosted(&self, app: &str) -> Option<&Hosted> {
         self.shown(app)?.as_ref().ok()?.hosted.as_ref()
     }

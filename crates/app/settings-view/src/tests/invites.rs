@@ -22,7 +22,9 @@ pub(super) fn made_by_seven(cx: &TestAppContext, text: &'static str) -> Rc<Cell<
             identity::Query::Invites { maker: 7, .. } => {
                 identity::Reply::Invites(identity::PageResponse {
                     height: 43,
-                    items: vec![OLDER.to_vec()],
+                    items: (kept.get().map(|_| KEY.to_vec()).into_iter())
+                        .chain([OLDER.to_vec()])
+                        .collect(),
                     next: None,
                 })
             }
@@ -120,4 +122,45 @@ fn withdrawing_another_invite_brings_no_used_code_back() {
     cx.run_until_parked();
     assert!(cx.interactivity(withdraw).aria.busy);
     assert!(shows(&cx, "used") && !shows(&cx, "code"));
+}
+
+#[test]
+fn the_invite_shown_as_a_code_is_no_row_and_a_withdraw_turns_only_where_it_was_pressed() {
+    let (mut cx, _) = made(LINK);
+    assert!(cx.find("settings/device-invites/6b6b6b6b6b6b").is_none());
+    let withdraw = "settings/device-invites/5a5a5a5a5a5a/withdraw";
+    let texts = cx.texts();
+    let at = |words: &str| texts.iter().position(|text| text == words);
+    assert!(
+        at("Unused invites") > at("Add a computer as a node"),
+        "{texts:?}"
+    );
+    cx.host().never::<Submit<Identity>>();
+    cx.simulate_click(withdraw);
+    cx.run_until_parked();
+    assert!(cx.interactivity(withdraw).aria.busy);
+    for other in [
+        "settings/device-invite/button",
+        "settings/device-invite/withdraw",
+    ] {
+        let aria = &cx.interactivity(other).aria;
+        assert!(!aria.busy & (aria.disabled == Some(true)), "{other}");
+    }
+}
+
+#[test]
+fn a_refused_withdraw_is_said_where_it_was_pressed() {
+    let (mut cx, _) = made(LINK);
+    cx.host()
+        .refuse::<Submit<Identity>>("unauthorized", "Only its maker withdraws it.");
+    let said = |cx: &TestAppContext| {
+        ["device-invite", "device-invites"]
+            .map(|part| cx.find(&format!("settings/{part}/refused")).is_some())
+    };
+    cx.simulate_click("settings/device-invites/5a5a5a5a5a5a/withdraw");
+    cx.run_until_parked();
+    assert_eq!(said(&cx), [false, true]);
+    cx.simulate_click("settings/device-invite/withdraw");
+    cx.run_until_parked();
+    assert_eq!(said(&cx), [true, false]);
 }

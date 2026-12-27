@@ -92,7 +92,7 @@ async fn every_page(host: &Host, before: Seen, sums: bool) -> Result<Seen, Error
             *into += row.counts.bytes_received;
         }
         for row in page.peers.rows.iter().filter(|_| ask.peer_limit > 0) {
-            paths.insert(row.status.key.clone(), words::path(row));
+            paths.insert(row.status.key.clone(), words::path_from_here(row));
         }
         ask.halo_after = page.halo.next.filter(|_| ask.halo_limit > 0);
         ask.peer_after = page.peers.next.filter(|_| ask.peer_limit > 0);

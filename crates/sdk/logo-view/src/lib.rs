@@ -14,6 +14,8 @@ pub struct Logo {
     whose: view::Whose,
     shown: Reread<Option<Digest>>,
     access: Reread<Access>,
+    /// What stood before the picture saved last, shown until that one is drawn.
+    before: Option<Digest>,
     edit: Edit,
     results: design::Results,
 }
@@ -41,6 +43,7 @@ enum Edit {
         _work: Task<()>,
     },
     Saving {
+        removes: bool,
         _work: Task<()>,
     },
     Failed(String),
@@ -173,7 +176,9 @@ impl Logo {
             None => "The logo is removed.",
         };
         let write = write(cx.host(), picture);
+        self.before = self.shown.ready().copied().flatten();
         self.edit = Edit::Saving {
+            removes: picture.is_none(),
             _work: cx.hear(write, move |editor, ended, cx| {
                 editor.edit = match design::ended(&ended) {
                     Some(problem) => Edit::Failed(problem),

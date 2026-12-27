@@ -1,6 +1,8 @@
 //! Each setting's value as the list shows it, the vote a press or an entry starts, and what comes of
 //! it once enough validators agree, or why none can be started.
-use valset::{Motion, NextBlockTime, Op, QueryPolicy, Setting as Voted};
+use egress_contract as egress;
+use valset::{Motion, NextBlockTime, Op, QueryPolicy, Setting as Voted, Valset};
+use view::prelude::*;
 
 use super::host::*;
 
@@ -61,6 +63,47 @@ fn what_the_network_does_not_run_has_no_row() {
     let cx = settings(Net::default());
     has_none(&cx, &["updates-from", "web-access", "logo"]);
     assert!(cx.find("block-time").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_setting_whose_program_answers_late_pushes_none_down() {
+    let (mut cx, held) = on_chain(Net {
+        has_a_logo: true,
+        web: Some(Web::on()),
+        ..Net::default()
+    });
+    cx.host().never::<Query<egress::Contract>>();
+    press(&mut cx, "network-to-settings");
+    assert!(cx.find("preparing-updates").is_some(), "{:?}", cx.texts());
+    has_none(&cx, &["web-access", "logo"]);
+    egress_reads(&cx, held);
+    cx.host().answer_held::<Query<egress::Contract>>();
+    cx.run_until_parked();
+    reads(&cx, &["Web access", "Logo"]);
+}
+
+#[test]
+fn the_press_that_asks_turns_alone_and_until_its_vote_stands_there() {
+    let (mut cx, held) = settings_on_chain(Net {
+        limits: Some((Some(valset::Limits::LEAST), None)),
+        ..Net::alone()
+    });
+    press(&mut cx, "work-limits");
+    cx.host().never::<Submit<Valset>>();
+    press(&mut cx, "network-no-limits");
+    assert!(is_busy(&cx, "network-no-limits"));
+    assert!(!is_busy(&cx, START), "nothing is sent from the fields");
+    takes_submits(&cx, &held);
+    cx.host().never::<Query<Valset>>();
+    cx.host().answer_held::<Submit<Valset>>();
+    cx.run_until_parked();
+    assert!(is_busy(&cx, "network-no-limits"), "{:?}", cx.texts());
+    valset_reads(&cx, held);
+    cx.host().answer_held::<Query<Valset>>();
+    cx.run_until_parked();
+    reads(&cx, &["Work limits: None"]);
+    has_none(&cx, &["network-no-limits"]);
+    assert!(!is_busy(&cx, START));
 }
 
 #[test]
@@ -295,7 +338,7 @@ fn the_most_computers_and_the_work_limits_take_what_is_entered() {
     assert_eq!(sent(&cx), asked);
     reads(
         &cx,
-        &["Work limits: 900 million and 128 MB a run, 1,000 million a block"],
+        &["Work limits: 900 million steps and 128 MB a run, 1,000 million steps a block"],
     );
 }
 
@@ -334,8 +377,8 @@ fn a_row_says_what_one_run_may_use_and_its_page_what_a_block_may_too() {
         limits: Some((Some(limits), None)),
         ..Net::alone()
     });
-    let whole = "2,000 million and 256 MB a run, 10,000 million a block";
-    let short = "2,000 million, 256 MB";
+    let whole = "2,000 million steps and 256 MB a run, 10,000 million steps a block";
+    let short = "2,000 million steps, 256 MB";
     assert_eq!(under(&cx, "Work limits")[0], short);
     assert!(!cx.has_text(whole), "{:?}", cx.texts());
     press(&mut cx, "work-limits");

@@ -58,7 +58,7 @@ pub struct Settings {
     #[serde(skip)]
     pub(crate) reads_files: bool,
     #[serde(skip)]
-    pub(crate) shows_add_device: bool,
+    pub(crate) shows_add_device: Option<bool>,
     #[serde(skip)]
     pub(crate) harness: view::Running,
     #[serde(skip)]
@@ -68,16 +68,30 @@ pub struct Settings {
 }
 
 /// Invites' device invites: the one just made; the invites this account made that still stand on
-/// identity, read while Invites is open, each withdrawn by its key; the one write out, the sentence
-/// that refused one, and the copy.
+/// identity, read while Invites is open, each withdrawn by its key; the one write out, what refused
+/// one, and the copy.
 #[derive(Default)]
 pub(crate) struct DeviceInviting {
     pub(crate) made: Option<MadeInvite>,
     pub(crate) standing: Option<Paged<Vec<u8>, Settings>>,
     pub(crate) out: Option<InviteWrite>,
-    pub(crate) problem: Option<String>,
+    pub(crate) problem: Option<InviteRefused>,
     pub(crate) uncopied: Option<String>,
     pub(crate) answers: design::Answers,
+}
+
+/// What an invite's write was refused for: the making of one, or the withdrawal of the one whose
+/// key it names.
+pub(crate) struct InviteRefused {
+    pub(crate) withdraws: Option<Vec<u8>>,
+    pub(crate) said: String,
+}
+
+/// Where on Invites a device invite stands: the one just made, or those made before.
+#[derive(PartialEq)]
+pub(crate) enum InvitePart {
+    Made,
+    Unused,
 }
 
 /// An invite's write on its way: one being made, or the withdrawal of the one whose key it names.
@@ -93,6 +107,20 @@ impl DeviceInviting {
 
     pub(crate) fn withdraws(&self, key: &[u8]) -> bool {
         (self.out.as_ref()).is_some_and(|out| out.withdraws.as_deref() == Some(key))
+    }
+
+    pub(crate) fn has_made(&self, key: &[u8]) -> bool {
+        (self.made.as_ref()).is_some_and(|made| made.invite.key == key)
+    }
+
+    /// The refusal of a write pressed in `part`.
+    pub(crate) fn refused(&self, part: InvitePart) -> Option<&str> {
+        let refused = self.problem.as_ref()?;
+        let pressed_in = match &refused.withdraws {
+            Some(key) if !self.has_made(key) => InvitePart::Unused,
+            _ => InvitePart::Made,
+        };
+        (pressed_in == part).then_some(refused.said.as_str())
     }
 }
 

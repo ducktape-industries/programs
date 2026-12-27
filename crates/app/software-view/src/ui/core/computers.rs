@@ -48,7 +48,11 @@ fn row(on: On, core: &Core, place: &Place, (at, computer): (usize, &Computer)) -
 /// A head that counts them, and a row for each.
 pub fn listed(on: On, core: &Core, place: &Place) -> Vec<AnyElement> {
     let computers = super::computers(core, place);
-    let head = counted(on, "Computers", computers.len()).aria_level(3);
+    let name = match place {
+        Place::Halo => "Computers that run only Halo",
+        _ => "Computers",
+    };
+    let head = counted(on, name, computers.len()).aria_level(3);
     if computers.is_empty() {
         let is_halo = *place == Place::Halo;
         let words = match is_halo {

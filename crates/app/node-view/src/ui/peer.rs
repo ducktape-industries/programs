@@ -170,7 +170,13 @@ pub(super) fn motions(
     if !view.voting.votes() {
         return None;
     }
-    let presses = Act::on(node).iter().map(|act| {
+    let is_the_only_one = node.validator && view.validators() == Some(1);
+    let acts = match is_the_only_one {
+        true => &[][..],
+        false => Act::on(node),
+    };
+    let stays = design::quiet(words::ONLY_VALIDATOR, theme).id("nodes-only-validator");
+    let presses = acts.iter().map(|act| {
         let asked = act.asked(node);
         let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
             view.press_asked(vec![asked.clone()], cx);
@@ -193,6 +199,7 @@ pub(super) fn motions(
             .items_center()
             .gap(design::space::XS)
             .pt(design::space::XS)
+            .children(is_the_only_one.then_some(stays))
             .children(presses)
             .children(refused),
     )

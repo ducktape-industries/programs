@@ -199,11 +199,13 @@ fn row(
     items.item(index, row, Role::ListBoxOption)
 }
 
-fn group_name(group: Group) -> &'static str {
+/// `after_others` that run too: the last group of them holds the rest, not all.
+fn group_name(group: Group, after_others: bool) -> &'static str {
     match group {
         Group::Nodes => "Nodes",
         Group::Updates => "New versions",
         Group::NotAllowed => NOT_ALLOWED,
+        Group::Running if after_others => "Also running",
         Group::Running => "Running",
         Group::ToAdd => "To add",
         Group::Views => "Views",
@@ -302,8 +304,11 @@ fn shelf_list(
     let items = list.items();
     let mut list = list.build().flex_shrink_0().flex().flex_col();
     let mut index = 0;
+    let after_others = groups
+        .iter()
+        .any(|(group, _)| matches!(group, Group::Updates | Group::NotAllowed));
     for (group, listed) in groups {
-        list = list.child(counted(on, group_name(group), listed.len()));
+        list = list.child(counted(on, group_name(group, after_others), listed.len()));
         for place in listed {
             list = list.child(row(on, &place, chosen, (&items, index)));
             index += 1;

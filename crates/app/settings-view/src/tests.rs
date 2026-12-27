@@ -249,6 +249,7 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
                 kinds: Vec::new(),
             })
         }),
+        "before-host-answers" => cx.host().never::<view::methods::HostMethods>(),
         "before-add-device" => cx.host().handle::<view::methods::HostMethods>(|()| {
             Ok(view::methods::Hosted {
                 level: view::methods::Place::ADD_DEVICE_SINCE_LEVEL - 1,

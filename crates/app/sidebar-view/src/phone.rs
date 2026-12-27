@@ -282,8 +282,8 @@ impl Sidebar {
                     "panels-top-left",
                     says!("Nothing on Desk yet", "데스크가 아직 비어 있습니다"),
                     says!(
-                        "What you open and what you are told of stays here.",
-                        "열어 봤거나 알림을 받은 항목이 여기에 남습니다."
+                        "What you open in an app and what you are told of stays here.",
+                        "앱에서 열어 봤거나 알림을 받은 항목이 여기에 남습니다."
                     ),
                     ladder,
                     theme,

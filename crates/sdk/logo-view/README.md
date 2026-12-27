@@ -11,3 +11,7 @@ never from the file picker. The program still authorizes each write.
 
 By ear the picture says whose logo it is, or that the network has none and which letter stands for it, and a
 logo changed or removed is said as it lands, since the picture alone shows it.
+
+While another picture goes up the logo that stands stays drawn and nothing under it moves: the press
+that took the file says how far it is (Choosing, Uploading, Saving), with Cancel beside it until the
+picture is being saved. The new one is drawn once its bytes are here, over the one before it.

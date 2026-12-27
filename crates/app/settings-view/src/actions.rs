@@ -7,8 +7,8 @@ use view::prelude::*;
 
 use crate::queries::Found;
 use crate::state::{
-    Answering, COPY_DEVICE_INVITE, COPY_INVITE, Choice, DeviceInviting, Form, InviteWrite,
-    MadeInvite, Problem, Section, Sheet, TTL,
+    Answering, COPY_DEVICE_INVITE, COPY_INVITE, Choice, DeviceInviting, Form, InviteRefused,
+    InviteWrite, MadeInvite, Problem, Section, Sheet, TTL,
 };
 use crate::{Settings, queries, words};
 use identity_contract::{Contract as Identity, Op, Ownership, PageRequest, Party, ask};
@@ -590,7 +590,12 @@ impl Settings {
                     view.device.made = Some(Self::made_invite(made, cx));
                     view.results.say(words::INVITE_MADE);
                 }
-                Err(said) => view.device.problem = Some(said),
+                Err(said) => {
+                    view.device.problem = Some(InviteRefused {
+                        withdraws: None,
+                        said,
+                    })
+                }
             }
             cx.notify();
         });
@@ -660,8 +665,12 @@ impl Settings {
         let withdrawn = key.clone();
         let sending = cx.hear(ended(cx.host(), op), move |view: &mut Self, ended, cx| {
             view.device.out = None;
-            view.device.problem = design::ended(&ended);
-            let is_gone = view.device.problem.is_none();
+            let refused = design::ended(&ended);
+            let is_gone = refused.is_none();
+            view.device.problem = refused.map(|said| InviteRefused {
+                withdraws: Some(withdrawn.clone()),
+                said,
+            });
             if is_gone {
                 view.results.say(words::INVITE_WITHDRAWN);
             }

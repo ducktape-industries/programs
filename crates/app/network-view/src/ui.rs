@@ -19,6 +19,7 @@ mod web;
 const VOTES: &str = "Operations";
 pub const SETTINGS: &str = "Network settings";
 const PAGE: &str = "network-page";
+pub const START: &str = "network-start";
 const PANE_PAGE: &str = "network-pane-page";
 pub const BACK: &str = "network-pane-page-back";
 const TO_NODES: &str = "This computer in Nodes";

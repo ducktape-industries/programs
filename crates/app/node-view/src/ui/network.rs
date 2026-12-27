@@ -337,9 +337,13 @@ fn windowed(
         }
         _ => {
             let coming = [INTERVAL, COUNT, THROUGHPUT].map(|(id, title)| {
-                let id = format!("history-{id}");
-                design::chart_to_come(id, title, words::READING_HISTORY, ladder, theme)
-                    .into_any_element()
+                let of = format!("history-{id}");
+                let coming =
+                    design::chart_to_come(of, title, words::READING_HISTORY, ladder, theme);
+                match (id, title) == INTERVAL {
+                    true => coming.limit(0., "Cadence").into_any_element(),
+                    false => coming.into_any_element(),
+                }
             });
             placed(block, coming.into(), cx)
         }
@@ -491,7 +495,11 @@ pub(super) fn scale(value: f64) -> String {
 }
 
 fn whole(value: f64) -> String {
-    design::grouped(value.round() as u64)
+    let is_whole = (value - value.round()).abs() < f64::EPSILON;
+    match is_whole {
+        true => design::grouped(value.round() as u64),
+        false => tenths(value),
+    }
 }
 
 fn tenths(value: f64) -> String {

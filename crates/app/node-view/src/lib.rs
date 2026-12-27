@@ -298,6 +298,11 @@ impl Nodes {
         tell(&self.stowed, cx, |stowed, cx| stowed.told_by(this, cx));
     }
 
+    pub(crate) fn validators(&self) -> Option<usize> {
+        let nodes = self.nodes.ready()?;
+        Some(nodes.iter().filter(|node| node.validator).count())
+    }
+
     pub(crate) fn operator(&self, node: &Node) -> Option<String> {
         let names = self.accounts.names();
         let agent = match names.holder(&node.key) {

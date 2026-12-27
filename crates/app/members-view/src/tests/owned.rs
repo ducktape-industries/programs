@@ -209,6 +209,12 @@ fn a_policy_that_was_refused_is_read_again_by_a_press() {
         .send("policy/30".into());
     cx.run_until_parked();
     assert!(cx.has_text("ownership is restarting"), "{:?}", cx.texts());
+    let says_which = cx
+        .texts()
+        .iter()
+        .filter(|text| *text == "Policy #30")
+        .count();
+    assert_eq!(says_which, 1, "{:?}", cx.texts());
     owned(&mut cx);
     cx.simulate_click("members-policy/policy-retry");
     cx.run_until_parked();

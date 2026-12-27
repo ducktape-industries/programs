@@ -30,8 +30,9 @@ Each list is one Tab stop: an arrow shows the next row beside it, and where the 
 phone or in large letters, Enter opens it on a page of its own and Back returns to its row. A row is read
 by its name, its value and its note. A setting's name always stands whole: its value is a word or two
 (`values::in_short`), goes under the name where the row has no room beside it, and is said in full in the
-pane. What a press sent is told as it lands (`design::Results`), and an
-entry that is no value says why and gives its field the keys.
+pane. A press turns, alone, until the page has read what came of it (`Operations::shows_what_came`), so the
+vote it started stands in its place and it is never there to be pressed twice. What it sent is told then
+(`design::Results`), and an entry that is no value says why and gives its field the keys.
 
 What a reader started goes on while the app tells no account for a moment, and ends as another account or
 network comes (`view::Whose`). One whose answer never came is told as the last block that could carry it
@@ -97,8 +98,9 @@ Updates from, Web access and Logo stand only where the network runs release, egr
 read only while the settings are shown. A valset too old to answer `Door` gives both presses, open and
 shut. A setting whose rules have not begun (`MemberCap` and `BlockTime` with `Version::Growth`, `Limits`
 with `Version::Limits`, `PreparationMemory` with `Version::Prepared`, `Queries` with `Version::Closed`) shows what holds now and that it waits
-for the new rules, which are asked for in Software. Each program is read by itself, so one that refuses or
-is slow costs its own row alone.
+for the new rules, which are asked for in Software. Each program is read by itself, so one that refuses
+costs its own row alone. One that is slow costs the rows after it too, until it answers: a row stands only
+once every row before it does (`Operations::listed`), so none pushes down what a reader already reads.
 
 Reading shows two choices of valset's three: *Anyone* is `Signed` or `Open`, since a key keeps nobody
 out, and *Only people here* is `Closed`. Its press moves between those two, from *Only people here* to

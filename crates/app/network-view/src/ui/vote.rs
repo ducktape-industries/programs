@@ -41,14 +41,16 @@ pub fn press(
     (motion, note): (Motion, String),
     cx: &mut Context<Operations>,
 ) -> AnyElement {
+    let is_asking = on.view.busy == Some(Busy::Asking(id.clone()));
+    let asks = id.clone();
     let pressed = cx.listener(move |view: &mut Operations, _: &ClickEvent, _, cx| {
-        view.ask(motion.clone(), note.clone(), cx);
+        view.ask(asks.clone(), (motion.clone(), note.clone()), cx);
     });
     let id = ElementId::Name(id.into());
     design::button(id, label, on.ladder, on.theme, pressed)
         .kind(kind)
         .enabled(on.view.busy.is_none())
-        .busy(on.view.busy == Some(Busy::Asking))
+        .busy(is_asking)
         .into_any_element()
 }
 

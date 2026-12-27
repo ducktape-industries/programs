@@ -138,6 +138,20 @@ fn a_running_app_still_waits_where_its_update_asks_for_nothing_more() {
     assert!(cx.find("apps-allow").is_some(), "{:?}", cx.texts());
 }
 
+#[test]
+fn the_apps_that_need_nothing_are_said_to_run_too_under_the_ones_that_wait() {
+    let cx = network(Network {
+        takes_connections: vec![LIVE],
+        rows: vec![
+            ("identity", row(AFTER)),
+            (CROSSPOND, row(AFTER)),
+            ("files", row(AFTER)),
+        ],
+        ..Network::default()
+    });
+    reads(&cx, &["New versions", "Also running"]);
+}
+
 pub(super) fn running_files_waits() -> Network {
     Network {
         takes_connections: vec![LIVE],
@@ -157,7 +171,7 @@ fn a_running_app_that_lacks_something_on_a_node_is_allowed_by_a_vote_one_press_s
             touch,
             ..running_files_waits()
         });
-        reads(&cx, &["3 apps run · 2 to add · 1 not allowed yet"]);
+        reads(&cx, &["3 apps run, 1 of them not allowed yet · 2 to add"]);
         press(&mut cx, "app-files");
         reads(
             &cx,

@@ -127,6 +127,14 @@ impl OpenAccount {
         counted
     }
 
+    pub(crate) fn reads_used(&self) -> bool {
+        self.used.ready().is_none() & self.used.failed().is_none()
+    }
+
+    pub(crate) fn knows_activity(&self) -> bool {
+        !self.acted.is_loading() & self.acted.failed().is_none()
+    }
+
     pub(crate) fn last_signed(&self, key: &[u8]) -> Option<u64> {
         let frame = self.acted.known().find(|frame| frame.signer == key);
         frame.map(|frame| frame.time)
@@ -148,9 +156,8 @@ impl OpenAccount {
     }
 
     fn read_rows(&mut self, cx: &mut Context<Self>) {
-        let is_read = !self.acted.is_loading() && self.acted.failed().is_none();
         let is_drawn_as_rows = design::one_page(LEAST_LIST, cx);
-        if !(is_read & is_drawn_as_rows) {
+        if !(self.knows_activity() & is_drawn_as_rows) {
             return;
         }
         let places: Vec<TxPlace> = self.newest().map(place_of).collect();

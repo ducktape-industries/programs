@@ -688,7 +688,7 @@ fn logo_answers(cx: &TestAppContext) {
         .handle::<Query<Ownership>>(|_| Ok(ownership::Reply::InGroup(true)));
 }
 
-fn takes_submits(cx: &TestAppContext, held: &Held) {
+pub fn takes_submits(cx: &TestAppContext, held: &Held) {
     let net = held.clone();
     cx.host().handle::<Submit<Valset>>(move |op| {
         let mut net = net.borrow_mut();
@@ -732,19 +732,14 @@ fn approvals_answers(cx: &TestAppContext, held: Held) {
     });
 }
 
-pub fn on_chain(net: Net) -> (TestAppContext, Held) {
-    let mut cx = TestAppContext::new();
-    let (touch, account, route) = (net.touch, net.account, net.route.clone());
-    let held = Rc::new(RefCell::new(net));
-    let net = held.clone();
+pub fn valset_reads(cx: &TestAppContext, held: Held) {
     cx.host()
-        .handle::<Query<Valset>>(move |query| valset_answers(&net.borrow(), &query));
-    let net = held.clone();
-    cx.host()
-        .handle::<Query<Programs>>(move |query| programs_answer(&mut net.borrow_mut(), query));
-    let net = held.clone();
+        .handle::<Query<Valset>>(move |query| valset_answers(&held.borrow(), &query));
+}
+
+pub fn egress_reads(cx: &TestAppContext, held: Held) {
     cx.host().handle::<Query<egress::Contract>>(move |query| {
-        let net = net.borrow();
+        let net = held.borrow();
         let web = net.web.as_ref().expect("a network that runs egress");
         Ok(match query {
             egress::Query::ServingPage { page: asked, .. } => {
@@ -760,6 +755,17 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
             other => panic!("unexpected query: {other:?}"),
         })
     });
+}
+
+pub fn on_chain(net: Net) -> (TestAppContext, Held) {
+    let mut cx = TestAppContext::new();
+    let (touch, account, route) = (net.touch, net.account, net.route.clone());
+    let held = Rc::new(RefCell::new(net));
+    valset_reads(&cx, held.clone());
+    egress_reads(&cx, held.clone());
+    let net = held.clone();
+    cx.host()
+        .handle::<Query<Programs>>(move |query| programs_answer(&mut net.borrow_mut(), query));
     approvals_answers(&cx, held.clone());
     halo_answers(&cx, held.clone());
     identity_answers(&cx, held.clone());
@@ -856,6 +862,10 @@ pub fn reads(cx: &TestAppContext, lines: &[&str]) {
     for line in lines {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
     }
+}
+
+pub fn is_busy(cx: &TestAppContext, id: &str) -> bool {
+    cx.interactivity(id).aria.busy
 }
 
 /// What the page says under `head`, line by line.

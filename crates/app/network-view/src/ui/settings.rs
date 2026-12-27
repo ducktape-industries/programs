@@ -62,8 +62,9 @@ fn row(on: On, setting: Setting) -> Row {
 }
 
 pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Operations>) -> Stateful<Div> {
+    let listed = on.view.listed();
     let groups = GROUPS.into_iter().map(|(name, settings)| {
-        let listed = settings.iter().filter(|each| on.view.is_listed(**each));
+        let listed = listed.iter().filter(|each| settings.contains(each));
         let rows: Vec<Row> = listed.map(|setting| row(on, *setting)).collect();
         (Some(name), rows)
     });

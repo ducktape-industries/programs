@@ -7,7 +7,7 @@ use view::{Div, FontWeight, Paged, Stateful};
 use crate::Settings;
 use crate::queries::Seat;
 use crate::state::{
-    COPY_DEVICE_INVITE, COPY_INVITE, DeviceInviting, Form, MadeInvite, Section, TTL,
+    COPY_DEVICE_INVITE, COPY_INVITE, DeviceInviting, Form, InvitePart, MadeInvite, Section, TTL,
 };
 use crate::words;
 use view::design::{Ladder, Orientation};
@@ -148,12 +148,13 @@ fn invites(
         .gap_0()
         .child(device_invite(view, cx, theme, ladder))
         .child(node_invite(view, cx, theme, ladder))
+        .children(unused_invites(view, cx, theme, ladder))
         .into_any_element()
 }
 
 pub(crate) const NODE_INVITE: &str = "Add a computer as a node";
 
-const NODE_INVITE_ABOUT: &str = "A node is a computer that helps keep this network running. A person or a phone comes in with the invite above.";
+const NODE_INVITE_ABOUT: &str = "A node is a computer that helps keep this network running. Only a computer that is already one of its validators can make its invite. A person or a phone comes in with the invite above.";
 
 fn node_invite(
     view: &Settings,
@@ -316,11 +317,12 @@ pub(crate) fn device_invite(
         )
         .kind(design::Kind::Primary)
         .turns(["Make invite", "Making"])
-        .busy(device.out.is_some()),
+        .busy(device.makes())
+        .enabled(device.out.is_none() | device.makes()),
         ladder,
         theme,
     );
-    let problem = (device.problem.as_ref())
+    let problem = (device.refused(InvitePart::Made))
         .map(|said| refusal_line("device-invite", said, theme).my(design::space::SM));
     let made = (device.made.as_ref()).map(|made| {
         let is_going_by_us = device.withdraws(&made.invite.key);
@@ -329,24 +331,32 @@ pub(crate) fn device_invite(
             false => made_invite(device, made, cx, ladder, theme),
         }
     });
-    let standing = device.standing.as_ref().and_then(|standing| {
-        if let Some(refusal) = standing.failed() {
-            let said = design::sentence(refusal);
-            let retry =
-                cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.device_invites_again(cx));
-            let id = "settings/device-invites";
-            let refused = design::refused(id, said, ladder, theme, retry).px_0();
-            return Some(refused.into_any_element());
-        }
-        let shown = !standing.is_loading();
-        shown.then(|| standing_invites(standing, device, cx, theme, ladder))
-    });
     column("settings/device-invite")
         .gap_0()
         .child(row)
         .children(problem)
         .children(made)
-        .children(standing)
+}
+
+/// The invites made before that nobody used, last on the page since they are read after it stands.
+pub(crate) fn unused_invites(
+    view: &Settings,
+    cx: &mut Context<Settings>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let device = &view.device;
+    let standing = device.standing.as_ref()?;
+    if let Some(refusal) = standing.failed() {
+        let said = design::sentence(refusal);
+        let retry =
+            cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.device_invites_again(cx));
+        let id = "settings/device-invites";
+        let refused = design::refused(id, said, ladder, theme, retry).px_0();
+        return Some(refused.into_any_element());
+    }
+    let is_read = !standing.is_loading();
+    is_read.then(|| standing_invites(standing, device, cx, theme, ladder))
 }
 
 fn made_invite(
@@ -480,6 +490,7 @@ fn used_invite(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
 }
 
 const STANDING_NONE: &str = "No invite of yours stands unused.";
+const NO_OTHER_STANDING: &str = "No other invite of yours stands unused.";
 
 fn standing_invites(
     standing: &Paged<Vec<u8>, Settings>,
@@ -489,6 +500,7 @@ fn standing_invites(
     ladder: &Ladder,
 ) -> AnyElement {
     let rows: Vec<Stateful<Div>> = (standing.rows().iter())
+        .filter(|key| !device.has_made(key))
         .map(|key| {
             let shown: String = key.iter().take(6).map(|b| format!("{b:02x}")).collect();
             let invite = format!("invite {}", design::spelled(&shown));
@@ -524,9 +536,13 @@ fn standing_invites(
                 )
         })
         .collect();
-    let none = rows
-        .is_empty()
-        .then(|| secondary("settings/device-invites/none", STANDING_NONE, theme));
+    let none = match device.made.is_some() {
+        true => NO_OTHER_STANDING,
+        false => STANDING_NONE,
+    };
+    let none = (rows.is_empty()).then(|| secondary("settings/device-invites/none", none, theme));
+    let problem = (device.refused(InvitePart::Unused))
+        .map(|said| refusal_line("device-invites", said, theme));
     let more = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.more_device_invites(cx));
     let names = ("settings/device-invites/more", "unused invites");
     let more = design::show_more(standing.further(), names, ladder, theme, more);
@@ -547,6 +563,7 @@ fn standing_invites(
         })
         .children(none)
         .children(rows)
+        .children(problem)
         .children(stale)
         .children(more)
         .into_any_element()

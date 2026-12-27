@@ -10,7 +10,7 @@ use super::unread::Part;
 use super::words::state;
 use super::{On, adding, codes, group, heading, released, undo, unread, update, vote, went};
 use crate::pack::{Checked, Stands};
-use crate::{Busy, Place, Software, has_nothing_yet, old_page};
+use crate::{Busy, Place, Software, old_page};
 
 pub const NOT_ON_A_NODE: &str = "Not allowed on a node yet";
 const UP_TO_DATE: &str = "Up to date with what this node offers.";
@@ -57,10 +57,6 @@ fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
 fn on_a_node(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let view = on.view;
     let is_running = on.shelf.runs(app);
-    let is_unread = is_running && has_nothing_yet(&view.picked);
-    if is_unread {
-        return Some(design::section(on.theme).child(unread::reading("apps-node", on)));
-    }
     if let Some(Err(why)) = view.shown(app) {
         let part = Part {
             name: "apps-node",
@@ -132,8 +128,22 @@ fn groups(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
     if groups.is_empty() {
         groups.extend(settled(on, app));
     }
-    groups.extend(undo::last_update(on, app, cx));
     groups
+}
+
+/// What the app's own read tells, under all that is known without it: in the room that says it is
+/// being read, and all at once, so nothing a reader is at moves.
+fn read(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
+    let is_unread = on.shelf.runs(app) && on.view.is_reading(app);
+    if is_unread {
+        let reading = unread::reading("apps-node", on);
+        return vec![div().p(design::space::BLOCK).child(reading)];
+    }
+    let last = undo::last_update(on, app, cx);
+    let last = last.map(|last| design::section(on.theme).child(last));
+    let on_a_node = on_a_node(on, app, cx);
+    let code = codes::section(on, app, cx);
+    [last, on_a_node, code].into_iter().flatten().collect()
 }
 
 /// The first line of a pane: what it is about, and how that stands.
@@ -190,7 +200,7 @@ pub fn pane(on: On, app: &str, by: Named, cx: &mut Context<Software>) -> Statefu
     } = on;
     let (state, tone) = state(on, app);
     let title = shelf.title(app).to_owned();
-    let caption = Some(app.to_owned());
+    let caption = Some(app.to_owned()).filter(|app| *app != title);
     let line = head(on, by, title, (state.to_owned(), tone), caption);
     let mut groups = groups(on, app, cx).into_iter();
     let top = design::section(theme).child(line).children(groups.next());
@@ -205,6 +215,5 @@ pub fn pane(on: On, app: &str, by: Named, cx: &mut Context<Software>) -> Statefu
         .child(top)
         .children(groups.map(|group| design::section(theme).child(group)))
         .children(about)
-        .children(on_a_node(on, app, cx))
-        .children(codes::section(on, app, cx))
+        .children(read(on, app, cx))
 }

@@ -22,14 +22,24 @@ async fn send(host: &Host, op: Op) -> Done {
     }
 }
 
-pub(crate) async fn make(host: Host, name: String, label: String) -> Done {
+pub(crate) async fn make(host: Host, owner: u64, name: String, label: String) -> Done {
     let op = Op::Create {
-        name,
+        name: name.clone(),
         kind: SecretKind::Value,
         label,
         access: Access::default(),
     };
-    send(&host, op).await
+    let Err(refused) = send(&host, op).await else {
+        return Ok(());
+    };
+    let named = secrets_contract::ask::Ref {
+        owner,
+        name: name.clone(),
+    };
+    match host.query(named).await {
+        Ok(Some(_)) => Err(crate::words::already_yours(&name)),
+        _ => Err(refused),
+    }
 }
 
 pub(crate) async fn put(host: Host, name: String, value: String) -> Done {

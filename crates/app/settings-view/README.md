@@ -7,8 +7,8 @@ Invites makes two kinds, the one people need first. A device's (the host's `invi
 on chain by identity's `Invite`) is a link: it is shown as a QR code (`design::Qr`) for a phone's
 camera and copied for a message, until identity's `Invite` query names no maker, which is a device
 having come in with it or a withdraw elsewhere. A host whose text is no link shows the text alone.
-A node's (the host's `invite.create`) lets one computer join as a node, and only the computer that
-runs this one makes it.
+A node's (the host's `invite.create`) lets one computer join as a node. Only a computer that runs a
+validator makes it, which no view can tell before the press, so the words over the button say it.
 
 Account also shows whom the reader blocks (identity's `Blocked`), and to an account that runs the
 network (identity's `Operators`) how many reports nobody settled (conversations' `NewReports`)
@@ -33,4 +33,6 @@ the reader added, took off and typed; the rest of it is drawn from the policy as
 policy's save holds its sheet until it is answered, and the sheet waits in its section where the
 reader left it.
 
-Invites lists the device invites that still stand, read while the section is open.
+Invites lists the device invites that still stand, read while the section is open and drawn last,
+since they come after the page stands. The one shown as a code is no row of theirs. One write is out
+at a time: the button that sent it turns, the others wait, and a refusal is said where it was pressed.

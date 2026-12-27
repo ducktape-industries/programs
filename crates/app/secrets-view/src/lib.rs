@@ -361,7 +361,7 @@ impl Secrets {
         if by_keys & self.out.is_none() {
             self.keys.owe(PUT_NEW);
         }
-        let work = act::make(cx.host(), name.clone(), label);
+        let work = act::make(cx.host(), owner, name.clone(), label);
         let made = name.clone();
         self.act(
             name,

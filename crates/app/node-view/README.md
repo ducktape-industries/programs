@@ -31,9 +31,9 @@ The window starts with the network's epoch length, includes a predecessor when a
 navigable with Older, Newer and Latest. The page-size wire field is
 `u32`; a larger epoch is browsed in representable pages, not silently treated as retained history.
 The charts are the design charts Compute draws, on a block-height axis: a value now, the peak (or
-the value at the block pointed at), a 0/half/top grid, a dashed cadence line, and a pointer that
-picks one block on every chart. The block picked and Previous/Next block give its full timestamp
-and measurements. Until the first range is read each chart stands as a faint frame in its place.
+the value at the block pointed at), a 0/half/top grid, a dashed cadence line named under the plot,
+and a pointer that picks one block on every chart. The block picked and Previous/Next block give its
+full timestamp and measurements. Until the first range is read each chart stands as a faint frame in its place.
 
 The heart by the network's name beats once for each block, its height rolls to the next, and a strip
 of the newest 26 intervals slides on by one (`ui/pulse.rs`). Nothing moves between blocks, and an
@@ -147,7 +147,8 @@ path to it, and the payload out and in across its lanes, with a note that
 a node reports its disk and history only to a client connected to it.
 
 A reader whose key votes for a validator (valset `Voices`) has Promote, or Demote and Remove, on each
-member's page, this node's too. A press joins the vote already open for the same thing (valset `Waiting`)
+member's page, this node's too. The only validator has neither, since valset refuses to leave a network with
+none, and says so in their place. A press joins the vote already open for the same thing (valset `Waiting`)
 and names the block it was read at (vote-view `Waits`), so where others passed it meanwhile the page says
 so and nothing opens anew. One that would enact asks first, and its outcome shows on the page it was
 pressed on. No press is offered before the votes are read, and where valset refuses that read the page

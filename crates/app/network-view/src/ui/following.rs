@@ -97,7 +97,7 @@ fn button(
             view.follow(&network, act, cx);
         })
     };
-    let busy = on.view.busy;
+    let busy = &on.view.busy;
     let id = format!("{}-{}", label.to_lowercase(), network.key());
     let button = design::button(
         ElementId::Name(id.into()),
@@ -108,7 +108,7 @@ fn button(
     )
     .named(format!("{label} {}", network.title()))
     .enabled(busy.is_none() & !is_in_a_vote(shown, act))
-    .busy(busy == Some(Busy::Following { link, act }));
+    .busy(*busy == Some(Busy::Following { link, act }));
     Some(button.into_any_element())
 }
 

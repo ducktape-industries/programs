@@ -23,7 +23,7 @@ use crate::words;
 
 const PAGE: &str = "settings/page";
 const THIS_DEVICE: &str = "Phone";
-const NODE_INVITE_ELSEWHERE: &str = "A node is a computer that helps keep this network running. Its invite is made on a computer that already is one.";
+const NODE_INVITE_ELSEWHERE: &str = "A node is a computer that helps keep this network running. Only a computer that is already one of its validators can make its invite.";
 
 pub(super) fn screen(
     view: &Settings,
@@ -54,6 +54,10 @@ pub(super) fn screen(
                 ladder,
                 theme,
             ))
+            .children(
+                crate::ui::unused_invites(view, cx, theme, ladder)
+                    .map(|unused| div().px(design::space::BLOCK).child(unused)),
+            )
             .into_any_element(),
     };
     let page = design::page(PAGE, "Account", Nav::Child, ladder, theme);
