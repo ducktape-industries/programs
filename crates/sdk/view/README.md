@@ -567,7 +567,9 @@ the present shape, so a view runs on an app from before the change with nothing 
 - A control is named from birth: `Input::new(id, &field, label)`,
   `Textarea::new(id, &field, label)`, `modal_overlay(id, label, …)`, and
   `design`'s `segmented`, `picker`, `picker_list`, `icon_button`, `divider` and `edge` take the words
-  assistive technology reads; the audit catches one given none.
+  assistive technology reads; the audit catches one given none. One that holds words of its own needs
+  none: the app calls it by them, less those drawn `invisible()`. So one that hides its words, as while
+  it is busy, says its name by `aria_label`, and a view's test fails on one that does not.
 - `design::SidePane` is a pane docked beside the rest of a view: what it wants
   (`wants(px)`, `wants_share(of_the_whole)`), its least, its most, and what it
   keeps for the rest, the line between them included. `pane(element)` and

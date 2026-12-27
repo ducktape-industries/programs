@@ -482,6 +482,7 @@ impl TestAppContext {
             super::assert_widths_stand_in_rows(tree, &self.styles);
             super::assert_boxes_leave_the_wheel(tree, &self.styles);
             super::assert_words_seen(tree, &self.styles, faint);
+            super::assert_controls_show_their_names(tree, &self.styles);
         }
         if let (true, Some(tree)) = (self.touch, &self.tree) {
             super::assert_rows_tick(tree, &self.styles);

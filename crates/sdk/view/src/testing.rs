@@ -618,6 +618,7 @@ pub fn assert_fits(
 
 mod alike;
 mod beside;
+mod called;
 mod context;
 mod fake_host;
 mod felt;
@@ -634,6 +635,7 @@ mod seen;
 mod wheel;
 pub(crate) use alike::assert_rows_alike;
 pub(crate) use beside::assert_widths_stand_in_rows;
+pub(crate) use called::assert_controls_show_their_names;
 pub use context::{TestAppContext, TickReport, VIEWPORT};
 pub use screens::{Screen, export_screens, screens};
 pub(crate) use seen::assert_words_seen;

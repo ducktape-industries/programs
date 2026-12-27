@@ -671,6 +671,7 @@ fn chained_spawns_finish_in_one_tick() {
 }
 
 mod avatars;
+mod called;
 mod drawing;
 mod felt;
 mod kept_rows;
