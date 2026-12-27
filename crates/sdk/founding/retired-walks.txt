@@ -1,0 +1,26 @@
+# Why no network loses rows by a walk a program's upgrades make no more, one a line:
+#   <program>: <walk>: <why no network loses rows by it>
+# A network that passed over versions never began such a walk, and one that took the next version in the
+# middle of it stays there: the rows the walk had yet to come to stand as they were. So a walk goes with
+# its reason here: those rows are read as they are, another walk moves or clears them, or no network can
+# hold any. Writing interfaces/ again fails until it is said.
+# No walk takes a name that stands here: a network that ran the old one to its end would pass over it.
+access: lists by program named: it filled n/, which nobody asks since a rename moves no row: the walk "index of programs named let go" clears n/, however far it was filled
+activity: counts by program: it filled n/, which nobody asks since a rename moves no row: the walk "index of programs named let go" clears n/, however far it was filled
+attribution: relations by account: it filled live/, which nothing reads since standing notices answer it: the walk "changes by account let go" clears live/, however far it was filled
+blobs: bundles by putter: the walk "claims by putter and blob" reads every bundle from the first and fills p/ too
+conversations: place watches let go: it cleared place-watcher/, whose rows are read again: each program that watches there is told until it says to stop (DropWatches), so none misses an event between two updates
+conversations: post watches let go: it cleared post-watcher/, whose rows are read again: each program that watches there is told until it says to stop (DropWatches), so none misses an event between two updates
+files: watches let go: it cleared watchers/, whose rows are read again: each program that watches there is told until it says to stop (DropWatch), so none misses an event between two updates
+forge: objects to sort into those that stay and those that may go: it moved no row: it marked that a look for what no root reaches could begin, and forge makes no such look any more
+forge: watches let go: it cleared w/, whose rows are read again: each program that watches there is told until it says to stop (DropWatch), so none misses an event between two updates
+harness: waits not over: it listed the waits still open, of which none is made any more: the walk "waits cleared" tells each conversation that has one and clears the list with them
+harness: waits that no longer read: it took out waits this code can't read: the walk "waits cleared" takes out every wait, read or not
+identity: accounts by program named: it filled named/, which nobody asks since a rename moves no row: the walk "index of programs named let go" clears named/, however far it was filled
+ownership: records by program named: it filled named-policy/ and named-default/, which nobody asks since a rename moves no row: the walks "index of programs policies name let go" and "index of programs defaults name let go" clear them, however far they were filled
+pages: order by place let go: it cleared tree/, which the walk "pages in the workspace" reads to file each page under the one it was kept under, and lets go as it does
+pages: parents let go: the walk "pages in the workspace" lets each page's parent go as it files the page under it
+pages: spots let go: it cleared spot/, which the walk "pages in the workspace" lets go with tree/
+scheduler: entries by program named: it filled named/, which nobody asks since a rename moves no row: the walk "index of programs named let go" clears named/, however far it was filled
+task: messages linked: the walk "messages linked under names task keeps" begins from the start, runs the same page and takes out the row a link was kept at before
+task: open tasks reported: the walk "open tasks reported, newest first" begins from the start and reports every open task not reported yet

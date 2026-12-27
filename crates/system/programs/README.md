@@ -636,7 +636,9 @@ crates: a change that grows an interface writes them again with
 `INTERFACES_WRITE=1 cargo test -p founding --test schema`. That refuses every
 difference marked `!`, so whoever makes one reads it before the merge and not
 at the Set. One that a ruling is to cover, or of a shape no network runs, is
-written with `INTERFACES_WRITE=breaking`. Each file is its
+written with `INTERFACES_WRITE=breaking`. It also refuses a table or a walk
+that is gone with nothing said of its rows
+([moves](../../sdk/moves/README.md)). Each file is its
 interface's Borsh schema as JSON text, one item a line, so forge and git
 merge two changes that grow different parts of one interface. Two appends
 at one enum's end still conflict, since both take the same tag.

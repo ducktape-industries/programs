@@ -113,6 +113,21 @@ fn a_move_a_later_build_adds_is_the_only_one_it_runs() {
 }
 
 #[test]
+fn an_update_in_the_middle_of_a_walk_goes_on_from_its_place_and_moves_no_row_twice() {
+    let host = with_rows(5);
+    let earlier = code_naming(&host, &["seen"]);
+    carry_on(&at(&host, 2), &MOVES[1..], &Op::CarryOn).unwrap();
+    let ctx = at(&host, 3);
+    assert_eq!(SEEN.all(&ctx).unwrap(), [(0, 0), (1, 10)]);
+    SEEN.remove(&ctx, &0);
+    upgraded(&ctx, MOVES, earlier);
+    let ctx = at(&host, walks_from(&host, 3));
+    let whole: Vec<_> = (0..5).map(|key| (key, key * 10)).collect();
+    assert_eq!(NEW.all(&ctx).unwrap(), whole, "a walk put ahead of it");
+    assert_eq!(SEEN.all(&ctx).unwrap(), whole[1..]);
+}
+
+#[test]
 fn a_network_founded_with_the_build_moves_nothing() {
     let host = with_rows(3);
     let ctx = at(&host, 2);

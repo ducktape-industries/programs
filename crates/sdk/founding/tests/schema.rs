@@ -4,7 +4,14 @@ use borsh::schema::{BorshSchemaContainer, Definition};
 use program::schema::{Roots, returned, roots};
 
 const QUERY_IN_CORE: &str = "blobs";
-const RETIRED_TABLES: &str = include_str!("../retired-tables.txt");
+const RETIRED_TABLES: Retired = Retired {
+    lines: include_str!("../retired-tables.txt"),
+    between: " ",
+};
+const RETIRED_WALKS: Retired = Retired {
+    lines: include_str!("../retired-walks.txt"),
+    between: ": ",
+};
 const WALKS: &str = include_str!("../../moves/walks.txt");
 const BREAKING: &str = "breaking";
 
@@ -22,40 +29,53 @@ fn tables(schema: &BorshSchemaContainer) -> Vec<String> {
         .collect()
 }
 
-fn what_became<'r>(retired: &'r str, program: &str, table: &str) -> Option<&'r str> {
-    let mut lines = retired.lines().filter(|line| !line.starts_with('#'));
-    lines.find_map(|line| {
-        let mut words = line.splitn(3, ' ');
-        let names_it = words.next() == Some(program) && words.next() == Some(table);
-        names_it.then(|| words.next().unwrap_or_default().trim())
-    })
+fn walks(schema: &BorshSchemaContainer) -> Vec<String> {
+    program::schema::walks(schema).unwrap_or_default()
 }
 
-fn unexplained(program: &str, was: &[String], is: &[String], retired: &str) -> Vec<String> {
-    let explained =
-        |table: &str| what_became(retired, program, table).is_some_and(|why| !why.is_empty());
-    (was.iter())
-        .filter(|table| !is.contains(table) && !explained(table))
-        .map(|table| format!("{program} {table}"))
-        .collect()
+/// Lines that say what became of what a program no longer declares, each its program, its name and why.
+struct Retired {
+    lines: &'static str,
+    between: &'static str,
 }
 
-fn retaken(program: &str, is: &[String], retired: &str) -> Vec<String> {
-    (is.iter())
-        .filter(|table| what_became(retired, program, table).is_some())
-        .map(|table| format!("{program} {table}"))
-        .collect()
+impl Retired {
+    fn what_became(&self, program: &str, name: &str) -> Option<&'static str> {
+        let begins = [program, name, ""].join(self.between);
+        let mut said = self.lines.lines();
+        said.find_map(|line| line.strip_prefix(&begins))
+            .map(str::trim)
+    }
+
+    fn unexplained(&self, program: &str, was: &[String], is: &[String]) -> Vec<String> {
+        let explained =
+            |name: &str| (self.what_became(program, name)).is_some_and(|why| !why.is_empty());
+        (was.iter())
+            .filter(|name| !is.contains(name) && !explained(name))
+            .map(|name| [program, name.as_str()].join(self.between))
+            .collect()
+    }
+
+    fn retaken(&self, program: &str, is: &[String]) -> Vec<String> {
+        (is.iter())
+            .filter(|name| self.what_became(program, name).is_some())
+            .map(|name| [program, name.as_str()].join(self.between))
+            .collect()
+    }
 }
 
 #[test]
 fn no_table_takes_a_prefix_a_retired_one_left() {
     let is = ["usage/".to_owned(), "o/".to_owned()];
-    let retired = "harness usage/ cleared by a walk";
-    assert_eq!(retaken("harness", &is, retired), ["harness usage/"]);
-    assert!(retaken("chat", &is, retired).is_empty());
+    let retired = Retired {
+        lines: "harness usage/ cleared by a walk",
+        ..RETIRED_TABLES
+    };
+    assert_eq!(retired.retaken("harness", &is), ["harness usage/"]);
+    assert!(retired.retaken("chat", &is).is_empty());
     for program in programs().chain(founding::UNFOUNDED.iter().copied()) {
         let is = tables(&founding::schema(program).unwrap());
-        let taken = retaken(program, &is, RETIRED_TABLES);
+        let taken = RETIRED_TABLES.retaken(program, &is);
         assert!(
             taken.is_empty(),
             "a network may hold a retired table's rows under these prefixes: {taken:?}"
@@ -67,7 +87,13 @@ fn no_table_takes_a_prefix_a_retired_one_left() {
 fn a_table_goes_only_with_what_became_of_its_rows() {
     let was = ["l/".to_owned(), "o/".to_owned()];
     let is = ["o/".to_owned()];
-    let left = |retired: &str| unexplained("hierarchy", &was, &is, retired);
+    let left = |lines: &'static str| {
+        let retired = Retired {
+            lines,
+            ..RETIRED_TABLES
+        };
+        retired.unexplained("hierarchy", &was, &is)
+    };
     assert_eq!(left("# hierarchy l/ in a comment"), ["hierarchy l/"]);
     assert_eq!(left("hierarchy l/"), ["hierarchy l/"], "a reason is said");
     assert_eq!(left("chat l/ moved by a walk"), ["hierarchy l/"]);
@@ -75,12 +101,48 @@ fn a_table_goes_only_with_what_became_of_its_rows() {
 }
 
 #[test]
+fn no_walk_takes_the_name_of_a_retired_one() {
+    for program in programs().chain(founding::UNFOUNDED.iter().copied()) {
+        let is = walks(&founding::schema(program).unwrap());
+        let taken = RETIRED_WALKS.retaken(program, &is);
+        assert!(
+            taken.is_empty(),
+            "a network that ran the walk these names had passes over the one that has them now: {taken:?}"
+        );
+    }
+}
+
+#[test]
+fn a_walk_goes_only_with_why_no_network_loses_rows_by_it() {
+    let was = [
+        "asks listed".to_owned(),
+        "asks listed, newest first".to_owned(),
+    ];
+    let is = [was[1].clone()];
+    let left = |lines: &'static str| {
+        let retired = Retired {
+            lines,
+            ..RETIRED_WALKS
+        };
+        retired.unexplained("secrets", &was, &is)
+    };
+    assert!(left("secrets: asks listed: another walk moves them").is_empty());
+    for says_nothing_of_it in [
+        "",
+        "secrets: asks listed:",
+        "secrets: asks listed, newest first: another walk moves them",
+        "valset: asks listed: another walk moves them",
+    ] {
+        assert_eq!(left(says_nothing_of_it), ["secrets: asks listed"]);
+    }
+}
+
+#[test]
 fn every_program_names_the_walks_its_upgrades_make() {
     let mut listed = Vec::new();
     for program in programs().chain(founding::UNFOUNDED.iter().copied()) {
-        let named = program::schema::walks(&founding::schema(program).unwrap());
-        let walks = named.unwrap_or_default().into_iter();
-        listed.extend(walks.map(|walk| format!("{program}: {walk}")));
+        let named = walks(&founding::schema(program).unwrap()).into_iter();
+        listed.extend(named.map(|walk| format!("{program}: {walk}")));
     }
     let mut lines: Vec<&str> = WALKS
         .lines()
@@ -101,6 +163,7 @@ fn the_committed_interfaces_are_the_built_ones() {
     let mut stale = Vec::new();
     if let Some(asked) = &write {
         let mut lost = Vec::new();
+        let mut walked_no_more = Vec::new();
         let mut otherwise = Vec::new();
         for program in &every {
             let Ok(kept) = std::fs::read(dir.join(format!("{program}.schema"))) else {
@@ -108,12 +171,8 @@ fn the_committed_interfaces_are_the_built_ones() {
             };
             let was = pack::interface(&kept).unwrap().schema;
             let is = founding::schema(program).unwrap();
-            lost.extend(unexplained(
-                program,
-                &tables(&was),
-                &tables(&is),
-                RETIRED_TABLES,
-            ));
+            lost.extend(RETIRED_TABLES.unexplained(program, &tables(&was), &tables(&is)));
+            walked_no_more.extend(RETIRED_WALKS.unexplained(program, &walks(&was), &walks(&is)));
             let found = pack::differences(&was, &is).unwrap();
             let refused = (found.iter()).filter(|difference| difference.change.is_refused());
             otherwise.extend(refused.map(|difference| format!("{program} {difference}")));
@@ -122,6 +181,12 @@ fn the_committed_interfaces_are_the_built_ones() {
             lost.is_empty(),
             "these tables are declared no longer, and a network that passed over versions may hold \
              their rows: {lost:?}. Say in crates/sdk/founding/retired-tables.txt what becomes of them"
+        );
+        assert!(
+            walked_no_more.is_empty(),
+            "no upgrade makes these walks any more, and a network that passed over versions, or is in the \
+             middle of one, may hold rows it has yet to move: {walked_no_more:?}. Say in \
+             crates/sdk/founding/retired-walks.txt why no network loses rows by it"
         );
         assert!(
             otherwise.is_empty() || *asked == BREAKING,

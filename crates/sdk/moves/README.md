@@ -115,13 +115,16 @@ empty: once `staged squashes by place` ran, an older forge finds none of the squ
 network goes back before it lets the walks run, or its people make again what the older code misses.
 
 **A walk stays until no network needs it.** A network may pass over any number of versions and meet
-only the newest code, and it runs only the walks that code still carries. A walk deleted because the
-networks its builder can see have run it leaves every other network's rows where nothing reads them,
-and nothing says so there. So `walks.txt` lists every walk by program. `walked` fails where a
-program's `MOVES` are not the ones listed, and a line goes only once no network can still hold the
-rows, which the change that takes it out has to show. In the same way
-`crates/sdk/founding/retired-tables.txt` says what became of the rows of each table a program stops
-declaring: writing the interfaces again fails until it does.
+only the newest code, and it runs only the walks that code still carries. It may also take that code in
+the middle of a walk. The place kept is the walk's, by its name, and not the code's that kept it: newer
+code that carries the walk goes on from there, and newer code that doesn't leaves every row after it.
+A walk deleted because the networks its builder can see have run it leaves every other network's rows
+where nothing reads them, and nothing says so there. So `walks.txt` lists every walk by program, and
+`walked` fails where a program's `MOVES` are not the ones listed. A walk goes only with a line in
+`crates/sdk/founding/retired-walks.txt` that says why no network loses rows by it, and
+`crates/sdk/founding/retired-tables.txt` says in the same way what became of the rows of each table a
+program stops declaring. Writing the interfaces again fails until they do, since the ones committed name
+the walks and tables each program had.
 
 **`CarryOn` is a program's only op for a walk.** Whoever needs the older rows moved is the network that
 holds them, while every op stands in the interface of every network founded later, offered to its agents
@@ -140,13 +143,15 @@ page would offer to undo what cannot be.
 
 Adding a walk:
 
-1. Append a `Move` under a name the program never used, and its line to `walks.txt`. The walks run one
-   after the other in the order listed, and one over millions of rows takes days, so a walk that a person
-   waits for stands before those that only make rows smaller. A name is a
-   stored key: renaming one walks again. A walk that comes to fill another table takes a new name, since
-   code that names the old one filled less. Say with it which tables it fills or empties and which mark it
-   leaves, so that it begins again where it has to. A walk that packs a table takes its name from the table
-   (`TABLE.walk()`), whose reads start at the place kept under it.
+1. Append a `Move` under a name the program never used (a test refuses one in `retired-walks.txt`), and its
+   line to `walks.txt`. The walks run one after the other in the order listed, and one over millions of rows
+   takes days, so a walk that a person waits for stands before those that only make rows smaller. A name is
+   a stored key: renaming one walks again. A walk that comes to fill another table takes a new name, since
+   code that names the old one filled less. So does one whose place takes another shape, unless its page
+   reads both: a network in the middle of the walk hands the page the place the older code kept. Say with a
+   walk which tables it fills or empties and which mark it leaves, so that it begins again where it has to.
+   A walk that packs a table takes its name from the table (`TABLE.walk()`), whose reads start at the place
+   kept under it.
 2. Until its walk ends, the program is asked over rows it hasn't reached yet, so what reads them
    answers for both.
 3. Tables no code reads any more are let go by a `Move` whose page is `clear`, one after the other, or
