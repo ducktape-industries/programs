@@ -15,12 +15,13 @@ runs with 64, so a product of two counts is taken in `u64`: no test sees it
 wrap. The host (runtime, state, blobs, node, consensus,
 the daemon and the CLI) lives in core; tests link it at the revision
 `Cargo.toml` pins, and `abi` comes from the same revision.
-What is not wasm lives elsewhere, except two crates. `crates/sdk/pack` packs
+What is not wasm lives elsewhere, except three crates. `crates/sdk/pack` packs
 one program from the files its crate wrote, and a founding from packed
 programs, and links no program, so a program built in another repository packs
 with it as one built here does (`tools/pack.sh`). `crates/sdk/founding` links
 every program here, writes what each one's code carries, and says which of them
-a founding seats and offers.
+a founding seats and offers. `crates/sdk/program-parts` links the one program its
+feature names and writes what that one's code carries, for a deploy.
 
 The kernel calls the boot programs by role, never by id. Each program
 states the roles it fills in its code (`Program::FILLS`, and a protocol role by
@@ -253,7 +254,9 @@ rots unrun:
 | `vendored` | a push to main, one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
 | `reproducible` | a push to main, one run at a time, then the newest that waited | every artifact built twice to the same bytes (`make wasm-reproducible`) |
 
-A new check goes in one of them, and its `runs-on` is `["check"]`: all it leaves is pass or fail, so every
+A new check goes in one of them. One that takes seconds is a step of a job that builds, before the build, and
+no job of its own: a job asks for a place, and a check of seconds that asks for one waits behind builds of
+twenty minutes. A new job's `runs-on` is `["check"]`: all it leaves is pass or fail, so every
 build computer takes it, one with faulty memory included. A job a push to main starts, as those of `vendored`
 and `reproducible`, asks for `["after-landing"]` in its place: nobody waits for it, while every change in line
 waits for the `merge` machines below, so it goes to the others. A job whose output ships or is committed asks for
@@ -288,7 +291,13 @@ nothing built is committed. `make dev` and a view's `<name>-live` example build
 with the `fast` profile instead (`Cargo.toml`): no fat LTO, sixteen codegen
 units and no wasm-opt, into `wasm32-unknown-unknown/fast/`, for the edit
 loop; a founding, and every program a hosted network runs, is always the
-release profile's bytes. Under either profile a program is built for speed (`opt-level=3`, the
+release profile's bytes. What a hosted network's deploy ships is `make wasm-program P=<program>`: `tools/pack.sh`
+builds that program's crates and the view that rides it with nothing beside them, as it packs a program kept in
+any other repository, so a deploy compiles what it ships and none of the other programs. A crate then has the
+features that program and what it links turn on, and no other program's, so each crate turns on every feature it
+uses. One that leans on a feature only another program turns on fails to compile alone, or compiles and does its
+work another way, which no build shows. A deploy's bytes are thus not those a founding, which builds every program
+at once, has for the same commit. Under either profile a program is built for speed (`opt-level=3`, the
 Makefile's `FOR_SPEED`) and what views share for size: every member runs a program's code in every
 block, while a view's bytes are what a client fetches. A view's own crate is built for speed too, since it
 draws again at every event and a person waits for each: every crate named `-view` has a line of its own in
@@ -415,13 +424,14 @@ names the namespaces the founder's key holds from genesis. A network is founded 
 `main`; core's `docs/found-a-network.md` walks a founding through every step.
 A local network founds from the same `make wasm-founding`, at whatever commit its checkout is.
 
-A program built outside this repository packs to code the same way:
-`tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT`, run from a
-checkout of the program's own repository, builds the program (`program/`), its
+A program is packed alone, for a deploy or because it is kept outside this repository, by
+`tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT`. Run from a
+checkout of the program's own repository, it builds the program (`program/`), its
 describe module (`describe/`), its warning module (`warning/`) where its folder holds one, and any
-view (with its notifier, when the view crate exports one), runs the crate's `interface` example,
+view (with its notifier, when the view crate exports one), all at once and each crate in a target
+folder of its own, runs the crate's `interface` example,
 whose whole text is `parts::interface!(poll::Poll);` and which writes every part its code
-carries, packs them all with `crates/sdk/pack`, stamps the checkout's HEAD as built from the forge repository `REPO`
+carries (for a program of this repository `crates/sdk/program-parts`, built with that program's feature and no other), packs them all with `crates/sdk/pack`, stamps the checkout's HEAD as built from the forge repository `REPO`
 names when git sees no change there, and prints its code id
 (the id the blobs contract gives the code framed as a
 `program` blob, never the file's own sha256). `parts` (`crates/sdk/parts`) is a
@@ -442,9 +452,7 @@ views turn on in it unified; each such feature only adds items, and no crate
 links a view. `VIEWS=<view>` narrows which views are gated and placed, and leaves
 out an invocation that holds none of them, but never what an invocation builds, and
 `make dev V=<view>` builds the same two invocations, so a view's
-bytes are the same alone, in a founding or out of the edit loop. A view a founding
-lists with no program behind it ships as those bytes and its stamp, which
-`make wasm-program P=<view>` packs for a deploy; `PROGRAMS=` and
+bytes are the same in a founding and out of the edit loop; `PROGRAMS=` and
 `make dev P=<program>` narrow the programs the same way. Each view's
 gate is a make target of its own (`wasm-views/<view>`), so `make -j` optimizes
 them at once, and so is each cargo invocation of the programs, the views and what packs

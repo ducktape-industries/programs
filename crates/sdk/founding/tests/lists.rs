@@ -74,3 +74,15 @@ fn make_builds_every_view_founding_can_pack_packed_or_not() {
         .chain(founding::VIEWS);
     assert_eq!(make("VIEWS"), crates(views));
 }
+
+#[test]
+fn a_program_packed_alone_carries_the_view_a_founding_packs_into_it() {
+    let founded = founding::RIDES
+        .iter()
+        .map(|(program, view)| format!("{program}/{}", view.replace('_', "-")));
+    let mut founded: Vec<String> = founded.collect();
+    founded.sort();
+    let packed = "foreach p,$(ALL_PROGRAMS),$(addprefix $p/,$(call packed_view,$p))";
+    assert_eq!(make(packed), founded);
+    assert_eq!(make("VIEWS_ALONE"), crates(founding::VIEWS.into_iter()));
+}

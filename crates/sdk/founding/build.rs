@@ -33,12 +33,19 @@ fn run() -> Result<(), String> {
         .collect();
     let mut founded = derive::founded(&founding)?;
     founded.retain(|name| !outside.contains(&name.as_str()));
-    let unlinked = derive::unlinked(&found, &text(&here.join("Cargo.toml"))?)?;
-    if !unlinked.is_empty() {
-        return Err(format!(
-            "founding reads every program's schema from its crate, so crates/sdk/founding/Cargo.toml links each; it lacks {}",
-            unlinked.join(", ")
-        ));
+    for (seat, optional, each) in [
+        ("founding", false, "each program"),
+        ("program-parts", true, "each program with `optional = true`"),
+    ] {
+        let manifest = crates.join("sdk").join(seat).join("Cargo.toml");
+        let unlinked = derive::unlinked(&found, &text(&manifest)?, optional)
+            .map_err(|why| format!("{}: {why}", manifest.display()))?;
+        if !unlinked.is_empty() {
+            return Err(format!(
+                "{seat} reads a program's schema from its crate, so crates/sdk/{seat}/Cargo.toml links {each}; it lacks {}",
+                unlinked.join(", ")
+            ));
+        }
     }
     let workspace = crates.join("..");
     let examples = workspace.join("examples");
@@ -46,7 +53,7 @@ fn run() -> Result<(), String> {
     if !coupled.is_empty() {
         return Err(format!(
             "a program is spoken to by its contract crate, its folder's contract/, which any program that honours it can stand behind; its code is linked by its own crates, by {} and by tests' [dev-dependencies]: {}",
-            derive::SEATS.join(" and "),
+            derive::SEATS.join(", "),
             coupled.join(", ")
         ));
     }

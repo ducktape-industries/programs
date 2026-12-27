@@ -1,17 +1,22 @@
 #!/bin/sh
-# Packs a program crate kept outside this repository as a founding packs its own programs, and
-# prints its code id. Run it from a checkout of the program's repository.
+# Packs one program with nothing built beside it, and prints its code id: a program kept in a repository
+# of its own, run from its checkout, and a program of this one for a deploy (`make wasm-program`).
 #   tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT
 #   tools/pack.sh [--fast] --alone VIEW_CRATE OUT
 # PROGRAM_CRATE's folder holds its program/ and describe/ crates (<name>-program and <name>-describe),
 # as a program crate of this repository does, its warning/ crate (<name>-warning) where its ops can take
 # something away, and an `interface` example that writes every part its code carries
-# (parts::interface!). A crate that supplies getrandom's custom backends says
-# `host_random = true` under [package.metadata.ducktape]: the program/ crate, or the view's own.
+# (parts::interface!), which program-parts writes for a program of this repository. A crate that
+# supplies getrandom's custom backends says `host_random = true` under [package.metadata.ducktape]: the
+# program/ crate, or the view's own.
 # `--alone` packs a view with no program behind it: its gated code, stamped as a program's is.
 # `--fast` builds as the Makefile's `WASM_PROFILE=fast` does, no fat LTO and no wasm-opt, for a check of
 # the packing itself (tools/guide-check.py): such bytes never ship. Only that flag asks for it, never
 # the environment.
+# Most of a pack is each crate's fat LTO, which one core does, and cargo runs one build at a time in a
+# target folder. So each crate builds in a folder of its own: the program, its view and its parts at once,
+# and several packs beside one another (`make -j8 wasm-program P='chat pages'`), whose cargos keep to
+# that one -j together.
 set -eu
 usage() { echo "usage: tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT, or [--fast] --alone VIEW_CRATE OUT" >&2; exit 2; }
 fast=
@@ -55,7 +60,7 @@ stem=$(printf '%s' "$program" | tr - _)
 target=${CARGO_TARGET_DIR:-$root/target}/pack${fast:+-fast}
 mkdir -p "$target"
 target=$(cd "$target" && pwd)
-built=$target/$program
+built=$target/parts/$program
 rm -rf "$built"
 mkdir -p "$built"
 release=wasm32-unknown-unknown/release
@@ -69,22 +74,22 @@ rustc_commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
 wasm_rustflags="--remap-path-prefix=$root=/build --remap-path-prefix=$sdk=/sdk --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$sysroot=/rustc --remap-path-prefix=$sysroot/lib/rustlib/src/rust=/rustc/$rustc_commit"
 
-# wasm <manifest that may say host_random> <packages...>: builds them and puts the target folder in $wasm
+# wasm <crate folder that may say host_random> <packages and flags...>: builds them in the target folder
+# of the crate, $target/wasm/<its folder's path>, and puts where their files land in $wasm
 wasm() {
     flags=$wasm_rustflags
-    wasm=$target/wasm
-    if grep -q '^host_random = true' "$1"; then
+    if grep -q '^host_random = true' "$1/Cargo.toml"; then
         flags="$flags --cfg getrandom_backend=\"custom\""
-        wasm=$target/wasm-host-random
     fi
+    wasm=$target/wasm/$1
     shift
     # shellcheck disable=SC2086
     (cd "$root" && RUSTFLAGS="$flags" $CARGO build --locked --target wasm32-unknown-unknown --release $fast_profile --target-dir "$wasm" "$@")
     wasm=$wasm/$release
 }
 
-# gated_view <view crate>: builds it, gates it and puts its file in $view
-gated_view() {
+# view_of <view crate>: reads what it is called into $view_name and puts where its gated code goes in $view
+view_of() {
     described=$(package_and_root "$1")
     view_name=$(printf '%s\n' "$described" | sed -n 1p)
     view_root=$(printf '%s\n' "$described" | sed -n 2p)
@@ -92,8 +97,12 @@ gated_view() {
         echo "pack.sh: $view_name is not in $program's workspace ($root)" >&2
         exit 2
     fi
+    view_crate=$1
     view=$built/$(printf '%s' "$view_name" | tr - _).wasm
-    wasm "$1/Cargo.toml" -p "$view_name"
+}
+
+gated_view() {
+    wasm "$view_crate" -p "$view_name"
     cp "$wasm/$(basename "$view")" "$view"
     # shellcheck disable=SC2086
     sh "$sdk/tools/view-gate.sh" $fast "$view_name" "$view"
@@ -118,7 +127,8 @@ pack() {
 }
 
 if [ -n "$alone" ]; then
-    gated_view "$packed_crate"
+    view_of "$packed_crate"
+    gated_view
     pack --alone "$view"
     exit
 fi
@@ -128,32 +138,56 @@ pure=describe
 if [ -f "$program_crate/warning/Cargo.toml" ]; then
     pure="describe warning"
 fi
-packages=
-for shape in $pure; do
-    packages="$packages -p $program-$shape"
-done
-# shellcheck disable=SC2086
-if grep -q '^host_random = true' "$program_crate/program/Cargo.toml"; then
-    wasm "$program_crate/program/Cargo.toml" $for_speed -p "$program-program"
-    cp "$wasm/${stem}_program.wasm" "$built/$stem.wasm"
-    wasm "$program_crate/describe/Cargo.toml" $for_speed $packages
-else
-    wasm "$program_crate/program/Cargo.toml" $for_speed -p "$program-program" $packages
-    cp "$wasm/${stem}_program.wasm" "$built/$stem.wasm"
+
+# the program's code and its pure modules, which build with it unless it alone says host_random
+program_code() {
+    packages=
+    for shape in $pure; do
+        packages="$packages -p $program-$shape"
+    done
+    # shellcheck disable=SC2086
+    if grep -q '^host_random = true' "$program_crate/program/Cargo.toml"; then
+        wasm "$program_crate/program" $for_speed -p "$program-program"
+        cp "$wasm/${stem}_program.wasm" "$built/$stem.wasm"
+        wasm "$program_crate/describe" $for_speed $packages
+    else
+        wasm "$program_crate/program" $for_speed -p "$program-program" $packages
+        cp "$wasm/${stem}_program.wasm" "$built/$stem.wasm"
+    fi
+    for shape in $pure; do
+        cp "$wasm/${stem}_$shape.wasm" "$built/$stem.$shape.wasm"
+        python3 "$sdk/tools/check-describe-abi.py" "$built/$stem.$shape.wasm"
+    done
+}
+
+# every part its code carries, which its own crate and no other program's, linked natively, writes
+parts() {
+    if [ "$root" -ef "$sdk" ]; then
+        set -- -p program-parts --features "$program" -- "$built" "$(cd "$program_crate" && pwd)"
+    else
+        set -- -p "$program" --example interface -- "$built"
+    fi
+    (cd "$root" && $CARGO run --locked -q --target-dir "$target/native/$program" "$@")
+}
+
+building=
+if [ -n "$view_crate" ]; then
+    view_of "$view_crate"
+    gated_view & building=$!
 fi
-for shape in $pure; do
-    cp "$wasm/${stem}_$shape.wasm" "$built/$stem.$shape.wasm"
-    python3 "$sdk/tools/check-describe-abi.py" "$built/$stem.$shape.wasm"
+program_code & building="$building $!"
+parts & building="$building $!"
+red=0
+for one in $building; do
+    wait "$one" || red=1
 done
-# shellcheck disable=SC2086
-(cd "$root" && $CARGO run --locked -q --target-dir "$target/native" -p "$program" --example interface -- "$built")
+[ $red = 0 ] || exit 1
 
 set --
 if [ "$pure" != describe ]; then
     set -- --warns
 fi
 if [ -n "$view_crate" ]; then
-    gated_view "$view_crate"
     set -- "$@" --view "$view"
 fi
 pack "$@" "$built" "$program"

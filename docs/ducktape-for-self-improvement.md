@@ -372,7 +372,7 @@ source: mine <the checkout's HEAD>
 code id: <64 hex digits> /…/tally-1.wasm
 ```
 
-Run it from your program's own checkout, with the `programs` checkout at the commit your SDK pin names. `REPO` is what `Sources` will say the code was built from: the forge repository you push `mine` to, and leave it out while there is none. In order, `tools/pack.sh`:
+Run it from your program's own checkout, with the `programs` checkout at the commit your SDK pin names. `REPO` is what `Sources` will say the code was built from: the forge repository you push `mine` to, and leave it out while there is none. `tools/pack.sh` does the first three of these at once, then the rest in order:
 
 1. builds the program's two wasm crates, `<name>-program` and `<name>-describe`, and `<name>-warning` where its folder holds a `warning/`, and checks the describe and warning modules' ABI;
 2. runs the crate's `interface` example, which writes every other part its code carries: its interface with its tables, what it tells agents, what it calls and its README. A part the SDK gains later is written and packed the same way, with nothing to add here;

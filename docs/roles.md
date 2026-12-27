@@ -408,10 +408,12 @@ its `ducktape.source` section, `Unstamped` for code with none, or `Unread`
 with why (a blob not held here, a section that does not decode). A founding
 stamps the section as it packs each program and each view it lists with no
 program behind it (`crates/sdk/founding`), with the commit of the checkout it
-ran in, and the pack fails where git sees a change there. `Unstamped` is then
-code packed another way: by `tools/pack.sh` from uncommitted work or with no
-`REPO`, or before packers stamped one. The stamp is part of the code, so it
-cannot be mislabelled, and one commit packs to one set of bytes.
+ran in, and the pack fails where git sees a change there. A deploy packs one program alone
+(`tools/pack.sh`) and stamps it the same way. `Unstamped` is then
+code `tools/pack.sh` packed from uncommitted work or with no
+`REPO`, or packed before packers stamped one. The stamp is part of the code, so it
+cannot be mislabelled. One commit packs to one set of bytes in a founding, and to another for a
+program packed alone, whose crates have the features it turns on and no other program's.
 
 Where each running program's custom sections lie in its code is `Sections { page }`:
 a bounded, resumable `PageResponse`, with each program's code and `SectionLayout`: `Module` with each section's name and

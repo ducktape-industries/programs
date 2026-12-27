@@ -8195,6 +8195,62 @@ dependencies = [
 ]
 
 [[package]]
+name = "program-parts"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "activity",
+ "approvals",
+ "arena",
+ "attribution",
+ "awaits",
+ "blobs",
+ "chat",
+ "compute",
+ "connect",
+ "conversations",
+ "crosspond",
+ "egress",
+ "feeds",
+ "files",
+ "forge",
+ "forge-ci",
+ "forge-sync",
+ "halo",
+ "harness",
+ "hierarchy",
+ "huddle",
+ "identity",
+ "mash",
+ "model",
+ "ownership",
+ "pages",
+ "parts",
+ "profile",
+ "programs",
+ "push",
+ "quickchat",
+ "rank",
+ "release",
+ "scheduler",
+ "secrets",
+ "sessions",
+ "sidebar",
+ "sketch",
+ "speech",
+ "storage-bucket",
+ "storage-folder",
+ "subscriptions",
+ "task",
+ "toml 0.9.12+spec-1.1.0",
+ "town",
+ "transcripts",
+ "updates",
+ "valset",
+ "workspace",
+]
+
+[[package]]
 name = "programs"
 version = "0.1.0"
 dependencies = [

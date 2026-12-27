@@ -173,29 +173,18 @@ pub fn pack_offered(release: &Path, out: &Path, source: &Source) -> Result<()> {
         .filter(|offer| offer.view.is_none())
         .map(|offer| crate_of(&offer.id));
     let every: Vec<&str> = programs.chain(VIEWS.iter().copied()).collect();
-    pack_each(release, out, &every, None, source)
-}
-
-pub fn pack_each(
-    release: &Path,
-    out: &Path,
-    named: &[&str],
-    view: Option<&str>,
-    source: &Source,
-) -> Result<()> {
     fs::create_dir_all(out)?;
-    for name in named {
-        let packed = pack(release, name, view, source)?;
+    for name in every {
+        let packed = pack(release, name, source)?;
         fs::write(out.join(format!("{name}.wasm")), packed)?;
     }
     Ok(())
 }
 
-// The view a founding packs into `program`, or `named` in its place where that rides it too, by the
-// module name `make wasm-modules` builds it as; or `program` itself where it is a view a founding
-// lists alone. Refused for one no founding holds and for a view that does not ride `program`.
-pub fn modules(program: &str, named: Option<&str>) -> Result<Option<&'static str>> {
-    if let (Some(view), None) = (view_listed_alone(program), named) {
+// The view a founding packs into `program`, by the module name `make wasm-modules` builds it as, or
+// `program` itself where it is a view a founding lists alone. Refused for one no founding holds.
+pub fn module(program: &str) -> Result<Option<&'static str>> {
+    if let Some(view) = view_listed_alone(program) {
         return Ok(Some(view));
     }
     let founded = PROGRAMS.iter().any(|(name, _)| *name == program);
@@ -203,28 +192,17 @@ pub fn modules(program: &str, named: Option<&str>) -> Result<Option<&'static str
     if !packed {
         return Err(format!("{program} is not a program or view a founding packs").into());
     }
-    let Some(named) = named else {
-        let rides = RIDES.iter().find(|(name, _)| *name == program);
-        return Ok(rides.map(|(_, view)| *view));
-    };
-    let module = named.replace('-', "_");
-    let rider = RIDERS
-        .iter()
-        .find(|(name, view)| *name == program && *view == module);
-    let Some((_, view)) = rider else {
-        return Err(format!("{named} is not a view that rides {program}").into());
-    };
-    Ok(Some(view))
+    let rides = RIDES.iter().find(|(name, _)| *name == program);
+    Ok(rides.map(|(_, view)| *view))
 }
 
 // One program's or view's code as a founding holds it: what `make wasm-modules` built for it under
-// `release`, a program with its warning module and the view that rides it (`view` where one is
-// named), stamped with `source`.
-pub fn pack(release: &Path, name: &str, view: Option<&str>, source: &Source) -> Result<Vec<u8>> {
-    if let (Some(alone), None) = (view_listed_alone(name), view) {
+// `release`, a program with its warning module and the view packed into it, stamped with `source`.
+pub fn pack(release: &Path, name: &str, source: &Source) -> Result<Vec<u8>> {
+    if let Some(alone) = view_listed_alone(name) {
         return pack::embed_source(&read(release, alone)?, source);
     }
-    let view = modules(name, view)?.map(|view| release.join(format!("{view}.wasm")));
+    let view = module(name)?.map(|view| release.join(format!("{view}.wasm")));
     let warns = WARNED.contains(&name);
     Built::read(release, name, view.as_deref(), warns)?.pack(Some(source))
 }

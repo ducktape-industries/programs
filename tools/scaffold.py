@@ -21,7 +21,8 @@ EXAMPLES = ROOT / "examples"
 PUBLISHER = "ducktape-industries"
 WORD = "[a-z0-9]+(-[a-z0-9]+)*"
 MEMBER = re.compile(r"^([a-z0-9-]+) = \{ workspace = true \}$", re.M)
-FOUNDING = ROOT / "crates/sdk/founding/Cargo.toml"
+# who links every program of this repository to read what its code carries, and how each line ends
+SEATS = {ROOT / "crates/sdk/founding/Cargo.toml": "", ROOT / "crates/sdk/program-parts/Cargo.toml": ", optional = true"}
 LINK = re.compile(r'^[a-z0-9-]+ = \{ path = "\.\./\.\./(system|app|halo-extension-[a-z0-9-]+)/')
 
 
@@ -33,7 +34,7 @@ def main(args):
             inside("tally", name)
             link(name)
             fmt(ROOT, name)
-            print(f"""crates/app/{name}, and its line in {FOUNDING.relative_to(ROOT)}; the workspace, the Makefile and founding find it by its folder.
+            print(f"""crates/app/{name}, and its line in {' and '.join(str(seat.relative_to(ROOT)) for seat in SEATS)}; the workspace, the Makefile and founding find it by its folder.
 Next:
   1. write what it does over the count it keeps; `make dev P={name}` builds and tests it
   2. `make new-view NAME={name}-view` for its screen
@@ -133,9 +134,10 @@ def renamed(text, suffix, owner, name):
 
 
 def link(name):
-    lines = FOUNDING.read_text().splitlines()
-    links = sorted([line for line in lines if LINK.match(line)] + [f'{name} = {{ path = "../../app/{name}" }}'])
-    FOUNDING.write_text("\n".join([line for line in lines if not LINK.match(line)] + links) + "\n")
+    for seat, end in SEATS.items():
+        lines = seat.read_text().splitlines()
+        links = sorted([line for line in lines if LINK.match(line)] + [f'{name} = {{ path = "../../app/{name}"{end} }}'])
+        seat.write_text("\n".join([line for line in lines if not LINK.match(line)] + links) + "\n")
 
 
 def for_speed(name):

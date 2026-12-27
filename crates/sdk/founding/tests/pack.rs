@@ -29,7 +29,7 @@ fn chat(dir: &Path) -> Vec<u8> {
         repo: founding::REPO.to_owned(),
         commit: "0".repeat(40),
     };
-    founding::pack(dir, "chat", None, &source).unwrap()
+    founding::pack(dir, "chat", &source).unwrap()
 }
 
 fn section(code: &[u8], name: &str) -> Vec<u8> {

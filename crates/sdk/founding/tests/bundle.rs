@@ -44,7 +44,7 @@ fn release(dir: &Path) {
         fs::write(dir.join(format!("{stem}.wasm")), module(program)).unwrap();
         let describe = format!("{stem}.describe");
         fs::write(dir.join(format!("{describe}.wasm")), module(&describe)).unwrap();
-        if let Some(view) = founding::modules(program, None).unwrap() {
+        if let Some(view) = founding::module(program).unwrap() {
             fs::write(dir.join(format!("{view}.wasm")), module(view)).unwrap();
         }
     }
@@ -259,26 +259,17 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
     let founded = viewed.chain(founding::UNVIEWED.iter().copied());
     for program in founded.chain(founding::VIEWS) {
         let bundled = fs::read(out.path().join(format!("{program}.wasm"))).unwrap();
-        let packed = founding::pack(built.path(), program, None, &source).unwrap();
+        let packed = founding::pack(built.path(), program, &source).unwrap();
         assert_eq!(packed, bundled);
     }
-    assert_eq!(founding::modules("chat", None).unwrap(), Some("chat_view"));
-    assert_eq!(
-        founding::modules("files", None).unwrap(),
-        Some("files_view")
-    );
-    assert_eq!(
-        founding::modules("pages", None).unwrap(),
-        Some("pages_view")
-    );
-    assert_eq!(founding::modules("egress", None).unwrap(), None);
-    assert_eq!(
-        founding::modules("compute", None).unwrap(),
-        Some("compute_view")
-    );
+    assert_eq!(founding::module("chat").unwrap(), Some("chat_view"));
+    assert_eq!(founding::module("files").unwrap(), Some("files_view"));
+    assert_eq!(founding::module("pages").unwrap(), Some("pages_view"));
+    assert_eq!(founding::module("egress").unwrap(), None);
+    assert_eq!(founding::module("compute").unwrap(), Some("compute_view"));
     for program in founding::UNFOUNDED {
-        let view = founding::modules(program, None).unwrap();
-        let packed = founding::pack(built.path(), program, None, &source).unwrap();
+        let view = founding::module(program).unwrap();
+        let packed = founding::pack(built.path(), program, &source).unwrap();
         assert_eq!(section(&packed, "tag"), [program.as_bytes().to_vec()]);
         assert_eq!(
             section(&packed, pack::VIEW_SECTION),
@@ -288,28 +279,15 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
         assert_eq!(out.path().join(&file).exists(), offered.contains(&file));
     }
     assert_eq!(
-        founding::modules("explorer-view", None).unwrap(),
+        founding::module("explorer-view").unwrap(),
         Some("explorer_view")
     );
-    assert!(founding::modules("explorer-view", Some("chat-view")).is_err());
-    assert!(founding::modules("chat-view", None).is_err());
+    assert!(founding::module("chat-view").is_err());
     assert_eq!(
-        founding::modules("harness", None).unwrap(),
+        founding::module("harness").unwrap(),
         Some("agents_work_view")
     );
-    for (named, module) in [
-        ("agents-log-view", "agents_log_view"),
-        ("agents-activity-view", "agents_activity_view"),
-    ] {
-        let view = founding::modules("harness", Some(named)).unwrap();
-        assert_eq!(view, Some(module));
-    }
-    let other = founding::modules("harness", Some("chat-view")).unwrap_err();
-    assert_eq!(
-        other.to_string(),
-        "chat-view is not a view that rides harness"
-    );
-    assert!(founding::pack(built.path(), "chat-view", None, &source).is_err());
+    assert!(founding::pack(built.path(), "chat-view", &source).is_err());
 }
 
 const COMMIT: &str = "4cd69803b2faa3996ce1ddadbbc9b1d6e7641133";
@@ -400,7 +378,7 @@ fn a_network_founded_from_a_pack_says_the_commit_of_every_program() {
 fn a_stamp_names_the_commit_and_one_commit_packs_one_set_of_bytes() {
     let built = tempfile::tempdir().unwrap();
     release(built.path());
-    let at = |commit: &str| founding::pack(built.path(), "chat", None, &stamp(commit)).unwrap();
+    let at = |commit: &str| founding::pack(built.path(), "chat", &stamp(commit)).unwrap();
     let stamped = at(COMMIT);
     assert_eq!(at(COMMIT), stamped);
     assert_eq!(

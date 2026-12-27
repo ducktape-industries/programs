@@ -292,7 +292,7 @@ pub fn reads_the_absent(
     None
 }
 
-pub const SEATS: [&str; 2] = ["founding", "rig"];
+pub const SEATS: [&str; 3] = ["founding", "program-parts", "rig"];
 
 pub fn coupled(roots: &[&Path], workspaces: &[&Path]) -> Result<Vec<String>, String> {
     let mut shared = Vec::new();
@@ -545,12 +545,15 @@ pub fn lists(crates: &Crates, founded: &[String]) -> Result<Lists, String> {
     Ok(lists)
 }
 
-pub fn unlinked(crates: &Crates, manifest: &str) -> Result<Vec<String>, String> {
-    let table: Table =
-        toml::from_str(manifest).map_err(|why| format!("founding's Cargo.toml: {why}"))?;
+pub fn unlinked(crates: &Crates, manifest: &str, optional: bool) -> Result<Vec<String>, String> {
+    let table: Table = toml::from_str(manifest).map_err(|why| why.to_string())?;
     let links = table.get("dependencies").and_then(Value::as_table);
-    let linked =
-        |program: &&String| links.is_some_and(|links| links.contains_key(program.as_str()));
+    let linked = |program: &&String| {
+        let link = links.and_then(|links| links.get(program.as_str()));
+        link.is_some_and(|link| {
+            link.get("optional").and_then(Value::as_bool) == optional.then_some(true)
+        })
+    };
     Ok(crates
         .programs
         .iter()
@@ -605,9 +608,8 @@ pub fn interfaces(programs: &[String]) -> String {
         .iter()
         .map(|program| {
             format!(
-                "        {program:?} => of::<{}::{}>(),\n",
-                module(program),
-                title(program)
+                "        {program:?} => of::<{}>(),\n",
+                program_type(program)
             )
         })
         .collect();
@@ -627,9 +629,8 @@ pub fn seats(crates: &Crates) -> Result<String, String> {
             false => "seat",
         };
         let line = format!(
-            "        {program:?} => chain.{seat}::<{}::{}>(id),\n",
-            module(program),
-            title(program)
+            "        {program:?} => chain.{seat}::<{}>(id),\n",
+            program_type(program)
         );
         arms.push_str(&line);
     }
@@ -649,6 +650,10 @@ pub fn guides(guides: &BTreeMap<String, PathBuf>) -> String {
     format!(
         "pub fn guide(program: &str) -> &'static str {{\n    match program {{\n{arms}        _ => \"\",\n    }}\n}}\n"
     )
+}
+
+pub fn program_type(name: &str) -> String {
+    format!("{}::{}", module(name), title(name))
 }
 
 fn module(name: &str) -> String {
@@ -804,7 +809,7 @@ mod tests {
         let root = tree();
         let links = "[dependencies]\nbase = { path = \"b\" }\nchat = { path = \"c\" }\nlone = { path = \"l\" }\n";
         assert!(
-            unlinked(&read(root.path()).unwrap(), links)
+            unlinked(&read(root.path()).unwrap(), links, false)
                 .unwrap()
                 .is_empty()
         );
@@ -817,7 +822,11 @@ mod tests {
         );
         let programs: Vec<String> = crates.programs.iter().cloned().collect();
         assert!(interfaces(&programs).contains("\"zed-pad\" => of::<zed_pad::ZedPad>(),"));
-        assert_eq!(unlinked(&crates, links).unwrap(), ["zed-pad"]);
+        assert_eq!(unlinked(&crates, links, false).unwrap(), ["zed-pad"]);
+        let optional = links.replace("\" }", "\", optional = true }");
+        assert_eq!(unlinked(&crates, &optional, true).unwrap(), ["zed-pad"]);
+        let every = unlinked(&crates, links, true).unwrap();
+        assert_eq!(every, ["base", "chat", "lone", "zed-pad"]);
     }
 
     #[test]
@@ -973,6 +982,8 @@ mod tests {
         let tested = format!("{speaks}[dev-dependencies]\n{chat}\n");
         write(path, "crates/app/chat-view", "chat-view", &tested);
         write(path, "crates/app/founding", "founding", &links(chat));
+        let lent = links("chat = { path = \"../chat\", optional = true }");
+        write(path, "crates/app/program-parts", "program-parts", &lent);
         let node = links("chat = { path = \"../../app/chat\" }");
         write(path, "crates/halo-extension-chat/halo", "chat-halo", &node);
         assert!(faults(path).is_empty());

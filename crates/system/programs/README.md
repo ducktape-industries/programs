@@ -299,8 +299,8 @@ make new-program NAME=poll
 
 writes `crates/app/<NAME>/` (here `poll`), a copy of
 [`examples/tally`](../../../examples/tally/src/lib.rs) under that name, adds its line to
-`crates/sdk/founding/Cargo.toml` (founding links every program to read its
-schema) and prints what to do next. Nothing else lists it but the catalog, which
+`crates/sdk/founding/Cargo.toml` and `crates/sdk/program-parts/Cargo.toml`, which link a program to
+write what its code carries (all of them for a founding, the one a deploy ships), and prints what to do next. Nothing else lists it but the catalog, which
 says whether a founder is offered it (section 10): the workspace
 (`crates/app/*`, its contract and its two wasm crates), the Makefile's `PROGRAMS` and
 founding's lists and schema table each find a crate under `crates/system` or
@@ -312,7 +312,7 @@ in reading order:
 | `contract/src/lib.rs` | `poll-contract`, all that whatever speaks to the program links: the types on the wire (`Op`, `Query`, `Reply`, the rows they carry), `PROGRAM`, and `pub struct Contract; impl program::Interface for Contract` (`NAME`, `Op`, `Query`, `Reply`), which a view names the program by (`Query<poll_contract::Contract>`) |
 | `src/lib.rs` | the contract's types again under the program's own name, and `pub struct Poll; impl program::Program for Poll`: its tables and what it calls, one match over every op, one over every query, `access` and `resource` (what each op needs of the access program and who owns a key, section 5), `reply` if it emits with a reply wanted. A program that grows moves this to `src/program.rs` and what each op checks and writes to `src/rules.rs`, as the programs here do |
 | `src/tests.rs` | the program natively over `MockHost` (add a `MockChain` test once it talks to another program) |
-| `examples/interface.rs` | only in a repository of the program's own: `parts::interface!(poll::Poll);`, which writes what its code carries for `tools/pack.sh`. Here founding's `schemas` writes it |
+| `examples/interface.rs` | only in a repository of the program's own: `parts::interface!(poll::Poll);`, which writes what its code carries for `tools/pack.sh`. Here `crates/sdk/program-parts` writes it |
 | `program/src/lib.rs` | `poll-program`, the program's wasm: its one line, `program::export!(poll::Poll);` |
 | `describe/src/lib.rs` | `poll-describe`, its `ducktape.describe` module: `describe::export!(poll::Op);` (section 7) |
 

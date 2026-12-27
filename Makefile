@@ -1,9 +1,11 @@
 # programs — the wasm32 gates. Every wasm artifact is a build output under
 # $(BUILD_TARGET); none is committed.
 CARGO ?= cargo
-# make runs the `+` and `$(MAKE)` lines below under `make -n` too, so there each cargo is `true`.
+# make runs the `+` and `$(MAKE)` lines below under `make -n` too, so there each cargo is `true`, and a
+# line that is more than a cargo is only shown.
 ifneq (,$(findstring n,$(filter-out --%,$(firstword -$(MAKEFLAGS)))))
 override CARGO := true $(CARGO)
+SHOWN := echo
 endif
 WASM_OPT ?= wasm-opt
 
@@ -94,9 +96,11 @@ HOST_RANDOM_PROGRAMS_BUILD = $(HOST_RANDOM_BUILD) $(FOR_SPEED)
 # any profile but release (tools/view-gate.sh).
 VIEW_GATE = $(VIEW_CORES) tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
 # The views gated at once share make's -j: one alone takes all of it, more views than that one core
-# each. Without a -j they go one after another, and wasm-opt takes the machine's cores.
+# each. Without a -j they go one after another, and wasm-opt takes the machine's cores. Programs
+# packed at once, each with its view, share it the same way.
 MAKE_JOBS = $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS)))
-VIEW_CORES = $(if $(MAKE_JOBS),BINARYEN_CORES=$(shell expr $(MAKE_JOBS) / $(words $(VIEWS)) \| 1))
+cores_each = $(if $(MAKE_JOBS),BINARYEN_CORES=$(shell expr $(MAKE_JOBS) / $1 \| 1))
+VIEW_CORES = $(call cores_each,$(words $(VIEWS)))
 
 # Every program's wasm crates and the founding procedure build in one cargo invocation, in one
 # target dir, so each library they link builds once for all of them. A program in
@@ -150,7 +154,7 @@ wasm-why:
 	twiggy top -n 25 $(BUILD_TARGET)/wasm32-unknown-unknown/why/$(subst -,_,$V).wasm
 
 ## writes crates/app/NAME, examples/tally under that name, with its contract/,
-## program/ and describe/ crates, and adds its line to founding's Cargo.toml; every list finds it
+## program/ and describe/ crates, and adds its line to founding's and program-parts' Cargo.toml; every list finds it
 ## by its folder. A repository of its own instead: `tools/scaffold.py workspace`.
 new-program:
 	@test -n "$(NAME)" || { echo "usage: make new-program NAME=<program>"; exit 1; }
@@ -245,30 +249,34 @@ wasm-founding: wasm-modules packers-built
 
 .PHONY: wasm-program
 
-## builds programs' code as wasm-founding packs it, into
-## $(WASM_OUT)/program/<P>.wasm: `make wasm-program P=chat`, or several at once
-## with `make wasm-program P="chat forge"`. It builds every program's wasm as
-## wasm-modules does, in the one invocation, so its bytes are founding/<P>.wasm's,
-## and only what those programs carry beside it (each one's schema, and the view
-## `founding`'s `modules` names for it, or with V the one named, of the views that
-## ride it: `make wasm-program P=harness V=agents-log-view`). A deploy of programs
-## builds this, not the whole founding. A view a founding lists alone is packed
-## here too, `make wasm-program P=explorer-view`, and alone builds no program's wasm.
-## Under `make -j` the views' invocation P needs runs beside the programs', before
-## `modules` has named which view of it is packed.
-P_VIEWS = $(filter $(SHIPPING_VIEWS),$(P) $V) $(foreach p,$(P),$(call crates_with,^rides = "$p"$$))
-wasm-program:
-	@test -n "$(P)" || { echo "usage: make wasm-program P='<program or view listed alone>...' [V=<view that rides it>]"; exit 1; }
-	+@$(MAKE) --no-print-directory packers-built $(if $(filter-out $(SHIPPING_VIEWS),$(P)),wasm-programs) $(sort $(foreach v,$(P_VIEWS),$(call view_built,$v)))
-	+@views=""; \
-	  for p in $(P); do \
-	    modules=$$($(CARGO) run --locked -q -p founding --bin modules -- $$p $V) || exit 1; \
-	    views="$$views $${modules#VIEWS=}"; \
-	  done; \
-	  $(MAKE) --no-print-directory wasm-schemas wasm-views \
-	    PROGRAMS="$(filter-out $(SHIPPING_VIEWS),$(P))" VIEWS="$$views"
-	@$(call pack,$(if $V,--view $V) $(WASM_OUT) $(WASM_OUT)/program $(P))
-	@cd $(WASM_OUT)/program && sha256sum $(addsuffix .wasm,$(P))
+# The folder of a program's crate, and the view crate packed into it: V where it is given, else the one its
+# Cargo.toml names (`view` under `[package.metadata.ducktape]`) where several ride it, else the one that
+# does, as a founding packs it (crates/sdk/founding/src/derive.rs).
+program_home = $(patsubst %/program/Cargo.toml,%,$(firstword $(foreach m,$(PROGRAM_ENTRIES),$(if $(filter $1,$(call program_names,$m)),$m))))
+riders = $(call crates_with,^rides = "$1"$$)
+named_view = $(shell sed -n 's/^view = "\(.*\)"$$/\1/p' $(call program_home,$1)/Cargo.toml)
+packed_view = $(or $V,$(call named_view,$1),$(call riders,$1))
+VIEWS_ALONE := $(filter-out $(call crates_with,^rides = ),$(SHIPPING_VIEWS))
+PACK_ALONE = $(SHOWN) $(call cores_each,$(words $P)) REPO=programs tools/pack.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
+
+## packs what a deploy ships into $(WASM_OUT)/program/<P>.wasm: `make wasm-program P=chat`, or several at
+## once with `make wasm-program P="chat forge"`. Each is built with nothing beside it, by tools/pack.sh, as
+## a program kept in any other repository is: its own crates and the view that rides it (`P=harness
+## V=agents-log-view` packs another that does), or alone a view a founding lists alone (`P=explorer-view`).
+## So a deploy compiles what it ships and no other program, and a crate has only the features that program
+## and what it links turn on. A founding builds every program at once, with all their features, so its
+## bytes for the same commit are others.
+wasm-program: $(addprefix wasm-program/,$P)
+	@test -n "$P" || { echo "usage: make wasm-program P='<program or view listed alone>...' [V=<view that rides it>]"; exit 1; }
+	@tools/source-commit.sh > /dev/null
+define packed_alone
+.PHONY: wasm-program/$1
+wasm-program/$1:
+	@mkdir -p $(WASM_OUT)/program
+	+@$$(if $$(filter-out $$(call riders,$1),$V),echo "$V is not a view that rides $1"; exit 1,$$(PACK_ALONE) $2 $(WASM_OUT)/program/$1.wasm)
+endef
+$(foreach p,$(filter $(ALL_PROGRAMS),$P),$(eval $(call packed_alone,$p,$$(addprefix --view crates/app/,$$(call packed_view,$p)) $(call program_home,$p))))
+$(foreach v,$(filter $(VIEWS_ALONE),$P),$(eval $(call packed_alone,$v,--alone crates/app/$v)))
 
 ## builds every program and view twice, the second time into a target
 ## directory of its own, and requires the same sha256 for every artifact and no path of
@@ -292,8 +300,7 @@ wasm-views: $(addprefix wasm-views/,$(VIEWS))
 # link builds once for all of them; the views in HOST_RANDOM build in a second invocation, in a
 # target dir of its own, since one invocation has one RUSTFLAGS. Each builds all of its views
 # whichever of them VIEWS names, and does not run where it names none, and `make dev` builds the
-# same package sets, so a view's bytes are the same whether it ships alone, in a founding or out of
-# the edit loop.
+# same package sets, so a view's bytes are the same in a founding and out of the edit loop.
 # Cargo unifies the features the views turn on in a crate they share, and each of those features
 # only adds items; no crate links a view, so a view's wasm carries only its own `export_view!`.
 # Views never share the programs' invocation: a view turns on features of program crates
