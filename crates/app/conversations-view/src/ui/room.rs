@@ -188,17 +188,15 @@ fn foot(
         return super::full::in_column(chat, under_way);
     }
     let compose = compose(chat, room, under_way.is_some(), cx, theme, ladder);
+    let foot = div().id("chat-room-foot");
     let foot = match under_way {
         Some(under_way) => {
-            let foot = div().id("chat-room-foot").bg(theme.background);
-            keeps_the_pointer(chat, foot, Pane::Timeline, cx)
-                .child(under_way)
-                .child(compose)
-                .into_any_element()
+            let foot = foot.bg(theme.background);
+            keeps_the_pointer(chat, foot, Pane::Timeline, cx).child(under_way)
         }
-        None => compose,
+        None => foot,
     };
-    super::full::in_column(chat, foot)
+    super::full::in_column(chat, foot.child(compose).into_any_element())
 }
 
 fn compose(

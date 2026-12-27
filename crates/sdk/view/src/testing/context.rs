@@ -97,6 +97,7 @@ pub struct TestAppContext {
     globals: crate::context::Globals,
     ticks: u64,
     fields: HashMap<Vec<wire::ElementIdWire>, HostField>,
+    typed_in: Option<TypedIn>,
     text_revision: u64,
     viewport: Option<(f32, f32)>,
     rem: Option<f32>,
@@ -110,6 +111,29 @@ pub struct TestAppContext {
     keys_unsaid: bool,
     input_clock: std::time::Duration,
     pub(super) fits: Option<(f32, crate::design::Ladder)>,
+}
+
+/// The field that has the keyboard, by the document it shows.
+struct TypedIn {
+    path: Vec<wire::ElementIdWire>,
+    document: u64,
+}
+
+impl TypedIn {
+    fn assert_stays(&self, root: &Node) {
+        let shows_it = |node: &Node| matches!(node, Node::Field { generation, .. } if *generation == self.document);
+        let now = super::chain(root, &mut |chain| shows_it(chain.last().unwrap()));
+        let Some(now) = now.map(|chain| super::authored_path(&chain)) else {
+            return;
+        };
+        panic!(
+            "the field that had the keyboard at {:?} stands at {now:?} now, and the host knows a \
+             field by the ids it stands within: whoever was typing lost the keyboard, the caret and \
+             the syllable under way. Draw the same ids around it in every frame, and give none to \
+             what comes and goes around it (README, \"What is gpui and what is ours\")",
+            self.path
+        );
+    }
 }
 
 struct HostField {
@@ -270,6 +294,7 @@ impl TestAppContext {
         self.driver = Some(driver);
         self.frame = Frame::default();
         self.tree = None;
+        self.typed_in = self.typing_in();
         self.fields.clear();
         self.sensors.clear();
         self.dialog_openers.clear();
@@ -444,6 +469,7 @@ impl TestAppContext {
         let faint = driver.app_mut().global::<crate::Theme>().faint;
         self.ticks += 1;
         let host = driver.host();
+        let typed_in = self.typing_in().or(self.typed_in.take());
         let dialog_with_focus =
             (self.tree.as_ref()).and_then(|root| focus::trap(root, self.focus.as_ref()));
         let stood = match (&self.tree, &self.focus) {
@@ -504,7 +530,7 @@ impl TestAppContext {
             encode,
             whole,
         };
-        self.move_focus(&frame, dialog_with_focus, &stood);
+        self.move_focus(&frame, dialog_with_focus, &stood, typed_in);
         let mut told = self.adopt();
         told.extend(self.replace(&frame));
         told.extend(self.focus_told());
@@ -512,6 +538,14 @@ impl TestAppContext {
         self.host.owe(told);
         self.frame = frame;
         report
+    }
+    fn typing_in(&self) -> Option<TypedIn> {
+        let Some(Focus::Path(path)) = &self.focus else {
+            return None;
+        };
+        let document = self.fields.get(path)?.generation;
+        let path = path.clone();
+        Some(TypedIn { path, document })
     }
     fn adopt(&mut self) -> Vec<Event> {
         let mut shown = Vec::new();
@@ -594,6 +628,7 @@ impl TestAppContext {
         frame: &Frame,
         dialog_with_focus: Option<Vec<wire::ElementIdWire>>,
         stood: &[focus::Stand],
+        typed_in: Option<TypedIn>,
     ) {
         let Some(root) = self.tree.as_ref() else {
             return;
@@ -634,6 +669,10 @@ impl TestAppContext {
             }
         }
         if let Some(lost) = self.focus.take_if(|focus| focus.chain(root).is_none()) {
+            let is_the_lost = |field: &TypedIn| lost == Focus::Path(field.path.clone());
+            if let Some(field) = typed_in.filter(is_the_lost) {
+                field.assert_stays(root);
+            }
             let heir = focus::left_to(stood, &lost, root, &self.styles);
             self.focus = heir.filter(|heir| self.by_key || !heir.is_field(root));
         }

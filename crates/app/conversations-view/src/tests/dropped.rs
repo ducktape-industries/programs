@@ -10,7 +10,7 @@ use conversations::Posting;
 use view::methods::Picked;
 use view::wire::Node;
 
-fn with_a_reply() -> Talk {
+pub(super) fn with_a_reply() -> Talk {
     let talk = Talk::new();
     talk.replies.borrow_mut().push(MsgRow {
         thread: Some(2),

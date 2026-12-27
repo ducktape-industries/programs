@@ -77,7 +77,6 @@ impl Conversation {
                 });
         });
         div()
-            .id("chat-close-row")
             .flex()
             .flex_none()
             .items_center()

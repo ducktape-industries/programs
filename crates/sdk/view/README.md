@@ -486,7 +486,12 @@ the present shape, so a view runs on an app from before the change with nothing 
   for a view by that path (a list's scroll, a field's text and selection,
   focus), so a list's id is what brings the state in its rows back when the
   view is instantiated again, and what a widget target is named through
-  (`focus_path(["thread", "rows", key, "edit"])`). It keeps a list's scroll
+  (`focus_path(["thread", "rows", key, "edit"])`). An id that comes or goes
+  around a field makes it another field: whoever was typing in it loses the
+  keyboard, the caret and the syllable under way, as someone else's news moves
+  the screen. So the ids around a field are the same in every frame that draws
+  it, the first frame of new code too, and what comes and goes around it has
+  none: a node without an id is no part of a path. The host keeps a list's scroll
   while each frame draws the list under that path, and makes the list anew
   once it moves to another path or comes back after a frame without it. A
   `ListState` knows the row at its top, through each `splice` too, whether or
@@ -2469,7 +2474,9 @@ and ⌘⇧Z where the keyboard is: a field takes back the newest step of its own
 does (letters that run on are one step, a `replace` is one, others' words are none, a new generation
 has none), and with none left the key goes to the elements around it; a
 field drawn from a `TextField` made in `render` is a new generation every
-frame, and loses what is typed. The view opens in a pane the size the
+frame, and loses what is typed. A field that has the keyboard and stands at
+another path in the next frame, a `restore`'s first too, fails the test: the
+host makes it a new one ("What is gpui and what is ours"). The view opens in a pane the size the
 app gives a new window (`testing::VIEWPORT`; `simulate_resize` moves it,
 before or after the open), measures it with `cx.measure`, and reads its
 root as `Window::rem_size()` (13 until `simulate_rem_size(px)`), and a

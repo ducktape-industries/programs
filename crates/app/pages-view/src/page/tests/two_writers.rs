@@ -612,7 +612,7 @@ fn a_mention_someone_wrote_in_my_block_stays_one_as_i_go_on() {
 }
 
 #[test]
-fn a_table_line_put_above_the_one_i_type_in_leaves_my_keys_in_my_cell() {
+fn the_lines_that_come_and_go_above_the_one_i_type_in_leave_my_keys_in_my_cell() {
     let line = |id: BlockId, after, words: [&str; 2]| {
         vec![
             put(id, Some(9), after, Kind::Row, ""),
@@ -620,25 +620,38 @@ fn a_table_line_put_above_the_one_i_type_in_leaves_my_keys_in_my_cell() {
             put(id + 2, Some(id), Some(id + 1), Kind::Cell, words[1]),
         ]
     };
-    let table = Kind::Table {
-        aligns: vec![String::new(); 2],
-    };
-    let mut blocks = vec![put(9, None, None, table, "")];
-    blocks.extend(line(10, None, ["What", "When"]));
-    blocks.extend(line(20, Some(10), ["tea", "four"]));
-    let net = Net::holding(blocks);
-    let mut desks = Desk::both(&net);
-    let [ada, _] = &mut desks;
-    ada.types(21, "tea and");
-    ada.cx.simulate_focus(&field_id(21));
-    net.edits(BO, line(30, Some(10), ["lunch", "one"]));
-    ada.hears();
-    assert_eq!(ada.types_in(), Some(field_id(21).as_str()));
-    ada.types(21, "tea and cake");
-    settle(&net, &mut desks);
-    let tree = net.tree();
-    let words = |id: BlockId| tree.nodes()[&id].text.as_str();
-    assert_eq!([21, 31, 32].map(words), ["tea and cake", "lunch", "one"]);
+    let lunch = |after| line(30, after, ["lunch", "one"]);
+    let takes_the_first_away = vec![BlockEdit::Remove { block: 10 }];
+    for (mine, bo) in [
+        (21, lunch(Some(10))),
+        (11, lunch(None)),
+        (21, takes_the_first_away),
+    ] {
+        let table = Kind::Table {
+            aligns: vec![String::new(); 2],
+        };
+        let mut blocks = vec![put(9, None, None, table, "")];
+        blocks.extend(line(10, None, ["What", "When"]));
+        blocks.extend(line(20, Some(10), ["tea", "four"]));
+        let net = Net::holding(blocks);
+        let mut desks = Desk::both(&net);
+        let [ada, _] = &mut desks;
+        ada.types(mine, "tea and");
+        ada.cx.simulate_focus(&field_id(mine));
+        net.edits(BO, bo.clone());
+        ada.hears();
+        assert_eq!(
+            ada.types_in(),
+            Some(field_id(mine).as_str()),
+            "{mine}: {bo:?}"
+        );
+        ada.types(mine, "tea and cake");
+        settle(&net, &mut desks);
+        let tree = net.tree();
+        assert_eq!(tree.nodes()[&mine].text, "tea and cake", "{bo:?}");
+        let has_lunch = tree.nodes().contains_key(&31);
+        assert_eq!(has_lunch, bo.len() > 1, "{bo:?}");
+    }
 }
 
 #[test]

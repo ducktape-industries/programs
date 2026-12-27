@@ -81,7 +81,7 @@ fn a_drag_takes_every_block_it_goes_over_those_with_no_words_among_them() {
     let whole = [FIRST, DIVIDER, TABLE, TOGGLE, INSIDE, EMBED, LAST];
     for (key, taken) in [
         (row(DIVIDER), 2),
-        (row(TABLE), 3),
+        ("pages-row-7-8".to_owned(), 3),
         (field_id(CELL), 3),
         (field_id(TOGGLE), 4),
         (field_id(INSIDE), 5),

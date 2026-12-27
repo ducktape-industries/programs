@@ -17,7 +17,7 @@ use view::testing::drawn_px;
 use view::wire::Node;
 use view::wire::gpui::{AlignItems, Rgba};
 
-const IN_THE_ROOM: &str = "chat-under-way-Timeline";
+pub(super) const IN_THE_ROOM: &str = "chat-under-way-Timeline";
 pub(super) const IN_THE_THREAD: &str = "chat-under-way-Thread(2)";
 
 pub(super) fn page_wide() -> String {
@@ -55,7 +55,7 @@ pub(super) fn drawn(
     (cx, view)
 }
 
-fn framed(cx: &mut TestAppContext, given: &Given) {
+pub(super) fn framed(cx: &mut TestAppContext, given: &Given) {
     cx.host().stream::<FramingGiven>().send(Framing {
         given: conversations::frame::encode(given),
         hears: false,

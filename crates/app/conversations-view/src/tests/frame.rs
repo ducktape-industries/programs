@@ -1050,6 +1050,12 @@ fn only_the_input_and_not_the_list_shares_a_row_with_close() {
     fn has_box(node: &view::wire::Node) -> bool {
         node.key().is_some_and(|key| key.ends_with("/box")) || node.children().iter().any(has_box)
     }
+    fn ends_in_close(node: &view::wire::Node) -> Option<&view::wire::Node> {
+        let last = node.children().last()?.key();
+        let is_the_row = last == Some("chat-frame-close");
+        let within = || node.children().iter().find_map(ends_in_close);
+        is_the_row.then_some(node).or_else(within)
+    }
     let mut centered = div().items_center();
     for touch in [false, true] {
         for count in [0, 1, 4] {
@@ -1064,16 +1070,15 @@ fn only_the_input_and_not_the_list_shares_a_row_with_close() {
             for layout in [FrameLayout::Fit, FrameLayout::Fill] {
                 close_only(&mut cx, layout);
                 assert!(!view.read(|chat| chat.reads.hears));
-                let [input, button] = cx.node("chat-close-row").children() else {
+                let row = ends_in_close(cx.root()).expect("a row that ends in its close button");
+                let [input, button] = row.children() else {
                     panic!("only the field and its close button");
                 };
                 assert!(has_box(input));
                 assert!(first_list(input).is_none());
                 assert_eq!(button.key(), Some("chat-frame-close"));
-                assert_eq!(
-                    cx.style("chat-close-row").align_items,
-                    centered.style().align_items
-                );
+                let drawn = &cx.styles()[row.style().expect("the row's look")];
+                assert_eq!(drawn.align_items, centered.style().align_items);
                 let action = cx.interactivity("chat-frame-close");
                 assert_eq!(action.aria.label.as_deref(), Some("Close"));
                 assert!(action.focusable);

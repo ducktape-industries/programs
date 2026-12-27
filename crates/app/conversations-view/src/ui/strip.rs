@@ -241,9 +241,10 @@ fn line(chat: &Conversation, pane: Pane, theme: &Theme, ladder: &Ladder) -> Div 
 }
 
 fn press(id: String, ladder: &Ladder) -> Stateful<Div> {
-    design::hit(id, ladder.hit, LINE, px(0.), ladder)
+    let press = design::hit(id, ladder.hit, LINE, px(0.), ladder)
         .role(Role::Button)
-        .focusable()
+        .focusable();
+    design::pressed_row(press, ladder)
 }
 
 fn folded(

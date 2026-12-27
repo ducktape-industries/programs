@@ -7,7 +7,11 @@ const HISTORY: &str = "pages-history";
 const HISTORY_CLOSE: &str = "pages-history-close";
 
 fn called(cx: &TestAppContext, block: u64) -> String {
-    let row = cx.interactivity(&format!("pages-row-{block}"));
+    named(cx, &format!("pages-row-{block}"))
+}
+
+fn named(cx: &TestAppContext, row: &str) -> String {
+    let row = cx.interactivity(row);
     let name = row.aria.label.as_ref().expect("a block's row is named");
     name.to_string()
 }
@@ -155,7 +159,8 @@ fn a_tables_cells_say_their_row_and_column_and_the_arrows_go_through_it() {
     let cell = |line, column| cell_of(2, line, column);
     assert_eq!(typed_in(&cx, &cell(0, 1)), "Head of column 2");
     assert_eq!(typed_in(&cx, &cell(1, 1)), "What, row 2");
-    assert_eq!(called(&cx, 6), "Table, row 1 of 2");
+    let head = "pages-row-6-7";
+    assert_eq!(named(&cx, head), "Table, row 1 of 2");
     cx.simulate_focus(&field_id(5));
     for (from, key, to) in [
         (field_id(5), "down", cell(0, 0)),
@@ -170,8 +175,8 @@ fn a_tables_cells_say_their_row_and_column_and_the_arrows_go_through_it() {
     cx.simulate_focus(&cell(1, 1));
     cx.simulate_field_key(&cell(1, 1), "escape");
     cx.run_until_parked();
-    assert!(led(&cx, 6));
-    assert_eq!(called(&cx, 6), "Table");
+    assert!(cx.interactivity(head).aria.active_descendant);
+    assert_eq!(named(&cx, head), "Table");
 }
 
 #[test]

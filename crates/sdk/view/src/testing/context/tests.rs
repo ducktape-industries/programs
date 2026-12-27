@@ -1,3 +1,4 @@
+mod fields_stay;
 mod keys_left;
 mod press_cancel;
 mod press_kept;

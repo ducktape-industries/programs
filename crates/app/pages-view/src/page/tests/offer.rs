@@ -52,6 +52,15 @@ fn new_page(
     access: Access,
     askable: Option<(u64, &'static str)>,
 ) -> (TestAppContext, Entity<Pages>) {
+    new_page_in((1600., 1000.), false, access, askable)
+}
+
+fn new_page_in(
+    (width, height): (f32, f32),
+    touch: bool,
+    access: Access,
+    askable: Option<(u64, &'static str)>,
+) -> (TestAppContext, Entity<Pages>) {
     let mut cx = TestAppContext::new();
     answer(&cx, Rc::new(Cell::new(true)));
     let host = cx.host();
@@ -81,7 +90,8 @@ fn new_page(
     });
     host.never::<Says>();
     let pages = cx.open::<Pages>();
-    cx.simulate_resize(1600., 1000.);
+    cx.simulate_touch(touch);
+    cx.simulate_resize(width, height);
     cx.run_until_parked();
     cx.update(&pages, |view, _, cx| {
         view.me = Some(ME);
@@ -126,10 +136,7 @@ fn given(cx: &TestAppContext) -> Given {
 #[test]
 fn a_job_pressed_is_said_on_the_page_once_and_discussion_opens_as_it_lands() {
     for (width, touch) in [(1600., false), (390., true)] {
-        let (mut cx, pages) = new_page(Access::OPEN, ADA);
-        cx.simulate_touch(touch);
-        cx.simulate_resize(width, 1000.);
-        cx.run_until_parked();
+        let (mut cx, pages) = new_page_in((width, 1000.), touch, Access::OPEN, ADA);
         assert!(cx.has_text("Or ask ada to write it"), "{:?}", cx.texts());
         cx.simulate_click(MORNING);
         cx.run_until_parked();
@@ -336,10 +343,7 @@ fn a_page_just_made_has_the_keys_in_its_empty_title_and_enter_goes_on_under_it()
 /// A title goes up from the row it was pressed on: a page just made was pressed on none.
 #[test]
 fn the_title_of_a_page_just_made_on_a_phone_comes_from_no_row_of_the_list() {
-    let (mut cx, pages) = new_page(Access::OPEN, ADA);
-    cx.simulate_touch(true);
-    cx.simulate_resize(390., 844.);
-    cx.run_until_parked();
+    let (mut cx, pages) = new_page_in((390., 844.), true, Access::OPEN, ADA);
     let comes_from_a_row =
         |cx: &TestAppContext, page: PageId| cx.find(&format!("pages-{page}-title")).is_some();
     assert!(cx.find("pages-page").is_some());

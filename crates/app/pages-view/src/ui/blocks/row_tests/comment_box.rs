@@ -242,8 +242,8 @@ fn the_comments_of_a_table_open_under_its_last_line_and_leave_its_rows_together(
     cx.simulate_range("pages-rows", 0..5);
     cx.simulate_press("pages-row-6-comments");
     let has_the_box = |line: &str| drawn_deferred(cx.node(line), false, "pages-bubble-6").is_some();
-    assert!(!has_the_box("pages-row-6-whole"));
-    assert!(has_the_box("pages-row-6-line-10"));
+    assert!(!has_the_box("pages-row-6-7-whole"));
+    assert!(has_the_box("pages-row-6-10-whole"));
 }
 
 #[test]

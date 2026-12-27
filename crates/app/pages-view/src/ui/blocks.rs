@@ -254,19 +254,25 @@ fn drawn_line(view: &Pages, line: Line, marks: &Marks, cx: Cx, k: &Kit) -> AnyEl
     let Some(row) = row else {
         return div().into_any_element();
     };
-    let (part, drawn) = match at {
-        0 => ("whole".to_owned(), block(view, row, 0, marks, cx, k)),
-        at => {
-            let drawn = table_line_row(view, row, (at, 0), marks, cx, k);
-            (format!("line-{}", row.line_id(at)), drawn)
-        }
+    let drawn = match at {
+        0 => block(view, row, 0, marks, cx, k),
+        at => table_line_row(view, row, (at, 0), marks, cx, k),
     };
     div()
-        .id(ElementId::Name(
-            format!("pages-row-{}-{part}", row.id).into(),
-        ))
+        .id(named_by_line(row, at, "-whole"))
         .child(drawn)
         .into_any_element()
+}
+
+/// The id of what is drawn around the words of a row's line. Each line of a table goes by its own id,
+/// the first one too: a cell stands within the same ids whichever lines come and go above it, so
+/// whoever types in it keeps the keyboard.
+fn named_by_line(row: &Row, at: usize, part: &str) -> ElementId {
+    let named = match row.lines.get(at) {
+        Some(line) => format!("pages-row-{}-{}{part}", row.id, line.id),
+        None => format!("pages-row-{}{part}", row.id),
+    };
+    ElementId::Name(named.into())
 }
 
 fn words_w(view: &Pages, k: &Kit) -> view::Rems {
@@ -500,7 +506,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         view.keys_came_to_row(id, *within, cx)
     });
     let mut line = div()
-        .id(ElementId::Name(format!("pages-row-{id}").into()))
+        .id(named_by_line(row, 0, ""))
         .on_focus_within(came)
         .relative()
         .flex()
@@ -613,7 +619,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         line = line.child(super::popup_by(Stands::Over, clear, chip));
     }
     let lane = k.lane.and_then(|_| lane(view, id, marks, cx, k));
-    let line = band(view, format!("pages-row-{id}-band"), line, lane, k).into_any_element();
+    let line = band(view, named_by_line(row, 0, "-band"), line, lane, k).into_any_element();
     let line = match row.line_id(0) == row.foot() {
         true => over_its_box(view, row, (line, depth), marks, cx, k),
         false => line,
@@ -899,7 +905,7 @@ fn offers_comment(view: &Pages, id: u64, k: &Kit) -> bool {
 
 fn band(
     view: &Pages,
-    key: String,
+    id: ElementId,
     line: Stateful<Div>,
     lane: Option<Stateful<Div>>,
     k: &Kit,
@@ -909,7 +915,7 @@ fn band(
         None => line.flex_1().min_w_0(),
     };
     div()
-        .id(ElementId::Name(key.into()))
+        .id(id)
         .group(BAND)
         .flex()
         .items_start()
@@ -1104,9 +1110,7 @@ fn drawn_words(view: &Pages, row: &Row, stood: Stood, ground: Hsla, cx: Cx, k: &
     };
     let drop = drop_to_the_mark(&row.block.kind, &k.ladder);
     div()
-        .id(ElementId::Name(
-            format!("pages-row-{}-words", row.id).into(),
-        ))
+        .id(named_by_line(row, 0, "-words"))
         .flex_1()
         .min_w_0()
         .when_some(drop, |words, drop| words.pt(drop))
@@ -1781,7 +1785,7 @@ fn table_line_row(
     let has_caret = line_holds_caret(view, row, line);
     let edited = view.told(k).and_then(|fresh| fresh.edited(row, line));
     let at = div()
-        .id(ElementId::Name(format!("pages-row-{id}-{line_id}").into()))
+        .id(named_by_line(row, line, ""))
         .relative()
         .flex()
         .items_start()
@@ -1798,12 +1802,18 @@ fn table_line_row(
         .capture_any_mouse_down(pressed)
         .capture_any_mouse_up(up)
         .children(edited.map(|edited| fresh::light(edited, &theme)))
-        .child(div().flex_1().min_w_0().child(drawn))
+        .child(
+            div()
+                .id(named_by_line(row, line, "-words"))
+                .flex_1()
+                .min_w_0()
+                .child(drawn),
+        )
         .children(room)
         .children(reveal)
         .children(here)
         .children(edited.map(|edited| fresh::name_tag(view, edited, people, k)));
-    let at = band(view, format!("pages-row-{id}-{line_id}-band"), at, None, k).into_any_element();
+    let at = band(view, named_by_line(row, line, "-band"), at, None, k).into_any_element();
     match line_id == row.foot() {
         true => over_its_box(view, row, (at, depth), marks, cx, k),
         false => at,
@@ -2891,7 +2901,7 @@ mod row_tests {
             });
             cx.run_until_parked();
             let words = Some(words_in(column).into());
-            for line in ["pages-row-5", "pages-row-6", "pages-row-6-10"] {
+            for line in ["pages-row-5", "pages-row-6-7", "pages-row-6-10"] {
                 assert_eq!(cx.style(line).size.width, words, "{line} wide {wide}");
             }
         }
@@ -3926,7 +3936,7 @@ mod row_tests {
     #[test]
     fn under_a_pointer_every_blocks_comment_is_laid_out_and_the_pointer_only_shows_it() {
         let mut cx = embed_and_table(2000., false);
-        for id in [5, 6] {
+        for (id, band) in [(5, "pages-row-5-band"), (6, "pages-row-6-7-band")] {
             let comment = format!("pages-row-{id}-comment");
             assert!(
                 cx.find(&format!("pages-row-{id}-lane")).is_some(),
@@ -3947,10 +3957,9 @@ mod row_tests {
                 Some((super::BAND.to_owned(), Some(1.))),
                 "and its band's"
             );
-            let band = format!("pages-row-{id}-band");
-            assert_eq!(cx.interactivity(&band).group.as_deref(), Some(super::BAND));
+            assert_eq!(cx.interactivity(band).group.as_deref(), Some(super::BAND));
             let lane = format!("pages-row-{id}-lane");
-            assert!(holds(&cx, &band, &lane), "over the lane");
+            assert!(holds(&cx, band, &lane), "over the lane");
         }
         cx.simulate_click("pages-row-5-comment");
         cx.run_until_parked();
@@ -3992,7 +4001,7 @@ mod row_tests {
         assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
         for width in [390., 800.] {
             let mut cx = embed_and_table(width, true);
-            cx.simulate_mouse_down("pages-row-6", MouseDownEvent::default());
+            cx.simulate_mouse_down("pages-row-6-7", MouseDownEvent::default());
             cx.run_until_parked();
             assert!(cx.find("pages-row-6-comment").is_none(), "nor a table");
         }
@@ -4003,7 +4012,7 @@ mod row_tests {
         for (width, block, hears) in [
             (390., 5, "pages-grip-5"),
             (1000., 5, "pages-grip-5"),
-            (1000., 6, "pages-row-6"),
+            (1000., 6, "pages-row-6-7"),
         ] {
             let mut cx = embed_and_table(width, true);
             cx.simulate_mouse_down(hears, MouseDownEvent::default());
@@ -4373,7 +4382,7 @@ mod row_tests {
         turns_now(&mut cx, &pages, harness::ToolKind::Looks);
         let stands_in =
             |cx: &TestAppContext, line: &str, key: &str| drawn_deferred(cx.node(line), false, key);
-        let (head, foot) = ("pages-row-6-whole", "pages-row-6-line-10");
+        let (head, foot) = ("pages-row-6-7-whole", "pages-row-6-10-whole");
         assert!(stands_in(&cx, head, "pages-row-6-read").is_some());
         assert!(stands_in(&cx, foot, "pages-row-6-working").is_some());
         assert!(stands_in(&cx, head, "pages-row-6-working").is_none());

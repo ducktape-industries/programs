@@ -42,6 +42,7 @@ mod heard_news;
 mod hearing;
 mod held;
 mod in_place;
+mod keeps_the_keys;
 mod kept_drafts;
 mod latest;
 mod lifted;
