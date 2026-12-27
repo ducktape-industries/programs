@@ -2,7 +2,7 @@
 //! read as they are stored"): whatever fills the role keeps them at these keys in these shapes.
 //! Every other row of halo's is its own to move.
 use abi::BlobId;
-use store::{Item, Map, Shrunk};
+use store::{Item, Map, Set, Shrunk};
 
 use crate::{Capability, Coordinators, Grants, Node, PlacementId, Terms};
 
@@ -16,3 +16,4 @@ pub const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> = Map::new(abi::role::halo::OWNER_GRANTS);
 pub const UNRUNNABLE: Map<(Vec<u8>, PlacementId), (BlobId, String)> = Map::new("unrunnable/");
 pub const TERMS: Map<PlacementId, Shrunk<Terms>> = Map::new("t/");
+pub const OPEN_SLOTS: Set<(String, PlacementId)> = Set::new("open-slots/");

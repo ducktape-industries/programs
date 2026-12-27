@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 # The vault a node places as secrets: the values owners seal to it kept in its folder, admitted
-# deliveries sealed to their device, and what it holds handed to a newer vault on the lane
+# deliveries sealed to their device, and what it holds handed to the next vault on the lane
 # ducktape-industries/secrets/vault.
 
 [dependencies]

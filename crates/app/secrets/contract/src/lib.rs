@@ -306,10 +306,10 @@ pub enum Query {
         page: PageRequest,
     } = 3,
     #[ask(Reply::Vault(Option<Vec<u8>>))]
-    #[tool_query(description = "The vault: the node key of the secrets slot with the highest slot id in halo, where values are stored; null when no node runs one.", example = crate::examples::vault)]
+    #[tool_query(description = "The vault: the node key of the secrets slot with the highest slot id in halo among those whose terms take everyone's calls, where values are stored; null when there is none. It stays the vault while its node is off or cannot run it. A slot its node's owner placed takes the owner's calls alone, so it is no vault until the validators' vote or secrets' placers open it.", example = crate::examples::vault)]
     Vault = 5,
     #[ask(Reply::Holder(Option<Vec<u8>>))]
-    #[tool_query(description = "The node key of the vault slot that holds one secret's value; null when none does, or its node runs no secrets slot any more.", example = crate::examples::holder)]
+    #[tool_query(description = "The node key of the vault slot that holds one secret's value; null when none does, or halo places no secrets slot on its node any more.", example = crate::examples::holder)]
     Holder { owner: AccountNumber, name: String } = 6,
     #[ask(Reply::HeldBy(PageResponse<SecretRef>))]
     #[tool_query(description = "A page of the secrets one node holds the values of.", example = crate::examples::held_by)]

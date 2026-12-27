@@ -606,6 +606,112 @@ fn on_an_attached_node_the_placers_rule_a_slots_terms_and_a_second_place_keeps_i
     assert_eq!(terms(&chain, 0), None);
 }
 
+fn open_slot(chain: &MockChain, program: &str) -> Option<PlacementId> {
+    let asked = Query::OpenSlot {
+        program: program.into(),
+    };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::OpenSlot(slot) => slot.map(|slot| slot.id),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_programs_open_slot_is_its_newest_that_takes_everyones_calls_whatever_moves_which_that_is() {
+    let chain = placed();
+    for node in [20, 21, 22] {
+        hosted(&chain, node);
+    }
+    assert_eq!(open_slot(&chain, "compute"), None);
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
+    assert_eq!(open_slot(&chain, "compute"), Some(0));
+    place(&chain, OPERATOR_KEY, 21, "compute").unwrap();
+    assert_eq!(terms(&chain, 1), Some(owners_terms(21, OPERATOR)));
+    assert_eq!(open_slot(&chain, "compute"), Some(0));
+    place(&chain, DEPLOYER, 22, "egress").unwrap();
+    assert_eq!(open_slot(&chain, "compute"), Some(0));
+    assert_eq!(open_slot(&chain, "egress"), Some(2));
+    rule(&chain, DEPLOYER, 1, None).unwrap();
+    assert_eq!(open_slot(&chain, "compute"), Some(1));
+    let labelled = Terms {
+        labels: vec!["host=a".into()],
+        ..Terms::default()
+    };
+    let some_callers = Terms {
+        callers: Some(vec![15, 66]),
+        ..Terms::default()
+    };
+    let named_wants_alone = Terms {
+        reserved: true,
+        ..labelled.clone()
+    };
+    for narrow in [some_callers, named_wants_alone] {
+        rule(&chain, DEPLOYER, 1, Some(narrow)).unwrap();
+        assert_eq!(open_slot(&chain, "compute"), Some(0));
+        rule(&chain, DEPLOYER, 1, Some(labelled.clone())).unwrap();
+        assert_eq!(open_slot(&chain, "compute"), Some(1));
+    }
+    attach(&chain, OPERATOR_KEY, 21, false).unwrap();
+    assert_eq!(open_slot(&chain, "compute"), Some(0));
+    let unplace = Op::Unplace { id: 0 };
+    chain.submit(as_key(DEPLOYER), PROGRAM, &unplace).unwrap();
+    assert_eq!(open_slot(&chain, "compute"), None);
+}
+
+#[test]
+fn a_slot_its_node_cannot_run_is_still_placed_there_and_still_the_open_one_until_taken_away() {
+    let chain = placed();
+    for node in [20, 21] {
+        hosted(&chain, node);
+        place(&chain, DEPLOYER, node, "compute").unwrap();
+    }
+    let placed_on = |node| {
+        let asked = Query::PlacedSlot {
+            program: "compute".into(),
+            node: key(node),
+        };
+        match chain.query(PROGRAM, &asked).unwrap() {
+            Reply::PlacedSlot(slot) => slot.map(|slot| slot.id),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!((placed_on(20), placed_on(21)), (Some(0), Some(1)));
+    describe(&chain, 21, vec![Capability::Process]).unwrap();
+    assert_eq!(placement(&chain, 1), None);
+    assert_eq!(placed_on(21), Some(1));
+    assert_eq!(open_slot(&chain, "compute"), Some(1));
+    let unplace = Op::Unplace { id: 1 };
+    chain.submit(as_key(DEPLOYER), PROGRAM, &unplace).unwrap();
+    assert_eq!(placed_on(21), None);
+    assert_eq!(open_slot(&chain, "compute"), Some(0));
+}
+
+#[test]
+fn an_upgrade_notes_the_open_slots_kept_before_and_no_open_slot_is_answered_until_it_has() {
+    use crate::open_slots::{ALL_NOTED, note_a_page};
+    use halo_contract::tables::OPEN_SLOTS;
+    let chain = placed();
+    for node in [20, 21, 22] {
+        hosted(&chain, node);
+        place(&chain, DEPLOYER, node, "compute").unwrap();
+    }
+    rule(&chain, DEPLOYER, 2, Some(owners_terms(22, OPERATOR))).unwrap();
+    let ctx = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    ALL_NOTED.remove(&ctx);
+    for id in 0..3 {
+        OPEN_SLOTS.remove(&ctx, &("compute".to_owned(), id));
+    }
+    let next = note_a_page(&ctx, None, 1).unwrap();
+    assert!(next.is_some());
+    let asked = Query::OpenSlot {
+        program: "compute".into(),
+    };
+    let early: Result<Reply, Error> = chain.query(PROGRAM, &asked);
+    assert_eq!(early.unwrap_err().code, code::WRONG_STATE);
+    assert_eq!(note_a_page(&ctx, next, 10).unwrap(), None);
+    assert_eq!(open_slot(&chain, "compute"), Some(1));
+}
+
 #[test]
 fn a_grant_a_later_halo_names_is_kept_and_answered_by_its_byte() {
     let chain = placed();
@@ -1305,6 +1411,8 @@ fn a_rename_moves_a_page_of_slots_a_block_and_answers_the_rest_under_the_new_id_
     let every: Vec<Vec<u8>> = hosts.map(key).collect();
     assert_eq!(unmoved(&chain), 1);
     assert_eq!(of_every_node(&chain), every);
+    let newest = Some(u64::from(nodes) - 1);
+    assert_eq!(open_slot(&chain, RENAMED), newest);
     let booked = chain.host(PROGRAM).take_emissions();
     let rest = Op::Follow {
         program: RENAMED.into(),
@@ -1319,6 +1427,8 @@ fn a_rename_moves_a_page_of_slots_a_block_and_answers_the_rest_under_the_new_id_
     chain.submit(as_key(OUTSIDER), PROGRAM, &rest).unwrap();
     assert_eq!(unmoved(&chain), 0);
     assert_eq!(of_every_node(&chain), every);
+    assert_eq!(open_slot(&chain, RENAMED), newest);
+    assert_eq!(open_slot(&chain, "compute"), None);
     assert_eq!(grants_of(&chain, "compute"), None);
 }
 
@@ -1666,6 +1776,9 @@ fn the_rows_node_code_follows_are_kept_at_the_roles_keys() {
     assert!(crate::NODES.key(&key(20)).starts_with(b"n/"));
     assert!(crate::PLACED_FOR.key(&on_the_node).starts_with(b"g/"));
     assert!(crate::TERMS.key(&0u64).starts_with(b"t/"));
+    let open = crate::tables::OPEN_SLOTS.key(&("compute".to_owned(), 0u64));
+    assert!(open.starts_with(b"open-slots/"));
+    assert!(open.starts_with(&crate::open_slots_key("compute")));
     assert!(crate::HEARS.key(&"compute".to_owned()).starts_with(b"e/"));
 }
 

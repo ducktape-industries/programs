@@ -3,6 +3,7 @@
 mod changed;
 mod coordinators;
 mod kept;
+mod open_slots;
 mod placements;
 mod program;
 mod rules;

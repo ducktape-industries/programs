@@ -4,19 +4,20 @@ use std::collections::BTreeMap;
 
 use abi::Refusal;
 use abi::role::halo::{
-    Class, Event, FOLLOW, FollowAsk, LAND, Lane, PLACEMENT, Placement, QUERY, QueryAsk, SECRETS,
-    SUBMIT, SecretAsk, Seeding,
+    Class, Event, FOLLOW, FollowAsk, LAND, LANE as LANE_TARGET, Lane, LaneAsk, PLACEMENT,
+    Placement, QUERY, QueryAsk, SECRETS, SUBMIT, SecretAsk, Seeding,
 };
 use program::awaiting::{Step, resume, start};
 use program::{Called, Error, MockHost, Program, code};
-use secrets::lane::LANE;
+use secrets::lane::{Frames, Handed, Hello, LANE};
 use secrets::{
     AskRow, AskState, For, NodeValue, Op, PageResponse, Query, Reply, To, UNNUMBERED, Untaken,
     ValueRef, ValueStanding, WaitingValue,
 };
 
 use crate::{
-    ASKS_FOLLOWED, DELETING_FOLLOWED, STORED_FOLLOWED, Vault, deliverable, file_of, written,
+    ASKS_FOLLOWED, DELETING_FOLLOWED, SLOTS_FOLLOWED, STORED_FOLLOWED, Vault, deliverable, file_of,
+    written,
 };
 
 const ME: [u8; 32] = [1; 32];
@@ -95,13 +96,16 @@ fn a_run_that_ended_refused_hands_back_the_rows_it_wrote() {
 
 #[derive(Default)]
 struct World {
+    vault: Option<Vec<u8>>,
     waiting: Vec<WaitingValue>,
     deleting: Vec<ValueRef>,
     asks: Vec<(u64, AskRow)>,
     held: Vec<ValueRef>,
     files: BTreeMap<String, Vec<u8>>,
     landed: Vec<Op>,
-    followed: Vec<u32>,
+    followed: Vec<FollowAsk>,
+    opened_to: Vec<Vec<u8>>,
+    handed: Vec<u8>,
 }
 
 fn page<T>(items: Vec<T>) -> PageResponse<T> {
@@ -125,7 +129,8 @@ impl World {
                 let ask = self.asks.iter().find(|(asked, _)| *asked == id);
                 Reply::Ask(ask.map(|(_, row)| row.clone()))
             }
-            Query::Vault => Reply::Vault(Some(ME.to_vec())),
+            Query::Vault => Reply::Vault(self.vault.clone()),
+            Query::Values { .. } => Reply::Values(page(self.held.clone())),
             Query::MayRead { account, .. } => Reply::MayRead(account != LET_OUT),
             Query::Value { owner, name } => {
                 let held = (self.held.iter())
@@ -171,6 +176,21 @@ impl World {
         }
     }
 
+    fn lane(&mut self, ask: LaneAsk) -> Vec<u8> {
+        match ask {
+            LaneAsk::Open { to, .. } => {
+                self.opened_to.push(to);
+                abi::encode(&7u64)
+            }
+            LaneAsk::Write { bytes, .. } => {
+                self.handed.extend(bytes);
+                Vec::new()
+            }
+            LaneAsk::Finish { .. } => Vec::new(),
+            other => panic!("{other:?}"),
+        }
+    }
+
     fn answered(&mut self, call: &Called) -> Result<Vec<u8>, Error> {
         match call.target.as_str() {
             PLACEMENT => Ok(abi::encode(&Placement {
@@ -193,9 +213,10 @@ impl World {
             SECRETS => self.secret(abi::decode(&call.payload).unwrap()),
             FOLLOW => {
                 let ask: FollowAsk = abi::decode(&call.payload).unwrap();
-                self.followed.push(ask.id);
+                self.followed.push(ask);
                 Ok(Vec::new())
             }
+            LANE_TARGET => Ok(self.lane(abi::decode(&call.payload).unwrap())),
             LAND => {
                 let (_, op): (String, Vec<u8>) = abi::decode(&call.payload).unwrap();
                 self.landed.push(abi::decode(&op).unwrap());
@@ -394,6 +415,59 @@ fn a_first_run_that_ended_refused_is_followed_again() {
     placed.run(Event::Placed { id: 1 }).unwrap();
     assert_eq!(world.followed, placed.followed);
     assert_eq!(world.followed.len(), 5);
+}
+
+#[test]
+fn a_vault_hears_a_slot_placed_or_taken_away_and_one_opened_to_everyone_or_narrowed() {
+    let mut world = World::default();
+    world.run(Event::Placed { id: 1 }).unwrap();
+    let slots = (world.followed.iter())
+        .find(|ask| ask.id == SLOTS_FOLLOWED)
+        .unwrap();
+    assert_eq!(slots.program, halo_contract::PROGRAM);
+    let hears = |row: Vec<u8>| slots.prefixes.iter().any(|prefix| row.starts_with(prefix));
+    let placed = (secrets::PROGRAM.to_owned(), vec![2; 32]);
+    assert!(hears(halo_contract::PLACED_FOR.key(&placed)));
+    let open = (secrets::PROGRAM.to_owned(), 9u64);
+    assert!(hears(halo_contract::tables::OPEN_SLOTS.key(&open)));
+}
+
+fn an_ed25519_key() -> Vec<u8> {
+    let of_one_byte = (2..=u8::MAX).map(|byte| [byte; 32]);
+    let mut keys = of_one_byte.filter(|key| delivery::node_recipient(key).is_ok());
+    keys.next().unwrap().to_vec()
+}
+
+#[test]
+fn a_vault_that_is_none_any_more_keeps_its_values_until_there_is_another_and_hands_them_to_it() {
+    let held = value("github", 5);
+    let mut world = World {
+        vault: None,
+        files: BTreeMap::from([(file_of(&held), b"token".to_vec())]),
+        held: vec![held.clone()],
+        ..World::default()
+    };
+    world.run(changed(SLOTS_FOLLOWED)).unwrap();
+    assert!(world.opened_to.is_empty());
+    assert!(world.landed.is_empty());
+    assert!(world.files.contains_key(&file_of(&held)));
+
+    let next = an_ed25519_key();
+    world.vault = Some(next.clone());
+    world.run(changed(SLOTS_FOLLOWED)).unwrap();
+    assert_eq!(world.opened_to, [next]);
+    let mut frames = Frames::default();
+    frames.push(&world.handed);
+    assert_eq!(frames.frame::<Hello>().unwrap(), Some(Hello::Hand));
+    let handed = Handed {
+        owner: held.owner,
+        name: held.name,
+        value: held.value,
+        sealed: abi::encode(&(secrets::PROGRAM, b"token".to_vec())),
+    };
+    let batch = frames.frame::<Vec<Handed>>().unwrap();
+    assert_eq!(batch, Some(vec![handed]));
+    assert!(world.landed.is_empty());
 }
 
 #[test]

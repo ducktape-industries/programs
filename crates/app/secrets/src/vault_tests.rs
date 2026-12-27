@@ -1,9 +1,10 @@
 //! secrets' vault and asks over a MockHost, with halo and ownership seated as fakes that answer
 //! from one world each test sets: the secrets slots, and policies.
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 
 use ::program::{Env, Error, ExecCtx, MockHost, Program, QueryCtx, code};
-use halo_contract::Placement;
+use halo_contract::Slot;
 
 use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, HELD_VALUE, NEXT_ASK, OPEN_NOTED, STORED_VALUE};
 use crate::*;
@@ -24,6 +25,7 @@ const TABLET: [u8; 32] = [6; 32];
 #[derive(Default)]
 struct World {
     slots: Vec<(String, Vec<u8>, u64)>,
+    not_open: BTreeSet<u64>,
     admitted: Vec<(u64, u64)>,
 }
 
@@ -31,13 +33,11 @@ thread_local! {
     static WORLD: RefCell<World> = RefCell::new(World::default());
 }
 
-fn placement(program: &str, node: &[u8], id: u64) -> Placement {
-    Placement {
-        id,
-        node: node.to_vec(),
-        program: program.into(),
-        code: abi::BlobId::Sha256([0; 32]),
-        grants: Vec::new(),
+fn standing_slot((program, node, id): &(String, Vec<u8>, u64)) -> Slot {
+    Slot {
+        id: *id,
+        node: node.clone(),
+        program: program.clone(),
         folder: None,
         by: 0,
         since: 0,
@@ -59,27 +59,18 @@ impl Program for FakeHalo {
     fn query(_: &QueryCtx, query: halo_contract::Query) -> Result<halo_contract::Reply, Error> {
         use halo_contract::{Query as Q, Reply as R};
         WORLD.with_borrow(|world| match query {
-            Q::SlotsOf { program, .. } => {
-                let mut placements: Vec<Placement> = world
-                    .slots
-                    .iter()
-                    .filter(|slot| slot.0 == program)
-                    .map(|slot| placement(&slot.0, &slot.1, slot.2))
-                    .collect();
-                placements.sort_by(|a, b| a.node.cmp(&b.node));
-                Ok(R::SlotsOf {
-                    height: 0,
-                    placements,
-                    next: None,
-                })
+            Q::OpenSlot { program } => {
+                let open = (world.slots.iter())
+                    .filter(|slot| slot.0 == program && !world.not_open.contains(&slot.2));
+                Ok(R::OpenSlot(
+                    open.max_by_key(|slot| slot.2).map(standing_slot),
+                ))
             }
-            Q::SlotOf { program, node } => Ok(R::SlotOf(
-                world
-                    .slots
-                    .iter()
-                    .find(|slot| (&slot.0, &slot.1) == (&program, &node))
-                    .map(|slot| placement(&slot.0, &slot.1, slot.2)),
-            )),
+            Q::PlacedSlot { program, node } => {
+                let mut on_the_node =
+                    (world.slots.iter()).filter(|slot| (&slot.0, &slot.1) == (&program, &node));
+                Ok(R::PlacedSlot(on_the_node.next().map(standing_slot)))
+            }
             Q::Lane { .. } => Ok(R::Lane(None)),
             other => panic!("{other:?}"),
         })
@@ -147,6 +138,21 @@ impl Program for FakeIdentity {
 fn slot(node: [u8; 32], id: u64) {
     let placed = (PROGRAM.to_owned(), node.to_vec(), id);
     WORLD.with_borrow_mut(|world| world.slots.push(placed));
+}
+
+fn narrowed(id: u64) {
+    WORLD.with_borrow_mut(|world| world.not_open.insert(id));
+}
+
+fn opened_to_everyone(id: u64) {
+    WORLD.with_borrow_mut(|world| world.not_open.remove(&id));
+}
+
+fn the_vault(host: &MockHost) -> Option<Vec<u8>> {
+    match asked(host, Query::Vault) {
+        Reply::Vault(vault) => vault,
+        other => panic!("{other:?}"),
+    }
 }
 
 fn world() -> MockHost {
@@ -729,6 +735,65 @@ fn a_moved_vault_takes_the_value_from_its_holder_and_a_lost_one_waits_again() {
     assert_eq!(holder(&host), None);
     deliver(&host, PHONE).unwrap();
     assert_eq!(state(&host, 0), AskState::WaitingValue);
+}
+
+#[test]
+fn a_slot_not_open_to_everyone_is_no_vault_and_no_value_goes_to_it() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    slot(NEW_VAULT, 8);
+    narrowed(8);
+    assert_eq!(the_vault(&host), Some(VAULT.to_vec()));
+    let sealed_to_it = stored(&host, NEW_VAULT).unwrap_err();
+    assert_eq!(sealed_to_it.code, code::INVALID_INPUT);
+    held(&host, NEW_VAULT, Some(VAULT)).unwrap();
+    assert_eq!(holder(&host), Some(VAULT.to_vec()));
+    assert_eq!(deleting(&host, NEW_VAULT), numbered(1));
+    opened_to_everyone(8);
+    assert_eq!(the_vault(&host), Some(NEW_VAULT.to_vec()));
+    held(&host, NEW_VAULT, Some(VAULT)).unwrap();
+    assert_eq!(holder(&host), Some(NEW_VAULT.to_vec()));
+}
+
+#[test]
+fn where_no_slot_is_open_to_everyone_there_is_no_vault_and_a_value_is_refused_saying_so() {
+    let host = world();
+    github(&host);
+    narrowed(5);
+    assert_eq!(the_vault(&host), None);
+    let refused = stored(&host, VAULT).unwrap_err();
+    assert_eq!(refused.code, code::NOT_FOUND);
+    assert!(refused.message.contains("everyone's calls"), "{refused:?}");
+    opened_to_everyone(5);
+    stored(&host, VAULT).unwrap();
+}
+
+#[test]
+fn a_vault_narrowed_later_answers_with_what_it_holds_until_a_newer_one_takes_it() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    stored(&host, VAULT).unwrap();
+    deliver(&host, PHONE).unwrap();
+    narrowed(5);
+    assert_eq!(the_vault(&host), None);
+    assert_eq!(stored(&host, VAULT).unwrap_err().code, code::NOT_FOUND);
+    held(&host, VAULT, None).unwrap();
+    assert_eq!(standing(&host).held.unwrap().value, 2);
+    assert!(unplaced(&host).is_empty());
+    by(&host, ORTHORY, Op::Approve { id: 0 }).unwrap();
+    let answer = Op::Answer {
+        id: 0,
+        sealed: b"sealed to the phone".to_vec(),
+    };
+    by_node(&host, VAULT, answer).unwrap();
+    slot(NEW_VAULT, 8);
+    held(&host, NEW_VAULT, Some(VAULT)).unwrap();
+    assert_eq!(holder(&host), Some(NEW_VAULT.to_vec()));
+    assert_eq!(deleting(&host, VAULT), [numbered(1), numbered(2)].concat());
 }
 
 #[test]

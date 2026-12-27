@@ -379,6 +379,21 @@ impl Described for Queries {
                 },
             ),
             query(
+                "PlacedSlot",
+                "One program's slot on one node, by node key, whether the node can run it now or not: its id, folder, who placed it and since when; null once it is taken away, or where none was placed. Read it for what a node keeps in its slot, which outlasts a while it cannot run; SlotOf says whether it runs.",
+                Query::PlacedSlot {
+                    program: "ducktape-industries/compute".into(),
+                    node: vec![0x7d; 32],
+                },
+            ),
+            query(
+                "OpenSlot",
+                "The newest of one program's slots that take everyone's calls: the slot with the highest id whose terms take a call from anyone that names no label. A slot the validators' vote or the program's placers place is open to everyone; one its node's owner places is not, until they rule its terms so. Null for none. Read it for the one computer the whole network trusts with something, never for where a program runs now: the slot is answered while its node is off or cannot run the program too, and SlotOf, with the slot's node, says whether it runs there.",
+                Query::OpenSlot {
+                    program: "ducktape-industries/compute".into(),
+                },
+            ),
+            query(
                 "Coordinators",
                 "The coordinators the network's nodes meet at, each a node key and the host:port it takes halo links on over UDP, and the list's sequence, which goes up by one with each change and never goes back.",
                 Query::Coordinators,

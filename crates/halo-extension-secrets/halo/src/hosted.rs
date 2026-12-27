@@ -47,12 +47,12 @@ pub(crate) async fn follow(
     ctx: &Ctx,
     id: u32,
     program: &str,
-    prefix: Vec<u8>,
+    prefixes: Vec<Vec<u8>>,
 ) -> Result<(), Error> {
     let asked = FollowAsk {
         id,
         program: program.to_owned(),
-        prefixes: vec![prefix],
+        prefixes,
     };
     ctx.call_raw(FOLLOW, abi::encode(&asked)).await.map(drop)
 }

@@ -387,39 +387,53 @@ fn account(chain: &MockChain) -> u64 {
     abi::decode(&made).unwrap()
 }
 
-fn owns_the_node(chain: &MockChain, founder: u64) {
-    let register = halo::Op::Register { owner: founder };
+fn by_its_owner(chain: &MockChain, op: &halo::Op) {
     chain
-        .submit(Origin::Signed(NODE.to_vec()), halo::PROGRAM, &register)
-        .unwrap();
-    let claim = halo::Op::Claim {
-        node: NODE.to_vec(),
-    };
-    chain
-        .submit(Origin::Signed(FOUNDER.to_vec()), halo::PROGRAM, &claim)
+        .submit(Origin::Signed(FOUNDER.to_vec()), halo::PROGRAM, op)
         .unwrap();
 }
 
-fn hosting(chain: &MockChain, program: &str) {
-    let attach = halo::Op::Attach {
-        node: NODE.to_vec(),
-        attached: true,
-    };
-    chain
-        .submit(Origin::Signed(FOUNDER.to_vec()), halo::PROGRAM, &attach)
-        .unwrap();
-    let place = halo::Op::PlaceOn {
-        node: NODE.to_vec(),
-        program: program.into(),
-        folder: None,
-    };
+fn by_the_vote(chain: &MockChain, op: &halo::Op) {
     let voted = valset::Op::Vote(valset::Motion::Role {
         role: abi::role::HALO.into(),
-        op: abi::encode(&place),
+        op: abi::encode(op),
     });
     chain
         .submit(Origin::Signed(NODE.to_vec()), valset::PROGRAM, &voted)
         .unwrap();
+}
+
+fn owns_the_node(chain: &MockChain, founder: u64) {
+    owns(chain, NODE, founder);
+}
+
+fn owns(chain: &MockChain, node: [u8; 32], founder: u64) {
+    let register = halo::Op::Register { owner: founder };
+    chain
+        .submit(Origin::Signed(node.to_vec()), halo::PROGRAM, &register)
+        .unwrap();
+    let node = node.to_vec();
+    by_its_owner(chain, &halo::Op::Claim { node });
+}
+
+fn attached(node: [u8; 32]) -> halo::Op {
+    halo::Op::Attach {
+        node: node.to_vec(),
+        attached: true,
+    }
+}
+
+fn placing(node: [u8; 32], program: &str) -> halo::Op {
+    halo::Op::PlaceOn {
+        node: node.to_vec(),
+        program: program.into(),
+        folder: None,
+    }
+}
+
+fn hosting(chain: &MockChain, program: &str) {
+    by_its_owner(chain, &attached(NODE));
+    by_the_vote(chain, &placing(NODE, program));
 }
 
 struct Asking<'a>(&'a MockChain);
@@ -667,6 +681,30 @@ fn a_model_account_and_a_secret_are_taken_on_a_network_just_founded() {
         panic!("HeldBy answers secrets")
     };
     assert_eq!(held.items.len(), 1, "the vault holds the secret");
+}
+
+#[test]
+fn a_computer_whose_owner_runs_secrets_there_is_the_vault_only_once_the_network_opens_it() {
+    const ANOTHER: [u8; 32] = [8; 32];
+    let offers = offers();
+    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
+    let chain = founded(&picked);
+    let founder = account(&chain);
+    owns_the_node(&chain, founder);
+    owns(&chain, ANOTHER, founder);
+    let vault = || asked(&chain, secrets::ask::Vault);
+    hosting(&chain, secrets::PROGRAM);
+    assert_eq!(vault(), Some(NODE.to_vec()));
+    by_its_owner(&chain, &placing(ANOTHER, secrets::PROGRAM));
+    assert_eq!(vault(), Some(NODE.to_vec()));
+    by_its_owner(&chain, &attached(ANOTHER));
+    let its_slot = halo::ask::SlotOf {
+        program: secrets::PROGRAM.into(),
+        node: ANOTHER.to_vec(),
+    };
+    let id = asked(&chain, its_slot).unwrap().id;
+    by_the_vote(&chain, &halo::Op::Terms { id, terms: None });
+    assert_eq!(vault(), Some(ANOTHER.to_vec()));
 }
 
 #[test]

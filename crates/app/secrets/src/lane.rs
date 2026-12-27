@@ -1,4 +1,4 @@
-//! The vault's lane: a vault hands the values it holds to the newer vault over a stream, in frames
+//! The vault's lane: a vault hands the values it holds to the next vault over a stream, in frames
 //! of a big-endian u32 length and the borsh bytes, at most a block's bytes.
 use abi::BLOCK_BYTES;
 use abi::role::halo::{LANE as LANE_TARGET, LaneAsk, StreamId};
@@ -16,11 +16,11 @@ const LENGTH: usize = 4;
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Hello {
-    /// The values a vault hands the newer vault, in frames of `Vec<Handed>` after this one.
+    /// The values a vault hands the next vault, in frames of `Vec<Handed>` after this one.
     Hand = 2,
 }
 
-/// One value a vault hands the newer vault, sealed to that vault's node.
+/// One value a vault hands the next vault, sealed to that vault's node.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Handed {
     pub owner: AccountNumber,

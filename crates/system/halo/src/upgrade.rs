@@ -1,10 +1,11 @@
 //! What an upgrade does before anyone meets the new code: the rows earlier builds kept are brought to
 //! what this one reads, a page a run.
 use ::program::{Error, ExecCtx};
-use halo_contract::tables::OWNER_GRANTS;
+use halo_contract::tables::{OPEN_SLOTS, OWNER_GRANTS};
 use moves::Move;
 
 use crate::Op;
+use crate::open_slots::{ALL_NOTED, all_noted, note_a_page};
 use crate::placements::{
     CHAIN_PLACES, CODES, NODES_SEEDED, PLACED, codes_dropped, owners_seeded, unslotted_taken_away,
 };
@@ -25,6 +26,11 @@ pub(crate) const MOVES: &[Move] = &[
         codes_dropped(ctx, after, PAGE)
     })
     .out_of(&[CODES.prefix()]),
+    Move::new("slots open to everyone", |ctx, after| {
+        note_a_page(ctx, moves::row(after), PAGE)
+    })
+    .refilling(&[OPEN_SLOTS.table()])
+    .whole_at(ALL_NOTED.table(), all_noted),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

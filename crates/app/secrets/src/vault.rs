@@ -3,7 +3,7 @@
 //! ask of its secret along. Each value has a number, so a late word about one never moves another.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
 use awaits_contract::{Ending, Ends as _, WorkEnd};
-use halo_contract::{Placement, Query as Halo, Reply as Halos};
+use halo_contract::{Query as Halo, Reply as Halos};
 
 use crate::ends::Work;
 use crate::following::value_moved;
@@ -20,42 +20,11 @@ use crate::{
 pub const VAULT_LEFT: &str = "the node it was sealed to runs the vault no more";
 pub const NODE_LOST: &str = "the node that kept it lost it";
 
-pub(crate) fn slot_of(
-    ctx: &QueryCtx,
-    program: String,
-    node: Key,
-) -> Result<Option<Placement>, Error> {
-    match ctx.query(halo_contract::PROGRAM, &Halo::SlotOf { program, node })? {
-        Halos::SlotOf(slot) => Ok(slot),
-        _ => Err(invalid("halo answered SlotOf with another reply")),
-    }
-}
-
 pub(crate) fn vault(ctx: &QueryCtx) -> Result<Option<Key>, Error> {
     let program = ctx.env().program.to_string();
-    let mut newest: Option<Placement> = None;
-    let mut after = None;
-    loop {
-        let asked = Halo::SlotsOf {
-            program: program.clone(),
-            after,
-            limit: None,
-        };
-        let Halos::SlotsOf {
-            placements, next, ..
-        } = ctx.query(halo_contract::PROGRAM, &asked)?
-        else {
-            return Err(invalid("halo answered SlotsOf with another reply"));
-        };
-        for slot in placements {
-            if newest.as_ref().is_none_or(|kept| slot.id > kept.id) {
-                newest = Some(slot);
-            }
-        }
-        match next {
-            Some(node) => after = Some(node),
-            None => return Ok(newest.map(|slot| slot.node)),
-        }
+    match ctx.query(halo_contract::PROGRAM, &Halo::OpenSlot { program })? {
+        Halos::OpenSlot(slot) => Ok(slot.map(|slot| slot.node)),
+        _ => Err(invalid("halo answered OpenSlot with another reply")),
     }
 }
 
@@ -63,17 +32,26 @@ pub(crate) fn holder(ctx: &QueryCtx, name: &Name) -> Result<Option<Key>, Error> 
     let Some(node) = HELD.get(ctx, name)? else {
         return Ok(None);
     };
-    let program = ctx.env().program.to_string();
-    Ok(slot_of(ctx, program, node.clone())?.map(|_| node))
+    Ok(placed(ctx, &node)?.then_some(node))
 }
 
 fn the_vault(ctx: &QueryCtx) -> Result<Key, Error> {
-    vault(ctx)?.ok_or_else(|| not_found("no node runs a secrets slot, so there is no vault"))
+    vault(ctx)?.ok_or_else(|| {
+        not_found(
+            "there is no vault: halo has no secrets slot that takes everyone's calls. The validators' vote, or secrets' placers, place one with halo's PlaceOn, or open one that takes only some calls, as a slot its node's owner placed does, with halo's Terms",
+        )
+    })
 }
 
 fn placed(ctx: &QueryCtx, node: &Key) -> Result<bool, Error> {
-    let program = ctx.env().program.to_string();
-    Ok(slot_of(ctx, program, node.clone())?.is_some())
+    let asked = Halo::PlacedSlot {
+        program: ctx.env().program.to_string(),
+        node: node.clone(),
+    };
+    match ctx.query(halo_contract::PROGRAM, &asked)? {
+        Halos::PlacedSlot(slot) => Ok(slot.is_some()),
+        _ => Err(invalid("halo answered PlacedSlot with another reply")),
+    }
 }
 
 fn value_of(ctx: &QueryCtx, name: &Name) -> Result<u64, Error> {
@@ -301,11 +279,10 @@ pub(crate) fn unplaced_holders(
     ctx: &QueryCtx,
     page: &PageRequest,
 ) -> Result<PageResponse<Key>, Error> {
-    let program = ctx.env().program.to_string();
     let mut holders = HOLDERS.range(ctx, page)?;
     let mut unplaced = Vec::new();
     for node in std::mem::take(&mut holders.items) {
-        if slot_of(ctx, program.clone(), node.clone())?.is_none() {
+        if !placed(ctx, &node)? {
             unplaced.push(node);
         }
     }

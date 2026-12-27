@@ -15,6 +15,7 @@ use halo_contract::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, UNRUNNABLE};
 use identity_contract::{AccountNumber, AsksAccount as _};
 use store::{Item, Map};
 
+use crate::open_slots;
 use crate::{
     Capability, Grants, HEARS, Hosting, MAX_PAGE, NODES, Node, Op, PLACED_FOR, Placement,
     PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs, Slot, TERMS, Terms,
@@ -484,6 +485,7 @@ fn rule(
         Some(terms) => TERMS.put(ctx, &id, terms),
         None => TERMS.remove(ctx, &id),
     }
+    open_slots::note(ctx, program, id)?;
     match ruled == terms.unwrap_or_default() {
         true => Ok(()),
         false => tell(ctx, node, program),
@@ -912,7 +914,7 @@ pub(crate) fn place_on(
     if let Some(owner) = owners {
         TERMS.put(ctx, &id, &owners_terms(&slot.node, owner));
     }
-    Ok(())
+    open_slots::note(ctx, &slot.program, id)
 }
 
 fn one_folder_name(folder: &str) -> Result<(), Error> {
@@ -965,7 +967,7 @@ fn only_callers_change(ruled: &Terms, asked: Option<&Terms>) -> bool {
     })
 }
 
-fn ruled(ctx: &QueryCtx, id: PlacementId) -> Result<Terms, Error> {
+pub(crate) fn ruled(ctx: &QueryCtx, id: PlacementId) -> Result<Terms, Error> {
     Ok(TERMS.get(ctx, &id)?.unwrap_or_default())
 }
 
@@ -1113,6 +1115,7 @@ fn remove(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<
     NODE_OF.remove(ctx, &id);
     SLOTS.remove(ctx, &(node.to_vec(), id));
     UNRUNNABLE.remove(ctx, &(node.to_vec(), id));
+    open_slots::forget(ctx, program, id);
     tell(ctx, node, program)
 }
 
@@ -1206,6 +1209,8 @@ fn follow_slot(
     let Some(slot) = SLOTS.get(ctx, &(node.clone(), id))? else {
         return Ok(());
     };
+    open_slots::forget(ctx, &from, id);
+    open_slots::note(ctx, &to, id)?;
     let moved = Slot {
         program: to,
         folder: Some(slot.folder.clone().unwrap_or(from)),
@@ -1377,10 +1382,28 @@ pub(crate) fn slot_of(
     program: String,
     node: Vec<u8>,
 ) -> Result<Option<Placement>, Error> {
+    match placed_at(ctx, program, node)? {
+        Some(id) => held(ctx, id),
+        None => Ok(None),
+    }
+}
+
+pub(crate) fn placed_slot(
+    ctx: &QueryCtx,
+    program: String,
+    node: Vec<u8>,
+) -> Result<Option<Slot>, Error> {
+    match placed_at(ctx, program, node)? {
+        Some(id) => stands(ctx, id),
+        None => Ok(None),
+    }
+}
+
+fn placed_at(ctx: &QueryCtx, program: String, node: Vec<u8>) -> Result<Option<PlacementId>, Error> {
     let following = FOLLOWING.get(ctx, &program)?;
-    for id in std::iter::once(program).chain(following) {
-        if let Some(id) = PLACED_FOR.get(ctx, &(id, node.clone()))? {
-            return held(ctx, id);
+    for program in std::iter::once(program).chain(following) {
+        if let Some(id) = PLACED_FOR.get(ctx, &(program, node.clone()))? {
+            return Ok(Some(id));
         }
     }
     Ok(None)
@@ -1391,21 +1414,21 @@ pub(crate) fn placement(ctx: &QueryCtx, id: PlacementId) -> Result<Option<Placem
 }
 
 fn held(ctx: &QueryCtx, id: PlacementId) -> Result<Option<Placement>, Error> {
-    let Some(node) = NODE_OF.get(ctx, &id)? else {
-        return Ok(None);
-    };
-    match SLOTS.get(ctx, &(node, id))? {
+    match stands(ctx, id)? {
         Some(slot) => granted(ctx, slot),
         None => Ok(None),
     }
 }
 
-fn seated(ctx: &QueryCtx, id: PlacementId) -> Result<Option<(Vec<u8>, String)>, Error> {
-    let Some(node) = NODE_OF.get(ctx, &id)? else {
-        return Ok(None);
-    };
-    let slot = SLOTS.get(ctx, &(node.clone(), id))?;
-    Ok(slot.map(|slot| (node, slot.program)))
+pub(crate) fn seated(ctx: &QueryCtx, id: PlacementId) -> Result<Option<(Vec<u8>, String)>, Error> {
+    Ok(stands(ctx, id)?.map(|slot| (slot.node, slot.program)))
+}
+
+pub(crate) fn stands(ctx: &QueryCtx, id: PlacementId) -> Result<Option<Slot>, Error> {
+    match NODE_OF.get(ctx, &id)? {
+        Some(node) => SLOTS.get(ctx, &(node, id)),
+        None => Ok(None),
+    }
 }
 
 fn needs_on(

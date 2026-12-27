@@ -1,6 +1,6 @@
 //! The vault a node places as secrets: values owners seal to it kept in its folder, admitted
-//! deliveries sealed to their device, and what it holds handed to the newer vault once one is
-//! placed. What it cannot take or answer it says, each value and ask by itself.
+//! deliveries sealed to their device, and what it holds handed on once another node is the
+//! vault. What it cannot take or answer it says, each value and ask by itself.
 mod hosted;
 #[cfg(test)]
 mod tests;
@@ -63,15 +63,23 @@ pub fn written(event: &Event) -> Vec<Vec<u8>> {
     }
 }
 
+fn slots_values_are_kept_in(program: &str) -> Vec<Vec<u8>> {
+    let the_vault = halo_contract::open_slots_key(program);
+    let all_for_one_taken_away = halo_contract::slots_key(program);
+    vec![the_vault, all_for_one_taken_away]
+}
+
 async fn placed(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
     let program = own(ctx);
-    follow(ctx, STORED_FOLLOWED, &program, secrets::stored_for_of(me)).await?;
-    follow(ctx, ASKS_FOLLOWED, &program, secrets::asks_all()).await?;
-    let slots = halo_contract::slots_key(&program);
+    let stored = vec![secrets::stored_for_of(me)];
+    follow(ctx, STORED_FOLLOWED, &program, stored).await?;
+    follow(ctx, ASKS_FOLLOWED, &program, vec![secrets::asks_all()]).await?;
+    let slots = slots_values_are_kept_in(&program);
     follow(ctx, SLOTS_FOLLOWED, halo_contract::PROGRAM, slots).await?;
-    let deleting = secrets::deleting_of(me);
+    let deleting = vec![secrets::deleting_of(me)];
     follow(ctx, DELETING_FOLLOWED, &program, deleting).await?;
-    follow(ctx, HELD_FOLLOWED, &program, secrets::held_by_of(me)).await
+    let held = vec![secrets::held_by_of(me)];
+    follow(ctx, HELD_FOLLOWED, &program, held).await
 }
 
 async fn waiting(

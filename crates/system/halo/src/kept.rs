@@ -1,5 +1,6 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
+use crate::open_slots::ALL_NOTED;
 use crate::placements::{
     ACCEPTS_MIGRATED, CHAIN_PLACES, CLAIMED, CODES, FOLLOWING, LACKS, NEXT_PLACEMENT, NO_ACCOUNT,
     NODE_OF, NODES_SEEDED, OPTIONAL, OWNED, PLACED, PLACED_AS, PLACERS_OF, RUNS, SLOTS,
@@ -7,13 +8,16 @@ use crate::placements::{
 use crate::rules::{LANES, NEXT};
 use ::program::schema::Table;
 use halo_contract::tables::{
-    ACCEPTS, COORDINATORS, GRANTS, HEARS, NODES, OWNER_GRANTS, PLACED_FOR, TERMS, UNRUNNABLE,
+    ACCEPTS, COORDINATORS, GRANTS, HEARS, NODES, OPEN_SLOTS, OWNER_GRANTS, PLACED_FOR, TERMS,
+    UNRUNNABLE,
 };
 
 pub(crate) const TABLES: &[Table] = &[
     NODES.table(),
     PLACED_FOR.table(),
     TERMS.table(),
+    OPEN_SLOTS.table(),
+    ALL_NOTED.table(),
     HEARS.table(),
     COORDINATORS.table(),
     SLOTS.table(),

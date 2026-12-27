@@ -6,12 +6,13 @@ use abi::carrier;
 
 use crate::changed::{self, Changed};
 use crate::coordinators::{coordinators, found, name};
+use crate::open_slots::newest;
 use crate::placements::{
     allow, answered, attach, claim, describe, follow, grants, grants_of, hears, held_slots,
-    hosting, lacks, leave, machine, node, nodes, nodes_of, optional, place_on, placement,
-    placements, placers, ran, register, renamed, running, set_grants, set_optional, set_placers_of,
-    set_terms, slot_of, slots, slots_of, tell_unrunnable, terms, told_runs, unlist, unplace,
-    unrunnable, writes,
+    hosting, lacks, leave, machine, node, nodes, nodes_of, optional, place_on, placed_slot,
+    placement, placements, placers, ran, register, renamed, running, set_grants, set_optional,
+    set_placers_of, set_terms, slot_of, slots, slots_of, tell_unrunnable, terms, told_runs, unlist,
+    unplace, unrunnable, writes,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Coordinators, Genesis, Op, PROGRAM, Query, Reply};
@@ -245,6 +246,10 @@ impl Program for Halo {
                 }
             }
             Query::SlotOf { program, node } => Reply::SlotOf(slot_of(ctx, program, node)?),
+            Query::OpenSlot { program } => Reply::OpenSlot(newest(ctx, program)?),
+            Query::PlacedSlot { program, node } => {
+                Reply::PlacedSlot(placed_slot(ctx, program, node)?)
+            }
             Query::Coordinators => Reply::Coordinators(coordinators(ctx)?),
             Query::Writes { key } => Reply::Writes(writes(ctx, &key)?),
             Query::Unrunnable { node, after, limit } => {

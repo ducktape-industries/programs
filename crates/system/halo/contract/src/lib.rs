@@ -13,7 +13,7 @@ pub use abi::role::halo::{
 use abi::role::halo::{QUERY, QueryAsk, SUBMIT};
 use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use placements::{rows_of_running, slots_key};
+pub use placements::{open_slots_key, rows_of_running, slots_key};
 pub use powers::{allows, lacking, unheld};
 use program::{Ctx, Error, ExecCtx, Reply as Wanted, decoded, unexpected_reply};
 pub use tables::{HEARS, NODES, PLACED_FOR, TERMS};
@@ -326,7 +326,7 @@ pub enum Query {
         after: Option<Vec<u8>>,
         limit: Option<u32>,
     },
-    /// `program`'s admitted slot on `node`, or none.
+    /// `program`'s admitted slot on `node`, or none; an idle one is `PlacedSlot`'s to answer.
     #[ask(Reply::SlotOf(Option<Placement>))]
     SlotOf { program: String, node: Vec<u8> },
     /// The coordinators the network's nodes meet at, with the list's sequence.
@@ -349,6 +349,13 @@ pub enum Query {
         after: Option<Vec<u8>>,
         limit: Option<u32>,
     },
+    /// The slot of `program` with the highest id among those whose terms take a call from anyone
+    /// that names no label, running now or idle, or none.
+    #[ask(Reply::OpenSlot(Option<Slot>))]
+    OpenSlot { program: String },
+    /// `program`'s slot on `node`, running now or idle, or none.
+    #[ask(Reply::PlacedSlot(Option<Slot>))]
+    PlacedSlot { program: String, node: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -402,6 +409,8 @@ pub enum Reply {
         running: Vec<Running>,
         next: Option<Vec<u8>>,
     },
+    OpenSlot(Option<Slot>),
+    PlacedSlot(Option<Slot>),
 }
 
 /// What one listed node's halo says it runs.
