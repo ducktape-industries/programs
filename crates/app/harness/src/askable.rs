@@ -1,9 +1,9 @@
 //! The agents harness runs that one account may ask, as a choice of whom to ask draws them: each
-//! active agent whose script calls harness and that identity says hears the account (`Hears`), with
-//! its name. `Askable` answers them all in account order, `AskableNamed` those a typed word begins,
-//! `AskableOf` those of the accounts its reader names.
+//! active agent whose script calls harness, that identity says hears the account (`Hears`) and that
+//! the account doesn't block, with its name. `Askable` answers them all in account order,
+//! `AskableNamed` those a typed word begins, `AskableOf` those of the accounts its reader names.
 use ::program::{Error, Principal, QueryCtx};
-use identity_contract::{AccountNumber, Standing};
+use identity_contract::{AccountNumber, Moderation as _, Standing};
 use store::{Listing, PageRequest, PageResponse};
 
 use crate::AskableAgent;
@@ -38,8 +38,9 @@ pub(crate) fn askable_of(
     agents: &[AccountNumber],
 ) -> Result<PageResponse<AskableAgent>, Error> {
     let asker = Principal::Account(account);
+    let blocked = ctx.those_blocked_by(account, agents.iter().copied())?;
     let mut items = Vec::new();
-    for number in agents {
+    for number in agents.iter().filter(|number| !blocked.contains(number)) {
         let Some(agent) = running(ctx, *number)? else {
             continue;
         };
@@ -69,8 +70,11 @@ fn asked_of(
     loop {
         let left = listing.limit() - items.len() as u64;
         let (found, next) = agents(PageRequest::resume(after, left))?;
+        let numbers = found.iter().map(|(agent, _)| agent.number);
+        let blocked = ctx.those_blocked_by(account, numbers)?;
         for (agent, standing) in found {
-            let asked = standing == Standing::Active && answers(ctx, &agent, &asker)?;
+            let may_be_asked = (standing == Standing::Active) & !blocked.contains(&agent.number);
+            let asked = may_be_asked && answers(ctx, &agent, &asker)?;
             if asked {
                 items.push(AskableAgent {
                     agent: agent.number,

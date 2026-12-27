@@ -405,7 +405,7 @@ impl Sketches {
 }
 impl Sketches {
     pub(super) fn focus_editor(&self, w: &mut Window) {
-        let typing = !self.editor.question.locked() && !self.editor.question.choosing;
+        let typing = !self.editor.question.locked() && self.editor.question.choosing.is_none();
         if self.editable() {
             match self.editor.panel {
                 Panel::Text(ref typing) => {

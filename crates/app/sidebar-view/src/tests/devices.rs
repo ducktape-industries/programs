@@ -456,6 +456,8 @@ fn a_desk_that_did_not_sync_says_why_until_it_does() {
     phone.cx.simulate_touch(true);
     phone.turn();
     assert_eq!(says(&phone), [true, false, false]);
+    let holds_room = phone.cx.find("desk-reading").is_some();
+    assert!(!holds_room, "nothing comes until a device of theirs opens");
     let texts = phone.cx.texts();
     assert!(!phone.cx.has_text("Nothing on Desk yet"), "{texts:?}");
     settle(&net, &mut [&mut desktop, &mut phone]);

@@ -31,6 +31,7 @@ mod asking;
 mod begins;
 mod by_hand;
 mod by_keys;
+mod coming;
 mod devices;
 mod glances;
 mod groups;
@@ -38,6 +39,7 @@ mod korean;
 mod letters;
 mod names;
 mod phone;
+mod previews;
 mod screens;
 mod tidy_line;
 mod two_writers;
@@ -1929,9 +1931,10 @@ fn the_plus_menu_offers_what_the_views_make_and_asks_the_slot_to_make_it() {
 
 #[test]
 fn the_row_under_the_pointer_shows_its_preview_until_the_pointer_leaves_the_sidebar() {
-    use view::methods::{HostSession, Session};
+    use view::methods::{HostSession, Session, WatchSlotWindows};
     let mut cx = TestAppContext::new();
     let session = cx.host().stream::<HostSession>();
+    let slot_windows = cx.host().stream::<WatchSlotWindows>();
     let openings = openings(&cx);
     cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
@@ -1941,6 +1944,7 @@ fn the_row_under_the_pointer_shows_its_preview_until_the_pointer_leaves_the_side
         chain_id: "testnet#0a1b2c3d".into(),
         ..Session::default()
     });
+    slot_windows.send(filer_here());
     openings.send(opened(0, "programs", "a", "Roster"));
     cx.run_until_parked();
     let key = open_key("programs", "a");

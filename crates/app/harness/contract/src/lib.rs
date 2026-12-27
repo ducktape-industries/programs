@@ -1824,7 +1824,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Askable(PageResponse<AskableAgent>))]
-    #[tool_query(description = "The agents harness runs that an account may ask, in account order, a page at a time: each active agent whose script calls harness and that identity says hears the account (Hears, the rule harness delivers by), with its name. What a person chooses whom to ask from, such as a quickchat's agent. Anyone may.", example = examples::askable)]
+    #[tool_query(description = "The agents harness runs that an account may ask, in account order, a page at a time: each active agent whose script calls harness, that identity says hears the account (Hears, the rule harness delivers by) and that the account does not block, with its name. What a person chooses whom to ask from, such as a quickchat's agent. Anyone may.", example = examples::askable)]
     Askable {
         account: AccountNumber,
         page: PageRequest,

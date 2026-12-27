@@ -26,27 +26,32 @@ use pending::{Paper, Settlement, Status};
 use read::{BoardRead, History, Settling};
 use said::Notice;
 use scene::Selection;
-use sketch_contract::{Board, Field, Head, Kind, PageRequest, Point, Snapshot, Value, ask};
+use sketch_contract::{
+    Address, Board, Field, Head, Kind, PageRequest, Point, Snapshot, Value, ask,
+};
 use std::collections::BTreeMap;
 use view::Paged;
 use view::accounts::Accounts;
 use view::prelude::*;
 
-#[derive(Default, Clone, Copy, PartialEq, Debug)]
+/// The board shown, and what of it the link that led there names.
+#[derive(Default, Clone, PartialEq, Debug)]
 struct Route {
     board: Option<u64>,
-    change: Option<u64>,
+    names: Option<Address>,
 }
 impl Route {
+    fn board(board: u64) -> Self {
+        Self {
+            board: Some(board),
+            names: None,
+        }
+    }
     fn parse(s: &str) -> Self {
-        let mut parts = s.trim_matches('/').split('/');
-        let board = parts.next().and_then(|v| v.parse().ok());
-        let change = if parts.next() == Some("change") {
-            parts.next().and_then(|v| v.parse().ok())
-        } else {
-            None
-        };
-        Self { board, change }
+        let parts: Vec<&str> = s.trim_matches('/').split('/').collect();
+        let board = parts.first().and_then(|v| v.parse().ok());
+        let names = Address::parse(&parts).filter(|at| !matches!(at, Address::Board(_)));
+        Self { board, names }
     }
 }
 #[derive(Default)]
@@ -118,7 +123,7 @@ type Elsewhere = (Option<Place>, String);
 #[derive(Default)]
 struct Editor {
     place: Option<Place>,
-    visit: Option<u64>,
+    visit: Option<Address>,
     head: Option<Head>,
     watch: Option<Standing>,
     board: BoardRead,
@@ -188,11 +193,13 @@ impl Session {
         let seed = self.seed.ready().map(String::as_str).unwrap_or_default();
         format!("{seed}:{}", self.sequence)
     }
-    fn link(&self, board: u64) -> Option<String> {
-        ducklink::mint(&self.chain, sketch_contract::PROGRAM, &[&board.to_string()])
+    fn link(&self, to: &Address) -> Option<String> {
+        let path = to.path();
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        ducklink::mint(&self.chain, sketch_contract::PROGRAM, &path)
     }
     fn link_here(&self) -> Option<String> {
-        self.link(self.route.board?)
+        self.link(&Address::Board(self.route.board?))
     }
 }
 impl View for Sketches {
@@ -354,11 +361,12 @@ impl Sketches {
             return;
         }
         let same = self.session.route.board == route.board;
+        let names = route.names.clone();
         self.session.route = route;
         let jumping = same && self.editor.head.is_some();
         if jumping {
-            if let Some(n) = route.change {
-                self.locate(n, cx);
+            if let Some(names) = names {
+                self.shows(names, cx);
             }
         } else {
             self.enter(cx);
@@ -381,7 +389,7 @@ impl Sketches {
         let account = self.session.account.unwrap_or_default();
         let place = (account, board);
         self.editor = self.take_up(place);
-        self.editor.visit = self.session.route.change;
+        self.editor.visit = self.session.route.names.clone();
         self.editor.goes_on(sheet);
         self.follow(place, cx);
         self.refresh(place, cx);
@@ -493,8 +501,8 @@ impl Sketches {
                 }
             }
         }
-        if let Some(n) = visit {
-            self.locate(n, cx);
+        if let Some(names) = visit {
+            self.shows(names, cx);
         }
         if read {
             self.flush(place, cx);

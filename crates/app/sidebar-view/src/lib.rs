@@ -7,6 +7,7 @@ mod asking;
 mod begins;
 mod carried;
 mod choices;
+mod coming;
 mod desk;
 mod glances;
 mod groups;
@@ -83,6 +84,10 @@ pub struct Sidebar {
     desk_folded: bool,
     #[serde(default)]
     desk_height: Option<f32>,
+    #[serde(default)]
+    shape_is_read: bool,
+    #[serde(skip)]
+    stood: Option<coming::Stood>,
     #[serde(default)]
     icons: Reread<BTreeMap<String, (String, Tint)>>,
     #[serde(default)]
@@ -368,6 +373,7 @@ impl Sidebar {
         self.once_moved(Step::Titles, Self::ask_titles, cx);
         self.once_moved(Step::Labels, Self::ask_labels_of_what_no_program_titled, cx);
         self.once_moved(Step::Known, Self::remember_what_workspace_was_told, cx);
+        self.once_moved(Step::Stood, Self::remember_what_desk_stood_as, cx);
         self.follow_glances(cx);
         self.begin_desk(cx);
         self.follow_notices(cx);
@@ -466,6 +472,7 @@ impl Sidebar {
                     Read::Nothing => view.shape().keep(&store),
                     Read::Refused => {}
                 }
+                view.shape_is_read = true;
                 view.open_shared(cx);
                 view.offer_kept_rows(kept, cx);
                 view.desk.rows.noticed = noticed;
@@ -626,6 +633,7 @@ impl Sidebar {
         self.mode = self.phone.mode().unwrap_or(shape.mode);
         (self.opened, self.unfolded) = (shape.opened.into(), shape.unfolded.into());
         (self.desk_folded, self.desk_height) = (shape.desk_folded, shape.desk_height);
+        self.stood = shape.stood;
         self.recent = shape.recent;
         self.apps.stand(&self.recent);
         self.ended.extend(shape.known.ended.iter().cloned());
@@ -639,6 +647,7 @@ impl Sidebar {
             unfolded: (*self.unfolded).clone(),
             desk_folded: self.desk_folded,
             desk_height: self.desk_height,
+            stood: self.stood.clone(),
             recent: self.recent.clone(),
             known: (*self.known).clone(),
         }

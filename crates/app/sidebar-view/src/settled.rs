@@ -18,6 +18,7 @@ pub(crate) enum Step {
     Titles,
     Labels,
     Known,
+    Stood,
     Findable,
     Strips,
     Acts,
@@ -31,6 +32,7 @@ struct Reads {
     tongue: Tongue,
     stamps: Vec<u64>,
     desk_ready: bool,
+    desk_is_all_there: bool,
     levels_from: Option<LevelsFrom>,
 }
 
@@ -89,6 +91,7 @@ impl Sidebar {
             Step::Titles => vec![open, levels, trails, titled],
             Step::Labels => [&names[..], &[levels, trails, titled]].concat(),
             Step::Known => [&names[..], &[levels, self.ended.stamp()]].concat(),
+            Step::Stood => vec![open, trails, self.desk.rows.folded_groups.len() as u64],
             Step::Findable => [&names[..], &[open, followed, levels]].concat(),
             Step::Strips => {
                 let rail = self.slot.rail.stamp();
@@ -97,6 +100,7 @@ impl Sidebar {
             Step::Ungrouped | Step::Acts => vec![open],
         };
         let desk_ready = matches!(step, Step::Judging | Step::Acts) & self.desk_ready();
+        let desk_is_all_there = matches!(step, Step::Stood) & self.desk_is_all_there();
         let levels_from = matches!(step, Step::Lists | Step::Workspace).then(|| LevelsFrom {
             mode: self.mode,
             account: self.reader.account,
@@ -108,6 +112,7 @@ impl Sidebar {
             tongue: Tongue::spoken(),
             stamps,
             desk_ready,
+            desk_is_all_there,
             levels_from,
         }
     }

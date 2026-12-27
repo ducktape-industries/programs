@@ -52,7 +52,11 @@ struct Opened {
 }
 
 impl Opened {
-    fn on(mut cx: TestAppContext, touch: bool) -> Self {
+    fn on(cx: TestAppContext, touch: bool) -> Self {
+        Self::in_window(cx, touch, filer_here())
+    }
+
+    fn in_window(mut cx: TestAppContext, touch: bool, windows: SlotWindows) -> Self {
         if touch {
             cx.simulate_touch(true);
             cx.simulate_resize(390., 844.);
@@ -68,7 +72,7 @@ impl Opened {
             connected: true,
             ..Session::default()
         });
-        slot_windows.send(filer_here());
+        slot_windows.send(windows);
         cx.run_until_parked();
         Self { cx, openings }
     }
@@ -133,6 +137,48 @@ fn a_phone_says_nothing_is_on_desk_only_once_it_knows_that_nothing_is_to_come() 
         assert!(!first.cx.has_text(NOTHING), "{:?}", first.cx.texts());
     }
     assert_eq!(first.stands(&["founders"]), [true]);
+}
+
+#[test]
+fn a_desk_whose_first_rooms_are_on_their_way_holds_their_room_until_they_come() {
+    for touch in [true, false] {
+        let cx = TestAppContext::new();
+        let seats = seated_in(&["founders"]);
+        network(&cx, &seats);
+        cx.host().never::<Asked<Conversations>>();
+        let mut first = Opened::on(cx, touch);
+        let holds_room = |opened: &Opened| opened.cx.find("desk-reading").is_some();
+        assert!(holds_room(&first), "{:?}", first.cx.texts());
+        for _ in 0..2 {
+            answers_seats(&first.cx, &seats);
+            first.cx.host().answer_held::<Asked<Conversations>>();
+            first.cx.run_until_parked();
+        }
+        assert_eq!(first.stands(&["founders"]), [true]);
+        assert!(!holds_room(&first));
+
+        let nobody = TestAppContext::new();
+        network(&nobody, &seated_in(&[]));
+        assert!(!holds_room(&Opened::on(nobody, touch)));
+    }
+}
+
+#[test]
+fn a_window_that_does_not_begin_desk_leaves_its_room_for_the_one_that_does() {
+    let seats = seated_in(&["founders"]);
+    let cx = TestAppContext::new();
+    network(&cx, &seats);
+    let panes = [(1, "chat", "general"), (2, "programs", "a")];
+    let beside = Opened::in_window(cx, false, windows(2, 1, &panes));
+    assert_eq!(beside.stands(&["founders"]), [false]);
+
+    let cx = TestAppContext::new();
+    cx.host().share_store(&beside.cx.host());
+    network(&cx, &seats);
+    cx.host().never::<Asked<Conversations>>();
+    let first = Opened::on(cx, false);
+    let holds_room = first.cx.find("desk-reading").is_some();
+    assert!(holds_room, "{:?}", first.cx.texts());
 }
 
 #[test]

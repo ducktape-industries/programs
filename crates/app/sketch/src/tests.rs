@@ -415,6 +415,52 @@ fn an_opener_during_a_deletion_gets_the_stroke_when_it_returns() {
 }
 
 #[test]
+fn a_link_is_named_by_the_board_and_what_of_it_the_link_holds() {
+    let host = start();
+    let Reply::Board(Some(head)) = ask(
+        &host,
+        Query::Board {
+            board: 1,
+            account: 1,
+        },
+    )
+    .unwrap() else {
+        panic!()
+    };
+    let title = head.board.title;
+    let named = |path: &str| {
+        let path: Vec<String> = path.split('/').map(str::to_owned).collect();
+        let asked = store::labels::LinkPreviews {
+            paths: vec![path],
+            page: PageRequest::first(1),
+        };
+        let Reply::LinkPreviews(labels) = ask(&host, Query::LinkPreviews(asked)).unwrap() else {
+            panic!()
+        };
+        labels.items[0].1.clone()
+    };
+    assert_eq!(named("1"), Some(title.clone()));
+    assert_eq!(named("1/change/1"), Some(format!("{title} · 1")));
+    assert_eq!(
+        named("1/change/1/objects/2"),
+        Some(format!("{title} · 1 object"))
+    );
+    assert_eq!(
+        named("1/change/1/objects/1/2"),
+        Some(format!("{title} · 2 objects"))
+    );
+    for unmade in [
+        "1/change/0",
+        "1/change/9",
+        "1/change/1/objects",
+        "1/on",
+        "9",
+    ] {
+        assert_eq!(named(unmade), None, "{unmade}");
+    }
+}
+
+#[test]
 fn inserting_approval_and_reversing_it_keeps_the_other_note_and_arrow_label() {
     let h = start();
     send(&h, 1, edit("line", vec![arrow("connect", 1, 2)])).unwrap();

@@ -67,10 +67,11 @@ impl Render for Sidebar {
             .text_color(theme.sidebar_foreground)
             .on_hover(cx.listener(|view, over: &bool, _, cx| view.pointed_at(*over, cx)))
             .child(notes)
-            .child(now)
-            .children(desk)
-            .child(head)
-            .child(body);
+            .child(now);
+        let column = match self.shape_is_read {
+            true => column.children(desk).child(head).child(body),
+            false => column,
+        };
         let popup = (self.over.menu()).and_then(|menu| self.popup(menu, &ladder, &theme, cx));
         let popup = match popup {
             Some(menu) => Some(menu.into_any_element()),
@@ -86,7 +87,7 @@ impl Render for Sidebar {
             .id("sidebar-root")
             .size_full()
             .child(overlay)
-            .children(self.preview_card(&theme))
+            .children(self.preview_card(&ladder, &theme, cx))
             .children(self.tells(cx))
             .into_any_element()
     }
@@ -199,7 +200,12 @@ impl Sidebar {
     fn desk(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let kept = self.desk.rows.shown();
         let tidied_away = self.tidy_has_news() | self.undoable().is_some();
-        if kept.is_empty() & !tidied_away {
+        let coming = match kept.is_empty() {
+            true => self.rows_to_come(ladder, theme, cx),
+            false => None,
+        };
+        let shows_nothing = kept.is_empty() & coming.is_none();
+        if shows_nothing & !tidied_away {
             return Vec::new();
         }
         let whole = self.desk_sensor(
@@ -220,13 +226,20 @@ impl Sidebar {
             return vec![desk.into_any_element()];
         }
         let desk = desk.children(self.tidy_status(ladder, theme, cx));
-        if kept.is_empty() {
+        if shows_nothing {
             return vec![desk.into_any_element()];
         }
         let desk = match self.desk_height {
             Some(height) => desk.h(view::px(height)),
             None => desk.max_h(relative(crate::DESK_SHARE)),
         };
+        if let Some(shapes) = coming {
+            let desk = desk.child(shapes.flex_initial().min_h_0().overflow_hidden());
+            return vec![
+                desk.into_any_element(),
+                self.desk_edge(ladder, theme, cx).into_any_element(),
+            ];
+        }
         let asked = self.desk_shows(cx);
         let shows = asked as usize;
         let mut lines = self.desk.rows.lines(&kept);
@@ -300,7 +313,13 @@ impl Sidebar {
                 near,
             ));
         }
-        let list = drawn.on(scrolls(list).flex_initial(), false, cx);
+        let scrolled = cx.listener(|view, _: &ScrollEvent, _, cx| view.close_preview(cx));
+        let list = scrolls(list)
+            .flex_initial()
+            .when(self.previewing.is_some(), |list| {
+                list.on_scroll_wheel(scrolled)
+            });
+        let list = drawn.on(list, false, cx);
         let keys = cx.listener(|view, within: &bool, _, cx| view.keys_on_desk(*within, cx));
         let list = list.on_focus_within(keys);
         let desk = desk.child(design::carried_within(self, list, cx).flex_initial());
@@ -613,11 +632,17 @@ impl Sidebar {
         }
     }
 
-    fn preview_card(&self, theme: &Theme) -> Option<AnyElement> {
+    /// The app's own sidebar cuts a row short and has room beside it for the card. In a pane the row
+    /// is there whole, so the card comes only with more to say, and short of the row's star and ×.
+    fn preview_card(&self, ladder: &Ladder, theme: &Theme, cx: &App) -> Option<AnyElement> {
         if self.carrying.carried().is_some() {
             return None;
         }
         let previewing = self.previewing.as_ref()?;
+        let stands_beside = self.slot.holds_this();
+        if !(stands_beside | previewing.shown.says_more()) {
+            return None;
+        }
         let bounds = self.carrying.drawn(&previewing.key)?;
         let item = self.desk.rows.open.get(&previewing.key)?;
         let reading = matches!(previewing.shown, Shown::Reading);
@@ -652,25 +677,34 @@ impl Sidebar {
             .bg(theme.background)
             .text_color(theme.foreground)
             .shadow_lg()
-            .occlude()
             .child(div().font_weight(FontWeight::MEDIUM).child(title))
-            .child({
+            .children((!caption.is_empty()).then(|| {
                 let line = div()
                     .id("caption")
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted)
                     .child(caption);
                 match reading {
-                    true => design::spinner_after(line, theme),
+                    true => design::reading(line, theme),
                     false => line,
                 }
-            })
+            }))
             .children(said);
+        let mut at = bounds.top_right();
+        let corner = match stands_beside {
+            true => Anchor::TopLeft,
+            false => {
+                let rem = cx.rem_size();
+                let ends = ladder.hit.to_pixels(rem) * 2. + design::space::SM.to_pixels(rem);
+                at.x -= ends;
+                Anchor::TopRight
+            }
+        };
         let beside = anchored()
-            .position(bounds.top_right())
+            .position(at)
             .position_mode(AnchoredPositionMode::Window)
             .snap_to_window_with_margin(Edges::all(design::space::SM))
-            .anchor(Anchor::TopLeft)
+            .anchor(corner)
             .child(card);
         Some(deferred(beside).into_any_element())
     }
@@ -826,6 +860,15 @@ impl Sidebar {
             label,
             glyph,
             danger: matches!(offer, Offer::Delete | Offer::Leave),
+        }
+    }
+}
+
+impl Shown {
+    fn says_more(&self) -> bool {
+        match self {
+            Shown::Read(preview) => !preview.caption.is_empty() | said(&preview.body).is_some(),
+            Shown::Reading | Shown::Unread => false,
         }
     }
 }

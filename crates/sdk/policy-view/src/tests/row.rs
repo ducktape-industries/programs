@@ -43,3 +43,16 @@ fn a_row_being_read_says_who_can_edit_once() {
     cx.run_until_parked();
     assert_eq!(cx.texts(), [WHO.said(), "Reading"]);
 }
+
+#[test]
+fn a_read_that_is_over_in_a_moment_never_shows_that_it_ran() {
+    let mut cx = TestAppContext::new();
+    cx.host().never::<Query<ownership::Ownership>>();
+    cx.open::<Pane>();
+    cx.run_until_parked();
+    let words = cx.interactivity("policy/words");
+    assert!(words.aria.busy);
+    let motion = words.motion.as_ref().expect("it comes in");
+    let unseen_for = motion.enter.as_ref().map(|enter| enter.timing.delay_ms);
+    assert!(unseen_for > Some(0), "{unseen_for:?}");
+}

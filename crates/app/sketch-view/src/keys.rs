@@ -208,7 +208,7 @@ impl Sketches {
     ) {
         self.finish_text(cx);
         let stood = |v: &Self| {
-            let place = (v.session.route, v.editable());
+            let place = (v.session.route.clone(), v.editable());
             (discriminant(&v.editor.panel), place)
         };
         let (panel, place) = stood(self);
@@ -227,7 +227,7 @@ impl Sketches {
     }
 
     pub fn keys_follow(&self, w: &mut Window) {
-        let is_asked = !self.editor.question.locked() && !self.editor.question.choosing;
+        let is_asked = !self.editor.question.locked() && self.editor.question.choosing.is_none();
         match self.editor.panel {
             Panel::None | Panel::Text(_) => self.focus_editor(w),
             Panel::Ask if is_asked => self.focus_editor(w),

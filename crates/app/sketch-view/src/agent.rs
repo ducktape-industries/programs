@@ -7,9 +7,12 @@ use crate::{
 };
 use harness_contract::{AskableAgent, PageRequest, ask};
 use quickchat_ask::{Asked, Asking};
+use sketch_contract::Address;
 
 use view::prelude::*;
 
+/// The control that names the agent chosen, and the list it opens.
+pub const AGENT: &str = "agent";
 const SELECTION_LOST: &str =
     "The selection wasn't saved. Select the objects again; your question is still here.";
 
@@ -18,9 +21,6 @@ pub struct Question {
     pub note: TextField,
     pub agents: Vec<AskableAgent>,
     pub goes_on: bool,
-    pub typed: TextField,
-    pub found: Option<Result<Vec<AskableAgent>, String>>,
-    pub finding: Option<Task<()>>,
     pub chosen: Option<u64>,
     pub loading: Option<Task<()>>,
     pub fault: Option<String>,
@@ -30,7 +30,33 @@ pub struct Question {
     pub queued: bool,
     pub asking: Asking,
     pub opened: Option<u64>,
-    pub choosing: bool,
+    pub choosing: Option<Choosing>,
+}
+
+/// The list of whom to ask while it is open: the first page, and where more answer than that lists,
+/// those a typed name finds.
+#[derive(Default)]
+pub struct Choosing {
+    pub over: Option<Bounds<Pixels>>,
+    pub active: usize,
+    pub typed: TextField,
+    pub scroll: UniformListScrollHandle,
+    asked: String,
+    found: Option<Result<Vec<AskableAgent>, Error>>,
+    finding: Option<Task<()>>,
+    /// Enter came before those the name finds did.
+    is_entered: bool,
+}
+impl Choosing {
+    fn name(&self) -> String {
+        self.typed.text().trim().to_owned()
+    }
+    pub fn is_answered(&self) -> bool {
+        self.finding.is_none()
+    }
+    pub fn refused(&self) -> Option<&Error> {
+        self.found.as_ref().and_then(|found| found.as_ref().err())
+    }
 }
 impl Question {
     pub fn can_send(&self) -> bool {
@@ -52,10 +78,13 @@ impl Question {
     pub fn locked(&self) -> bool {
         self.busy() || self.asking.question().is_some()
     }
-    pub fn to_choose_from(&self) -> Result<&[AskableAgent], &String> {
-        match &self.found {
-            Some(found) => found.as_deref(),
-            None => Ok(&self.agents),
+    /// The agents the open list holds.
+    pub fn listed(&self) -> &[AskableAgent] {
+        let found = (self.choosing.as_ref()).and_then(|choosing| choosing.found.as_ref());
+        match found {
+            Some(Ok(found)) => found,
+            Some(Err(_)) => &[],
+            None => &self.agents,
         }
     }
     pub fn agent(&self) -> Option<&AskableAgent> {
@@ -63,12 +92,23 @@ impl Question {
     }
     pub fn choose(&mut self, agent: AskableAgent) {
         self.chosen = Some(agent.agent);
-        self.choosing = false;
-        self.finding = None;
-        self.found = None;
-        self.typed.reset("");
+        self.choosing = None;
         if self.agent().is_none() {
             self.agents.push(agent);
+        }
+    }
+    /// Enter in the open list: the one it stands on, once those the typed name finds are here.
+    pub fn enter(&mut self) {
+        let Some(choosing) = &mut self.choosing else {
+            return;
+        };
+        choosing.is_entered = !choosing.is_answered();
+        if choosing.is_entered {
+            return;
+        }
+        let active = choosing.active;
+        if let Some(agent) = self.listed().get(active).cloned() {
+            self.choose(agent);
         }
     }
     fn offers(&mut self, first: Vec<AskableAgent>, goes_on: bool) {
@@ -170,16 +210,62 @@ impl Sketches {
         }));
         cx.notify();
     }
+    pub fn toggle_agents(&mut self, cx: &mut Context<Self>) {
+        let q = &mut self.editor.question;
+        q.choosing = match q.choosing {
+            Some(_) => None,
+            None => {
+                let chosen = q.agents.iter().position(|a| Some(a.agent) == q.chosen);
+                let choosing = Choosing {
+                    active: chosen.unwrap_or_default(),
+                    ..Choosing::default()
+                };
+                (choosing.scroll).scroll_to_item(choosing.active, ScrollStrategy::Nearest);
+                Some(choosing)
+            }
+        };
+        cx.notify();
+    }
+    pub fn place_agents(
+        &mut self,
+        over: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let choosing = self.editor.question.choosing.as_mut();
+        if let Some(choosing) = choosing.filter(|choosing| choosing.over.is_none()) {
+            choosing.over = Some(over);
+            window.focus(design::picker_search(AGENT));
+            cx.notify();
+        }
+    }
+    /// The open list stands on another line: the first of what is typed, once that is another name.
+    pub fn move_in_agents(&mut self, active: usize, cx: &mut Context<Self>) {
+        let q = &mut self.editor.question;
+        let Some(choosing) = &mut q.choosing else {
+            return;
+        };
+        choosing.active = active;
+        let is_another_name = choosing.name() != choosing.asked;
+        if is_another_name & q.goes_on {
+            self.find_agent(cx);
+        }
+        cx.notify();
+    }
     pub fn find_agent(&mut self, cx: &mut Context<Self>) {
         let Some(place) = self.editor.place else {
             return;
         };
-        let q = &mut self.editor.question;
-        let starts = q.typed.text().trim().to_owned();
-        q.finding = None;
+        let Some(choosing) = &mut self.editor.question.choosing else {
+            return;
+        };
+        let starts = choosing.name();
+        choosing.asked = starts.clone();
+        choosing.is_entered = false;
+        choosing.finding = None;
         cx.notify();
         if starts.is_empty() {
-            q.found = None;
+            choosing.found = None;
             return;
         }
         let asked = ask::AskableNamed {
@@ -192,16 +278,19 @@ impl Sketches {
         };
         let host = cx.host();
         let read = async move { host.query(asked).await };
-        q.finding = Some(cx.land(read, move |v, found, cx| {
+        choosing.finding = Some(cx.land(read, move |v, found, cx| {
             let Some(e) = v.at(place) else {
                 return;
             };
             let q = &mut e.question;
-            q.finding = None;
-            q.found = Some(match found {
-                Ok(found) => Ok(found.items),
-                Err(e) => Err(design::sentence(&e)),
-            });
+            let Some(choosing) = &mut q.choosing else {
+                return;
+            };
+            choosing.finding = None;
+            choosing.found = Some(found.map(|found| found.items));
+            if choosing.is_entered {
+                q.enter();
+            }
             cx.notify();
         }));
     }
@@ -221,9 +310,6 @@ impl Sketches {
         if !self.seated(place) {
             return;
         }
-        let Some(link) = self.session.link(place.1) else {
-            return;
-        };
         let Some(e) = self.at(place) else {
             return;
         };
@@ -243,14 +329,22 @@ impl Sketches {
         let Some(agent) = q.chosen.filter(|_| ready) else {
             return;
         };
-        let guards = q.basis.guards(&e.paper.scene);
-        let text = request(
-            q.note.text().trim(),
-            &link,
-            q.basis.since,
-            &q.selected,
-            &guards,
-        );
+        let note = q.note.text().trim().to_owned();
+        let about = match q.selected.is_empty() {
+            true => Address::Board(place.1),
+            false => Address::Objects {
+                board: place.1,
+                change: q.basis.newest(),
+                objects: q.selected.clone(),
+            },
+        };
+        let Some(link) = self.session.link(&about) else {
+            return;
+        };
+        let text = format!("{note}\n\n{link}");
+        let Some(q) = self.at(place).map(|e| &mut e.question) else {
+            return;
+        };
         q.queued = false;
         q.fault = None;
         quickchat_ask::ask(self, asking, agent, text, landed, cx);
@@ -301,40 +395,4 @@ impl Sketches {
 
 fn asking_of(place: Place) -> impl Fn(&mut Sketches) -> Option<&mut Asking> + Copy + 'static {
     move |view| view.at(place).map(|e| &mut e.question.asking)
-}
-
-fn request(
-    note: &str,
-    link: &str,
-    since: u64,
-    selected: &Selection,
-    guards: &[sketch_contract::Guard],
-) -> String {
-    let guards: Vec<String> = guards.iter().map(guard_json).collect();
-    let guards = guards.join(",");
-    let selected = if selected.is_empty() {
-        "whole board".to_owned()
-    } else {
-        format!("objects {:?}", selected.iter().collect::<Vec<_>>())
-    };
-    format!(
-        "{note}\n\nSketch {link} · change {since} · {selected}\nUse ducktape-industries/sketch. \
-         Read the selected objects and their neighbors with these guards on the very first \
-         objects query and again on edit: [{guards}]. Keep only the fields you actually depend \
-         on, including both ends of selected connections. If a guard fails, report the conflict \
-         instead of advancing its baseline. Add guards for other fields read. Make one atomic \
-         edit, then reply with {link}/change/<number>. To undo it later use reverse specific \
-         with that number."
-    )
-}
-
-fn guard_json(guard: &sketch_contract::Guard) -> String {
-    let fields: Vec<String> = guard.fields.iter().map(field_json).collect();
-    let fields = fields.join(",");
-    let (object, since) = (guard.object, guard.since);
-    format!("{{\"object\":{object},\"since\":{since},\"fields\":[{fields}]}}")
-}
-
-fn field_json(field: &sketch_contract::Field) -> String {
-    format!("\"{field:?}\"").to_lowercase()
 }

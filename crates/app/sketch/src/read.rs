@@ -207,27 +207,29 @@ fn newest_made(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Board>
 }
 
 fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
-    let Some(id) = path.first().and_then(|s| s.parse::<u64>().ok()) else {
+    let Some(address) = Address::parse(path) else {
         return Ok(None);
     };
+    let id = address.board();
     let Some(row) = BOARDS.get(ctx, &id)? else {
         return Ok(None);
     };
-    let title = if row.title.is_empty() {
-        format!("Sketch {id}")
-    } else {
-        row.title
+    let made = |change: u64| (1..=row.change).contains(&change);
+    if !address.change().is_none_or(made) {
+        return Ok(None);
+    }
+    let title = match row.title.is_empty() {
+        true => format!("Sketch {id}"),
+        false => row.title,
     };
-    let label = match path {
-        [_] => Some(title),
-        [_, kind, n] if kind == "change" => n
-            .parse::<u64>()
-            .ok()
-            .filter(|seq| *seq > 0 && *seq <= row.change)
-            .map(|seq| format!("{title} · {seq}")),
-        _ => None,
-    };
-    Ok(label)
+    Ok(Some(match address {
+        Address::Board(_) => title,
+        Address::Change { change, .. } => format!("{title} · {change}"),
+        Address::Objects { objects, .. } => match objects.len() {
+            1 => format!("{title} · 1 object"),
+            many => format!("{title} · {many} objects"),
+        },
+    }))
 }
 
 pub(crate) fn query(ctx: &QueryCtx, q: Query) -> Result<Reply, Error> {

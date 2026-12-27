@@ -16,6 +16,10 @@ const NEXT: Words = Words::new("Next match (Enter)", "다음 결과(Enter)");
 const CLOSE: Words = Words::new("Close find (Esc)", "찾기 닫기(Esc)");
 
 pub fn spans(text: &str, terms: &[String]) -> Vec<Range<usize>> {
+    let as_typed = ::words::found_ranges(text, &[terms.join(" ")]);
+    if !as_typed.is_empty() {
+        return as_typed;
+    }
     let folded = ::words::fold(text);
     let holds_every = !terms.is_empty() & terms.iter().all(|term| folded.contains(term.as_str()));
     match holds_every {
@@ -540,11 +544,32 @@ mod tests {
     }
 
     #[test]
-    fn a_text_is_found_only_where_it_holds_every_word_and_each_word_is_marked() {
+    fn a_text_is_found_only_where_it_holds_every_word_and_words_apart_are_each_marked() {
         let terms = |words: &str| ::words::search_terms(words);
-        assert_eq!(spans("the Cat sat", &terms("cat SAT")), [4..7, 8..11]);
+        assert_eq!(spans("the Cat sat", &terms("sat CAT")), [4..7, 8..11]);
         assert!(spans("the cat", &terms("cat dog")).is_empty());
         assert!(spans("the cat", &[]).is_empty());
+    }
+
+    #[test]
+    fn words_a_text_holds_as_they_were_typed_are_one_hit_wherever_they_stand_so() {
+        let mut find = typed("the harbor is quiet tonight");
+        laid(
+            &mut find,
+            &[
+                (1, "The harbor is quiet tonight"),
+                (2, "Is the harbor open, and is the harbor quiet?"),
+            ],
+        );
+        assert_eq!(find.said().as_deref(), Some("1 match"));
+        assert_eq!(find.step(true), Step::Landed(1));
+        assert_eq!(find.said().as_deref(), Some("1 of 1"));
+        assert_eq!(find.landed(), Some((&1, 0..27)));
+        let terms = ::words::search_terms("the harbor");
+        assert_eq!(
+            spans("Is the harbor open, and is the harbor quiet?", &terms),
+            [3..13, 27..37]
+        );
     }
 
     #[test]

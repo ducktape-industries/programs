@@ -1,11 +1,13 @@
 //! The sidebar's own shape in the view's store, apart per device, network and account: the way picked,
-//! what is left unfolded in Workspace and Resources, Desk's fold and height, the apps last opened and
-//! what Workspace's entries were called. Read once as the view starts or a new account is seated.
+//! what is left unfolded in Workspace and Resources, Desk's fold and height and what it stood as, the
+//! apps last opened and what Workspace's entries were called. Read once as the view starts or a new
+//! account is seated.
 use std::collections::BTreeSet;
 
 use borsh::BorshSerialize;
 use view::store::Store;
 
+use crate::coming::Stood;
 use crate::recent::Recent;
 use crate::titles::Known;
 use crate::workspace::Holder;
@@ -14,6 +16,7 @@ use crate::{Mode, Node, kept_under};
 const MODE: &str = "shape/mode";
 const DESK_FOLDED: &str = "shape/desk-folded";
 const DESK_HEIGHT: &str = "shape/desk-height";
+const STOOD: &str = "shape/stood";
 const RECENT: &str = "shape/recent";
 const KNOWN: &str = "shape/known";
 const HELD: &str = "shape/held/";
@@ -34,6 +37,7 @@ pub(crate) struct Shape {
     pub(crate) unfolded: BTreeSet<Node>,
     pub(crate) desk_folded: bool,
     pub(crate) desk_height: Option<f32>,
+    pub(crate) stood: Option<Stood>,
     pub(crate) recent: Recent,
     pub(crate) known: Known,
 }
@@ -58,6 +62,7 @@ impl Shape {
                 .collect(),
             desk_folded: desk_folded.unwrap_or_default(),
             desk_height: store.get::<f32>(DESK_HEIGHT).await.ok().flatten(),
+            stood: store.get::<Stood>(STOOD).await.ok().flatten(),
             recent: (store.get::<Recent>(RECENT).await.ok().flatten()).unwrap_or_default(),
             known: (store.get::<Known>(KNOWN).await.ok().flatten()).unwrap_or_default(),
         })
@@ -74,6 +79,9 @@ impl Shape {
         keep_desk_folded(store, self.desk_folded);
         if let Some(height) = self.desk_height {
             keep_desk_height(store, height);
+        }
+        if let Some(stood) = &self.stood {
+            keep_stood(store, stood);
         }
         if self.recent != Recent::default() {
             keep_recent(store, &self.recent);
@@ -105,6 +113,10 @@ pub(crate) fn keep_desk_folded(store: &Store, folded: bool) {
 
 pub(crate) fn keep_desk_height(store: &Store, height: f32) {
     store.set(DESK_HEIGHT, &height);
+}
+
+pub(crate) fn keep_stood(store: &Store, stood: &Stood) {
+    store.set(STOOD, stood);
 }
 
 pub(crate) fn keep_recent(store: &Store, recent: &Recent) {

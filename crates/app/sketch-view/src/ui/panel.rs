@@ -1,7 +1,8 @@
 //! The style panel in tldraw's order, the More menu, Quickchat and the history of this board.
 use super::*;
+use crate::agent::AGENT;
 use crate::drawing::{dash_glyph, fill_glyph};
-use design::fonts;
+use design::{PickerList, fonts};
 use sketch_contract::{Dash, Field, Font, Object, Shade};
 
 const INKS: [(Color, &str); 12] = [
@@ -425,41 +426,7 @@ impl Sketches {
         if let Some(error) = &q.fault {
             body = body.child(div().text_color(k.t.danger).child(error.clone()));
         }
-        if q.choosing {
-            if q.goes_on {
-                let typed = cx.listener(|v: &mut Sketches, _: &view::wire::TextChange, _, cx| {
-                    v.find_agent(cx);
-                });
-                let field = Input::new("find-agent", &q.typed, "Find an agent")
-                    .placeholder("Name")
-                    .on_change(typed);
-                body = body.child(design::field(field, &k.l, &k.t));
-            }
-            let agents = match q.to_choose_from() {
-                Ok(agents) => agents,
-                Err(why) => return body.child(div().text_color(k.t.danger).child(why.clone())),
-            };
-            if agents.is_empty() {
-                body = body.child(design::quiet("No agent has that name", &k.t));
-            }
-            for agent in agents {
-                let (id, name) = (agent.agent, agent.name.clone());
-                let agent = agent.clone();
-                body = body.child(
-                    k.button(format!("agent-{id}"), name, true, cx, move |v, _| {
-                        v.editor.question.choose(agent.clone())
-                    }),
-                );
-            }
-            return body;
-        }
-        if let Some(agent) = q.agent() {
-            body = body.child(
-                k.button("agent", agent.name.clone(), !q.locked(), cx, |v, _| {
-                    v.editor.question.choosing = true
-                }),
-            );
-        }
+        body = body.children(self.agent(k, cx));
         if q.locked() {
             body = body.child(q.note.text().to_owned());
         } else {
@@ -486,6 +453,74 @@ impl Sketches {
             }
             false => body.child(send),
         }
+    }
+    fn agent(&self, k: &Kit, cx: Cx) -> Option<AnyElement> {
+        let q = &self.editor.question;
+        let agent = q.agent()?;
+        if q.locked() {
+            return Some(div().child(agent.name.clone()).into_any_element());
+        }
+        let opens = cx.listener(|v: &mut Sketches, _: &(), _, cx| v.toggle_agents(cx));
+        let opens = move |w: &mut Window, app: &mut App| opens(&(), w, app);
+        let control = design::picker(AGENT, "Agent", agent.name.clone(), &k.l, &k.t, opens)
+            .open(q.choosing.is_some());
+        let waits = q.choosing.as_ref().is_some_and(|open| open.over.is_none());
+        let placed = cx.listener(|v: &mut Sketches, over: &Bounds<Pixels>, w, cx| {
+            v.place_agents(*over, w, cx);
+        });
+        let anchor = sensor(
+            SharedString::from(format!("{AGENT}-anchor")),
+            div().size_full(),
+        )
+        .absolute()
+        .inset_0()
+        .on_bounds(placed);
+        let held = design::picker_with(control, self.agents(k, cx));
+        Some(held.children(waits.then_some(anchor)).into_any_element())
+    }
+    fn agents(&self, k: &Kit, cx: Cx) -> Option<PickerList> {
+        let q = &self.editor.question;
+        let open = q.choosing.as_ref()?;
+        let over = open.over?;
+        let moved = cx.processor(|v: &mut Sketches, active: usize, _, cx| {
+            v.move_in_agents(active, cx);
+        });
+        let closed = cx.listener(|v: &mut Sketches, _: &(), _, cx| {
+            v.editor.question.choosing = None;
+            cx.notify();
+        });
+        let list =
+            design::picker_list(AGENT, "Agents", over, &open.typed, &open.scroll, &k.l, &k.t)
+                .placeholder("Find an agent")
+                .active(open.active)
+                .on_move(moved)
+                .on_dismiss(move |w, app| closed(&(), w, app));
+        let list = match q.goes_on {
+            false => list,
+            true => {
+                let entered = cx.listener(|v: &mut Sketches, _: &(), _, cx| {
+                    v.editor.question.enter();
+                    cx.notify();
+                });
+                let again = cx.listener(|v: &mut Sketches, _: &ClickEvent, _, cx| {
+                    v.find_agent(cx);
+                });
+                list.sought(open.is_answered(), move |w, app| entered(&(), w, app))
+                    .refused(open.refused(), again)
+            }
+        };
+        let choices = q.listed().iter().map(|agent| {
+            let chosen = agent.clone();
+            let picks = cx.listener(move |v: &mut Sketches, _: &(), _, cx| {
+                v.editor.question.choose(chosen.clone());
+                cx.notify();
+            });
+            let id = SharedString::from(format!("{AGENT}-{}", agent.agent));
+            let picks = move |w: &mut Window, app: &mut App| picks(&(), w, app);
+            design::picker_choice(id, agent.name.clone(), picks)
+                .picked(q.chosen == Some(agent.agent))
+        });
+        Some(choices.fold(list, PickerList::choice))
     }
     fn changes(&self, history: &History, k: &Kit, cx: Cx) -> Div {
         let changes = &history.changes;

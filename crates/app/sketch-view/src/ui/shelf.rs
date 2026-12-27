@@ -67,7 +67,7 @@ impl Sketches {
             let (list, made) = design::partly(list, mine.is_some_and(Paged::goes_on));
             let lines = boards.iter().enumerate().map(|(at, board)| {
                 let id = format!("board-{}", board.id);
-                let address = self.session.link(board.id);
+                let address = self.session.link(&Address::Board(board.id));
                 k.line(&made, at, id, title(board), |row| {
                     let opens = design::chevron(&k.l, &k.t);
                     row.child(k.named(title(board))).child(opens)

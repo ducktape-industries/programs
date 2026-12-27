@@ -94,10 +94,13 @@ impl Sidebar {
             .collect()
     }
 
+    /// The folder an item sits in, as it was told last on this device until it is told here.
     pub(crate) fn nearest_folder(&self, program: &str, item: &str) -> Option<String> {
         let at = address(program, item)?;
-        let steps = self.trails.ready()?.get(&at)?.as_ref()?;
-        (steps.iter().rev()).find_map(|step| match step {
+        let Some(told) = self.trails.ready().and_then(|answers| answers.get(&at)) else {
+            return self.stood.as_ref()?.folders.get(&at).cloned();
+        };
+        (told.iter().flatten().rev()).find_map(|step| match step {
             Step::Folder { name, .. } => Some(name.clone()),
             Step::Entry(_) => None,
         })

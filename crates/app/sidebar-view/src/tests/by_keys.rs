@@ -242,6 +242,10 @@ fn a_refused_change_is_told_wherever_the_keys_are() {
 #[test]
 fn a_row_of_desk_the_arrows_come_to_shows_its_preview_until_escape_or_the_keys_leave() {
     let Acting { mut cx, .. } = desk_of_two();
+    cx.host()
+        .stream::<view::methods::WatchSlotWindows>()
+        .send(filer_here());
+    cx.run_until_parked();
     let rows = ["a", "b"].map(|item| format!("row-{}", open_key("programs", item)));
     for row in &rows {
         cx.simulate_bounds(&format!("bounds-{row}"), (0., 40.), (200., 30.));

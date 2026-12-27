@@ -347,11 +347,31 @@ fn what_stands_in_a_part_of_a_board_is_found_whatever_its_size() {
     }
 }
 
+#[test]
+fn a_link_to_objects_chooses_those_that_stand_and_says_how_many_are_gone() {
+    let (mut cx, view) = beside(boxes(3));
+    kept::go(&mut cx, "7/change/1/objects/2/9");
+    cx.update(&view, |v, _, _| {
+        assert_eq!(v.editor.selected, BTreeSet::from([2]));
+    });
+    assert!(says(&cx, "Deleted since: 1 of these 2"), "{:?}", cx.texts());
+    kept::go(&mut cx, "7/change/1/objects/1/3");
+    cx.update(&view, |v, _, _| {
+        assert_eq!(v.editor.selected, BTreeSet::from([1, 3]));
+    });
+}
+
 fn agent(agent: u64, name: &str) -> harness::AskableAgent {
     harness::AskableAgent {
         agent,
         name: name.to_owned(),
     }
+}
+
+fn opens_the_agents(cx: &mut TestAppContext) {
+    cx.simulate_click("agent");
+    cx.simulate_bounds("agent-anchor", (24., 120.), (280., 28.));
+    cx.run_until_parked();
 }
 
 #[test]
@@ -382,18 +402,20 @@ fn whom_to_ask_is_read_a_page_and_one_further_on_is_found_by_name() {
     cx.host().never::<Submit<quickchat::Quickchat>>();
     cx.update(&editor, |v, _, cx| v.compose(cx));
     cx.run_until_parked();
-    cx.simulate_click("agent");
-    cx.run_until_parked();
+    cx.simulate_input("question", "Name this box");
+    opens_the_agents(&mut cx);
     assert!(cx.find("agent-2").is_some() && cx.find("agent-900").is_none());
-    cx.simulate_input("find-agent", "zz");
+    assert_eq!(cx.field_text("question").as_deref(), Some("Name this box"));
+    assert!(cx.find("send").is_some(), "the form stays under the list");
+    cx.simulate_input("agent-search", "zz");
     cx.run_until_parked();
     assert!(says(&cx, GONE), "{:?}", cx.texts());
-    assert!(!cx.has_text("No agent has that name"), "nobody looked");
-    cx.simulate_input("find-agent", "zy");
+    assert!(!cx.has_text("Nothing matches"), "nobody looked");
+    cx.simulate_input("agent-search", "zy");
     cx.run_until_parked();
-    assert!(cx.has_text("No agent has that name"), "{:?}", cx.texts());
+    assert!(cx.has_text("Nothing matches"), "{:?}", cx.texts());
     assert!(!says(&cx, GONE), "{:?}", cx.texts());
-    cx.simulate_input("find-agent", "ze");
+    cx.simulate_input("agent-search", "ze");
     cx.run_until_parked();
     cx.simulate_click("agent-900");
     cx.run_until_parked();
@@ -401,7 +423,6 @@ fn whom_to_ask_is_read_a_page_and_one_further_on_is_found_by_name() {
     cx.update(&editor, |v, _, cx| v.compose(cx));
     cx.run_until_parked();
     assert!(cx.has_text("Zed"), "asked again, the one chosen stays");
-    cx.simulate_input("question", "Name this box");
     cx.simulate_click("Send");
     cx.run_until_parked();
     let sent = cx.host().requests::<Submit<quickchat::Quickchat>>();

@@ -436,7 +436,8 @@ The device store keeps four kinds of key:
   it. `shape/known` is no choice of theirs: for each entry of the levels Workspace shows, the title its
   program told last, or that it has none, and whether it had ended. It is written whole as one of
   these moves once every level shown is read, so it holds what is drawn and no more, and each entry
-  goes by it until its program tells it here. A kept fold whose folder or entry is gone reads nothing: a level is read only under one that
+  goes by it until its program tells it here. Nor is `shape/stood`: how many lines Desk held and the
+  folder each of its rows named, once nothing more was on its way to it. A kept fold whose folder or entry is gone reads nothing: a level is read only under one that
   shows. Where the store answers that no `shape/mode` is kept yet (a new account or device, or a
   sidebar swapped in from code that kept none), the shape the view holds is kept whole; a read the
   host refuses neither applies nor writes anything.
@@ -490,7 +491,14 @@ they end (Scrolling on, below). A row raised to Desk while it is on screen comes
 moves or closes a gap slides to its new place, with the heads of the groups; rows scrolled to stand still.
 The sensor that tells a row's place stands around the row, so a drag lands by where the rows come to
 rest and a slide tells the view nothing. With no rows it is not drawn, save
-for its head and Tidy's line while a tidy that ended is not heard or can be taken back. Each row has a star and a ×, in
+for its head and Tidy's line while a tidy that ended is not heard or can be taken back, and save while
+rows are on their way to it by themselves (`coming.rs`, `desk_is_coming`): then shapes stand under its
+head in the room they will take, so Workspace is where it will be from the first drawing. That room is
+as many lines as Desk held last on this device (`shape/stood`), or all it may take where none was kept.
+It is kept once Desk holds all it will (`desk_is_all_there`), and never before the session names an
+account: a Desk nobody was asked about yet is not an empty one.
+Beside that number stands the folder each row named, so a row names its folder as it comes. Nothing
+under Now is drawn before the store has told the sidebar's shape. Each row has a star and a ×, in
 the columns a group's gear and fold stand in. Below the
 picker the view shows one of two ways, picked there and kept in the store (a view state saved with
 the Linear way this view once had reads as Workspace). An item line of either opens its menu by a right press or the
@@ -632,8 +640,10 @@ showed, so an app opened by any other link starts again and waits for the networ
 Under the pointer, the row it is on shows its preview beside it, in the view's deferred layer,
 which the host draws over the whole window for the sidebar's slot: the card
 its program answers for the row's link (`link_preview`, read by the view SDK's `preview`), its title,
-its caption and its words or lines. An app's row has none. It follows the row the pointer moves to at once, letting the
-read before go, and closes when the pointer leaves the sidebar or a row is opened. A row of Desk the
+its caption and its words or lines. It takes no pointer, so what it lies over is still pressed. In a pane of its own the
+view draws each row whole, so there the card comes only once it has more to say than the row, and stands short of the
+row's star and ×. An app's row has none. It follows the row the pointer moves to at once, letting the
+read before go, and closes when the pointer leaves the sidebar, the rows scroll under it or a row is opened. A row of Desk the
 arrows come to shows its own too, until Escape or the keys leave Desk: `on_focus_within` says so, and
 under a host that never tells it (wire level below 104) the arrows open none, since none would close.
 
@@ -656,6 +666,8 @@ The draw only reads, and lowers again only the rows of which something shown mov
   is read, so the rows kept here are offered before the account's are taken in, and nothing writes
   Desk before both are read. `groups.rs` answers what naming a group, taking it apart, moving it
   whole or putting a row in it writes.
+- `coming.rs`: whether Desk's rows are on their way, the shapes that stand for them, and what Desk
+  stood as last on this device.
 - `notices.rs`: the page of notices being read, being filed, and how far this device showed them.
 - `workspace.rs`: each level read of the hierarchy, the lines let go and not yet read there, the
   acts out and what was refused. `trails.rs` holds where each item sits.
@@ -703,7 +715,8 @@ app's dock.
 - Desk is the same rows and groups as on a computer, All or only the unread. A tap on a group's head
   folds or unfolds it and one on its gear opens the group's menu on a sheet, a tap opens a row, its cross
   takes it off and closes it, and a starred row's star unstars it. Its rows come in and slide as a
-  computer's do, and the notes above them say what a computer's say.
+  computer's do, and the notes above them say what a computer's say. Shapes stand in their place while
+  they are on their way, as a computer's do.
   Now stands above them, one row until it is pressed, then three, each as tall as a finger, under a head
   that opens Now's own screen.
 - Workspace is the same tree. A tap opens a line for a look, which puts nothing on Desk.

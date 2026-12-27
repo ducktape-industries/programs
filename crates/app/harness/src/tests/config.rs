@@ -412,8 +412,8 @@ fn created(chain: &MockChain, name: &str) -> AccountNumber {
 }
 
 // `Askable` is the agents harness runs that hear an account: a program account whose script
-// calls another program, or none, is no such agent, and one that stops hearing the account or is
-// suspended leaves the list
+// calls another program, or none, is no such agent, and one that stops hearing the account, that
+// the account blocks or that is suspended leaves the list
 #[test]
 fn askable_lists_the_agents_harness_runs_that_hear_the_account() {
     let world = world();
@@ -446,6 +446,25 @@ fn askable_lists_the_agents_harness_runs_that_hear_the_account() {
     assert_eq!(numbers(&first), [world.agent]);
     let rest = askable(chain, world.bo, PageRequest::resume(first.next, 1));
     assert_eq!((numbers(&rest), rest.next), (vec![second], None));
+    let block = |blocked| {
+        let account = second;
+        identity_op(chain, BO, identity::Op::Block { account, blocked }).unwrap();
+    };
+    block(true);
+    let for_bo = askable(chain, world.bo, PageRequest::every());
+    assert_eq!(
+        numbers(&for_bo),
+        [world.agent],
+        "Bo reads none of its answers"
+    );
+    assert_eq!(askable_of(chain, world.bo, &[second]), Vec::<u64>::new());
+    let for_ada = askable(chain, world.ada, PageRequest::every());
+    assert_eq!(
+        numbers(&for_ada),
+        [world.agent, second],
+        "Bo's block is Bo's"
+    );
+    block(false);
     manager_only(&world);
     let for_bo = askable(chain, world.bo, PageRequest::every());
     assert_eq!(numbers(&for_bo), [second], "Scout now answers Ada alone");

@@ -988,8 +988,9 @@ configuration file has stood unchanged since (files' `LastChange`), the base a s
 it names, so a commit elsewhere in files moves none of them. Why a call found none it may use is its conversation's
 `FinalErrors`.
 `Askable { account, page }` answers the agents an account may ask, number and name, in account
-order a page at a time: each active agent whose script calls harness and that identity says
-hears the account (`Hears`, the rule harness delivers by). It is what a person chooses whom to
+order a page at a time: each active agent whose script calls harness, that identity says
+hears the account (`Hears`, the rule harness delivers by) and that the account doesn't block, since
+nobody reads what an account they block answers. It is what a person chooses whom to
 ask from (a quickchat's agent), so no reader guesses it from identity's accounts. It pages identity's `RunBy` for harness, so an account harness does not
 run is never read; `Cards`, `Agents` and `Setups` page the same agents first, a stopped one too, and then
 the accounts harness only keeps conversations for (`external-agent/`). `AskableNamed { account, starts, page }`

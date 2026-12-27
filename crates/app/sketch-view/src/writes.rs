@@ -288,11 +288,7 @@ impl Sketches {
         }
         self.creating = Creating::No;
         if self.session.route.board.is_none() {
-            let route = Route {
-                board: Some(board),
-                change: None,
-            };
-            self.open(route, cx);
+            self.open(Route::board(board), cx);
         }
         cx.notify();
     }

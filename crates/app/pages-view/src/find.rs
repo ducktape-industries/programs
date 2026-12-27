@@ -373,6 +373,9 @@ mod tests {
         assert!(found(&cx, &field_id(5)).is_empty());
         typed(&mut cx, "cat sat");
         assert_eq!(leads_nowhere(&cx), [false, false]);
+        assert_eq!(found(&cx, &field_id(5)), [(4, 11, true)], "as it was typed");
+        assert!(cx.has_text("1 of 1"));
+        typed(&mut cx, "sat cat");
         assert_eq!(found(&cx, &field_id(5)), [(4, 7, true), (8, 11, false)]);
         assert!(
             found(&cx, &field_id(8)).is_empty(),

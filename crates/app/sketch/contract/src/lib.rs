@@ -1,8 +1,10 @@
 //! The `sketch` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
+mod address;
 pub mod examples;
 pub mod model;
 
+pub use address::Address;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use model::*;
 use store::labels::{Labels, LinkPreviews};
@@ -14,7 +16,7 @@ pub const PROGRAM: &str = "ducktape-industries/sketch";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
 )]
 #[tool_about(
-    "A shared whiteboard for drawings, diagrams and annotations, for when an idea is easier drawn than written. A drawing someone names is found by its title in boards, and changes says who drew what on it. Sketch: a board of objects, strokes and anchored connections. Use objects to inspect a selection and its ends under the guards from the question, then edit with those guards, not a new baseline. Report the resulting board/change/number link. Never replace the drawing. Reverse a requested action by its specific change number."
+    "A shared whiteboard for drawings, diagrams and annotations, for when an idea is easier drawn than written. A drawing someone names is found by its title in boards, and changes says who drew what on it. Sketch: a board of objects, strokes and anchored connections. A link names a board by its number, <board>, one change of it, <board>/change/<n>, or the objects someone chose to ask about, <board>/change/<n>/objects/<id>/<id>, as they stood at change n. Asked about such objects, read those and both ends of each connection among them with objects, under guards since n from the very first read on, then edit under the same guards, never a newer baseline: one that fails means someone changed what you were asked about, so say who changed what instead of writing over it. Make one edit of what was asked, never a new drawing in place of theirs, and answer with the <board>/change/<n> link of the change it made. Reverse a requested action by its specific change number."
 )]
 pub enum Op {
     #[tool_op(ends = at_once, description="Create a board, open to everyone on this network. Use a new request name per account and operation. Any account.",returns=Receipt,example=crate::examples::create)]

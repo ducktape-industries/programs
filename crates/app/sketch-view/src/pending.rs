@@ -112,17 +112,10 @@ impl Basis {
     fn version(&self, id: u64, field: Field, since: u64) -> u64 {
         self.versions.get(&(id, field)).copied().unwrap_or(since)
     }
-    pub fn guards(&self, scene: &Scene) -> Vec<Guard> {
-        let mut guards = Vec::new();
-        for &id in &self.ids {
-            let fields = scene
-                .objects
-                .get(&id)
-                .map(|o| o.cells.iter().map(|c| c.value.field()).collect())
-                .unwrap_or_default();
-            guards.extend(guarded(id, self.seen(id, fields, self.since)));
-        }
-        guards
+    /// The newest change that what is asked about was seen at.
+    pub fn newest(&self) -> u64 {
+        let versions = self.versions.values().copied();
+        versions.fold(self.since, u64::max)
     }
     /// The fields of `id` by the change each was seen at.
     fn seen(&self, id: u64, fields: Vec<Field>, since: u64) -> BTreeMap<u64, Vec<Field>> {

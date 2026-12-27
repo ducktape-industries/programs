@@ -42,13 +42,7 @@ impl Default for Walks {
             changes: Walk::new(|walks| &mut walks.changes, Sketches::locate),
             boards: Walk::new(
                 |walks| &mut walks.boards,
-                |v, n, cx| {
-                    let route = Route {
-                        board: Some(n),
-                        change: None,
-                    };
-                    v.open(route, cx)
-                },
+                |v, n, cx| v.open(Route::board(n), cx),
             ),
         }
     }

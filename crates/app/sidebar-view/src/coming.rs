@@ -1,0 +1,148 @@
+//! What stands on Desk while its rows are on their way: shapes, in the room as many lines take as it
+//! held last on this device, so that what is under them stays where it is as they come. The folder
+//! each row named is kept beside that number, so a row comes with its folder and not ahead of it.
+use std::collections::BTreeMap;
+
+use borsh::{BorshDeserialize, BorshSerialize};
+use files_sealed::settings::Abreast;
+use view::design::placeholder::{self, CAPTION, TITLE};
+use view::design::{self, Ladder, space};
+use view::prelude::*;
+use view::{Div, Stateful};
+
+use crate::phone::ROW_TILE;
+use crate::workspace::address;
+use crate::{Sidebar, fits, shape, words};
+
+/// What Desk stood as on this device when nothing more was on its way: how many lines it held, and
+/// the folder its rows named, by address.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub(crate) struct Stood {
+    lines: u32,
+    pub(crate) folders: BTreeMap<String, String>,
+}
+
+impl Sidebar {
+    /// Whether rows are on their way to Desk by themselves. What waits for another device of the
+    /// account, or was refused, is not: a note says so.
+    pub(crate) fn desk_is_coming(&self) -> bool {
+        let is_read = self.shared.settled() | self.reader.account.is_none();
+        let is_yet_to_be_read = !(self.desk_ready() & is_read);
+        let is_yet_to_begin = self.files_here() & self.may_yet_begin();
+        match self.shared.abreast() {
+            Abreast::WaitsForAKey | Abreast::Refused => false,
+            Abreast::Receiving | Abreast::TriesAgain if !self.shared.has_joined() => true,
+            _ => is_yet_to_be_read | is_yet_to_begin,
+        }
+    }
+
+    /// Whether Desk holds all it will: its account was told, for a session may name one later, and
+    /// nothing is on its way to it or may yet begin it, from this window or from another.
+    pub(crate) fn desk_is_all_there(&self) -> bool {
+        let may_grow = self.desk_is_coming() | self.may_yet_begin();
+        self.reader.account.is_some() & self.desk_is_the_readers() & !may_grow
+    }
+
+    pub(crate) fn rows_to_come(
+        &self,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &App,
+    ) -> Option<Stateful<Div>> {
+        let fits = fits(cx);
+        let lines = (self.stood.as_ref()).map_or(fits, |stood| stood.lines.min(fits));
+        let comes = self.desk_is_coming() & (lines > 0);
+        comes.then(|| {
+            let rows = (0..lines).map(|_| row_to_come(ladder, theme));
+            let shapes = div().flex().flex_col().children(rows);
+            placeholder::region("desk-reading", words::READING, shapes)
+        })
+    }
+
+    pub(crate) fn remember_what_desk_stood_as(&mut self, cx: &mut Context<Self>) {
+        if !self.desk_is_all_there() {
+            return;
+        }
+        let rows = self.desk.rows.shown();
+        let folders = (rows.iter())
+            .filter_map(|(_, item)| {
+                let folder = self.nearest_folder(&item.program, &item.item)?;
+                Some((address(&item.program, &item.item)?, folder))
+            })
+            .collect();
+        let lines = self.desk.rows.lines(&rows).len() as u32;
+        let stood = Stood { lines, folders };
+        if self.stood.as_ref() != Some(&stood) {
+            shape::keep_stood(&cx.store(), &stood);
+            self.stood = Some(stood);
+        }
+    }
+}
+
+fn row_to_come(ladder: &Ladder, theme: &Theme) -> Div {
+    let fill = theme.sidebar_raised;
+    let title = placeholder::line(ladder.body, TITLE, fill);
+    let row = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .min_h(ladder.row_tall)
+        .px(space::SM);
+    match ladder.touch {
+        true => {
+            let caption = placeholder::line(ladder.caption, CAPTION, fill);
+            row.gap(space::LG)
+                .py(space::XS)
+                .child(placeholder::bar(fill).size(ROW_TILE))
+                .child(design::row_words(title).child(caption))
+        }
+        false => row
+            .gap(space::SM)
+            .child(design::lead(placeholder::bar(fill).size(ladder.icon_row)))
+            .child(title.flex_1().min_w_0()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use view::testing::TestAppContext;
+
+    use super::*;
+    use crate::tests::{Tree, shared};
+
+    fn shapes(cx: &TestAppContext) -> Option<usize> {
+        let region = cx.find("desk-reading")?;
+        Some(region.children()[0].children().len())
+    }
+
+    #[test]
+    fn a_desk_that_is_read_holds_the_room_it_stood_in_last() {
+        let mut cx = TestAppContext::new();
+        cx.simulate_resize(300., 800.);
+        shared(&cx, &Rc::new(Tree::default()));
+        let view = cx.open::<Sidebar>();
+        cx.run_until_parked();
+        assert_eq!(shapes(&cx), None, "it was read, and holds no row");
+        for (lines, room) in [(3, Some(3)), (0, None)] {
+            cx.update(&view, |sidebar, _, cx| {
+                sidebar.desk.loaded = false;
+                sidebar.stood = Some(Stood {
+                    lines,
+                    ..Stood::default()
+                });
+                cx.notify();
+            });
+            cx.run_until_parked();
+            assert_eq!(shapes(&cx), room);
+        }
+        cx.update(&view, |sidebar, _, cx| {
+            sidebar.stood = None;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(shapes(&cx) > Some(10), "a Desk nobody saw here may be long");
+        assert!(cx.find("desk-name").is_some(), "under its own name");
+    }
+}

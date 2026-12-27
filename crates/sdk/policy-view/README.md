@@ -61,7 +61,8 @@ caller's one `op.bulk`.
   read.
   `row(id, ..)` draws "Who can edit" with who
   may write it, said once ("Only you", "You and Ada"), the row growing with its
-  words, and "Reading" until that is known, since its title says of what. It is a
+  words, and "Reading" until that is known, since its title says of what: unseen
+  while the read is a moment old, as every wait is. It is a
   press for its owner and, once a policy governs it, for anyone.
   `sheet(id, chain, ..)` is the sheet over the view, which `close_sheet(cx)`
   closes. Pressed on the row, it stands once its page was read whole, so it never

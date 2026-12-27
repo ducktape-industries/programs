@@ -21,7 +21,7 @@ use crate::resources::{self, Stands, end_mark};
 use crate::rows::DeskRow;
 use crate::{DESK, Longer, MENU, Mode, Sidebar, words};
 
-const ROW_TILE: Rems = design::rem(36.);
+pub(crate) const ROW_TILE: Rems = design::rem(36.);
 const HAIRLINE: Pixels = view::px(1.);
 
 pub(crate) const PLACES: &[view::Place] = &[
@@ -276,7 +276,11 @@ impl Sidebar {
             let is_yet_to_come = self.waits_for_its_desk() | self.may_yet_begin();
             let is_told = self.desk_ready() & !(none_kept & is_yet_to_come);
             let says = match (is_told, none_kept) {
-                (false, _) => return page("phone-desk", 0, column, theme),
+                (false, _) => {
+                    let coming = self.rows_to_come(ladder, theme, cx);
+                    let column = column.children(coming.map(Styled::flex_none));
+                    return page("phone-desk", 0, column, theme);
+                }
                 (true, true) => design::empty_state(
                     "desk-empty",
                     "panels-top-left",

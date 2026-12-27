@@ -271,6 +271,11 @@ impl Held {
             Write::Landed => design::announced(words),
             Write::Nothing | Write::Sent { .. } | Write::Refused(_) => words,
         };
+        let words = words.when(shown.is_being_read(), |words| {
+            design::announced(words)
+                .aria_busy(true)
+                .motion(design::shows_if_it_lasts())
+        });
         let again = shown.standing.failed().map(|_| {
             let (id, retry) = (format!("{id}/retry"), press(editing, Editing::read));
             design::button(id, design::TRY_AGAIN, ladder, theme, retry)
@@ -567,6 +572,10 @@ impl Editing {
         });
         self.write = Write::Sent { _answer: answer };
         cx.notify();
+    }
+
+    fn is_being_read(&self) -> bool {
+        matches!(&*self.standing, Loadable::Idle | Loadable::Loading(_))
     }
 
     fn said(&self, reading: &str) -> String {

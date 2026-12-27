@@ -1,6 +1,6 @@
 //! Open at a bounded set of object numbers, drawn each time as many again have landed, and cross the
 //! gap with the same stream used live. Each read holds how it ended, so asking again asks for that.
-use sketch_contract::{Change, Find, Head, Packet, PageRequest, Snapshot, ask};
+use sketch_contract::{Address, Change, Find, Head, Packet, PageRequest, Snapshot, ask};
 use view::Paged;
 use view::prelude::*;
 
@@ -149,7 +149,7 @@ pub async fn change(host: Host, board: u64, number: u64) -> Result<Vec<Packet>, 
 use crate::{
     Panel, Sketches,
     said::Notice,
-    scene::{between, enclose},
+    scene::{Selection, between, enclose},
 };
 impl Sketches {
     pub fn history(&mut self, cx: &mut Context<Self>) {
@@ -178,6 +178,32 @@ impl Sketches {
             cx,
         );
         self.editor.panel = Panel::History(Box::new(History { through, changes }));
+        cx.notify();
+    }
+    /// Brings in sight what a link into the board shown names.
+    pub fn shows(&mut self, named: Address, cx: &mut Context<Self>) {
+        match named {
+            Address::Board(_) => {}
+            Address::Change { change, .. } => self.locate(change, cx),
+            Address::Objects { objects, .. } => self.shows_objects(&objects, cx),
+        }
+    }
+    fn shows_objects(&mut self, named: &Selection, cx: &mut Context<Self>) {
+        let e = &mut self.editor;
+        let scene = &e.paper.scene;
+        let (standing, gone): (Selection, Selection) =
+            (named.iter()).partition(|id| scene.objects.contains_key(id));
+        let areas = standing.iter().filter_map(|id| scene.area(*id));
+        let whole = areas.reduce(enclose);
+        e.selected = standing;
+        if !gone.is_empty() {
+            let gone = format!("Deleted since: {} of these {}", gone.len(), named.len());
+            e.notice = Some(Notice::Said(gone));
+        }
+        if e.panel.typing().is_none() {
+            e.panel = Panel::None;
+        }
+        e.fit_to(whole);
         cx.notify();
     }
     pub fn locate(&mut self, n: u64, cx: &mut Context<Self>) {

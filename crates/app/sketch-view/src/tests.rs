@@ -62,10 +62,14 @@ fn the_board_in_a_change_link_is_the_same_item() {
         Route::parse("/7/change/6"),
         Route {
             board: Some(7),
-            change: Some(6)
+            names: Some(Address::Change {
+                board: 7,
+                change: 6
+            })
         }
     );
-    assert_eq!(Route::parse("7").board, Some(7));
+    assert_eq!(Route::parse("7"), Route::board(7));
+    assert_eq!(Route::parse("7/one-day/3"), Route::board(7));
 }
 #[test]
 fn a_board_opened_has_no_title_until_its_own_is_read() {
@@ -120,7 +124,7 @@ fn a_waiting_question_resolves_only_its_own_object_and_edits_do_not_double_draw(
         assert_eq!(p.scene.objects[&2].text(), "hello");
         assert!(question.waiting.is_empty());
         assert_eq!(question.ids, Selection::from([2]));
-        assert!(question.guards(&p.scene).iter().all(|g| g.since == 2));
+        assert_eq!(question.newest(), 2);
         let sends = p.ready(8, Default::default());
         let pending::Step::Send(sketch::Op::Edit { edit, .. }) = &sends[0].1 else {
             panic!()
@@ -408,7 +412,12 @@ fn asking_about_an_unresolved_shape_never_sends_a_board_wide_request() {
         panic!()
     };
     assert_eq!(*agent, 2);
-    assert!(format!("{blocks:?}").contains("objects [1]"));
+    let [asks, about] = &blocks[..] else {
+        panic!("her words and the link alone: {blocks:?}")
+    };
+    assert!(format!("{asks:?}").contains("Name this box"));
+    let link = "duck://example-0a1b2c3d/@ducktape-industries/sketch/7/change/1/objects/1";
+    assert!(format!("{about:?}").contains(link), "{about:?}");
 }
 
 #[test]
