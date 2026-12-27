@@ -299,7 +299,7 @@ impl Forge {
     }
 
     pub(crate) fn retry_conversation(&mut self, cx: &mut Context<Self>) {
-        if let Some(channel) = self.open_talk() {
+        if let Some(channel) = self.talk() {
             self.messages.remove(&channel);
         }
         self.sync(cx);
@@ -345,7 +345,7 @@ impl Forge {
         self.settle_badge(cx);
         self.sync_writers(cx);
         self.settle_ci(cx);
-        let open = self.open_talk();
+        let open = self.talk();
         self.messages.retain(|talk, _| open.as_ref() == Some(talk));
         let unread = open.filter(|talk| !self.messages.contains_key(talk));
         if let Some(talk) = unread {
@@ -381,7 +381,7 @@ impl Forge {
         }
     }
 
-    fn needed(&self) -> Vec<Query> {
+    pub(crate) fn needed(&self) -> Vec<Query> {
         let mut wanted = vec![repos_query()];
         wanted.extend(self.judgment_query());
         let Some(repo) = self.nav.repo.clone() else {
@@ -470,9 +470,9 @@ impl Forge {
             let open = self.nav.commit.as_deref();
             wanted.extend(open.into_iter().flat_map(|oid| self.commit_reads(oid)));
         }
-        if self.touch || self.nav.change_tab == ChangeTab::Files {
-            wanted.extend(self.diff_query());
-        }
+        let lists_files = self.touch || self.nav.change_tab == ChangeTab::Files;
+        let is_counted = |diff: &Query| lists_files || self.ready(diff).is_some();
+        wanted.extend(self.diff_query().filter(is_counted));
         wanted
     }
 

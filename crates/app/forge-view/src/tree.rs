@@ -12,7 +12,6 @@ use forge_contract::{EntryKind, Query, Reply, TreeInfo};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Slot {
     Entry { kind: EntryKind, oid: String },
-    Loading,
     Failed { dir: Vec<u8>, why: String },
 }
 
@@ -22,6 +21,8 @@ pub(crate) struct Row {
     pub name: String,
     pub depth: usize,
     pub slot: Slot,
+    /// An open folder whose children are still read: they come under it in one go.
+    pub is_reading: bool,
 }
 
 impl Row {
@@ -103,16 +104,8 @@ impl Forge {
         };
         let mut items: Vec<&TreeInfo> = match self.stage(&query) {
             Stage::Ready(Reply::Tree { page, .. }) => page.items.iter().collect(),
-            _ if depth == 0 => return,
-            Stage::Loading => return rows.push(placeholder(&dir, depth, Slot::Loading)),
-            Stage::Failed(refusal) => {
-                let failed = Slot::Failed {
-                    dir: dir.clone(),
-                    why: design::sentence(refusal),
-                };
-                return rows.push(placeholder(&dir, depth, failed));
-            }
-            Stage::Ready(_) => return,
+            Stage::Failed(refusal) if depth > 0 => return rows.push(refused(&dir, depth, refusal)),
+            Stage::Failed(_) | Stage::Loading | Stage::Ready(_) => return,
         };
         items.sort_by_key(|entry| (entry.kind != EntryKind::Directory, entry.name.clone()));
         for entry in items {
@@ -122,6 +115,7 @@ impl Forge {
                 continue;
             }
             let path = join(&dir, &entry.name);
+            let is_open = is_dir && self.nav.expanded.contains(&path);
             rows.push(Row {
                 path: path.clone(),
                 name,
@@ -130,11 +124,17 @@ impl Forge {
                     kind: entry.kind,
                     oid: entry.oid.clone(),
                 },
+                is_reading: is_open && self.is_reading_dir(&path),
             });
-            if is_dir && self.nav.expanded.contains(&path) {
+            if is_open {
                 self.walk(path, depth + 1, needle, rows);
             }
         }
+    }
+
+    fn is_reading_dir(&self, dir: &[u8]) -> bool {
+        let query = self.tree_query(dir.to_vec());
+        query.is_some_and(|query| matches!(self.stage(&query), Stage::Loading))
     }
 
     pub(crate) fn toggle_dir(&mut self, path: Vec<u8>, cx: &mut Context<Self>) {
@@ -209,13 +209,17 @@ impl Forge {
     }
 }
 
-fn placeholder(dir: &[u8], depth: usize, slot: Slot) -> Row {
+fn refused(dir: &[u8], depth: usize, refusal: &Error) -> Row {
     let mut path = dir.to_vec();
     path.extend_from_slice(b"/...");
     Row {
         path,
         name: String::new(),
         depth,
-        slot,
+        slot: Slot::Failed {
+            dir: dir.to_vec(),
+            why: design::sentence(refusal),
+        },
+        is_reading: false,
     }
 }

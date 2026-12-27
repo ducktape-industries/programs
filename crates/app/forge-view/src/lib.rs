@@ -42,6 +42,7 @@ mod resolve;
 mod schemas;
 mod select;
 mod sources;
+mod stands;
 mod state;
 mod sync;
 mod tree;
@@ -160,6 +161,7 @@ impl Forge {
         self.settle_page(cx);
         self.settle_choices(window);
         self.follow_the_turn(window);
+        self.follow_the_reply();
         self.drop_answered_records();
         self.settle_whole_lists();
         self.settle_people(cx);

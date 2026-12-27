@@ -45,7 +45,7 @@ pub(super) fn render(
     under.extend(parts::notices(forge, cx, ladder, theme));
     under.push(ref_row(forge, &name, cx, ladder, theme).into_any_element());
     under.push(strip(forge, cx, ladder, theme).into_any_element());
-    under.push(tabs::render(forge, cx, ladder, theme));
+    under.push(tabs::shown(forge, cx, ladder, theme).into_any_element());
     page.children(parts::under_the_title(
         ("forge-repo-whole", "The repository"),
         under,

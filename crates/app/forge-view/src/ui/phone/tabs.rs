@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use view::design::{Kind, Ladder, TextType};
 use view::prelude::*;
-use view::{Div, Paged, Stateful};
+use view::{Div, Paged, Stateful, UntilRead};
 
 use super::parts::{self, Chip, Holds, Row, Tone};
 use crate::id;
@@ -26,12 +26,21 @@ use crate::{Forge, Stage};
 use forge_contract::{BlobView, ChangeSummary, Content, Query, RefInfo, Reply, RepoCard};
 use markdown::phone as document;
 
-pub(super) fn render(
+pub(super) fn shown(
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
-) -> AnyElement {
+) -> UntilRead {
+    let (ladder, theme) = (*ladder, *theme);
+    let room = body("forge-tab-shown", &ladder);
+    let (which, is_read) = (forge.tab_that_stands(), forge.is_page_read());
+    cx.until_read(room, which, is_read, move |forge, _, cx| {
+        parts::under(div(), &ladder).child(render(forge, cx, &ladder, &theme))
+    })
+}
+
+fn render(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
     match forge.nav().tab {
         RepoTab::Readme => readme(forge, cx, ladder, theme),
         RepoTab::Code => code(forge, cx, ladder, theme),
@@ -43,9 +52,7 @@ pub(super) fn render(
 }
 
 fn body(key: &str, ladder: &Ladder) -> Stateful<Div> {
-    parts::rest(div().id(id(key.to_owned())), ladder)
-        .flex()
-        .flex_col()
+    parts::under(div().id(id(key.to_owned())), ladder)
 }
 
 pub(super) fn unresolved(
@@ -313,7 +320,7 @@ fn press_entry(forge: &mut Forge, row: &tree::Row, cx: &mut Context<Forge>) {
     match &row.slot {
         Slot::Entry { .. } if row.is_dir() => forge.open_folder(Some(row.path.clone()), cx),
         Slot::Entry { oid, .. } => forge.open_file(row.path.clone(), oid.clone(), cx),
-        Slot::Loading | Slot::Failed { .. } => {}
+        Slot::Failed { .. } => {}
     }
 }
 
@@ -354,9 +361,6 @@ fn tree_row(
 ) -> AnyElement {
     let key = id(format!("forge-tree-{}", crate::words::path_text(&row.path)));
     let line = match &row.slot {
-        Slot::Loading => {
-            return parts::waiting(key, words::READING, ladder, theme).into_any_element();
-        }
         Slot::Failed { why, .. } => {
             return parts::notice(key, why.clone(), Tone::Danger, ladder, theme).into_any_element();
         }
@@ -507,7 +511,7 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         start,
     )
     .enabled(forge.me_principal().is_some());
-    let page = body("forge-changes", ladder)
+    body("forge-changes", ladder)
         .child(filter_chips(forge, cx, ladder, theme))
         .child(
             design::wraps(div().flex().gap(design::space::SM), ladder)
@@ -526,19 +530,37 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
             cx,
             ladder,
             theme,
-        ));
+        ))
+        .child(filtered(forge, cx, ladder, theme))
+        .into_any_element()
+}
+
+fn filtered(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> UntilRead {
+    let (ladder, theme) = (*ladder, *theme);
+    let room = body("forge-changes-shown", &ladder);
+    let (which, is_read) = (forge.filter.slug(), forge.is_page_read());
+    cx.until_read(room, which, is_read, move |forge, _, cx| {
+        parts::under(div(), &ladder).child(changes_listed(forge, cx, &ladder, &theme))
+    })
+}
+
+fn changes_listed(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     let repo = forge.repo_name();
     let Some(query) = forge.changes_query(&repo) else {
-        return page
-            .child(design::empty_state(
-                id("forge-changes-no-account"),
-                "user-round",
-                words::NO_ACCOUNT,
-                words::CREATE_AN_ACCOUNT,
-                ladder,
-                theme,
-            ))
-            .into_any_element();
+        return design::empty_state(
+            id("forge-changes-no-account"),
+            "user-round",
+            words::NO_ACCOUNT,
+            words::CREATE_AN_ACCOUNT,
+            ladder,
+            theme,
+        )
+        .into_any_element();
     };
     let words = ("forge-changes-list", words::READING_CHANGES);
     let asked = matches!(query, Query::ReviewRequests { .. });
@@ -555,7 +577,7 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         .map(drop),
     };
     if let Err(state) = state {
-        return page.child(state).into_any_element();
+        return state;
     }
     let needle = forge.change_search.text().trim().to_lowercase();
     let listed = forge.listed_changes(&query).iter();
@@ -566,9 +588,7 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
     let goes_on = forge.changes_go_on(&query);
     let none = shown.is_empty() && !goes_on;
     if none {
-        return page
-            .child(no_changes(forge, ladder, theme))
-            .into_any_element();
+        return no_changes(forge, ladder, theme);
     }
     let more = forge.changes.get(&query).and_then(|listed| {
         let query = query.clone();
@@ -577,8 +597,7 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         design::show_more(listed.further(), named, ladder, theme, press)
     });
     let more = more.map(IntoElement::into_any_element);
-    page.child(change_list(&shown, asked, more, forge, cx, (ladder, theme)))
-        .into_any_element()
+    change_list(&shown, asked, more, forge, cx, (ladder, theme)).into_any_element()
 }
 
 fn filter_chips(
@@ -666,7 +685,7 @@ fn refs(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
     let pick = cx.processor(|forge, index: usize, _, cx| {
         forge.list_refs(index == 1, cx);
     });
-    let page = body("forge-refs", ladder)
+    body("forge-refs", ladder)
         .child(parts::chips(
             ("forge-refs-kind", words::BRANCHES_OR_TAGS),
             chips,
@@ -684,7 +703,29 @@ fn refs(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
         ))
         .children(forge.forbids().map(|said| {
             parts::quiet(id("forge-refs-forbidden"), said, ladder, theme).into_any_element()
-        }));
+        }))
+        .child(refs_shown(forge, cx, ladder, theme))
+        .into_any_element()
+}
+
+fn refs_shown(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> UntilRead {
+    let (ladder, theme) = (*ladder, *theme);
+    let room = body("forge-refs-shown", &ladder);
+    let which = match forge.refs_tags {
+        true => "tags",
+        false => "branches",
+    };
+    cx.until_read(room, which, forge.is_page_read(), move |forge, _, cx| {
+        parts::under(div(), &ladder).child(refs_listed(forge, cx, &ladder, &theme))
+    })
+}
+
+fn refs_listed(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     let query = forge.refs_query();
     let listed = match parts::landed(
         forge,
@@ -695,26 +736,24 @@ fn refs(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
         (ladder, theme),
     ) {
         Ok(listed) => listed,
-        Err(state) => return page.child(state).into_any_element(),
+        Err(state) => return state,
     };
     if listed.count() == 0 {
         let (title, said) = match forge.refs_tags {
             true => (words::NO_TAGS, words::PUSH_A_TAG),
             false => (words::NO_REFS, words::UNBORN),
         };
-        return page
-            .child(design::empty_state(
-                id("forge-refs-empty"),
-                "git-branch",
-                title,
-                said,
-                ladder,
-                theme,
-            ))
-            .into_any_element();
+        return design::empty_state(
+            id("forge-refs-empty"),
+            "git-branch",
+            title,
+            said,
+            ladder,
+            theme,
+        )
+        .into_any_element();
     }
-    page.child(ref_list(forge, listed, query, cx, ladder, theme))
-        .into_any_element()
+    ref_list(forge, listed, query, cx, ladder, theme).into_any_element()
 }
 
 fn ref_list(

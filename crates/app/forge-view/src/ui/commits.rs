@@ -1,11 +1,13 @@
 //! Commits: a virtualized log of the picked ref, read a page at a time as
-//! it is scrolled, and one commit's own diff against its first parent.
+//! it is scrolled, and one commit's own diff against its first parent. What a
+//! commit says past its first line scrolls in a room of its own, so its files
+//! and their lines stand however long it is.
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Forge;
 use crate::queries::SCREEN;
-use crate::select::summary_of;
+use crate::select::{body_of, summary_of};
 use crate::turned::Turned;
 use crate::ui::branch::{self, Place};
 use crate::ui::components::{
@@ -280,10 +282,22 @@ fn facts(
         .child(design::fact("Tree", tree, ladder, theme))
         .child(design::fact("Parents", parents, ladder, theme))
         .child(fact("Author", author, theme))
-        .child(quiet(
-            String::from_utf8_lossy(&commit.message).into_owned(),
-            theme,
-        ))
+}
+
+const MESSAGE_SHARE: f32 = 0.2;
+
+fn message(commit: &CommitInfo, cx: &App, theme: &Theme) -> Option<Stateful<Div>> {
+    let said = quiet(body_of(commit)?, theme);
+    let room = div()
+        .id(id("forge-commit-message"))
+        .role(Role::Group)
+        .aria_label(words::MESSAGE)
+        .flex_none()
+        .max_h(cx.measure(|size| size.height * MESSAGE_SHARE))
+        .overflow_y_scroll()
+        .px(design::space::MD)
+        .pb(design::space::SM);
+    Some(room.child(said))
 }
 
 fn authored(commit: &CommitInfo) -> String {
@@ -356,7 +370,9 @@ pub(crate) fn detail(
                 )),
         );
     if let Some(commit) = &commit {
-        column = column.child(facts(forge, commit, cx, ladder, theme));
+        column = column
+            .child(facts(forge, commit, cx, ladder, theme))
+            .children(message(commit, cx, theme));
     }
     let diff = match forge.commit_diff_query(oid) {
         Some(query) => diff::render(forge, &query, "forge-commit-diff", false, cx, theme, ladder),

@@ -54,6 +54,8 @@ fn saved_as(query: &Query, settle: impl Fn(&mut forge::Settings)) -> Reply {
     said
 }
 
+const SAVING: &str = "Saving these settings";
+
 fn says(cx: &TestAppContext, said: &str) -> bool {
     cx.texts().iter().any(|text| text.contains(said))
 }
@@ -192,10 +194,10 @@ fn what_one_account_left_saving_shows_and_says_nothing_to_the_next() {
     cx.host().never::<SubmitForge>();
     cx.simulate_click("forge-settings-save");
     cx.run_until_parked();
-    assert!(says(&cx, crate::words::SUBMITTING), "{:?}", cx.texts());
+    assert!(says(&cx, SAVING), "{:?}", cx.texts());
 
     the_key_holds_another_account(&mut cx);
-    assert!(!says(&cx, crate::words::SUBMITTING), "{:?}", cx.texts());
+    assert!(!says(&cx, SAVING), "{:?}", cx.texts());
     assert!(!is_on(&cx, "forge-settings-force"), "what the first picked");
 
     cx.host()
@@ -217,7 +219,7 @@ fn a_session_that_names_no_account_leaves_what_was_picked_and_sent() {
     let unnamed = seat(b"reviewer", None);
     cx.host().stream::<HostSession>().send(unnamed);
     cx.run_until_parked();
-    assert!(says(&cx, crate::words::SUBMITTING), "{:?}", cx.texts());
+    assert!(says(&cx, SAVING), "{:?}", cx.texts());
     assert!(is_on(&cx, "forge-settings-force"));
 }
 

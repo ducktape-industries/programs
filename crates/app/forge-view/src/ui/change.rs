@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use view::prelude::*;
-use view::{Anchor, AnchoredPositionMode, Div, FontWeight, Point, Stateful};
+use view::{Anchor, AnchoredPositionMode, Div, FontWeight, Point, Stateful, UntilRead};
 
 use crate::Forge;
 use crate::select::{Stage, path_of, revision_name};
@@ -17,7 +17,9 @@ use crate::ui::components::{
     Count, badge, button, copied, heading, id, path_text, quiet, short_hex, uncompared, waiting,
     window,
 };
-use crate::ui::{PAGE_X, TAB_BAR_H, branch, commits, counts, diff, dock, pending, staged};
+use crate::ui::{
+    PAGE_X, TAB_BAR_H, beside, branch, commits, counts, diff, dock, pending, staged, under,
+};
 use crate::words;
 use forge_contract::{Change, ChangeState, FileDiff, Query, Reply, Verdict};
 use view::design::Ladder;
@@ -65,6 +67,26 @@ pub(crate) fn render(
     if let Some(form) = forge.change_form() {
         column = column.child(crate::ui::changes::form(form, forge, cx, theme, ladder));
     }
+    column
+        .child(tab(forge, cx, theme, ladder))
+        .into_any_element()
+}
+
+fn tab(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> UntilRead {
+    let (theme, ladder) = (*theme, *ladder);
+    let room = beside(div().id(id("forge-change-body")));
+    let (which, is_read) = (forge.tab_that_stands(), forge.is_page_read());
+    cx.until_read(room, which, is_read, move |forge, _, cx| {
+        body_beside_details(forge, cx, &theme, &ladder)
+    })
+}
+
+fn body_beside_details(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
     let tab = forge.nav().change_tab;
     let body: AnyElement = match tab {
         ChangeTab::Conversation => crate::ui::conversation::render(forge, cx, theme, ladder),
@@ -80,33 +102,24 @@ pub(crate) fn render(
     let is_narrow = is_narrow(cx);
     let is_details_alone = is_narrow && forge.layout.dock_open;
     let is_beside_details = !is_narrow && tab != ChangeTab::Files;
-    let mut row = div()
-        .id(id("forge-change-body"))
-        .flex()
-        .flex_1()
-        .min_h(px(0.))
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .flex()
-                .flex_col()
-                .min_h(px(0.))
-                .when(is_details_alone, |body| body.hidden())
-                .child(body),
-        );
+    let body = under(div())
+        .min_w(px(0.))
+        .when(is_details_alone, |body| body.hidden())
+        .child(body);
+    let row = beside(div()).child(body);
     if is_details_alone {
-        row = row.child(
+        return row.child(
             div()
                 .id(id("forge-details-over"))
                 .size_full()
                 .flex()
                 .child(dock::sidebar(forge, cx, theme, ladder).w_full().h_full()),
         );
-    } else if is_beside_details {
-        row = row.child(dock::sidebar(forge, cx, theme, ladder));
     }
-    column.child(row).into_any_element()
+    match is_beside_details {
+        true => row.child(dock::sidebar(forge, cx, theme, ladder)),
+        false => row,
+    }
 }
 
 fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
@@ -130,7 +143,7 @@ fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder
         .flex_wrap()
         .items_center()
         .gap(design::space::XS)
-        .child(format!("{author} wants"))
+        .child(words::wants(&author, change.state))
         .child(copied(branch, forge, cx))
         .child(onto);
     let mut column = div()
@@ -325,7 +338,7 @@ fn tabs(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             crate::ui::components::tab(
                 id(format!("forge-change-tab-{}", tab.slug())),
                 tab.label(),
-                forge.change_tab_count(tab).map(Count::Is),
+                Some(Count::from(forge.change_tab_count(tab))),
                 forge.nav().change_tab == tab,
                 active == tab,
                 theme,

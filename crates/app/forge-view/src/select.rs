@@ -102,6 +102,14 @@ pub(crate) fn summary_of(commit: &CommitInfo) -> String {
         .to_owned()
 }
 
+/// What a commit says past the first line, which heads it.
+pub(crate) fn body_of(commit: &CommitInfo) -> Option<String> {
+    let message = String::from_utf8_lossy(&commit.message);
+    let (_, body) = message.split_once('\n')?;
+    let body = body.trim_start_matches(['\r', '\n']).trim_end();
+    (!body.is_empty()).then(|| body.to_owned())
+}
+
 /// What a line in the open change's room is, read from forge's records
 /// rather than its text ([`Forge::change_event`]).
 pub(crate) enum ChangeEvent<'a> {
@@ -919,14 +927,7 @@ impl Forge {
         })
     }
 
-    // The open change's conversation to read: on its tab, and on every tab on the phone, whose
-    // strip counts its lines as Expo's does.
-    pub(crate) fn open_talk(&self) -> Option<Talk> {
-        let read = self.touch || self.nav.change_tab == ChangeTab::Conversation;
-        self.talk().filter(|_| read)
-    }
-
-    // The open change's conversation as its read stands.
+    // The open change's conversation as its read stands: on every tab, since each counts its lines.
     pub(crate) fn talk_lines(&self) -> Option<&Paged<MsgRow, Forge>> {
         self.messages.get(&self.talk()?)
     }
@@ -1007,12 +1008,7 @@ impl Forge {
     pub(crate) fn is_forge_line(&self, row: &MsgRow) -> Option<bool> {
         let program = self.names().program(&row.author);
         if program.is_none() {
-            let known = row
-                .author
-                .account()
-                .is_none_or(|author| self.names().holds(author));
-            let settled = known || self.accounts.refused().is_some();
-            return settled.then_some(false);
+            return self.is_named(&row.author).then_some(false);
         }
         Some(program == Some(forge_contract::PROGRAM))
     }

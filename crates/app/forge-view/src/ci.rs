@@ -112,6 +112,11 @@ impl Forge {
         );
     }
 
+    pub(crate) fn is_ci_read(&self) -> bool {
+        let is_reading = matches!(*self.ci.unstarted, Loadable::Idle | Loadable::Loading(_));
+        self.ci.asked.is_none() || !is_reading
+    }
+
     fn not_run(&self) -> Option<&NotRun> {
         self.ci.unstarted.ready()?.as_ref()
     }
@@ -193,7 +198,7 @@ impl Forge {
                 let change = Some(change);
                 (Op::Enroll { repo, change }, words::TURNING_ON_CI)
             }
-            Unstarted::Missed => (Op::Start { repo, change }, words::START_CHECKS),
+            Unstarted::Missed => (Op::Start { repo, change }, words::STARTING_CHECKS),
             Unstarted::Other(_) => return,
         };
         let id = self.issue(scope, None, pressed, cx);

@@ -1,6 +1,6 @@
 //! The files and diffs forge-view shows a line per row, as the host keeps them parsed
 //! (`code.open`). Which rows show only the draw knows: it notes a text it lacks, the host is asked
-//! once the draw is done, and what a page had open is closed as the reader leaves it.
+//! once the draw is done, and what a page had open is closed once the next one stands in its place.
 use std::collections::BTreeMap;
 
 use view::design::wanted::Wanted;
@@ -25,6 +25,7 @@ enum Source {
 #[derive(Default)]
 pub(crate) struct CodeSources {
     sources: BTreeMap<String, Source>,
+    left: Vec<u32>,
     missing: Wanted<BTreeMap<String, CodeSource>>,
 }
 
@@ -84,11 +85,22 @@ impl CodeSources {
         }
     }
 
-    pub(crate) fn close_all(&mut self, cx: &mut Context<Forge>) {
-        for source in std::mem::take(&mut self.sources).into_values() {
-            if let Source::Open(handle) = source {
-                close(handle, cx);
-            }
+    /// The reader left the page that asked. Its lines are still drawn until the next one is read.
+    pub(crate) fn leave(&mut self) {
+        let sources = std::mem::take(&mut self.sources).into_values();
+        self.left.extend(sources.filter_map(|source| match source {
+            Source::Open(handle) => Some(handle),
+            Source::Opening | Source::Refused => None,
+        }));
+    }
+
+    pub(crate) fn has_left(&self) -> bool {
+        !self.left.is_empty()
+    }
+
+    pub(crate) fn close_left(&mut self, cx: &mut Context<Forge>) {
+        for handle in std::mem::take(&mut self.left) {
+            close(handle, cx);
         }
     }
 }

@@ -62,6 +62,14 @@ pub(crate) fn wanted(summary: &ChangeSummary, author: &str) -> String {
     }
 }
 
+/// Who asks for a change, in the line that says which branch goes into which.
+pub(crate) fn wants(author: &str, state: ChangeState) -> String {
+    match state {
+        ChangeState::Open => format!("{author} wants"),
+        ChangeState::Merged | ChangeState::Closed => format!("{author} wanted"),
+    }
+}
+
 pub(crate) fn hash_kind(hash: abi::HashKind) -> &'static str {
     match hash {
         abi::HashKind::Sha1 => "sha1",
@@ -73,7 +81,6 @@ pub(crate) const ACTIONS: &str = "Actions";
 
 pub(crate) const ARCHIVED: &str = "Archived";
 
-pub(crate) const READING: &str = "Reading";
 pub(crate) const READING_REPOSITORIES: &str = "Reading the repositories";
 pub(crate) const READING_REPOSITORY: &str = "Reading this repository";
 pub(crate) const ALL_REPOSITORIES: &str = "All repositories";
@@ -113,7 +120,22 @@ pub(crate) const UNANSWERED: &str =
 pub(crate) const NO_REPOSITORIES_YET: &str = "No repositories yet";
 pub(crate) const CREATE_ONE: &str = "Create one with New repository, then push to it.";
 pub(crate) const NOTHING_MATCHES: &str = "Nothing matches";
-pub(crate) const NO_REPOSITORY_MATCHES: &str = "No repository here reads like that.";
+pub(crate) const MESSAGE: &str = "Commit message";
+
+pub(crate) const HEAD_IS_A_BRANCH: &str = "The default head is always a branch.";
+
+pub(crate) fn none_listed(are_tags: bool, is_searched: bool) -> String {
+    let what = match are_tags {
+        true => "tags",
+        false => "branches",
+    };
+    match is_searched {
+        true => format!("No {what} match"),
+        false => format!("No {what}"),
+    }
+}
+
+pub(crate) const NO_REPOSITORY_MATCHES: &str = "No repository here has this in its name.";
 pub(crate) const FILTER_BY_NAME: &str = "Filter by name";
 pub(crate) const NEW_REPOSITORY: &str = "New repository";
 
@@ -159,7 +181,7 @@ pub(crate) fn failing(names: &[&str]) -> String {
 }
 pub(crate) const REPOSITORY_NAME: &str = "Repository name";
 pub(crate) const NAME_RULE: &str = "letters, digits, dot, dash, underscore";
-const NAME_TAKES: &str = "Use letters, digits, . - _";
+const NAME_TAKES: &str = "Use letters, digits, dot, dash, underscore.";
 
 pub(crate) fn name_fault(fault: NameFault) -> String {
     match fault {
@@ -342,7 +364,7 @@ pub(crate) const BRANCH_OR_TAG: &str = "Branch or tag";
 pub(crate) const ADD_A_REVIEWER: &str = "Add a reviewer";
 pub(crate) const FILES: &str = "Files";
 pub(crate) const MEMBERS: &str = "Members";
-pub(crate) const NO_MEMBER: &str = "No member reads like that.";
+pub(crate) const NO_MEMBER: &str = "No member has this name or number.";
 pub(crate) const REVIEWERS: &str = "Reviewers";
 
 pub(crate) const TRY_AGAIN: &str = "Try again";
@@ -601,12 +623,13 @@ pub(crate) const READING_CHECKS: &str = "Reading the checks";
 pub(crate) const NO_CHECKS: &str = "Nothing has reported on this commit yet.";
 pub(crate) const CI_OFF: &str = "Workflow files are here, but CI is off.";
 pub(crate) const TURN_ON: &str = "Turn on";
-pub(crate) const TURNING_ON_CI: &str = "Turn on CI";
+pub(crate) const TURNING_ON_CI: &str = "Turning on CI";
 pub(crate) const CI_WAITS_FOR_A_PUSH: &str = "CI is on. It begins with the next push.";
 pub(crate) const CHECKS_NOT_RUN: &str = "The checks of this change have not run.";
 pub(crate) const WHO_MAY_START_CHECKS: &str =
     "The checks of this change have not run. Anyone who can push here can start them.";
 pub(crate) const START_CHECKS: &str = "Start checks";
+pub(crate) const STARTING_CHECKS: &str = "Starting the checks";
 pub(crate) const ITS_OWNER: &str = "its owner";
 
 pub(crate) fn only(who: &str) -> String {

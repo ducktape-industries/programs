@@ -10,14 +10,14 @@ use std::rc::Rc;
 use view::Rems;
 use view::design::space;
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Stateful, UntilRead};
 
 use crate::Forge;
 use crate::state::is_narrow;
 use crate::tree::{Key, Row, Slot};
 use crate::turned::Turned;
-use crate::ui::components::{button, copied, empty_state, id, path_text, waiting};
-use crate::ui::staged;
+use crate::ui::components::{button, copied, empty_state, id, path_text};
+use crate::ui::{beside, staged};
 use crate::words;
 use forge_contract::{BlobView, Content, EntryKind, Query, Reply};
 use view::design::Ladder;
@@ -42,8 +42,17 @@ pub(crate) fn render(
             ));
     }
     columns
-        .child(body(forge, cx, theme, ladder))
+        .child(file(forge, cx, theme, ladder))
         .into_any_element()
+}
+
+fn file(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> UntilRead {
+    let (theme, ladder) = (*theme, *ladder);
+    let room = beside(div().id(id("forge-file-shown")));
+    let (which, is_read) = (forge.file_that_stands(), forge.is_page_read());
+    cx.until_read(room, which, is_read, move |forge, _, cx| {
+        beside(div()).child(body(forge, cx, &theme, &ladder))
+    })
 }
 
 const INDENT_STEP: Rems = design::rem(14.);
@@ -144,7 +153,6 @@ fn tree_rows(forge: &Forge, rows: Vec<Row>, cx: &mut Context<Forge>, theme: &The
         Slot::Entry { .. } if row.is_dir() => forge.toggle_dir(row.path.clone(), cx),
         Slot::Entry { oid, .. } => forge.open_file(row.path.clone(), oid.clone(), cx),
         Slot::Failed { dir, .. } => forge.retry_dir(dir, cx),
-        Slot::Loading => {}
     }));
     let count = rows.len();
     let browsed = forge.browsed();
@@ -198,7 +206,7 @@ fn tree_row(
     let indent = space::SM + INDENT_STEP * entry.depth as f32;
     let kind = match &entry.slot {
         Slot::Entry { kind, .. } => *kind,
-        Slot::Loading | Slot::Failed { .. } => {
+        Slot::Failed { dir, why } => {
             let line = div()
                 .min_h(design::size::ROW)
                 .flex()
@@ -206,11 +214,6 @@ fn tree_row(
                 .gap(space::SM)
                 .pl(indent + GLYPH + space::XS)
                 .pr(space::SM);
-            let Slot::Failed { dir, why } = &entry.slot else {
-                return line
-                    .child(waiting(words::READING, theme))
-                    .into_any_element();
-            };
             let dir = path_text(dir);
             let (key, row) = (format!("forge-tree-{dir}"), entry.clone());
             let retry = move |_: &ClickEvent, window: &mut Window, app: &mut App| {
@@ -275,6 +278,11 @@ fn tree_row(
         .child(div().flex_1().truncate().child(entry.name.clone()));
     if is_dir {
         line = line.aria_expanded(expanded);
+    }
+    if entry.is_reading {
+        let sign = design::spinner_after(div().id("reading").flex_none(), theme);
+        let sign = sign.motion(design::shows_if_it_lasts());
+        line = line.aria_busy(true).child(sign);
     }
     if claimed {
         line = line.aria_active_descendant();

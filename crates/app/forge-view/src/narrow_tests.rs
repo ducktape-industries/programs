@@ -40,7 +40,7 @@ fn on_a_phone_a_row_is_read_whole_in_large_letters() {
     press(&mut cx, "forge-tab-changes");
     for (width, is_cut) in [(PHONE, true), (PHONE - 1., false)] {
         at(&mut cx, width, TALL);
-        assert_eq!(cuts(&cx, "Review this change #1"), is_cut, "{width}");
+        assert_eq!(cuts(&cx, "Review this change"), is_cut, "{width}");
     }
 }
 

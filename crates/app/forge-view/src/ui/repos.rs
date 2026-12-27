@@ -770,7 +770,13 @@ fn dialog(
             cx.notify();
         }),
     );
-    let create = cx.listener(|forge, _: &ClickEvent, _, cx| forge.create_repo(cx));
+    let create = cx.listener(|forge, _: &ClickEvent, window, cx| {
+        forge.create_repo(cx);
+        let form = forge.repo_form();
+        if form.is_some_and(|form| form.problem().is_some()) {
+            window.focus(id("forge-new-repo-name"));
+        }
+    });
     let cancel = cx.listener(|forge, _: &ClickEvent, window, cx| {
         forge.cancel_repo(cx);
         window.focus(id("forge-new-repo"));

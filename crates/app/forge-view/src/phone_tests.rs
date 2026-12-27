@@ -188,7 +188,7 @@ fn new_repository_opens_a_sheet_that_refuses_a_bad_name_then_creates() {
     );
     cx.simulate_input("forge-new-repo-name", "bad name");
     cx.run_until_parked();
-    let refusal = "No spaces. Use letters, digits, . - _";
+    let refusal = "No spaces. Use letters, digits, dot, dash, underscore.";
     assert!(cx.has_text(refusal), "{:?}", cx.texts());
     let view::wire::Node::Field { options, .. } = cx.node("forge-new-repo-name") else {
         panic!("the name is a field");
@@ -939,11 +939,7 @@ fn the_delete_switch_saves_the_settings_on_screen_with_it_flipped() {
     press(&mut cx, "forge-settings-delete");
     let flipped = settings_edit(None, None, Some(!shown.allow_delete));
     assert_eq!(submitted(&cx), [flipped]);
-    assert!(
-        cx.has_text("Saving these settings · Submitting"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("Saving these settings"), "{:?}", cx.texts());
     assert!(
         disabled(&cx, "forge-settings-force"),
         "nothing else is sent while it is on its way"
@@ -1061,7 +1057,7 @@ fn a_reply_keeps_its_text_until_it_lands() {
     press(&mut cx, "forge-change-project-1");
     cx.simulate_input("forge-reply", "Looks good");
     press(&mut cx, "forge-reply-send");
-    assert!(cx.has_text("Replying · Submitting"), "{:?}", cx.texts());
+    assert!(cx.has_text("Replying"), "{:?}", cx.texts());
     view.read(|forge| assert_eq!(forge.reply().unwrap().text(), "Looks good"));
     assert!(disabled(&cx, "forge-reply-send"), "Send waits");
     let mut cx = change("default");
@@ -1073,7 +1069,7 @@ fn a_reply_keeps_its_text_until_it_lands() {
             .len(),
         1
     );
-    assert!(!cx.has_text("Replying · Submitting"));
+    assert!(!cx.has_text("Replying"));
     assert!(
         disabled(&cx, "forge-reply-send"),
         "an empty box sends nothing"

@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use view::design::{Ladder, Nav};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Stateful, UntilRead};
 
 use super::lines::{self, Laid, Shown};
 use super::parts::{self, Row};
@@ -39,7 +39,7 @@ pub(super) fn render(
         .unwrap_or_else(|| short_hex(&oid));
     let caption = format!("{} · {}", forge.repo_name(), ref_label(&forge.head_name()));
     let mut under = parts::notices(forge, cx, ladder, theme);
-    under.push(body(forge, &oid, cx, ladder, theme));
+    under.push(shown(oid, forge, cx, ladder, theme).into_any_element());
     design::page("forge-page-commit", title, nav, ladder, theme)
         .caption(caption)
         .children(parts::under_the_title(
@@ -48,6 +48,21 @@ pub(super) fn render(
             ladder,
         ))
         .into_any_element()
+}
+
+fn shown(
+    oid: String,
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> UntilRead {
+    let (ladder, theme) = (*ladder, *theme);
+    let room = parts::under(div().id(id("forge-commit-shown")), &ladder);
+    let (which, is_read) = (oid.clone(), forge.is_page_read());
+    cx.until_read(room, which, is_read, move |forge, _, cx| {
+        parts::under(div(), &ladder).child(body(forge, &oid, cx, &ladder, &theme))
+    })
 }
 
 fn body(

@@ -1131,7 +1131,7 @@ fn creating_a_repository_validates_its_name_then_shows_the_submission() {
     cx.simulate_input("forge-new-repo-name", "not a name");
     cx.run_until_parked();
     assert!(!cx.has_text(nameless), "{:?}", cx.texts());
-    let spaced = "No spaces. Use letters, digits, . - _";
+    let spaced = "No spaces. Use letters, digits, dot, dash, underscore.";
     assert!(cx.has_text(spaced), "as it is typed: {:?}", cx.texts());
     cx.simulate_click("forge-new-repo-submit");
     cx.run_until_parked();
@@ -1857,11 +1857,7 @@ fn commits_follows_the_cursor_and_opens_one_commit_with_its_diff() {
     assert!(cx.has_text("Feature"), "{:?}", cx.texts());
     cx.simulate_click("forge-commit-26607f522099476177a45a8058a93108fba5a84d");
     cx.run_until_parked();
-    assert!(
-        cx.has_text("Feature\n\nReview these bytes.\n"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("Review these bytes."), "{:?}", cx.texts());
     assert!(cx.has_text("ebfb8b62…4e16"), "the parent is named");
     assert!(
         cx.find("forge-commit-diff-file-src/lib.rs").is_some(),
@@ -2365,6 +2361,9 @@ mod link_tests;
 
 #[path = "apart_tests.rs"]
 mod apart_tests;
+
+#[path = "stands_tests.rs"]
+mod stands_tests;
 
 #[path = "two_writers.rs"]
 mod two_writers;

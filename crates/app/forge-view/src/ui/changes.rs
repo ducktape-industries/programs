@@ -5,13 +5,13 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use view::prelude::*;
-use view::{Div, Stateful, wire};
+use view::{Div, Stateful, UntilRead, wire};
 
 use crate::Forge;
 use crate::state::{ChangeForm, Filter, RepoTab};
 use crate::turned::Turned;
 use crate::ui::components::{badge, button, empty_state, heading, id, quiet, rest_of, waiting};
-use crate::ui::{landed, pending, staged};
+use crate::ui::{landed, pending, staged, under};
 use crate::words;
 use forge_contract::{ChangeState, ChangeSummary, Query, ReviewCounts};
 use view::design::Ladder;
@@ -22,29 +22,37 @@ pub(crate) fn render(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let form = forge.change_form();
+    let form = form.map(|form| self::form(form, forge, cx, theme, ladder));
+    under(div().id(id("forge-changes")))
+        .child(filters(forge, cx, theme, ladder))
+        .children(pending(forge, &forge.changes_scope(), cx, theme, ladder))
+        .children(form)
+        .child(filtered(forge, cx, theme, ladder))
+        .into_any_element()
+}
+
+fn filtered(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> UntilRead {
+    let (theme, ladder) = (*theme, *ladder);
+    let room = under(div().id(id("forge-changes-shown")));
+    let (which, is_read) = (forge.filter.slug(), forge.is_page_read());
+    cx.until_read(room, which, is_read, move |forge, _, cx| {
+        under(div()).child(listed(forge, cx, &theme, &ladder))
+    })
+}
+
+fn listed(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let ladder = *ladder;
-    let mut column = div()
-        .id(id("forge-changes"))
-        .flex()
-        .flex_col()
-        .flex_1()
-        .min_h(px(0.))
-        .child(filters(forge, cx, theme, &ladder))
-        .children(pending(forge, &forge.changes_scope(), cx, theme, &ladder));
-    if let Some(form) = forge.change_form() {
-        column = column.child(self::form(form, forge, cx, theme, &ladder));
-    }
     let Some(query) = forge.changes_query(&forge.repo_name()) else {
-        return column
-            .child(empty_state(
-                id("forge-changes-nobody"),
-                "user-round",
-                words::NO_ACCOUNT,
-                words::CREATE_AN_ACCOUNT,
-                &ladder,
-                theme,
-            ))
-            .into_any_element();
+        return empty_state(
+            id("forge-changes-nobody"),
+            "user-round",
+            words::NO_ACCOUNT,
+            words::CREATE_AN_ACCOUNT,
+            &ladder,
+            theme,
+        )
+        .into_any_element();
     };
     let state = match query {
         Query::ReviewRequests { .. } => staged(
@@ -69,7 +77,7 @@ pub(crate) fn render(
         .map(drop),
     };
     if let Err(state) = state {
-        return column.child(state).into_any_element();
+        return state;
     }
     let asked = matches!(query, Query::ReviewRequests { .. });
     let listed = forge.listed_changes(&query);
@@ -79,16 +87,15 @@ pub(crate) fn render(
     if none {
         let is_searched = !forge.change_search.text().trim().is_empty();
         let (title, said) = words::no_changes(forge.filter, is_searched);
-        return column
-            .child(empty_state(
-                id("forge-changes-empty"),
-                "git-pull-request",
-                title,
-                said,
-                &ladder,
-                theme,
-            ))
-            .into_any_element();
+        return empty_state(
+            id("forge-changes-empty"),
+            "git-pull-request",
+            title,
+            said,
+            &ladder,
+            theme,
+        )
+        .into_any_element();
     }
     let mut authors = BTreeMap::new();
     for summary in shown.iter().map(|at| &listed[*at]) {
@@ -154,7 +161,7 @@ pub(crate) fn render(
             range.map(row).collect::<Vec<AnyElement>>()
         }),
     );
-    column.child(list.child(rows)).into_any_element()
+    list.child(rows).into_any_element()
 }
 
 pub(crate) const LIST: &str = "forge-changes-list";
@@ -385,7 +392,13 @@ pub(crate) fn form(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let submit = cx.listener(|forge, _: &ClickEvent, _, cx| forge.submit_change(cx));
+    let submit = cx.listener(|forge, _: &ClickEvent, window, cx| {
+        forge.submit_change(cx);
+        let form = forge.change_form();
+        if form.is_some_and(|form| !form.error.is_empty()) {
+            window.focus(id("forge-change-title"));
+        }
+    });
     let gives_back = match (form.edit, forge.nav().tab) {
         (Some(_), _) => "forge-edit-change",
         (None, RepoTab::Refs) => crate::ui::refs::LIST,

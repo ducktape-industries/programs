@@ -32,14 +32,17 @@ impl Forge {
     /// Lets go of what the page the reader left had asked for as it was drawn.
     pub(crate) fn settle_page(&mut self, cx: &mut Context<Self>) {
         let page = self.nav.page();
-        if self.stands == page {
-            return;
+        if self.stands != page {
+            self.left = std::mem::replace(&mut self.stands, page);
+            self.leave_links(cx);
+            self.code_sources.leave();
+            for editor in self.editors.values() {
+                editor.update(cx, Editor::lay_down);
+            }
         }
-        self.left = std::mem::replace(&mut self.stands, page);
-        self.leave_links(cx);
-        self.code_sources.close_all(cx);
-        for editor in self.editors.values() {
-            editor.update(cx, Editor::lay_down);
+        let is_out_of_sight = self.code_sources.has_left() && self.is_page_read();
+        if is_out_of_sight {
+            self.code_sources.close_left(cx);
         }
     }
 

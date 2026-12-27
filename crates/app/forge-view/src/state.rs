@@ -102,6 +102,8 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) log_scroll: UniformListScrollHandle,
     #[serde(skip)]
+    pub(crate) talk_scroll: ScrollHandle,
+    #[serde(skip)]
     pub(crate) opening: design::Opening<Query>,
     #[serde(skip)]
     pub(crate) line: crate::line::Line,
@@ -169,6 +171,8 @@ pub(crate) struct OnPage {
     pub(crate) sheet: Option<Sheet>,
     pub(crate) details: bool,
     pub(crate) reveal: Option<Vec<u8>>,
+    /// The message id of a reply that landed and is not among the lines read yet.
+    pub(crate) posted: Option<String>,
     pub(crate) repos_cursor: Option<(String, usize)>,
     pub(crate) diff_cursor: Option<(usize, usize)>,
     pub(crate) rail_cursor: Option<String>,

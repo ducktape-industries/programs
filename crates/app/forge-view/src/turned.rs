@@ -38,13 +38,18 @@ impl Forge {
     }
 
     pub(crate) fn follow_the_turn(&mut self, window: &mut Window) {
-        let goes = match self.turned.to() {
-            None => return,
-            Some(Turned::Into) => self.entrance(),
-            Some(Turned::Back) => self.row_left(),
-            Some(Turned::Lines) => self.lines_opened(),
-            Some(Turned::Code) => self.code_opened(),
-            Some(Turned::Files) => self.files_opened(),
+        let Some(turned) = self.turned.to() else {
+            return;
+        };
+        if !self.is_page_read() {
+            return;
+        }
+        let goes = match turned {
+            Turned::Into => self.entrance(),
+            Turned::Back => self.row_left(),
+            Turned::Lines => self.lines_opened(),
+            Turned::Code => self.code_opened(),
+            Turned::Files => self.files_opened(),
         };
         match goes {
             Err(Without::Yet) => return,
@@ -55,6 +60,9 @@ impl Forge {
     }
 
     fn entrance(&self) -> Goes {
+        if self.is_absent() {
+            return Ok("forge-absent-list");
+        }
         if self.nav.commit.is_some() {
             return Ok("forge-commit-close");
         }

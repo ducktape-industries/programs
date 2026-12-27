@@ -1043,6 +1043,30 @@ fn a_comment_takes_rows_of_its_own_under_its_line() {
 }
 
 #[test]
+fn a_comments_box_paints_nothing_over_the_row_before() {
+    let (mut cx, _) = change_screen("reviewed", ChangeTab::Files);
+    cx.simulate_click("forge-gutter-src/lib.rs-old-1");
+    cx.run_until_parked();
+    for at in 0..5 {
+        let row = cx.node(&format!("forge-comment-{at}"));
+        let [part] = row.children() else {
+            panic!("a row holds one part of the box: {row:?}");
+        };
+        let style = part.style().and_then(|style| cx.styles().get(style));
+        let ground = style.and_then(|style| style.background.as_ref());
+        assert!(ground.is_none(), "row {at}: {ground:?}");
+    }
+}
+
+#[test]
+fn a_change_that_ended_says_what_was_wanted() {
+    for (mode, said) in [("default", "Ada wants"), ("merged", "Ada wanted")] {
+        let (cx, _) = change_screen(mode, ChangeTab::Conversation);
+        assert!(cx.has_text(said), "{mode}: {:?}", cx.texts());
+    }
+}
+
+#[test]
 fn the_grid_keeps_still_while_its_composer_is_open() {
     let (mut cx, view) = change_screen("reviewed", ChangeTab::Files);
     cx.simulate_click("forge-gutter-src/lib.rs-new-5");
@@ -1923,11 +1947,7 @@ fn a_change_opens_one_of_its_commits_and_comes_back() {
     let oid = "26607f522099476177a45a8058a93108fba5a84d";
     cx.simulate_click(&format!("forge-commit-{oid}"));
     cx.run_until_parked();
-    assert!(
-        cx.has_text("Feature\n\nReview these bytes.\n"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("Review these bytes."), "{:?}", cx.texts());
     assert!(cx.has_text("ebfb8b62…4e16"), "the parent is named");
     assert!(
         cx.find("forge-commit-diff-file-src/lib.rs").is_some(),

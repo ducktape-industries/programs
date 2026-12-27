@@ -225,7 +225,7 @@ fn removable_chip(
     remove: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let label = format!("Remove {name}");
-    design::tall(div(), parts::CHIP, ladder)
+    design::tall(div(), parts::SMALL, ladder)
         .relative()
         .flex()
         .when(!ladder.narrow, Styled::flex_none)
@@ -241,8 +241,8 @@ fn removable_chip(
         .child(
             design::hit(
                 id(format!("forge-reviewer-{name}")),
-                parts::CHIP,
-                parts::CHIP,
+                parts::SMALL,
+                parts::SMALL,
                 px(1.),
                 ladder,
             )

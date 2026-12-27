@@ -1,6 +1,6 @@
 //! What a press on a page of Forge opens, copies, reads again or puts away, on both designs.
 use super::phone_tests::{change, phone, refuse_writes, repository};
-use super::{answer, booted, change_screen, configure, opened, opened_as};
+use super::{answer, booted, change_screen, configure, focused, opened, opened_as};
 use crate::api::Ask;
 use crate::state::ChangeTab;
 use crate::words;
@@ -239,6 +239,9 @@ fn a_repository_the_network_has_not_says_so_and_leads_to_those_it_has() {
         assert!(cx.has_text(said), "{:?}", cx.texts());
         for gone in ["forge-tabs", "forge-tab-readme", "forge-repo-copy"] {
             assert!(!is_drawn(&cx, gone), "{gone}: {:?}", cx.texts());
+        }
+        if row.ends_with("-open") {
+            assert_eq!(focused(&cx).as_deref(), Some("forge-absent-list"));
         }
         press(&mut cx, "forge-absent-list");
         assert!(!cx.has_text(said), "{:?}", cx.texts());
@@ -492,6 +495,40 @@ fn a_form_opened_again_forgets_what_was_wrong_with_it() {
     press(&mut cx, "forge-compare-refs/heads/clean");
     assert!(is_drawn(&cx, "forge-change-title"));
     assert!(!cx.has_text("A change needs a title"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_form_sent_without_its_name_puts_the_keys_where_it_is_typed() {
+    let holds_the_keys = |cx: &TestAppContext| cx.focused()?.key().map(str::to_owned);
+    let mut cx = booted("default").0;
+    press(&mut cx, "forge-new-repo");
+    cx.simulate_focus("forge-new-repo-submit");
+    press(&mut cx, "forge-new-repo-submit");
+    let held = holds_the_keys(&cx);
+    assert_eq!(held.as_deref(), Some("forge-new-repo-name"));
+
+    let mut cx = opened("default").0;
+    press(&mut cx, "forge-tab-refs");
+    press(&mut cx, "forge-compare-refs/heads/clean");
+    cx.simulate_focus("forge-change-submit");
+    press(&mut cx, "forge-change-submit");
+    let held = holds_the_keys(&cx);
+    assert_eq!(held.as_deref(), Some("forge-change-title"));
+}
+
+#[test]
+fn a_sheet_of_refs_that_lists_none_says_so() {
+    let mut cx = repository("default");
+    press(&mut cx, "forge-ref-picker");
+    cx.simulate_input("forge-ref-picker-filter", "zzz");
+    cx.run_until_parked();
+    assert!(cx.has_text("No branches match"), "{:?}", cx.texts());
+
+    let mut cx = repository("default");
+    press(&mut cx, "forge-tab-settings");
+    press(&mut cx, "forge-settings-head");
+    press(&mut cx, "forge-settings-head-tags");
+    assert!(cx.has_text(words::HEAD_IS_A_BRANCH), "{:?}", cx.texts());
 }
 
 #[test]

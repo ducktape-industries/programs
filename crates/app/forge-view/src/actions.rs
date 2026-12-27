@@ -1,11 +1,11 @@
 //! The operations the reader issues, and the forms that stage them.
 //!
-//! An operation is optimistic: the row that issued it says "Submitting"
-//! straight away, keeps saying so while the block that carries it is on its
-//! way, and a refusal replaces it with the reason inline. Nothing is guessed
-//! into the lists — the next query reconciles them.
-use view::Ended;
+//! An operation is optimistic: a line where it was issued says what is on its
+//! way straight away, stands until the block that carries it lands, and says
+//! the reason instead where it is refused. Nothing is guessed into the lists —
+//! the next query reconciles them.
 use view::prelude::*;
+use view::{Ended, Paged};
 
 use crate::api::submitted;
 use crate::drafts::Thing;
@@ -524,20 +524,21 @@ impl Forge {
         let post = async move {
             let message_id = match host.fresh_id("message").await {
                 Ok(message_id) => message_id,
-                Err(refusal) => return Ended::Unsent(refusal),
+                Err(refusal) => return (String::new(), Ended::Unsent(refusal)),
             };
             let post = conversations_contract::Op::Post {
                 at,
-                message_id,
+                message_id: message_id.clone(),
                 blocks: conversations_contract::parse_message(&text),
                 in_timeline: false,
             };
             let answer = host
                 .ask::<Submit<::conversations_contract::Contract>>(post)
                 .await;
-            host.ended(::conversations_contract::PROGRAM, answer).await
+            let ended = host.ended(::conversations_contract::PROGRAM, answer);
+            (message_id, ended.await)
         };
-        cx.hear(post, move |forge, ended, cx| {
+        cx.hear(post, move |forge, (message_id, ended), cx| {
             cx.notify();
             if !forge.settle(id, &ended) {
                 return;
@@ -546,7 +547,23 @@ impl Forge {
             if let Some(reply) = reply.filter(|reply| reply.text().trim() == sent) {
                 reply.reset("");
             }
+            if forge.touch && forge.review_key().as_ref() == Some(&key) {
+                forge.on_page.posted = Some(message_id);
+            }
         })
         .detach();
+    }
+
+    /// A phone's reply box stands under the conversation, so the reader's own reply comes at its
+    /// end, out of sight: it goes there once the line is read.
+    pub(crate) fn follow_the_reply(&mut self) {
+        let Some(posted) = self.on_page.posted.as_ref() else {
+            return;
+        };
+        let lines = self.talk_lines().map_or(&[][..], Paged::rows);
+        if lines.iter().any(|line| line.message_id == *posted) {
+            self.on_page.posted = None;
+            self.talk_scroll.scroll_to_bottom();
+        }
     }
 }

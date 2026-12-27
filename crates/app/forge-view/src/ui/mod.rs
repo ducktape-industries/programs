@@ -1,6 +1,7 @@
 //! The window: a repositories rail, one content column, one docked panel.
 //! Narrow windows fold the rail and the dock into toggles rather than
-//! squeezing three columns into one.
+//! squeezing three columns into one. Each place that shows one page after
+//! another keeps the last until the next is read (`stands.rs`).
 pub(crate) mod branch;
 pub(crate) mod change;
 pub(crate) mod changes;
@@ -23,7 +24,7 @@ pub(crate) mod settings;
 use std::collections::BTreeMap;
 
 use view::prelude::*;
-use view::{Div, FontWeight, Paged, Rems, Stateful};
+use view::{Div, FontWeight, Paged, Rems, Stateful, UntilRead};
 
 use crate::editor::Editor;
 use crate::select::Writer;
@@ -45,29 +46,6 @@ pub(crate) fn render(
     cx: &mut Context<Forge>,
 ) -> impl IntoElement + use<> {
     let theme = *cx.global::<Theme>();
-    let is_wide = !is_narrow(cx);
-    let mut columns = div()
-        .id(id("forge-columns"))
-        .flex()
-        .size_full()
-        .min_h(px(0.));
-    if (is_wide || forge.layout.tree_open) && forge.nav().repo.is_some() {
-        columns = columns
-            .child(repos::rail(forge, cx, &theme, ladder))
-            .child(design::divider(
-                id("forge-rail-resize"),
-                "Resize the repository list",
-                |forge: &Forge, _| forge.layout.tree_held(),
-                &theme,
-                cx,
-                |forge: &mut Forge, width| forge.layout.tree = width,
-            ));
-    }
-    columns = columns.child(main(forge, cx, &theme, ladder));
-    let shows_dock = (is_wide || forge.layout.dock_open) && forge.nav().change.is_none();
-    if let Some(dock) = forge.nav().dock.filter(|_| shows_dock) {
-        columns = columns.child(panel(forge, dock, cx, &theme, ladder));
-    }
     let root = div()
         .id(id("forge"))
         .role(Role::Group)
@@ -82,7 +60,7 @@ pub(crate) fn render(
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
-        .child(columns)
+        .child(columns(forge, cx, &theme, ladder))
         .children(crate::policies::sheet(forge, ladder, &theme))
         .children(editor::commit_sheet(forge, cx, ladder, &theme))
         .child(forge.told(cx));
@@ -114,6 +92,62 @@ pub(crate) fn render(
         }));
     }
     root
+}
+
+fn columns(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> UntilRead {
+    let (theme, ladder) = (*theme, *ladder);
+    let room = div()
+        .id(id("forge-columns"))
+        .flex()
+        .size_full()
+        .min_h(px(0.));
+    let which = match forge.nav().repo {
+        Some(_) => "a repository",
+        None => "every repository",
+    };
+    cx.until_read(room, which, forge.is_page_read(), move |forge, _, cx| {
+        let columns = div().flex().size_full().min_h(px(0.));
+        let shows_rail = !is_narrow(cx) || forge.layout.tree_open;
+        let page = page(forge, cx, &theme, &ladder);
+        if !shows_rail || forge.nav().repo.is_none() {
+            return columns.child(page);
+        }
+        columns
+            .child(repos::rail(forge, cx, &theme, &ladder))
+            .child(design::divider(
+                id("forge-rail-resize"),
+                "Resize the repository list",
+                |forge: &Forge, _| forge.layout.tree_held(),
+                &theme,
+                cx,
+                |forge: &mut Forge, width| forge.layout.tree = width,
+            ))
+            .child(page)
+    })
+}
+
+fn page(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> UntilRead {
+    let (theme, ladder) = (*theme, *ladder);
+    let room = beside(div().id(id("forge-shown")));
+    let (which, is_read) = (forge.page_that_stands(), forge.is_page_read());
+    cx.until_read(room, which, is_read, move |forge, _, cx| {
+        let shows_dock = !is_narrow(cx) || forge.layout.dock_open;
+        let dock = forge.nav().dock.filter(|_| shows_dock);
+        let dock = dock.filter(|_| forge.nav().change.is_none());
+        beside(div())
+            .child(main(forge, cx, &theme, &ladder))
+            .children(dock.map(|dock| panel(forge, dock, cx, &theme, &ladder)))
+    })
+}
+
+/// A room that fills the row it stands in, whose own parts stand side by side.
+pub(crate) fn beside<E: Styled>(room: E) -> E {
+    room.flex_1().min_w(px(0.)).min_h(px(0.)).flex()
+}
+
+/// A room that fills the column it stands in, whose own parts stand under each other.
+pub(crate) fn under<E: Styled>(room: E) -> E {
+    room.flex_1().min_h(px(0.)).flex().flex_col()
 }
 
 fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
@@ -268,24 +302,28 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             .selected(forge.nav().dock == Some(Dock::About))
             .kind(design::Kind::Quiet),
     );
-    let body: AnyElement = match forge.nav().tab {
-        RepoTab::Readme => readme::render(forge, cx, theme, ladder),
-        RepoTab::Code => code::render(forge, cx, theme, ladder),
-        RepoTab::Commits => commits::render(forge, cx, theme, ladder),
-        RepoTab::Changes => changes::render(forge, cx, theme, ladder),
-        RepoTab::Refs => refs::render(forge, cx, theme, ladder),
-        RepoTab::Settings => settings::render(forge, cx, theme, ladder),
-    };
-    div()
-        .id(id("forge-repo"))
-        .flex()
-        .flex_col()
-        .flex_1()
-        .min_h(px(0.))
+    under(div().id(id("forge-repo")))
         .child(title(forge, &name, cx, theme, ladder))
         .child(tabs)
-        .child(body)
+        .child(tab(forge, cx, theme, ladder))
         .into_any_element()
+}
+
+fn tab(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> UntilRead {
+    let look = (*theme, *ladder);
+    let room = under(div().id(id("forge-tab-shown")));
+    let (which, is_read) = (forge.tab_that_stands(), forge.is_page_read());
+    cx.until_read(room, which, is_read, move |forge, _, cx| {
+        let (theme, ladder) = &look;
+        under(div()).child(match forge.nav().tab {
+            RepoTab::Readme => readme::render(forge, cx, theme, ladder),
+            RepoTab::Code => code::render(forge, cx, theme, ladder),
+            RepoTab::Commits => commits::render(forge, cx, theme, ladder),
+            RepoTab::Changes => changes::render(forge, cx, theme, ladder),
+            RepoTab::Refs => refs::render(forge, cx, theme, ladder),
+            RepoTab::Settings => settings::render(forge, cx, theme, ladder),
+        })
+    })
 }
 
 const FACTS_TO_COME: Rems = design::rem(256.);
@@ -571,43 +609,34 @@ pub(crate) fn pending_lines(
         .px(design::space::BLOCK)
         .py(design::space::XXS);
     for op in forge.pending_in(scope) {
-        let (tone, status, ink, waits) = match &op.progress {
-            Progress::Submitting => {
-                let said = words::SUBMITTING.to_owned();
-                (theme.surface_raised, said, theme.muted, true)
-            }
-            Progress::Refused(why) => (theme.danger_soft, why.clone(), theme.danger, false),
-            Progress::Unanswered => {
-                let said = words::UNANSWERED.to_owned();
-                (theme.surface_raised, said, theme.muted, false)
-            }
-        };
         let at = op.id;
+        let line = div()
+            .id(id(format!("forge-pending-{at}")))
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .p(design::space::XXS)
+            .bg(theme.surface_raised)
+            .text_size(design::text::SECONDARY)
+            .child(op.label.clone());
+        let (status, tone) = match &op.progress {
+            Progress::Submitting => {
+                let sign = design::spinner("waiting", words::SUBMITTING, theme);
+                column = column.child(line.child(sign));
+                continue;
+            }
+            Progress::Refused(why) => (why.clone(), theme.danger),
+            Progress::Unanswered => (words::UNANSWERED.to_owned(), theme.muted),
+        };
+        let is_refused = matches!(op.progress, Progress::Refused(_));
         let dismiss = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.dismiss(at, cx));
         let key = id(format!("forge-pending-{at}-dismiss"));
         let dismiss = design::button(key, words::DISMISS, ladder, theme, dismiss)
             .named(words::dismiss(&op.label))
             .small();
-        column = column.child(
-            div()
-                .id(id(format!("forge-pending-{at}")))
-                .flex()
-                .items_center()
-                .gap(design::space::SM)
-                .p(design::space::XXS)
-                .bg(tone)
-                .text_size(design::text::SECONDARY)
-                .child(op.label.clone())
-                .child(
-                    design::quiet(status.clone(), theme)
-                        .min_w_0()
-                        .text_color(ink),
-                )
-                .when(waits, |line| {
-                    line.child(design::spinner("waiting", status, theme))
-                })
-                .when(!waits, |line| line.child(dismiss)),
-        );
+        let status = design::quiet(status, theme).min_w_0().text_color(tone);
+        let line = line.when(is_refused, |line| line.bg(theme.danger_soft));
+        column = column.child(line.child(status).child(dismiss));
     }
     column
 }

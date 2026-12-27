@@ -54,16 +54,6 @@ pub(crate) fn caption(text: impl IntoElement, ladder: &Ladder, theme: &Theme) ->
         .child(text)
 }
 
-/// `text` then `tail` in muted, one run that truncates as one
-/// (`<Text>{title} <Text tone="muted">#n</Text></Text>`).
-pub(crate) fn muted_tail(text: &str, tail: &str, theme: &Theme) -> StyledText {
-    let whole = format!("{text}{tail}");
-    tinted(
-        whole,
-        vec![(text.len()..text.len() + tail.len(), theme.muted)],
-    )
-}
-
 /// `whole` with each range in its colour.
 fn tinted(whole: String, runs: Vec<(Range<usize>, Hsla)>) -> StyledText {
     let highlights = runs
@@ -151,6 +141,11 @@ pub(crate) fn rest<E: Styled>(part: E, ladder: &Ladder) -> E {
         true => part.flex_none(),
         false => part.flex_1().min_h(px(0.)),
     }
+}
+
+/// What fills the rest of the page, its own parts under each other.
+pub(crate) fn under<E: Styled>(part: E, ladder: &Ladder) -> E {
+    rest(part, ladder).flex().flex_col()
 }
 
 const LONG: f32 = 0.75;
@@ -630,8 +625,8 @@ pub(crate) fn pending(
 }
 
 /// The writes of `scope` (`parts.tsx` `PendingRows`): each a quiet strip
-/// saying where it is, or, once it did not land, a danger strip saying
-/// why in every view's words (`design::ended`), with Dismiss.
+/// saying what is on its way, or, once it did not land, a danger strip
+/// saying why in every view's words (`design::ended`), with Dismiss.
 pub(crate) fn pending_lines(
     forge: &Forge,
     scope: &Scope,
@@ -643,16 +638,12 @@ pub(crate) fn pending_lines(
         .pending_in(scope)
         .into_iter()
         .map(|op| {
-            let strip = |said: &str, tone| {
-                notice(
-                    id(format!("forge-pending-{}", op.id)),
-                    format!("{} · {said}", op.label),
-                    tone,
-                    ladder,
-                    theme,
-                )
-            };
             let at = op.id;
+            let line = |words: String, tone| {
+                let key = id(format!("forge-pending-{at}"));
+                notice(key, words, tone, ladder, theme)
+            };
+            let strip = |said: &str, tone| line(format!("{} · {said}", op.label), tone);
             let dismiss = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.dismiss(at, cx));
             let dismissed = |tone| {
                 notice_action(
@@ -665,8 +656,11 @@ pub(crate) fn pending_lines(
                 .aria_label(words::dismiss(&op.label))
             };
             match &op.progress {
-                Progress::Submitting => strip(words::SUBMITTING, Tone::Quiet)
-                    .child(design::spinner("waiting", words::SUBMITTING, theme)),
+                Progress::Submitting => line(op.label.clone(), Tone::Quiet).child(design::spinner(
+                    "waiting",
+                    words::SUBMITTING,
+                    theme,
+                )),
                 Progress::Refused(why) => strip(why, Tone::Danger).child(dismissed(Tone::Danger)),
                 Progress::Unanswered => {
                     strip(words::UNANSWERED, Tone::Quiet).child(dismissed(Tone::Quiet))
@@ -1093,7 +1087,8 @@ pub(crate) enum Listed {
     Repo,
 }
 
-/// One change (`parts.tsx` `ChangeRow`): `<title> #n`, the caption
+/// One change (`parts.tsx` `ChangeRow`): `<title> #n`, whose number stands
+/// whole beside a title that is cut, the caption
 /// `<source> → <target> · <author> · N comments`; listed by judgment,
 /// what it asks of me. Where it is listed ([`Listed`]) sets its lead and
 /// its caption.
@@ -1123,13 +1118,15 @@ pub(crate) fn change_row(
         .collect();
     let caption_line = caption(words.join(" · "), ladder, theme)
         .when(!across, |line| line.font_family(design::fonts::FAMILY_MONO));
-    let title = design::one_line(div(), ladder)
+    let number = div()
+        .flex_none()
+        .text_color(theme.muted)
+        .child(format!("#{}", summary.n));
+    let title = design::one_line(div().min_w(px(0.)), ladder).child(summary.title.clone());
+    let title = design::wraps(div().flex().gap(design::space::XS), ladder)
         .text_type(ladder.body)
-        .child(muted_tail(
-            &summary.title,
-            &format!(" #{}", summary.n),
-            theme,
-        ));
+        .child(title)
+        .child(number);
     let lead = match listed {
         Listed::Root => lead_icon("git-branch", ladder, theme),
         Listed::Repo => state_dot(summary.state, theme).into_any_element(),
@@ -1152,7 +1149,8 @@ pub(crate) fn when(seconds: i64) -> String {
 }
 
 /// One commit (`parts.tsx` `CommitRow`): its title, `<short> · <author> ·
-/// <date, time>`, and `· N parents` for a merge.
+/// <date, time>`, and `· N parents` for a merge. The time goes to a line
+/// of its own whole where the line is too short for it.
 pub(crate) fn commit_row(commit: &CommitInfo, place: Place, ladder: &Ladder, theme: &Theme) -> Row {
     let short = design::short_hex(&commit.oid);
     let merge = match commit.parents.len() {
@@ -1164,10 +1162,21 @@ pub(crate) fn commit_row(commit: &CommitInfo, place: Place, ladder: &Ladder, the
         summary => summary,
     };
     let author = String::from_utf8_lossy(&commit.author.name);
-    let facts = format!("{short} · {author} · {}{merge}", when(commit.author.time));
+    let who = design::one_line(div().min_w(px(0.)), ladder).child(format!("{short} · {author} ·"));
+    let time = div()
+        .when(!ladder.narrow, Styled::flex_none)
+        .child(format!("{}{merge}", when(commit.author.time)));
+    let facts = div()
+        .flex()
+        .flex_wrap()
+        .gap_x(design::space::XXS)
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(who)
+        .child(time);
     Row::titled(id(format!("forge-commit-{}", commit.oid)), title)
         .on_the_logs_line(place)
-        .caption(caption(facts, ladder, theme))
+        .caption(facts)
         .chevron()
         .says(crate::ui::commits::commit_said(commit))
 }
@@ -1251,6 +1260,7 @@ fn ref_sheet_controls(
 
 /// The refs the sheet lists, a row each, as one `Menu` composite the
 /// arrows walk (`{key}-menu`); virtual, as a repository can hold many.
+/// Where it lists none it says so.
 fn ref_sheet_list(
     open: &Dropdown,
     forge: &Forge,
@@ -1259,12 +1269,33 @@ fn ref_sheet_list(
     theme: &Theme,
 ) -> AnyElement {
     let menu = open.menu;
+    let none = |said: String| {
+        let key = id(format!("{}-none", menu.key()));
+        quiet(key, said, ladder, theme).into_any_element()
+    };
+    let Some(query) = forge.menu_query() else {
+        return none(words::HEAD_IS_A_BRANCH.to_owned());
+    };
+    let reading = (menu.key(), words::READING_REFS);
+    let read = landed(
+        forge,
+        |forge| &forge.refs,
+        &query,
+        reading,
+        cx,
+        (ladder, theme),
+    );
+    let goes_on = match read {
+        Ok(listed) => listed.goes_on(),
+        Err(state) => return state,
+    };
     let names = Rc::new(forge.menu_list(menu));
+    if names.is_empty() && !goes_on {
+        return none(words::none_listed(open.tags, !open.search.is_blank()));
+    }
     let count = names.len();
     let active = forge.menu_row().min(count.saturating_sub(1));
-    let on = forge
-        .menu_query()
-        .filter(|query| forge.refs.get(query).is_some_and(Paged::goes_on));
+    let on = goes_on.then_some(query);
     let rows = count + usize::from(on.is_some());
     let pick = cx
         .processor(move |forge, name: Vec<u8>, window, cx| forge.menu_pick(menu, name, window, cx));

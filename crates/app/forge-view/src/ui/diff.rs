@@ -937,7 +937,6 @@ fn note_row(
         .items_center()
         .gap(design::space::SM)
         .px(design::space::MD)
-        .bg(theme.background)
         .border_l_1()
         .border_r_1()
         .border_color(theme.border_strong)

@@ -514,10 +514,8 @@ pub(crate) fn menu(
     let body: AnyElement = match listed {
         Err(state) => state,
         Ok(listed) if refs.is_empty() & !listed.goes_on() => {
-            let none = match open.search.is_blank() {
-                true => format!("No {what}"),
-                false => format!("No {what} match"),
-            };
+            let is_of_tags = menu != Menu::Head && open.tags;
+            let none = words::none_listed(is_of_tags, !open.search.is_blank());
             div()
                 .id(id(format!("{key}-none")))
                 .px(design::space::SM)

@@ -30,6 +30,20 @@ and `ownership`'s with `policy-view` for who can edit.
   settings have a record of their own (`SETTINGS_CUSTODY`, kind `forge.settings`)
   also carries a "Who can change settings" row for it on the Settings tab.
 
+## A page stands until the next is read
+Each place that shows one page after another keeps the last until the next is read, over the SDK's
+`Context::until_read`, so no page is empty for a moment and nothing beside it moves; a read that lasts is
+shown over what stands. `stands.rs` names what each place shows and says once for all of them whether the
+page is read (`Forge::is_page_read`): every question `sync.rs` says it needs, the open change's
+conversation, and what decides how tall its rows are. How far a branch is from another is said on its row,
+so nothing waits for it. The places of the desktop, each within the last: the columns, the page beside the
+rail with its About, a repository's tab, and in it the changes a filter lists or the open file; in a change,
+the tab with the details beside it. On the phone a page slides in at once, so what stands is under its tabs:
+a repository's tab, the changes of a filter, branches or tags, a change's tab, and a commit whose parent was
+pressed. What is pressed (a tab, a filter, a row of the rail) is outside the place it changes, so it answers
+at once. A folder of the tree opens in one go, and says on its own row that it is read when that lasts.
+`stands_tests.rs` holds these.
+
 ## What a change adds and removes
 The Files tab counts its lines up from nothing once the change's diff is read, and draws a bar
 that shares what was added against what was removed (`ui/counts.rs`, the SDK's `design::rolling_up`);
@@ -49,6 +63,10 @@ Commits are dots on one line that draws down as the tab opens; a row scrolled to
 head shows its target and its own branch, a dot for each commit it brings, up to four. Merged on screen, the
 branch runs into the target once; a change opened merged stands so, and a closed one's branch is faint
 (`ui/branch.rs`).
+
+A commit's first line heads its page. What it says past that has a room of its own on the desktop, a fifth
+of the pane at most, which scrolls, so its files and their lines stand however much it says; the phone's
+page scrolls whole.
 
 ## Merging a change
 How a change merges is forge's to say (`MergeStanding`), and this view works none of it out: Merge sends
@@ -97,8 +115,9 @@ A line of a diff says whether it came or went, never by its colour alone. The li
 (`Forge::draws_lines`), so a name on one is reached and opens its definition.
 
 The keys follow a press (`turned.rs`): into the page, the field or the sheet it opened, and back to the
-row the person left. Only a desk moves them, since a phone would raise its keyboard. They wait for what is
-read, as a `design::KeysOwed`, and stay where they are if the person pressed or typed elsewhere meanwhile.
+row the person left. Only a desk moves them, since a phone would raise its keyboard. They wait until the
+page stands, as a `design::KeysOwed`, and stay where they are if the person pressed or typed elsewhere
+meanwhile. A form sent without its name puts them where it is typed.
 
 What happens elsewhere on the page is told once (`unseen.rs`): a write's end or refusal, a check that
 ended, that closing is final. What stood as the view opened is not told. `unseen_tests.rs` holds these.
@@ -112,7 +131,8 @@ name as words, and the copy is on the page it opens. The desktop's list of repos
 in each row, always in sight. A line comment read under its review, a commit's
 parent and a change waiting in the line each open what they name. What could not be read has a Try again
 where it says so, a folder of the tree in its own row, and a write that was refused stays with its
-reason until it is dismissed. A link to a repository the network does not have opens one page that says
+reason until it is dismissed. A phone's reply box stands under the conversation, which goes to its end
+once the reader's own reply is among its lines (`Forge::follow_the_reply`). A link to a repository the network does not have opens one page that says
 so and leads to the list (`ui::code::absent`), and a branch that could not be read says why on each tab
 (`unresolved`). A change whose two ends could not be compared says why in Files, and one
 whose branch is gone says that there and in Commits (`select::Uncompared`). A list read a page at a time
@@ -171,7 +191,9 @@ comment anchors remain separate from the document body.
   goes once it is saved or its Settings tab is pressed again, all of them once the session names
   another account.
 - `sync.rs` and `queries.rs`: reads are a cache keyed by the query itself; `sync`
-  asks what the screen needs and drops what it left.
+  asks what the screen needs and drops what it left. A change's conversation is
+  read on each of its tabs, which count its lines, and its diff from the first
+  time its Files are opened (from the start on the phone).
 - `amend.rs`: an edit of a change. It sends what its writer changed of the change they opened
   (`ChangeAmend`), and forge puts that into what stands by then, so what someone else edited
   since stands too and nobody is asked to choose.
@@ -193,8 +215,8 @@ comment anchors remain separate from the document body.
 - The lines it shows (`sources.rs`): an open file and each diff are handed to
   the host once with `code.open` (the `code` capability), and each row is a
   rich text naming that source and its line (`code_line`), which the host
-  colours. What a page had open is let go with `code.close` as the reader leaves
-  it; a text the host refuses is asked for once and stays plain.
+  colours. What a page had open is let go with `code.close` once the next one
+  stands in its place; a text the host refuses is asked for once and stays plain.
 - An edit (`commit.rs`): Edit turns the file into a text field; Commit builds
   the blob, the trees above it and a commit in the view (`gitcore`), puts the
   pack and pushes it as the reader: onto a new branch from the commit the
@@ -310,7 +332,7 @@ and ownership (no record for any key), and an unhandled ask panics. Accounts: 1
 Ada owns `project` and wrote change 1, 2 Rae reviews and holds no write, 9 Wren
 is access's granted writer. `apart_tests.rs` (what one repository, change or page
 holds never shows in another), `change_tests.rs`, `screen_tests.rs`,
-`log_tests.rs`, `unseen_tests.rs`, `narrow_tests.rs` and `phone_tests.rs` (the
-phone at 390 wide) share its helpers;
+`log_tests.rs`, `stands_tests.rs`, `unseen_tests.rs`, `narrow_tests.rs` and
+`phone_tests.rs` (the phone at 390 wide) share its helpers;
 `policies_tests.rs` puts keys on record (`owned`). `notifier/` tests forge's
 notifier on its own host.

@@ -11,7 +11,7 @@
 use view::design::{Kind, Ladder, Nav};
 use view::faces::Wearer;
 use view::prelude::*;
-use view::{Div, FontWeight, Paged, Stateful};
+use view::{Div, FontWeight, Paged, Stateful, UntilRead};
 
 use super::parts::{self, Row, Tint, Tone};
 use super::tabs;
@@ -92,7 +92,7 @@ pub(super) fn render(
     under.push(strip(forge, cx, ladder, theme).into_any_element());
     let scope = Scope::Change(change_key(&repo, n));
     under.extend(parts::pending(forge, &scope, cx, ladder, theme));
-    under.push(body(forge, change, cx, ladder, theme));
+    under.push(tab(forge, cx, ladder, theme).into_any_element());
     page.children(parts::under_the_title(
         ("forge-change-whole", "The change"),
         under,
@@ -102,12 +102,13 @@ pub(super) fn render(
 }
 
 /// The state badge and `<author> wants <source> → <target> · head
-/// <short>` in the data face (`change.tsx` `wants`); 16 in, 12 over, 6
-/// under.
+/// <short>` (`wanted` once it is merged or closed) in the data face
+/// (`change.tsx` `wants`); 16 in, 12 over, 6 under.
 fn state_line(forge: &Forge, change: &Change, ladder: &Ladder, theme: &Theme) -> Div {
     let author = forge.principal_name(&change.author);
     let wants = format!(
-        "{author} wants {}",
+        "{} {}",
+        words::wants(&author, change.state),
         parts::endpoints(&change.from, &change.into)
     );
     let wants = match forge.own_head() {
@@ -173,11 +174,11 @@ impl Tab {
         }
     }
 
-    /// What the tab holds, where the view has read it
-    /// ([`Forge::change_tab_count`]); Details counts nothing.
-    fn count(self, forge: &Forge) -> Option<u64> {
+    /// What the tab holds ([`Forge::change_tab_count`]); Details counts
+    /// nothing.
+    fn count(self, forge: &Forge) -> Option<Count> {
         match self {
-            Tab::Of(tab) => forge.change_tab_count(tab),
+            Tab::Of(tab) => Some(Count::from(forge.change_tab_count(tab))),
             Tab::Details => None,
         }
     }
@@ -218,7 +219,7 @@ fn strip(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
             parts::strip_tab(
                 id(format!("forge-change-tab-{}", tab.slug())),
                 tab.label(),
-                tab.count(forge).map(Count::Is),
+                tab.count(forge),
                 tab == open,
                 ladder,
                 theme,
@@ -231,17 +232,30 @@ fn strip(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
 }
 
 /// The open tab's body, filling the rest of the page.
-fn body(
-    forge: &Forge,
-    change: &Change,
-    cx: &mut Context<Forge>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
+fn tab(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> UntilRead {
+    let (ladder, theme) = (*ladder, *theme);
+    let room = parts::under(div().id(id("forge-change-tab-shown")), &ladder);
+    let is_read = forge.is_page_read();
+    cx.until_read(room, shown(forge).slug(), is_read, move |forge, _, cx| {
+        parts::under(div(), &ladder).child(body(forge, cx, &ladder, &theme))
+    })
+}
+
+fn body(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let Some((change, _, _, _)) = forge.change() else {
+        return div().into_any_element();
+    };
     match shown(forge) {
         Tab::Of(ChangeTab::Conversation) => conversation(forge, change, cx, ladder, theme),
         Tab::Of(ChangeTab::Commits) => commits(forge, cx, ladder, theme),
-        Tab::Of(ChangeTab::Files) => files(forge, cx, ladder, theme),
+        Tab::Of(ChangeTab::Files) => {
+            let is_reviewed = change.state == ChangeState::Open && forge.review().is_some();
+            let bar = is_reviewed.then(|| review_bar(forge, cx, ladder, theme));
+            parts::under(div().id(id("forge-files-pane")), ladder)
+                .child(files(forge, cx, ladder, theme))
+                .children(bar.map(|bar| bar.pb(design::space::LG)))
+                .into_any_element()
+        }
         Tab::Details => details(forge, cx, ladder, theme),
     }
 }
@@ -259,9 +273,7 @@ fn conversation(
     theme: &Theme,
 ) -> AnyElement {
     let open = change.state == ChangeState::Open;
-    parts::rest(div().id(id("forge-conversation-pane")), ladder)
-        .flex()
-        .flex_col()
+    parts::under(div().id(id("forge-conversation-pane")), ladder)
         .child(timeline(forge, change, cx, ladder, theme))
         .children(open.then(|| merge_gate(forge, ladder, theme)).flatten())
         .children(open.then(|| review_bar(forge, cx, ladder, theme)))
@@ -309,6 +321,7 @@ fn timeline(
     };
     parts::rest(div().id(id("forge-conversation")), ladder)
         .overflow_y_scroll()
+        .track_scroll(&forge.talk_scroll)
         .flex()
         .flex_col()
         .pb(design::space::BLOCK)
