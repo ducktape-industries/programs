@@ -43,6 +43,25 @@ fn a_rooms_refused_link_says_so_over_the_rooms_until_a_copy_works() {
 }
 
 #[test]
+fn a_room_is_lit_while_its_menu_is_open() {
+    const ROOM: &str = "chat-sidebar-dm-8";
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    let ground = |cx: &TestAppContext| {
+        let fill = cx.style(ROOM).background.as_ref()?;
+        fill.color()?.as_solid()
+    };
+    let theme = view::Theme::light();
+    assert_eq!(ground(&cx), Some(theme.sidebar));
+    right_press(&mut cx, ROOM);
+    assert_eq!(ground(&cx), Some(theme.sidebar_raised));
+    cx.simulate_click("chat-room-menu/copy-link");
+    cx.run_until_parked();
+    assert_eq!(ground(&cx), Some(theme.sidebar));
+}
+
+#[test]
 fn a_right_press_on_a_room_offers_it_its_link_and_its_details() {
     let (mut cx, view) = opened();
     home(&mut cx, &view);

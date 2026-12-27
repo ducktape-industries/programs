@@ -659,9 +659,10 @@ impl Sidebar {
     }
 
     fn shows_where_it_is_named(&self, naming: &Naming) -> bool {
-        let shows = |folder: &u64| self.draws(&Holder::Folder(*folder));
+        let shows_workspace = self.mode == Mode::Workspace;
+        let shows = |folder: &u64| shows_workspace & self.draws(&Holder::Folder(*folder));
         match naming {
-            Naming::NewFolder(None) | Naming::NewKept => self.mode == Mode::Workspace,
+            Naming::NewFolder(None) | Naming::NewKept => shows_workspace,
             Naming::NewFolder(Some(parent)) => {
                 shows(parent) & self.opened.contains(&Holder::Folder(*parent))
             }

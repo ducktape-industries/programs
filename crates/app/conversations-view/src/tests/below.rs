@@ -125,6 +125,48 @@ fn hiding_the_thread_takes_its_line_away() {
 }
 
 #[test]
+fn a_threads_button_says_what_a_press_on_it_does() {
+    for touch in [false, true] {
+        let Below { mut cx, .. } = opened_below(2, touch, true);
+        let is_called = |cx: &TestAppContext| {
+            let name = cx
+                .interactivity("chat-message-m2-replies")
+                .aria
+                .label
+                .as_ref();
+            name.map(ToString::to_string)
+        };
+        assert_eq!(is_called(&cx).as_deref(), Some("Hide thread"));
+        assert!(cx.has_text("Hide thread"));
+        assert!(!cx.has_text("Open thread"), "it hides the one open");
+        cx.simulate_click("chat-message-m2-replies");
+        cx.run_until_parked();
+        assert!(cx.find("chat-thread-below-2").is_none());
+        assert_eq!(is_called(&cx).as_deref(), Some("Open thread, 1 reply"));
+        assert!(cx.has_text("1 reply"));
+        assert_eq!(cx.has_text("Open thread"), !touch);
+    }
+}
+
+#[test]
+fn a_thread_opened_to_write_its_first_reply_can_be_hidden() {
+    for touch in [false, true] {
+        let (mut cx, view) = a_whole_page(Talk::new());
+        framed(&mut cx, touch);
+        assert!(cx.find("chat-message-m2-replies").is_none());
+        cx.update(&view, |chat, _, cx| {
+            cx.notify();
+            chat.reply_in_thread(InThread::under(2), cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.find("chat-thread-below-2").is_some());
+        cx.simulate_click("chat-message-m2-replies");
+        cx.run_until_parked();
+        assert!(cx.find("chat-thread-below-2").is_none());
+    }
+}
+
+#[test]
 fn a_hairline_stands_over_the_replies_and_over_the_reply_field() {
     let hairline = StyleRefinement::default().border_t_1().border_widths.top;
     for touch in [false, true] {

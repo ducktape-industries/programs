@@ -1,8 +1,8 @@
 //! The small controls on a message card: the action strip's buttons, a
 //! reaction, and the way into a thread.
+use crate::ui::reply_mark::ThreadButton;
 use crate::words;
 use view::prelude::*;
-use view::{Div, Stateful};
 
 const STRIP_BUTTON_HEIGHT: f32 = 24.;
 /// How tall a message's action strip is, its border with it.
@@ -179,8 +179,7 @@ impl Render for WhoChose {
 
 pub(super) fn replies_button(
     id: impl Into<ElementId>,
-    (replies, count): (String, Stateful<Div>),
-    mark: crate::ui::reply_mark::Replies,
+    thread: ThreadButton,
     is_bare: bool,
     (theme, active): (&Theme, bool),
     click: impl Fn(&ClickEvent, &mut Window, &mut view::App) + 'static,
@@ -210,13 +209,14 @@ pub(super) fn replies_button(
             })
             .active(|style| style.bg(theme.accent_soft)),
     };
+    let opens = (!thread.hides).then_some(words::OPEN_THREAD);
     let button = button
-        .aria_label(mark.label(&replies))
+        .aria_label(thread.name)
         .on_click(click)
         .consumes_click()
-        .children(mark.dot(theme))
-        .child(count)
-        .child(div().text_color(theme.muted).child("Open thread"))
-        .child(design::icon("chevron-right", design::text::SECONDARY).text_color(theme.muted));
+        .children(thread.unread.dot(theme))
+        .child(thread.said)
+        .children(opens.map(|opens| div().text_color(theme.muted).child(opens)))
+        .child(design::fold_mark(thread.hides, design::text::SECONDARY).text_color(theme.muted));
     design::item(button, Role::Button, active)
 }

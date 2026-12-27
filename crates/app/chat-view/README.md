@@ -70,7 +70,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   `joining.rs`) lists every channel open to every poster that is not archived, found by name, with
   how many joined it (`MemberCounts`, on a line each row keeps before the count is read) and Join, or
   Joined beside Leave; its name opens it to read
-  before joining. Where nobody reads (`Chat::nobody`: no account here, or a key not open) one line
+  before joining. Wherever they stand, Join and Leave are busy from the press until the room says the
+  seat that was asked for, or it is refused (`Chat::waits_for_its_seat`). Where nobody reads (`Chat::nobody`: no account here, or a key not open) one line
   over the list says what is to be done before Join is on, as New channel and New message say it.
   An open room the reader reads without having joined shows a strip with Join under
   its conversation (`ui/join.rs`), the one place it is offered. `listed.rs` holds a room as chat answers it for the reader, its
@@ -106,7 +107,7 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   for a reader with an account, where huddle takes a call or one is live already,
   `Chat::offers_huddle`), the frame
   conversations-view draws the conversation in, and a strip under it for what chat owns there: the
-  room's rules line (`rules.rs`), the joining strip (`ui/join.rs`), the archived
+  room's rules line (`rules.rs`, whose press opens the details and puts them away), the joining strip (`ui/join.rs`), the archived
   line with Unarchive for whoever may change the room (`Chat::may_change_room`), and the tag
   filter chips a room's `filters` meta names (`filters.rs`).
 - A thread opens below its message or in the pane beside the room, as the reader set it
@@ -155,7 +156,7 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   or thread apart for the host, and tells conversations-view, which keeps where the reader stood at
   each, which one they are back at. A place returned to lands nowhere again.
 - Details (`ui/side.rs`, `ui/phone/details.rs`, `ui/channel_meta.rs`; `members.rs` reads who sits in
-  the room a page at a time as they are scrolled, on a phone how many do (`MemberCounts`), and which
+  the room a page at a time as they are scrolled, on a phone how many do (`MemberCounts`, with the policy on a line said once it is counted), and which
   of the people found to add sit there already (`InRoom`); a room chat answers it does not hold
   (`listed.rs`, `is_unheld`: a direct room before its first message, a link to nothing) is told apart
   from one still being read, and its details say so and list a direct room's two people). They are

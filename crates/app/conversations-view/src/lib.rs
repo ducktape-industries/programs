@@ -28,6 +28,7 @@ mod hosted;
 mod in_place;
 mod kept;
 mod kept_drafts;
+mod latest;
 mod linked;
 mod linking;
 mod links;

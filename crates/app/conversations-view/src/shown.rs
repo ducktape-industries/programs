@@ -1,5 +1,6 @@
 //! The rows a pane holds and those of them it shows, and the rows a room holds in any of its panes,
-//! each borrowed from where they stand: a room's own from the room, a thread's from the thread.
+//! each borrowed from where they stand: a room's own from the room, a thread's from the thread. A
+//! post on its way stands under the newest row, so a pane short of its newest shows none.
 use std::cell::Ref;
 
 use conversations_contract::MsgRow;
@@ -32,11 +33,13 @@ impl Shown<'_> {
             return Box::new(std::iter::empty());
         };
         let fetched = room.messages.ready().into_iter().flatten();
+        let is_short_of_its_newest = chat.is_short_of_its_newest(self.pane);
+        let on_their_way = (room.pending.iter()).filter(move |_| !is_short_of_its_newest);
         match self.pane {
             Pane::Timeline => match (chat.inline_post(), &room.filter) {
                 (Some(root), _) => Box::new(fetched.filter(move |row| row.seq == root)),
                 (None, Some(filter)) => Box::new(filter.pages.rows().iter().rev()),
-                (None, None) => Box::new(fetched.chain(&room.pending).filter(move |row| {
+                (None, None) => Box::new(fetched.chain(on_their_way).filter(move |row| {
                     room.in_timeline(row)
                         || (row.seq == 0 && chat.goes_to_the_channel_too(&row.message_id))
                 })),
@@ -46,8 +49,12 @@ impl Shown<'_> {
                     return Box::new(std::iter::empty());
                 };
                 let replies = thread.replies.ready().into_iter().flatten();
-                let pending = (room.pending.iter()).filter(move |row| row.thread == Some(root));
-                Box::new(self.root_row().into_iter().chain(replies).chain(pending))
+                let on_their_way = on_their_way.filter(move |row| row.thread == Some(root));
+                Box::new(
+                    (self.root_row().into_iter())
+                        .chain(replies)
+                        .chain(on_their_way),
+                )
             }
         }
     }

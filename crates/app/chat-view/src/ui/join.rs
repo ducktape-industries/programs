@@ -46,7 +46,8 @@ fn reading(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) 
         .child(
             design::button("chat-room-reading-join", words::JOIN, ladder, theme, join)
                 .kind(design::Kind::Primary)
-                .enabled(chat.session.connected),
+                .enabled(chat.session.connected)
+                .busy(chat.waits_for_its_seat(&chat.room_id())),
         )
         .into_any_element()
 }

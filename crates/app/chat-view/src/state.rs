@@ -131,6 +131,9 @@ pub struct Chat {
     /// What the details' controls sent that the network has not answered yet, by its room.
     #[serde(skip)]
     pub(crate) pressed: BTreeSet<(String, Press)>,
+    // each room the reader asked to join (true) or to leave, until their seat there says so
+    #[serde(skip)]
+    pub(crate) seats_asked: BTreeMap<String, bool>,
     #[serde(skip)]
     pub(crate) telling: crate::heard::Telling,
     #[serde(skip)]

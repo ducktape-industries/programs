@@ -126,17 +126,19 @@ fn a_reader_who_cannot_write_opens_the_thread_of_the_reply_too() {
 
 #[test]
 fn a_second_press_lands_on_the_reply_again_and_only_the_roots_own_count_hides_the_thread() {
-    let (mut cx, view) = a_page_showing_the_shared_reply(3, false, |_| {});
-    let shared = replied_in_a_thread(shared_after(3), false);
-    press(&mut cx, &shared);
-    cx.update(&view, |chat, _, cx| {
-        chat.jump_latest(Pane::Thread(ROOT), cx);
-    });
-    cx.run_until_parked();
-    press(&mut cx, &shared);
-    the_whole_thread_is_open_on(&view, 3);
-    press(&mut cx, &format!("chat-message-m{ROOT}-replies"));
-    assert!(threads_open(&view).is_empty());
+    for touch in [false, true] {
+        let (mut cx, view) = a_page_showing_the_shared_reply(3, touch, |_| {});
+        let shared = replied_in_a_thread(shared_after(3), touch);
+        press(&mut cx, &shared);
+        cx.update(&view, |chat, _, cx| {
+            chat.jump_latest(Pane::Thread(ROOT), cx);
+        });
+        cx.run_until_parked();
+        press(&mut cx, &shared);
+        the_whole_thread_is_open_on(&view, 3);
+        press(&mut cx, &format!("chat-message-m{ROOT}-replies"));
+        assert!(threads_open(&view).is_empty());
+    }
 }
 
 #[test]

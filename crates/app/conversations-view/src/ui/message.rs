@@ -9,7 +9,7 @@ use view::{Div, FontStyle, FontWeight, HighlightStyle, Stateful, UnderlineStyle}
 
 use crate::message::{ChatMessage, SpanStyle, SystemLine};
 use crate::threads_open::StripShows;
-use crate::ui::reply_mark::Replies;
+use crate::ui::reply_mark::{Replies, ThreadButton};
 use crate::ui::{badge, full, proof};
 use crate::{Control, Conversation, Mode, Pane};
 use chat_contract::Principal;
@@ -721,7 +721,7 @@ fn action_strip(
             action_button(
                 id,
                 design::icon("message-square", design::POINTER.icon_row),
-                "Open thread",
+                words::OPEN_THREAD,
                 theme,
                 true,
                 active,
@@ -1243,12 +1243,6 @@ fn shown_from_its_thread(message: &ChatMessage, pane: Pane) -> bool {
     pane == Pane::Timeline && message.thread.is_some()
 }
 
-fn opens_replies(chat: &Conversation, message: &ChatMessage, pane: Pane) -> bool {
-    let has_replies = message.reply_count > 0 || chat.threaded(pane, message.seq);
-    let opens = shown_from_its_thread(message, pane) || has_replies;
-    pane == Pane::Timeline && !chat.flat() && opens
-}
-
 fn replies(
     chat: &Conversation,
     message: &ChatMessage,
@@ -1269,32 +1263,26 @@ fn replies(
                 .into_any_element()
         });
     }
-    let shown_from_its_thread = shown_from_its_thread(message, pane);
-    let is_bare = chat.full_width;
-    let at = message.in_thread();
-    if shown_from_its_thread {
+    if let Some(thread) = ThreadButton::on(chat, message, pane) {
+        let at = message.in_thread();
+        let part = match shown_from_its_thread(message, pane) {
+            true => "in-thread",
+            false => "replies",
+        };
+        let id = format!("chat-message-{}-{part}", message.id);
         let active = cells.on(&Control::Replies(at));
-        let open = acts(pane, message.seq, Control::Replies(at), cx);
-        let id = format!("chat-message-{}-in-thread", message.id);
-        let said = words::IN_A_THREAD.to_owned();
-        let said_as = div().id("said").child(said.clone());
-        let button = replies_button(
-            id.clone(),
-            (said, said_as),
-            Replies(None),
-            is_bare,
-            (theme, active),
-            open,
-        );
-        let link = div()
+        let press = acts(pane, message.seq, Control::Replies(at), cx);
+        let button = replies_button(id.clone(), thread, chat.full_width, (theme, active), press);
+        let line = div()
             .flex()
             .items_center()
             .gap(design::space::SM)
-            .pt(design::space::XXS);
-        return Some(link.child(cell(&id, true, button)).into_any_element());
+            .pt(design::space::XXS)
+            .child(cell(&id, true, button))
+            .children(mark);
+        return Some(line.into_any_element());
     }
-    let open_below = pane == Pane::Timeline && chat.threaded(pane, message.seq);
-    if message.reply_count == 0 && !open_below {
+    if message.reply_count == 0 {
         return mark.map(|mark| {
             div()
                 .flex()
@@ -1302,34 +1290,6 @@ fn replies(
                 .child(mark)
                 .into_any_element()
         });
-    }
-    if opens_replies(chat, message, pane) {
-        let active = cells.on(&Control::Replies(at));
-        let open = acts(pane, message.seq, Control::Replies(at), cx);
-        let id = format!("chat-message-{}-replies", message.id);
-        let replies = match open_below {
-            true => words::HIDE_THREAD.to_owned(),
-            false => design::plural(message.reply_count, "reply", "replies"),
-        };
-        let count = Replies::count(chat, message.seq, replies.clone());
-        let button = replies_button(
-            id.clone(),
-            (replies, count),
-            Replies::of(chat, message.seq),
-            is_bare,
-            (theme, active),
-            open,
-        );
-        return Some(
-            div()
-                .flex()
-                .items_center()
-                .gap(design::space::SM)
-                .pt(design::space::XXS)
-                .child(cell(&id, true, button))
-                .children(mark)
-                .into_any_element(),
-        );
     }
     let separator = div()
         .id(format!("chat-message-{}-reply-separator", message.id))
@@ -1397,13 +1357,14 @@ fn header(
             true => (theme.agent, theme.agent_soft),
             false => (theme.muted, theme.surface_raised),
         };
-        header = header.child(badge(
+        let badge = badge(
             format!("chat-message-{}-badge", message.id),
             label.to_owned(),
             ladder,
             foreground,
             background,
-        ));
+        );
+        header = header.child(badge.min_w(px(0.)).truncate());
     }
     let status = crate::statuses::draw(chat, message, pane, cx, theme, ladder);
     let status = status.map(|status| div().flex_1().min_w(px(0.)).flex().child(status));

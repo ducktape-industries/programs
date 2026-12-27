@@ -1,5 +1,6 @@
 //! A room's rules where they show: what its details say of them, and the line over the composer
-//! saying the room has some, whose press opens the details. Reads the open room's rules.
+//! saying the room has some, whose press opens the details and puts them away. Reads the open
+//! room's rules.
 use view::design::Ladder;
 use view::prelude::*;
 
@@ -52,7 +53,7 @@ pub(crate) fn line(
         return None;
     }
     let open = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.open_details(cx);
+        chat.toggle_details(cx);
         cx.notify();
     });
     let height = (ladder.caption.line).unwrap_or(ladder.caption.size);
@@ -69,6 +70,7 @@ pub(crate) fn line(
                     .cursor_pointer()
                     .role(Role::Button)
                     .aria_label(words::HAS_RULES)
+                    .aria_expanded(chat.details.is_some())
                     .focusable()
                     .on_click(open),
             )

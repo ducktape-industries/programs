@@ -342,24 +342,21 @@ impl Conversation {
         room.pending.push(row);
         room.settle();
         // the reader's own post follows, wherever they had scrolled: the
-        // list goes to its end, a room landed off its head goes live first
+        // list goes to its end, and one short of its newest reads those first
         let pane = match &target {
             Target::Post {
                 thread: Some(root), ..
             } => crate::Pane::Thread(*root),
             _ => crate::Pane::Timeline,
         };
-        let is_short_of_its_newest = match pane.root() {
-            None => room.landed,
-            Some(root) => (room.threads.get(root)).is_some_and(|thread| thread.has_newer),
-        };
-        let id = room.id.clone();
-        self.drawn(pane).borrow_mut().aim = Some(crate::Aim::Posted);
-        if is_short_of_its_newest {
-            match pane.root() {
-                None => self.open(id, cx),
-                Some(root) => self.read_newest_replies(root, cx),
+        let is_a_window = room.landed;
+        let aim = crate::Aim::Posted;
+        match pane.root() {
+            None if is_a_window => self.go_to_newest(aim, cx),
+            Some(root) if self.is_short_of_its_newest(pane) => {
+                self.read_newest_replies(root, aim, cx)
             }
+            None | Some(_) => self.drawn(pane).borrow_mut().aim = Some(aim),
         }
         cx.notify();
     }

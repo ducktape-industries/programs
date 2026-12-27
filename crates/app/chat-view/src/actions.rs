@@ -317,15 +317,6 @@ impl Chat {
 
     // ---------- submitting ----------
 
-    pub(crate) fn submit<O: Write>(
-        &mut self,
-        op: O,
-        done: impl Into<SharedString>,
-        cx: &mut Context<Self>,
-    ) {
-        self.submit_or(op, done, |_, _| {}, cx);
-    }
-
     pub(crate) fn submit_or<O: Write>(
         &mut self,
         op: O,

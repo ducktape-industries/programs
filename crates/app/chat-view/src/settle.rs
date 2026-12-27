@@ -29,6 +29,7 @@ impl Chat {
         self.settle_policies(cx);
         self.settle_choices(cx);
         self.settle_member_counts(cx);
+        self.settle_seats_asked();
         self.settle_seats(cx);
         self.frames_stand();
     }

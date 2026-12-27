@@ -297,12 +297,15 @@ impl ShortOfRows {
 pub struct Drawn {
     pub(crate) burst_disclosures: BTreeMap<String, bool>,
     pub(crate) list: Option<(Shape, view::ListState)>,
+    /// The message the reader was brought to, for as long as these rows are drawn.
+    pub(crate) opened_on: Option<u64>,
     pub(crate) aim: Option<Aim>,
     pub(crate) stood_before_a_tag: Option<Aim>,
     pub(crate) short_of_rows_below: Option<ShortOfRows>,
     pub(crate) keys: Vec<String>,
     pub(crate) shown: std::ops::Range<usize>,
     pub(crate) first_shown_unless_at_foot: Option<String>,
+    pub(crate) last_shown: Option<String>,
     pub(crate) folded: Option<Folded>,
     pub(crate) projected: Option<crate::bursts::Projected>,
     pub(crate) stood: design::Stood,
@@ -320,6 +323,16 @@ impl Drawn {
         self.list.is_some() && event.count == self.keys.len()
     }
 
+    /// Shows the row `key`, a message a link in these rows named.
+    pub(crate) fn brings_to(&mut self, message: u64, key: String) {
+        let seen = self.keys.get(self.shown.clone()).unwrap_or_default();
+        let is_seen_under_another = seen.iter().skip(1).any(|row| *row == key);
+        if !is_seen_under_another {
+            self.opened_on = Some(message);
+        }
+        self.aim = Some(Aim::Row(key));
+    }
+
     /// The newest message of the run folded into the row `key`, which goes by the run's first.
     pub(crate) fn newest_folded_at(&self, key: &str) -> Option<u64> {
         let run = self.listing.as_ref()?.groups.get(key)?;
@@ -331,6 +344,8 @@ impl Drawn {
         let of_these_rows = self.holds_the_rows_of(event);
         if of_these_rows {
             self.first_shown_unless_at_foot = self.keys.get(event.visible_range.start).cloned();
+            let shown = self.keys.get(event.visible_range.clone());
+            self.last_shown = shown.and_then(<[String]>::last).cloned();
             let short = self.short_of_rows_below.take();
             self.short_of_rows_below = short.and_then(|short| self.still_short(short, event));
         }
@@ -427,13 +442,16 @@ pub(crate) enum Aim {
     End,
     Posted,
     Row(String),
+    /// The foot of a row at the foot of the pane, though the row fills the pane. A list shows its
+    /// top row from the row's head, so there it goes to the row over it first.
+    Foot(String),
     Anchor(String, f32),
 }
 
 impl Aim {
     pub(crate) fn row(&self) -> Option<&str> {
         match self {
-            Aim::Row(id) | Aim::Anchor(id, _) => Some(id),
+            Aim::Row(id) | Aim::Foot(id) | Aim::Anchor(id, _) => Some(id),
             Aim::End | Aim::Posted => None,
         }
     }
@@ -475,6 +493,7 @@ pub struct Folded {
     pub(crate) held_above: bool,
     // the oldest row held, while older ones remain and it only says how the first drawn one opens
     pub(crate) held_back: Option<MsgRow>,
+    pub(crate) opened_on: Option<u64>,
     pub(crate) said_alone: bool,
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,
@@ -583,6 +602,10 @@ pub struct Room {
     pub(crate) read_to: u64,
     /// opened around a landing seq: the window may not reach the head
     pub(crate) landed: bool,
+    /// Rows newer than those held may stand: the window was read around a landing, or let go of its
+    /// newest rows. One landed on in place holds what it held.
+    #[serde(default)]
+    pub(crate) has_newer: bool,
     #[serde(skip)]
     pub(crate) target: u64,
     #[serde(skip)]

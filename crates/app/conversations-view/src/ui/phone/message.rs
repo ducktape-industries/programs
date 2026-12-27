@@ -13,7 +13,7 @@ use crate::message::{ChatMessage, SystemLine};
 use crate::state::Spot;
 use crate::ui::message::{RowDeps, Seen, Shared, taken};
 use crate::ui::proof;
-use crate::ui::reply_mark::Replies;
+use crate::ui::reply_mark::ThreadButton;
 use crate::words;
 use crate::{Conversation, Mode, Pane};
 use conversations_contract::Reaction;
@@ -411,7 +411,6 @@ pub(super) fn under(
 ) -> Vec<AnyElement> {
     let reacted = !message.deleted && !message.pending && !message.reactions.is_empty();
     let root = pane == Pane::Timeline && message.thread.is_none();
-    let threaded = root && message.reply_count > 0 && !chat.flat();
     let answering = match root {
         true => chat.answering_under(message.seq),
         false => Vec::new(),
@@ -424,25 +423,11 @@ pub(super) fn under(
     };
     let reactions =
         reacted.then(|| reactions(chat, message, pane, cx, theme, ladder).into_any_element());
-    let replies = threaded.then(|| {
-        let replies = design::plural(message.reply_count, "reply", "replies");
-        let mark = Replies::of(chat, message.seq);
-        let count = Replies::count(chat, message.seq, replies.clone());
-        thread_button(chat, message, (replies, count), mark, cx, theme, ladder)
-    });
-    let from_a_thread = message
-        .thread
-        .filter(|_| pane == Pane::Timeline && !chat.flat())
-        .map(|_| {
-            let said = words::IN_A_THREAD.to_owned();
-            let drawn = div().id("said").child(said.clone());
-            let none = Replies(None);
-            thread_button(chat, message, (said, drawn), none, cx, theme, ladder)
-        });
+    let thread = ThreadButton::on(chat, message, pane)
+        .map(|thread| thread_button(chat, message, thread, cx, theme, ladder));
     (marks.map(IntoElement::into_any_element).into_iter())
         .chain(reactions)
-        .chain(replies)
-        .chain(from_a_thread)
+        .chain(thread)
         .chain(answering)
         .collect()
 }
@@ -806,17 +791,13 @@ fn add_chip(
 fn thread_button(
     chat: &Conversation,
     message: &ChatMessage,
-    (replies, count): (String, Stateful<Div>),
-    mark: Replies,
+    thread: ThreadButton,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let at = message.in_thread();
-    let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-        cx.notify();
-        chat.open_thread(at, cx)
-    });
+    let press = cx.listener(move |chat, _: &ClickEvent, _window, cx| chat.toggle_thread(at, cx));
     let hit = design::hit(
         format!("chat-message-{}-replies", message.id),
         ladder.hit,
@@ -825,9 +806,9 @@ fn thread_button(
         ladder,
     )
     .role(Role::Button)
-    .aria_label(mark.label(&replies))
+    .aria_label(thread.name)
     .focusable()
-    .on_click(open)
+    .on_click(press)
     .consumes_click();
     let button = div()
         .relative()
@@ -836,7 +817,7 @@ fn thread_button(
         .items_center()
         .gap(design::space::XS)
         .text_type(ladder.secondary)
-        .children(mark.dot(theme));
+        .children(thread.unread.dot(theme));
     let button = match chat.full_width {
         true => button.text_color(theme.muted),
         false => button
@@ -848,8 +829,8 @@ fn thread_button(
         false => button.self_start(),
     };
     button
-        .child(count)
-        .child(design::icon("chevron-right", THREAD_ICON).text_color(theme.muted))
+        .child(thread.said)
+        .child(design::fold_mark(thread.hides, THREAD_ICON).text_color(theme.muted))
         .child(hit)
         .into_any_element()
 }

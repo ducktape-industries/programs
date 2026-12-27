@@ -47,6 +47,9 @@ pub struct ChatMessage {
     pub starts_again: bool,
     /// What stands over it at the whole width ([`mark_message_groups`]).
     pub parting: Parting,
+    /// The pane was opened on it, so it says who wrote it: the row that said so for its run may
+    /// stand above the pane's top ([`crate::Drawn::opened_on`]).
+    pub opened_on: bool,
     pub took: Took,
     /// the author is an agent
     pub agent: bool,
@@ -238,6 +241,7 @@ pub fn chat_message(
         opens_day: time.is_some(),
         starts_again: false,
         parting: Parting::default(),
+        opened_on: false,
         took: Took::default(),
         agent: agent(names, &row.author),
         badge: names.badge(&row.author),
@@ -398,8 +402,8 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
 }
 
 /// Slack-style grouping: a message shows its author header only when it
-/// opens a run. Deleted messages, a post its delivery failed, the unread divider,
-/// another of an agent's conversations, and a quiet longer than [`GROUP_GAP_MS`]
+/// opens a run. Deleted messages, a post its delivery failed, the unread divider, the message the
+/// pane was opened on, another of an agent's conversations, and a quiet longer than [`GROUP_GAP_MS`]
 /// always break a run, as does the start of a sealed conversation anew: each of `restarts` is the
 /// seq of the newest message before one.
 /// Laid at the whole width, one that stands bare opens a run too, unless it goes on from the one
@@ -436,6 +440,7 @@ pub fn mark_message_groups(
                 || unread == Some(this.seq)
                 || opens_day
                 || starts_again
+                || this.opened_on
                 || this.led.is_some()
                 || (lay.leaves_bare(this) && !this.goes_on(above))
                 || this

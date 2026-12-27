@@ -5,6 +5,7 @@ use conversations_contract::frame::Slot;
 
 use crate::message::ChatMessage;
 use crate::threads_open::StripShows;
+use crate::ui::reply_mark::ThreadButton;
 use crate::{Control, Conversation, Pane};
 
 pub(super) struct Cells {
@@ -86,7 +87,7 @@ pub(crate) fn controls(chat: &Conversation, message: &ChatMessage, pane: Pane) -
         controls.extend(message.reactions.iter().map(super::reacts_with));
         controls.extend(chat.opens_over().then_some(Control::AddReaction));
     }
-    let replies = super::opens_replies(chat, message, pane);
+    let replies = ThreadButton::stands(chat, message, pane);
     controls.extend(replies.then(|| Control::Replies(message.in_thread())));
     let standing = !message.pending && !message.deleted;
     if standing && chat.strip_shows(pane, message.seq) == StripShows::Always {

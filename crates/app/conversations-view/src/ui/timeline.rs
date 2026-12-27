@@ -605,15 +605,13 @@ fn jump_to_latest(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    if !chat.latest_offered(pane) {
-        return None;
-    }
+    let goes_to = chat.latest_at(pane)?;
     let (id, button) = match pane {
         Pane::Timeline => ("chat-jump-latest", "chat-jump-latest-button"),
         Pane::Thread(_) => ("chat-thread-jump-latest", "chat-thread-jump-latest-button"),
     };
-    let latest = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.jump_latest(pane, cx));
-    let [says, name] = words::latest(chat.new_to_the_reader(pane));
+    let latest = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.press_latest(pane, cx));
+    let [says, name] = words::latest(chat.new_to_the_reader(goes_to));
     let jump = div()
         .id(id)
         .absolute()

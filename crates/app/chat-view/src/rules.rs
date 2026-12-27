@@ -56,12 +56,6 @@ impl Chat {
         matches!(text, Text::Instructions) & !in_place
     }
 
-    pub(crate) fn open_details(&mut self, cx: &mut Context<Self>) {
-        if self.details.is_none() {
-            self.toggle_details(cx);
-        }
-    }
-
     pub(crate) fn settle_rules(&mut self, cx: &mut Context<Self>) {
         let named = self.details.as_ref().and(self.room_rules());
         let Some(path) = named

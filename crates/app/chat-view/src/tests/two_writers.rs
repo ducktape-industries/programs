@@ -121,6 +121,21 @@ fn a_save_goes_once_and_the_field_shows_what_stands_after_it() {
 }
 
 #[test]
+fn a_text_just_saved_is_not_offered_again_while_its_room_says_the_old_one() {
+    for touch in [false, true] {
+        let (mut cx, _room) = opened(touch);
+        let sent = takes(&cx);
+        let mine = BEGAN.replace("spring", "summer");
+        cx.simulate_input(FIELD, &mine);
+        assert!(cx.interactivity(SAVE).on_click.is_some());
+        press(&mut cx, SAVE);
+        assert_eq!(*sent.borrow(), [over(Some(&mine), Some(BEGAN))]);
+        assert_eq!(cx.field_text(FIELD), Some(mine));
+        assert!(cx.interactivity(SAVE).on_click.is_none());
+    }
+}
+
+#[test]
 fn a_save_that_lands_as_the_details_are_closed_leaves_nothing_of_it_behind() {
     let (mut cx, room) = opened(false);
     cx.host().never::<Submit<::chat::Chat>>();

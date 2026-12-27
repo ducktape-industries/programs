@@ -333,6 +333,7 @@ impl Conversation {
         let same = |folded: &&Folded| {
             folded.stamps == stamps
                 && folded.held_above == held_above
+                && folded.opened_on == drawn.opened_on
                 && !folded.held_back.as_ref().is_some_and(is_stood_on)
                 && folded.said_alone == self.said_alone
                 && folded.read == read
@@ -418,6 +419,7 @@ impl Conversation {
                 .flatten();
             message.failed = delivery.as_ref().is_some_and(|post| post.stopped());
             message.is_sent = delivery.is_some_and(|post| post.counts_as_sent());
+            message.opened_on = drawn.opened_on == Some(row.seq);
         }
         for (message, sealed) in messages.iter_mut().zip(sealed) {
             message.sealed = sealed;
@@ -451,6 +453,7 @@ impl Conversation {
             stamps,
             held_above,
             held_back,
+            opened_on: drawn.opened_on,
             said_alone: self.said_alone,
             rows,
             names: names.clone(),
@@ -510,7 +513,7 @@ impl Conversation {
         };
         RowStamps {
             messages: room.messages.ready().map(Stamped::stamp),
-            pending: Some(room.pending.stamp()),
+            pending: (!self.is_short_of_its_newest(pane)).then(|| room.pending.stamp()),
             thread: (pane.root().and_then(|root| room.threads.get(root))).map(|thread| {
                 let root_row = (self.has_root_row(pane)).then(|| thread.root_row.stamp());
                 let replies = thread.replies.ready().map(Stamped::stamp);

@@ -141,9 +141,7 @@ fn drawn(
                     .child(label),
             )
         })
-        .when(chat.latest_offered(pane), |frame| {
-            frame.child(latest(chat, pane, cx, theme, ladder))
-        })
+        .children(latest(chat, pane, cx, theme, ladder))
         .children(lifted::list_heard_after_its_rows(chat, pane, cx))
         .into_any_element()
 }
@@ -470,10 +468,11 @@ fn latest(
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
-    let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| chat.jump_latest(pane, cx));
-    let [says, name] = words::latest(chat.new_to_the_reader(pane));
-    div()
+) -> Option<AnyElement> {
+    let goes_to = chat.latest_at(pane)?;
+    let press = cx.listener(move |chat, _: &ClickEvent, _window, cx| chat.press_latest(pane, cx));
+    let [says, name] = words::latest(chat.new_to_the_reader(goes_to));
+    let latest = div()
         .absolute()
         .left_0()
         .right_0()
@@ -492,9 +491,9 @@ fn latest(
                     name,
                     theme,
                     ladder,
-                    open,
+                    press,
                 ),
             ),
-        )
-        .into_any_element()
+        );
+    Some(latest.into_any_element())
 }

@@ -417,7 +417,8 @@ fn leave(
         ladder,
         theme,
         leave,
-    );
+    )
+    .busy(chat.waits_for_its_seat(&chat.room_id()));
     Some(div().pt(design::space::SM).child(button).into_any_element())
 }
 

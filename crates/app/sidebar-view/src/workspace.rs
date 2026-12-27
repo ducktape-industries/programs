@@ -263,28 +263,35 @@ impl Sidebar {
         }
     }
 
+    /// Workspace's levels stay read once it was shown, so it stands as it was left when the reader
+    /// comes back from Resources.
     fn wanted_levels(&self) -> BTreeSet<Holder> {
         let mut wanted = BTreeSet::new();
-        match self.mode {
-            Mode::Workspace => {
-                self.wanted_under(&Holder::Top, &mut wanted);
-                if self.reader.account.is_some() {
-                    self.wanted_under(&Holder::Direct, &mut wanted);
-                }
-            }
-            Mode::Resources => {
-                for program in self.programs_unfolded() {
-                    let holder = Holder::Ungrouped(program.clone());
-                    match self.unfolded.contains(&Node::Ungrouped(program)) {
-                        true => self.wanted_under(&holder, &mut wanted),
-                        false => {
-                            wanted.insert(holder);
-                        }
-                    }
+        let has_shown_the_tree = self.workspace.levels.contains_key(&Holder::Top);
+        let holds_the_tree = has_shown_the_tree | (self.mode == Mode::Workspace);
+        if holds_the_tree {
+            self.wanted_under(&Holder::Top, &mut wanted);
+        }
+        let holds_the_direct_rooms = holds_the_tree & self.reader.account.is_some();
+        if holds_the_direct_rooms {
+            self.wanted_under(&Holder::Direct, &mut wanted);
+        }
+        if self.mode == Mode::Resources {
+            self.wanted_in_resources(&mut wanted);
+        }
+        wanted
+    }
+
+    fn wanted_in_resources(&self, wanted: &mut BTreeSet<Holder>) {
+        for program in self.programs_unfolded() {
+            let holder = Holder::Ungrouped(program.clone());
+            match self.unfolded.contains(&Node::Ungrouped(program)) {
+                true => self.wanted_under(&holder, wanted),
+                false => {
+                    wanted.insert(holder);
                 }
             }
         }
-        wanted
     }
 
     fn programs_unfolded(&self) -> Vec<String> {

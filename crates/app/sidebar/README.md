@@ -506,7 +506,8 @@ shows as one line at the top:
   `Level` read for as many lines as the column fits, that many more each time it is scrolled near
   where it goes on, and a row two shown levels both hold is drawn only under the one hierarchy
   read at the later block; folders and entries start folded, and which ones the user unfolded is
-  kept in the store, per device, network and account. Direct Messages follows: the reader's own
+  kept in the store, per device, network and account. Once shown, its levels stay read while Resources
+  is, so it stands as it was left when the reader comes back. Direct Messages follows: the reader's own
   direct rooms, one standing `Personal` read for the seated account, newest first, shown at once and never filed in the shared tree.
   Its head shows for every seated account, with no room under it as with many, and a read that
   fails says so under it as any level does. Workspace

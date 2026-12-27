@@ -347,6 +347,20 @@ fn more_people_to_invite_stand_in_line_with_the_field_over_them() {
 }
 
 #[test]
+fn whom_a_letter_more_finds_moves_nothing_under_the_people_to_invite() {
+    const FOUND: &str = "chat-create-invite-offers";
+    let (mut cx, _) = phone();
+    cx.simulate_click("New channel");
+    assert!(cx.find(FOUND).is_none(), "nothing is asked");
+    let tall = |cx: &TestAppContext| cx.style(FOUND).size.height;
+    for typed in ["a", "ada", "nobody by this name"] {
+        cx.simulate_input("chat-create-invite", typed);
+        cx.run_until_parked();
+        assert_eq!(tall(&cx), Some(px(160.).into()), "{typed}");
+    }
+}
+
+#[test]
 fn create_with_no_account_says_why_and_neither_a_tap_nor_return_sends() {
     let (mut cx, view) = phone();
     cx.simulate_click("New channel");
@@ -688,6 +702,28 @@ fn a_rename_to_the_name_it_has_sends_nothing() {
     cx.simulate_submit("chat-details-rename/name");
     cx.run_until_parked();
     assert!(submitted(&cx).is_empty());
+}
+
+#[test]
+fn the_line_under_a_rooms_name_is_said_whole_once_who_joined_is_counted() {
+    let (mut cx, _) = phone();
+    cx.host().never::<Ask<::chat::Chat>>();
+    cx.simulate_click("chat-rooms-channel-general");
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-page").is_some());
+    assert!(!cx.has_text("Open"), "{:?}", cx.texts());
+    assert!(cx.has_text("\u{a0}"), "its line is held");
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Chat(Query::MemberCounts { channel_ids }) => {
+                Answer::Chat(Reply::MemberCounts(vec![25; channel_ids.len()]))
+            }
+            query => chat_reply(query),
+        })
+    });
+    cx.host().answer_held::<Ask<::chat::Chat>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("25 members · Open"), "{:?}", cx.texts());
 }
 
 #[test]

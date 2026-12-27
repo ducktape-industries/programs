@@ -208,46 +208,12 @@ impl Conversation {
         self.open_at(id, 0, cx);
     }
 
-    pub(crate) fn latest_offered(&self, pane: Pane) -> bool {
-        let Some(room) = &self.room else { return false };
-        match pane {
-            Pane::Timeline => {
-                let is_a_room = !self.linear() && self.inline_post().is_none();
-                is_a_room && (room.landed || !room.at_tail)
-            }
-            Pane::Thread(root) => room.threads.get(root).is_some_and(|thread| {
-                let is_away = thread.has_newer || thread.scroll == ThreadScroll::Reading;
-                thread.replies.ready().is_some() && is_away
-            }),
-        }
-    }
-
-    pub(crate) fn jump_latest(&mut self, pane: Pane, cx: &mut Context<Self>) {
-        let Pane::Thread(root) = pane else {
-            self.jump_to_newest(cx);
-            return;
-        };
-        let Some(room) = &mut self.room else { return };
-        let Some(mut thread) = room.threads.get_mut(root) else {
-            return;
-        };
-        thread.target = 0;
-        let has_newer = thread.has_newer;
-        if !has_newer {
-            thread.scroll = ThreadScroll::AtEnd;
-            thread.drawn.borrow_mut().aim = Some(crate::Aim::End);
-        }
-        drop(thread);
-        if room.focused.is_some_and(|(focused, _)| focused == pane) {
-            room.focused = None;
-        }
-        if has_newer {
-            self.read_newest_replies(root, cx);
-        }
-        cx.notify();
-    }
-
     pub(crate) fn jump_to_newest(&mut self, cx: &mut Context<Self>) {
+        self.go_to_newest(crate::Aim::End, cx);
+    }
+
+    /// The reader stays where they are until the newest rows are read.
+    pub(crate) fn go_to_newest(&mut self, aim: crate::Aim, cx: &mut Context<Self>) {
         let viewer = self.viewer();
         let screenful = screenful(cx) as u64;
         let Some(room) = self.room.as_ref() else {
@@ -267,7 +233,7 @@ impl Conversation {
         }
         let short = newest.filter(|(held, head)| held < head);
         let Some((newest_held, head)) = short else {
-            self.drawn(Pane::Timeline).borrow_mut().aim = Some(crate::Aim::End);
+            self.drawn(Pane::Timeline).borrow_mut().aim = Some(aim);
             self.reached_head();
             return;
         };
@@ -299,7 +265,7 @@ impl Conversation {
                         }
                     }
                     room.read_placement(cx);
-                    chat.drawn(Pane::Timeline).borrow_mut().aim = Some(crate::Aim::End);
+                    chat.drawn(Pane::Timeline).borrow_mut().aim = Some(aim);
                     chat.reached_head();
                 }
                 Err(refusal) => {
@@ -489,6 +455,7 @@ impl Conversation {
         let held = room.rows_held();
         room.focused = None;
         room.landed = land > 0;
+        room.has_newer = land > 0;
         room.target = land;
         room.at_tail = land == 0;
         room.older = None;
@@ -544,6 +511,8 @@ impl Conversation {
                 room.messages = result.map(Stamped::from).into();
                 room.settle();
                 room.read_placement(cx);
+                let opened_on = room.landing().filter(|_| link);
+                chat.timeline_drawn.borrow_mut().opened_on = opened_on;
                 if link {
                     chat.reveal_burst(Pane::Timeline, land);
                 }
@@ -1333,7 +1302,12 @@ impl Conversation {
         thread.as_mut().newer = Some(read);
     }
 
-    pub(crate) fn read_newest_replies(&mut self, root: u64, cx: &mut Context<Self>) {
+    pub(crate) fn read_newest_replies(
+        &mut self,
+        root: u64,
+        aim: crate::Aim,
+        cx: &mut Context<Self>,
+    ) {
         let (viewer, page) = (self.viewer(), screenful(cx));
         let Some(room) = &mut self.room else { return };
         let Some(thread) = room.threads.entity(root).cloned() else {
@@ -1347,7 +1321,7 @@ impl Conversation {
                 return;
             };
             thread.as_mut().newer = None;
-            let read = read.map(|page| thread.as_mut().starts_over(page));
+            let read = read.map(|page| thread.as_mut().starts_over(page, aim));
             chat.replies_moved(&thread, read, cx);
         });
         thread.as_mut().newer = Some(read);
@@ -1403,7 +1377,7 @@ impl Conversation {
             None => self.landing_shown(land, cx),
         }
         self.reveal_burst(Pane::Timeline, row);
-        self.drawn(Pane::Timeline).borrow_mut().aim = Some(crate::Aim::Row(key));
+        self.timeline_drawn.borrow_mut().brings_to(row, key);
         if let Some((root, target)) = reply {
             self.seek(root);
             self.reveal_burst(Pane::Thread(root), target);
@@ -1425,7 +1399,10 @@ impl Conversation {
         }
         let (target, reached) = (thread.target, thread.reached());
         if reached {
-            *thread.drawn.borrow_mut() = Drawn::default();
+            *thread.drawn.borrow_mut() = Drawn {
+                opened_on: Some(target),
+                ..Drawn::default()
+            };
         }
         drop(thread);
         if reached {
@@ -1482,6 +1459,22 @@ impl Conversation {
     /// embedder supplies below that root. A landing with newer
     /// roots below it stays one, since only the host knows whether they fit
     /// on the screen.
+    /// Whether rows newer than those this pane holds may stand. A room's last row says it where it is
+    /// the head, and not where it is older: the head may be a reply the room doesn't list.
+    pub(crate) fn is_short_of_its_newest(&self, pane: Pane) -> bool {
+        let Some(room) = &self.room else {
+            return false;
+        };
+        match pane.root() {
+            None => {
+                let ends = edge(room, Side::Newer).zip(self.head);
+                let reaches_the_head = ends.is_some_and(|(held, head)| held >= head);
+                room.has_newer & !reaches_the_head
+            }
+            Some(root) => (room.threads.get(root)).is_some_and(|thread| thread.has_newer),
+        }
+    }
+
     fn landed_on_head(&self) -> bool {
         let Some(room) = self.room.as_ref().filter(|room| room.landed) else {
             return false;
@@ -1717,10 +1710,10 @@ impl Thread {
         }
     }
 
-    fn starts_over(&mut self, page: Page<MsgRow>) {
+    fn starts_over(&mut self, page: Page<MsgRow>, aim: crate::Aim) {
         self.target = 0;
         self.scroll = ThreadScroll::AtEnd;
-        self.drawn.borrow_mut().aim = Some(crate::Aim::End);
+        self.drawn.borrow_mut().aim = Some(aim);
         self.opened(OpenedThread {
             page,
             has_newer: false,
@@ -1821,6 +1814,7 @@ impl Room {
             saved: rested(self.saved),
             read_to: self.read_to,
             landed: self.landed,
+            has_newer: self.has_newer,
             at_tail: self.at_tail,
             reactors: self.reactors,
             spoken: self.spoken,
@@ -1832,16 +1826,17 @@ impl Room {
     /// The room at its head: no longer a window around a landing.
     fn live(&mut self) {
         self.landed = false;
+        self.has_newer = false;
         self.target = 0;
         self.at_tail = true;
     }
 
-    fn key_of(&self, seq: u64) -> Option<String> {
+    pub(crate) fn key_of(&self, seq: u64) -> Option<String> {
         let row = self.messages.ready()?.iter().find(|row| row.seq == seq)?;
         Some(row.message_id.clone())
     }
 
-    fn seq_of(&self, key: &str) -> Option<u64> {
+    pub(crate) fn seq_of(&self, key: &str) -> Option<u64> {
         let rows = self.messages.ready()?;
         rows.iter()
             .find(|row| row.message_id == key)
@@ -1900,6 +1895,7 @@ impl Room {
         let staying = rows.partition_point(|row| row.seq <= kept);
         rows.truncate(staying);
         self.landed = true;
+        self.has_newer = true;
         self.at_tail = false;
         self.target = 0;
         self.read_to = 0;

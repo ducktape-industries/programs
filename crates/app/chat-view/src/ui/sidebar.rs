@@ -368,6 +368,7 @@ impl At {
 #[derive(Clone, PartialEq)]
 struct Shown {
     unread: Option<String>,
+    has_its_menu_open: bool,
     waits: bool,
     has_huddle: bool,
 }
@@ -376,6 +377,7 @@ fn shown(chat: &Chat, info: &ChannelInfo) -> Shown {
     let room = &info.channel.id;
     Shown {
         unread: chat.unread_count(info),
+        has_its_menu_open: super::room_menu::is_open(chat, room),
         waits: super::room_menu::waits(chat, room),
         has_huddle: chat.huddles.live.contains(room),
     }

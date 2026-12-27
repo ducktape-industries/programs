@@ -115,8 +115,11 @@ pub(crate) async fn read(
         limit: wanted.limit.max(STEPS_IN_A_PAGE),
         ..wanted
     };
-    let (steps, next) = steps_down(&host, &mut names, task, wanted).await?;
-    let task = read_task(&host, task).await?;
+    let ((steps, next), task) = futures::future::try_join(
+        steps_down(&host, &mut names, task, wanted),
+        read_task(&host, task),
+    )
+    .await?;
     let owner = task.as_ref().and_then(|task| task.owner);
     let ends_here = next.is_none();
     let asked_in = match (&task, asked_in_before) {

@@ -81,7 +81,7 @@ fn last_submitted(cx: &TestAppContext) -> Option<Op> {
 }
 
 #[test]
-fn the_composer_says_a_room_has_rules_and_a_press_opens_them_in_its_details() {
+fn the_composer_says_a_room_has_rules_and_a_press_opens_them_in_its_details_or_puts_them_away() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     answer(&cx, general_with(Some("Write in French.")));
@@ -91,10 +91,13 @@ fn the_composer_says_a_room_has_rules_and_a_press_opens_them_in_its_details() {
         !cx.has_text("Write in French."),
         "no excerpt over the composer"
     );
-    for _ in 0..2 {
+    for opens in [true, false, true] {
         cx.simulate_click("chat-room-rules");
         cx.run_until_parked();
-        assert!(cx.has_text("Write in French."), "{:?}", cx.texts());
+        let is_open = cx.has_text("Write in French.");
+        assert_eq!(is_open, opens, "{:?}", cx.texts());
+        let line = cx.interactivity("chat-room-rules");
+        assert_eq!(line.aria.expanded, Some(opens));
     }
 }
 

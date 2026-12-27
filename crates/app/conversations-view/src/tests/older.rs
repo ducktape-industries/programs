@@ -1299,6 +1299,96 @@ fn a_reader_far_up_stays_at_their_row_until_the_newest_they_pressed_for_are_read
     assert_eq!(shown.visible_end, shown.count, "at the newest message");
 }
 
+/// The reader sends words the network never lists, so they stay on their way.
+fn posts(reading: &mut Reading, talk: &Talk) -> String {
+    let draft = format!("draft-{}", room().place_key());
+    (reading.cx).simulate_input(&format!("{draft}/editor"), "on its way");
+    reading.cx.simulate_click(&format!("{draft}/send"));
+    reading.reader.settles(&mut reading.cx, FRAMES);
+    let posted = talk.posted.borrow().iter().find_map(|op| match op {
+        conversations::Op::Post { message_id, .. } => Some(message_id.clone()),
+        _ => None,
+    });
+    posted.expect("the words were posted")
+}
+
+#[test]
+fn a_post_sent_from_among_older_ones_is_shown_under_the_newest_and_never_under_those() {
+    let talk = talk_of(400, 0);
+    let mut reading = Reading::far_up(talk.clone(), 44., true);
+    let stood = reading.top();
+    let answering = talk.clone();
+    answered_from_here(&mut reading, move |query| {
+        let reads_rows = matches!(query, Query::Reread { .. });
+        (!reads_rows).then(|| Ok(answers(&answering, query)))
+    });
+    let post = posts(&mut reading, &talk);
+    reading.holds("the newest are on their way", &stood);
+    assert!(!keys(&reading.view, Pane::Timeline).contains(&post));
+    let answering = talk.clone();
+    answered_from_here(&mut reading, move |query| {
+        Some(Ok(answers(&answering, query)))
+    });
+    assert!(reading.reader.settles(&mut reading.cx, FRAMES) < FRAMES);
+    assert_eq!(rows_held(&reading.view, Pane::Timeline).last(), Some(&400));
+    assert_eq!(keys(&reading.view, Pane::Timeline).last(), Some(&post));
+    let shown = reading.reader.reported.expect("where the list stands");
+    assert_eq!(shown.visible_end, shown.count, "at the reader's post");
+}
+
+#[test]
+fn a_post_still_sending_stays_under_the_newest_as_a_link_names_a_message_held() {
+    let talk = talk_of(400, 0);
+    let mut reading = Reading::of(talk.clone(), 44.).settled();
+    let post = posts(&mut reading, &talk);
+    assert_eq!(keys(&reading.view, Pane::Timeline).last(), Some(&post));
+    let held = rows_held(&reading.view, Pane::Timeline);
+    routes(&mut reading.cx, &room(), Some(held[held.len() / 4]));
+    assert!(reading.reader.settles(&mut reading.cx, FRAMES) < FRAMES);
+    assert!(reading.is_landed());
+    assert_eq!(rows_held(&reading.view, Pane::Timeline).last(), Some(&400));
+    assert_eq!(keys(&reading.view, Pane::Timeline).last(), Some(&post));
+}
+
+fn says_who_wrote(view: &Entity<Conversation>, pane: Pane, seq: u64) -> bool {
+    view.read(|chat| {
+        let messages = chat.messages(pane);
+        let message = messages.iter().find(|message| message.seq == seq);
+        message.expect("it is among the rows").show_author
+    })
+}
+
+#[test]
+fn a_message_a_link_names_says_who_wrote_it_though_its_run_began_above() {
+    const NAMED: u64 = 200;
+    for touch in [false, true] {
+        let mut reading = opened_by_a_link(&talk_of(400, 0), NAMED, touch, None);
+        let named = |seq: u64| (Some(format!("m{seq}")), 0.);
+        reading.holds("the link is pressed", &named(NAMED));
+        assert!(says_who_wrote(&reading.view, Pane::Timeline, NAMED));
+        for beside in [NAMED - 1, NAMED + 1] {
+            assert!(!says_who_wrote(&reading.view, Pane::Timeline, beside));
+        }
+        routes(&mut reading.cx, &room(), Some(NAMED + 3));
+        reading.holds("a link names one in sight", &named(NAMED));
+        assert!(!says_who_wrote(&reading.view, Pane::Timeline, NAMED + 3));
+        assert!(says_who_wrote(&reading.view, Pane::Timeline, NAMED));
+        routes(&mut reading.cx, &room(), Some(NAMED - 5));
+        reading.holds("a link names one above", &named(NAMED - 5));
+        assert!(says_who_wrote(&reading.view, Pane::Timeline, NAMED - 5));
+        assert!(!says_who_wrote(&reading.view, Pane::Timeline, NAMED));
+    }
+}
+
+#[test]
+fn a_reply_a_link_names_says_who_wrote_it_though_its_run_began_above() {
+    let deep = DeepInAThread::on(100, 400);
+    let view = &deep.reading.view;
+    assert_eq!(deep.top().as_deref(), Some("m100"));
+    assert!(says_who_wrote(view, Pane::Thread(1), 100));
+    assert!(!says_who_wrote(view, Pane::Thread(1), 101));
+}
+
 #[test]
 fn a_reader_deep_in_a_thread_goes_to_its_newest_reply_at_once() {
     let mut deep = DeepInAThread::on(100, 400);
@@ -1571,7 +1661,7 @@ fn opened_by_a_link(talk: &Talk, seq: u64, touch: bool, supplied: Option<Supplie
     Reading { cx, view, reader }.settled()
 }
 
-/// When the rows an embedder supplies come: with the messages, or after they are drawn.
+/// When the rows an embedder supplies come: with the messages, or after they are read.
 #[derive(Clone, Copy)]
 enum Supplied {
     AtOnce(u64),

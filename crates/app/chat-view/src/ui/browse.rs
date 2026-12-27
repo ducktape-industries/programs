@@ -178,7 +178,8 @@ fn browsed_row(
     let button = format!("chat-browse-{id}-{pressed_as}");
     let button = design::button(button, label, ladder, theme, join)
         .named(join_named)
-        .enabled(ready);
+        .enabled(ready)
+        .busy(chat.waits_for_its_seat(&id));
     let is_in = joined.then(|| {
         div()
             .flex_none()

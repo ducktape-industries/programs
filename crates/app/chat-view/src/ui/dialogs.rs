@@ -170,24 +170,32 @@ pub(crate) fn invites(
             .gap(design::space::XXS)
             .children(invited)
     });
-    let offered = (!offers.is_empty()).then(|| {
-        div()
-            .id("chat-create-invite-offers")
-            .max_h(px(OFFERS_TALLEST))
-            .overflow_y_scroll()
-            .flex()
-            .flex_wrap()
-            .gap(design::space::XXS)
-            .children(offers)
-    });
-    let more =
-        more_people(chat, Sides::Kept, cx, theme, ladder).filter(|_| !query.trim().is_empty());
-    let finds_nobody = chat.people.is_of(query.trim()) & !query.trim().is_empty();
-    let nobody = (finds_nobody & offered.is_none() & more.is_none()).then(|| {
+    let is_asked = !query.trim().is_empty();
+    let more = more_people(chat, Sides::Kept, cx, theme, ladder).filter(|_| is_asked);
+    let finds_nobody = is_asked & chat.people.is_of(query.trim());
+    let nobody = (finds_nobody & offers.is_empty() & more.is_none()).then(|| {
         div()
             .text_size(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(words::NO_ONE_MATCHES)
+    });
+    let offered = div()
+        .flex_none()
+        .flex()
+        .flex_wrap()
+        .gap(design::space::XXS)
+        .children(offers);
+    let found = is_asked.then(|| {
+        div()
+            .id("chat-create-invite-offers")
+            .h(px(OFFERS_TALLEST))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(design::space::SM)
+            .child(offered)
+            .children(nobody)
+            .children(more)
     });
     let matched = crate::heard::matched(chat, INVITE_FIELD, invited_or_found, cx);
     div()
@@ -199,13 +207,12 @@ pub(crate) fn invites(
         .gap(design::space::SM)
         .children(chosen)
         .child(field)
-        .children(offered)
-        .children(nobody)
-        .children(more)
+        .children(found)
         .into_any_element()
 }
 
 pub(crate) const OFFERS_TALLEST: f32 = 160.;
+const PEOPLE_READ: f32 = 640.;
 
 fn name_field(
     create: &ChannelCreate,
@@ -358,7 +365,17 @@ fn choices_list(
         return div().children(refused).into_any_element();
     }
     if chat.people.is_loading() {
-        return design::waiting("chat-dm-pick-loading", words::LOADING_PEOPLE, theme)
+        let reading = design::waiting("chat-dm-pick-loading", words::LOADING_PEOPLE, theme);
+        return div()
+            .flex_1()
+            .min_h(px(0.))
+            .overflow_hidden()
+            .child(
+                div()
+                    .id("chat-dm-pick-reading")
+                    .h(px(PEOPLE_READ))
+                    .child(reading),
+            )
             .into_any_element();
     }
     if choices.is_empty() {

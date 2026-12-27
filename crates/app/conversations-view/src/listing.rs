@@ -560,6 +560,10 @@ fn aim(
             Some(item_ix) => state.scroll_to_reveal_item(item_ix),
             None => drawn.aim = Some(Aim::Row(key)),
         },
+        Some(Aim::Foot(key)) => match at(&key) {
+            Some(item_ix) => show_the_foot_of(state, item_ix),
+            None => drawn.aim = Some(Aim::Foot(key)),
+        },
         Some(Aim::Anchor(key, offset)) => match at(&key) {
             Some(item_ix) => {
                 state.scroll_to(ListOffset {
@@ -574,6 +578,17 @@ fn aim(
             None => drawn.aim = Some(Aim::Anchor(key, offset)),
         },
     }
+}
+
+fn show_the_foot_of(state: &ListState, item_ix: usize) {
+    let is_at_the_top = state.logical_scroll_top().item_ix == item_ix;
+    if let Some(over_it) = item_ix.checked_sub(1).filter(|_| is_at_the_top) {
+        state.scroll_to(ListOffset {
+            item_ix: over_it,
+            offset_in_item: px(0.),
+        });
+    }
+    state.scroll_to_reveal_item(item_ix);
 }
 
 fn held_at(chat: &Conversation, pane: Pane, end: fn(&[MsgRow]) -> Option<&MsgRow>) -> u64 {

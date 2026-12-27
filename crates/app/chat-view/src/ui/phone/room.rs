@@ -117,6 +117,9 @@ pub(super) fn screen(
 
 fn caption(chat: &Chat, room: &Room) -> Option<String> {
     let channel = &chat.info(&room.id)?.channel;
+    if room.seated.is_loading() {
+        return Some("\u{a0}".to_owned());
+    }
     let policy = words::policy(channel);
     let seated = room.seated.ready().copied().unwrap_or(0);
     Some(match seated {

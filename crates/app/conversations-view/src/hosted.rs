@@ -270,10 +270,17 @@ impl Conversation {
         }
     }
 
+    /// The embedder's rows stand between the messages, so a timeline shows none of either before the
+    /// first of both are read. One that shows messages already goes on showing them.
     pub(crate) fn has_yet_to_show_a_row(&self, pane: Pane) -> bool {
-        let has_none =
-            pane == Pane::Timeline && self.hosted.rows.is_empty() && self.messages(pane).is_empty();
-        has_none && (self.hosted.are_on_their_way() || self.looks_for_words())
+        let holds_no_row = pane == Pane::Timeline && self.hosted.rows.is_empty();
+        if !holds_no_row {
+            return false;
+        }
+        let has_no_message = self.messages(pane).is_empty();
+        let shows_none = has_no_message || self.timeline_drawn.borrow().listing.is_none();
+        let waits_for_rows = shows_none && self.hosted.are_on_their_way();
+        waits_for_rows || (has_no_message && self.looks_for_words())
     }
 
     fn rows_wanted(&self, screenful: usize) -> Wants {

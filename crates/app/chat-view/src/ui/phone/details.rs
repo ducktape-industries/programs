@@ -458,7 +458,10 @@ fn leave_row(
             words::LEAVE_CHANNEL,
             ladder,
             theme,
-        )));
+        )))
+        .when(chat.waits_for_its_seat(&chat.room_id()), |row| {
+            sending(row, theme)
+        });
     Some(row.into_any_element())
 }
 

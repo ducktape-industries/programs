@@ -140,6 +140,27 @@ fn a_refused_name_is_in_its_field_again_and_one_more_press_sends_it() {
 }
 
 #[test]
+fn a_name_refused_while_its_folder_is_out_of_sight_in_resources_is_said_and_opens_no_field() {
+    for offer in ["rename", "describe", "folder"] {
+        let (mut cx, _tree) = two_folders();
+        cx.simulate_click("folder-1");
+        cx.run_until_parked();
+        begins(&mut cx, "folder-1", offer);
+        writes(&mut cx, "Release notes");
+        cx.simulate_click("mode-resources");
+        cx.run_until_parked();
+        answers(&cx, refused(error::code::INVALID_INPUT));
+        cx.host().answer_held::<Submit<Hierarchy>>();
+        cx.run_until_parked();
+        cx.simulate_click("mode-workspace");
+        cx.run_until_parked();
+        assert!(cx.find("folder-1").is_some());
+        assert!(cx.find(NAMING).is_none(), "{offer}");
+        assert!(says(&cx, "You wrote: “Release notes”."), "{:?}", cx.texts());
+    }
+}
+
+#[test]
 fn a_refused_name_never_takes_the_field_the_person_writes_in_now() {
     let (mut cx, _tree) = two_folders();
     begins(&mut cx, "folder-1", "rename");

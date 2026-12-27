@@ -44,11 +44,27 @@ impl Chat {
 
     pub(crate) fn join(&mut self, channel_id: String, joined: bool, cx: &mut Context<Self>) {
         let unready = channel_id.is_empty() || !self.holds_account();
-        if unready {
+        if unready | self.waits_for_its_seat(&channel_id) {
             return;
         }
+        self.seats_asked.insert(channel_id.clone(), joined);
         let done = words::has_joined(&self.room_name(&channel_id), joined);
-        self.submit(Op::Join { channel_id, joined }, done, cx);
+        let asked = channel_id.clone();
+        let refused = move |chat: &mut Self, _: &mut Context<Self>| {
+            chat.seats_asked.remove(&asked);
+        };
+        self.submit_or(Op::Join { channel_id, joined }, done, refused, cx);
+    }
+
+    /// Whether the reader asked to join or to leave this room and its seat has yet to say so.
+    pub(crate) fn waits_for_its_seat(&self, channel_id: &str) -> bool {
+        self.seats_asked.contains_key(channel_id)
+    }
+
+    pub(crate) fn settle_seats_asked(&mut self) {
+        let mut asked = std::mem::take(&mut self.seats_asked);
+        asked.retain(|room, joined| self.seat(room) == Some(!*joined));
+        self.seats_asked = asked;
     }
 
     pub(crate) fn join_room(&mut self, joined: bool, cx: &mut Context<Self>) {

@@ -710,6 +710,39 @@ fn a_deleted_message_takes_no_row_of_its_embedder_with_it() {
 }
 
 #[test]
+fn a_place_shows_its_messages_with_the_rows_that_stand_between_them_or_once_none_are_to_come() {
+    let last = Rows {
+        items: vec![hosted_row("last", 4_000_000_000_000)],
+        ..Rows::default()
+    };
+    let supplied = borsh::to_vec(&last).expect("rows encode");
+    for (answer, brings_a_row) in [(supplied, true), (Vec::new(), false)] {
+        let (mut cx, _view, _) = opened_with(|cx| {
+            cx.host().never::<FrameAsk>();
+        });
+        let given = Given {
+            rows: Some(1),
+            ..Given::default()
+        };
+        cx.host().stream::<FramingGiven>().send(Framing {
+            given: borsh::to_vec(&given).expect("a given encodes"),
+            ..Framing::default()
+        });
+        cx.run_until_parked();
+        assert!(cx.has_text("hi there"), "what is shown goes on standing");
+        let next = conversations::link::path(&Address::of(a_page()), None).join("/");
+        cx.host().stream::<HostRoute>().send(next);
+        cx.run_until_parked();
+        assert!(!cx.has_text("hi there"), "a row may stand among them");
+        cx.host().handle::<FrameAsk>(move |_| Ok(answer.clone()));
+        cx.host().answer_held::<FrameAsk>();
+        cx.run_until_parked();
+        assert!(cx.has_text("hi there"));
+        assert_eq!(cx.find("hosted-last").is_some(), brings_a_row);
+    }
+}
+
+#[test]
 fn rows_left_unanswered_in_one_place_are_asked_for_in_the_next() {
     let (mut cx, _view, _) = opened();
     let asked = Rc::new(RefCell::new(0));

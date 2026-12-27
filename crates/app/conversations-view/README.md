@@ -113,7 +113,10 @@ reply, a screenful before it (`RepliesBetween`) and one after (`RepliesFrom`), a
 ones as its reader goes down, so an old reply opens as fast in a thread of thousands. Until it is
 read to its newest it offers Latest and draws no reply that comes meanwhile, and the reader's own
 reply takes it there. Latest goes to the newest rows, of a room or a thread, once they are read:
-until then, and where they cannot be, the reader stays at the row they read. In place of Latest it
+until then, and where they cannot be, the reader stays at the row they read. The room's Latest and a
+thread's never stand on each other: while the last row in sight holds an open thread its reader
+stands away from the newest of, one Latest stands, at the foot of the room, and goes to that
+thread's newest first, bringing the thread's foot into the room (`latest.rs`). In place of Latest it
 says how many messages of others came in under the last one the reader read there (`3 new`), by the
 read positions the host keeps (`host.read_parts`). A reply shown to the room too is measured by both:
 one over the reader's place is not new there, and neither is one read in its thread. It says Latest
@@ -131,6 +134,12 @@ the host takes the page to its own end, under the composer, and keeps it there a
 the reader scrolls off it. The end a pane opens at and the row it holds as older ones load ask
 nothing of it. A pane frame, and any frame under an earlier host, fills the box its embedder lays out
 and scrolls inside it.
+
+A post on its way stands under the newest row. Sent from among older ones, by a reader who went up or
+followed a link, it is shown once the newest are read, and until then the rows stay as they were
+(`compose.rs`, `hold`; `shown.rs`). Whether a pane is short of its newest is `is_short_of_its_newest`:
+a room landed on in place still holds the newest it held, and its own posts with them. The head can't
+say it alone, since it may be a reply the room doesn't list (`Room::has_newer`).
 
 A post that comes while its list is on screen rises into its place once (`listing.rs`,
 `settle_arriving`): the reader's own from the composer's side, another's a little. It does so only
@@ -298,7 +307,9 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   any page said of a message holds as long as the rows do. The view reads
   as far down as the screen reaches and a screenful above, a page at a time, and in one ask (`since`)
   down to an older row it opens on. While its message list has no place for a row (a tag none of the
-  posts has) it asks for none. On a new revision it reads again from the top until a page reaches the newest place it had
+  posts has) it asks for none. A place it opens shows its messages once the first page is answered, for a
+  row that came after them would move those already read (`has_yet_to_show_a_row`). On a new revision it
+  reads again from the top until a page reaches the newest place it had
   read, and replaces each row in place. An ask left without an answer is not repeated in that room before a new
   revision, and says nothing of the next room the frame shows. Each row is a row of the message list of its own: one that says
   words (`Piece::Said`) is drawn as its first actor's message, the newest of them in full ink and those before it
@@ -533,9 +544,11 @@ stands on a row, its first where no other is known, and a row opened at before t
 fill the screen, supplied ones too, is stood at again as they land, until the reader moves. A window
 that reaches the newest message becomes the list that follows the room's end, and stands where it
 stood (`Drawn::gives_way_to`): supplied rows may come below that message, so the end may be far from
-its reader. A thread shown alone holds
-the first reply under its root as older ones land between the two, a program's run that goes on into
-the page above is still the row read, and a tag's posts, let go, give back the row read before them.
+its reader. The message a link names stands at the top, so it says who wrote it though a row above
+begins its author's run (`Drawn::opened_on`); one named while in sight under others is lit where it is.
+A thread shown alone holds the first reply under its root as older ones land between the two, a program's
+run that goes on into the page above is still the row read, and a tag's posts, let go, give back the row
+read before them.
 
 The row that asks for the older page is the list's first, in a thread the one under its root, whatever stands
 in it: a message, a supplied row or the place of a deleted one. While older rows remain, the oldest one held is
@@ -1204,7 +1217,10 @@ an `InThread` (`state.rs`), the root and the reply it was pressed on, made from 
 Replied in a thread, Open thread and Reply in thread open the whole thread on that reply, on a
 pointer screen and a phone. Where the thread opens below its root, the timeline goes to the root
 first, reading the rows around it when they are not held, as a link to a reply does. Pressed
-again they land on the reply again; only the root's own count, then Hide thread, closes it.
+again they land on the reply again; only the root's own count, then Hide thread, closes it. That
+button is one in both layouts (`ThreadButton`, `ui/reply_mark.rs`): what it says, its name and its
+mark tell what a press on it does, so with the thread open below it says Hide thread and nothing of
+opening one.
 
 A thread open below its message hangs from it (`ui/below.rs`). The root stays on the room's ground
 as any message does. A line runs from under its face, or down its row where it has none of its own,

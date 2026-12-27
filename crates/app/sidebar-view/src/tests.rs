@@ -4096,6 +4096,27 @@ fn on_the_same_device(before: &TestAppContext, tree: &Rc<Tree>) -> TestAppContex
 }
 
 #[test]
+fn workspace_stands_as_it_was_left_when_the_reader_comes_back_from_resources() {
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
+    let mut cx = TestAppContext::new();
+    workspace_host(&cx, &tree);
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    cx.simulate_click("folder-1");
+    cx.run_until_parked();
+    cx.simulate_click("mode-resources");
+    cx.run_until_parked();
+    assert!(cx.find("folder-1").is_none(), "Resources draws no folders");
+    cx.host().never::<Asked<Hierarchy>>();
+    cx.simulate_click("mode-workspace");
+    cx.run_until_parked();
+    assert!(cx.find("folder-1").is_some(), "it waits for no answer");
+    assert!(cx.find("filed-chat/infra").is_some());
+}
+
+#[test]
 fn the_folds_left_open_come_back_when_the_sidebar_is_built_again() {
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));

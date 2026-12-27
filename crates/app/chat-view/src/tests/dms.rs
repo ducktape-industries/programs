@@ -144,6 +144,22 @@ fn direct_messages_offers_new_message_with_no_room_under_it() {
 }
 
 #[test]
+fn new_message_is_as_tall_while_it_reads_the_people_as_a_screenful_of_them() {
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
+    cx.host().never::<Ask<Identity>>();
+    cx.simulate_click("chat-sidebar-new-dm");
+    cx.run_until_parked();
+    let reading = cx.style("chat-dm-pick-reading");
+    assert_eq!(reading.size.height, Some(px(640.).into()));
+    knowing(&cx, roster());
+    cx.host().answer_held::<Ask<Identity>>();
+    cx.run_until_parked();
+    assert!(cx.find("chat-dm-pick-reading").is_none());
+    assert!(cx.find("chat-dm-pick-10").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn new_message_lists_every_account_but_the_reader() {
     let (mut cx, view) = opened();
     home(&mut cx, &view);

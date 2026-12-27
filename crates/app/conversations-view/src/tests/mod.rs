@@ -40,6 +40,7 @@ mod hearing;
 mod held;
 mod in_place;
 mod kept_drafts;
+mod latest;
 mod lifted;
 mod linear;
 mod linked;

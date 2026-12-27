@@ -68,10 +68,13 @@ impl Chat {
     pub(crate) fn meta_text(&self, text: Text) -> MetaText {
         self.room_info()?.meta.get(text.key()).cloned()
     }
+    /// Whether the field says something else than what it was written over, which is what its last
+    /// save wrote before the room's row says it.
     pub(crate) fn is_text_edited(&self, text: Text) -> bool {
-        let stands = self.room_text(text).unwrap_or_default();
+        let written_over = self.unsaved.over(&self.unsaved_name(text)).cloned();
+        let stands = written_over.unwrap_or_else(|| self.meta_text(text));
         (self.details.as_ref())
-            .is_some_and(|details| text.draft(details).text().trim() != stands.trim())
+            .is_some_and(|details| text.draft(details).text().trim() != shown(&stands))
     }
     pub(crate) fn save_channel_text(&mut self, text: Text, cx: &mut Context<Self>) {
         let Some(details) = &self.details else { return };

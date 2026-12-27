@@ -270,6 +270,15 @@ fn who_manages_an_agent_is_not_said_where_the_embedder_wants_the_words_alone() {
     }
 }
 
+#[test]
+fn who_manages_an_agent_gives_way_to_the_time_where_a_pane_is_narrow() {
+    let (mut cx, _view, _) = open_on(holding(an_agents_work()), with_agents);
+    framed(&mut cx, false);
+    let badge = cx.style("chat-message-m2-badge");
+    assert_eq!(badge.min_size.width, Some(px(0.).into()));
+    assert!(badge.text.text_overflow.is_some(), "it ends in an ellipsis");
+}
+
 fn stands_when_said(rows: Vec<MsgRow>) -> Vec<u64> {
     let (mut cx, view, _) = open_on(holding(rows), with_agents);
     framed(&mut cx, true);

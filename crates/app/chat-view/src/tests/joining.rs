@@ -192,3 +192,37 @@ fn browse_says_what_is_first_where_nobody_can_join() {
     let unlock = first("Unlock this device's key");
     assert!(cx.has_text(&unlock), "{:?}", cx.texts());
 }
+
+#[test]
+fn a_seat_asked_for_shows_on_its_button_until_the_room_says_it_or_it_is_refused() {
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        cx.notify();
+        chat.begin_browse(cx)
+    });
+    cx.run_until_parked();
+    let leave = "chat-browse-general-leave";
+    let is_on_its_way = |cx: &TestAppContext, id: &str| cx.interactivity(id).aria.busy;
+    assert!(!is_on_its_way(&cx, leave));
+
+    cx.host().never::<Submit<::chat::Chat>>();
+    cx.simulate_click(leave);
+    cx.run_until_parked();
+    assert!(is_on_its_way(&cx, leave));
+    cx.host()
+        .handle::<Submit<::chat::Chat>>(|_| Err(view::host::Error::new("refused", "No seat")));
+    cx.host().answer_held::<Submit<::chat::Chat>>();
+    cx.run_until_parked();
+    assert!(!is_on_its_way(&cx, leave), "it was refused");
+
+    cx.host()
+        .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.simulate_click(leave);
+    cx.run_until_parked();
+    assert!(is_on_its_way(&cx, leave), "the room says the seat still");
+    seats(&cx, &[]);
+    cx.host().stand::<::chat::Chat>().moved();
+    cx.run_until_parked();
+    assert!(cx.find(leave).is_none(), "{:?}", cx.texts());
+    assert!(!is_on_its_way(&cx, "chat-browse-general-join"));
+}

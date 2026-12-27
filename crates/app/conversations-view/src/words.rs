@@ -285,7 +285,11 @@ pub(crate) fn open_in(program: &str) -> String {
 }
 
 pub(crate) fn open_thread(replies: &str) -> String {
-    format!("Open thread, {replies}")
+    format!("{OPEN_THREAD}, {replies}")
+}
+
+pub(crate) fn with_unread_replies(name: &str) -> String {
+    format!("{name}, unread replies")
 }
 
 pub(crate) const NEW_MESSAGE: &str = "New message";
@@ -325,6 +329,7 @@ pub(crate) const ALSO_TO_CHANNEL: &str = "Share to channel";
 pub(crate) const IN_A_THREAD: &str = "Replied in a thread";
 pub(crate) const COPY_LINK: &str = "Copy link";
 pub(crate) const OPEN_SEPARATELY: &str = "Open separately";
+pub(crate) const OPEN_THREAD: &str = "Open thread";
 pub(crate) const HIDE_THREAD: &str = "Hide thread";
 pub(crate) const EDIT_MESSAGE: &str = "Edit message";
 pub(crate) const DELETE_MESSAGE: &str = "Delete message";
