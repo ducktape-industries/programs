@@ -2160,9 +2160,10 @@ held by `view-wire/tests/golden.rs` against main's build on forge's merge line:
 `gates.toml#tests` runs it at main with `WIRE_GOLDEN_OUT` set, which writes the
 samples (`frame.bin`, `methods.bin`, `units.json`), then among the change's tests with
 `WIRE_GOLDEN_BASE` naming them, and fails when a method's sampled bytes move or main's
-frame reads otherwise. No sample's bytes are committed. The shape, `schema.txt`, is
-committed, since deploy checks read it at the commit an app pins, and is regenerated with
-`WIRE_GOLDEN_WRITE=1`.
+frame reads otherwise. Where the change's view-wire is built from the crates, features and
+toolchain main's is, both write the same, so main's is not built (`tools/main-wire.sh`). No
+sample's bytes are committed. The shape, `schema.txt`, is committed, since deploy checks
+read it at the commit an app pins, and is regenerated with `WIRE_GOLDEN_WRITE=1`.
 
 ## The window's history
 
