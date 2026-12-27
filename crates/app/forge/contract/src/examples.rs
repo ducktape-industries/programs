@@ -265,17 +265,6 @@ pub(crate) fn review_query() -> Query {
     }
 }
 
-pub fn unreached() -> Op {
-    Op::Unreached {
-        step: UnreachedStep::Let {
-            base: 4_600_000,
-            read: 4_600_020,
-            oids: vec![vec![0; 20]],
-            unstaged: Vec::new(),
-        },
-    }
-}
-
 pub fn reaches() -> Query {
     Query::Reaches {
         oids: vec![vec![0; 20]],

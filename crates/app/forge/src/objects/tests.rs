@@ -22,7 +22,7 @@ fn an_object_kept_under_its_own_id_is_stored_under_it() {
         let host = MockHost::default();
         let ctx = host.exec(MockHost::env("forge"));
         let id = oid(hash, b"hello\n");
-        let mut writer = ObjectWriter::new(&ctx, hash).unwrap();
+        let mut writer = ObjectWriter::new(&ctx, hash);
         writer
             .keep(id, Object::new(Kind::Blob, b"hello\n".to_vec()))
             .expect("kept");
@@ -39,7 +39,7 @@ fn an_object_kept_under_another_id_fails_the_flush_naming_both_ids() {
         let ctx = host.exec(MockHost::env("forge"));
         let named = oid(hash, b"other\n");
         let actual = blob_id_of(&oid(hash, b"hello\n"));
-        let mut writer = ObjectWriter::new(&ctx, hash).unwrap();
+        let mut writer = ObjectWriter::new(&ctx, hash);
         writer
             .keep(named, Object::new(Kind::Blob, b"hello\n".to_vec()))
             .expect("kept");
@@ -66,7 +66,7 @@ fn an_object_forge_holds_is_named_by_the_flush_and_written_only_the_first_time()
         let host = MockHost::default();
         let ctx = host.exec(MockHost::env("forge"));
         let flushed = |bodies: &[&[u8]]| {
-            let mut writer = ObjectWriter::new(&ctx, hash).unwrap();
+            let mut writer = ObjectWriter::new(&ctx, hash);
             for body in bodies {
                 let object = Object::new(Kind::Blob, body.to_vec());
                 writer.keep(oid(hash, body), object).expect("kept");
@@ -89,7 +89,7 @@ fn an_object_forge_holds_is_named_by_the_flush_and_written_only_the_first_time()
         assert_eq!(flushed(&both), sorted(&both));
         assert_eq!(
             written(),
-            (first.0 + 1, first.1 + 2),
+            (first.0 + 1, first.1 + 1),
             "{hash:?}: the new one"
         );
     }
@@ -110,7 +110,7 @@ fn an_object_forge_holds_in_a_pack_is_not_stored_beside_it() {
         depth: 0,
     };
     PLACES.put(&ctx, &id.as_bytes().to_vec(), &place);
-    let mut writer = ObjectWriter::new(&ctx, Hash::Sha1).unwrap();
+    let mut writer = ObjectWriter::new(&ctx, Hash::Sha1);
     writer
         .keep(id, Object::new(Kind::Blob, b"packed\n".to_vec()))
         .expect("kept");
@@ -134,7 +134,7 @@ fn a_row_left_behind_does_not_stand_for_an_object_forge_let_go_of() {
     };
     let body = tag.serialize();
     let id = gitcore::oid_of(Hash::Sha1, Kind::Tag, &body).expect("a tag's id");
-    let mut writer = ObjectWriter::new(&ctx, Hash::Sha1).unwrap();
+    let mut writer = ObjectWriter::new(&ctx, Hash::Sha1);
     writer.keep(id, Object::new(Kind::Tag, body)).expect("kept");
     writer.flush().expect("flushed");
     let store = ObjectStore::new(&ctx);
@@ -164,7 +164,7 @@ fn whether_forge_holds_an_object_is_one_row_and_a_link_read_next_is_one_more() {
     }
     .serialize();
     let tag = gitcore::oid_of(Hash::Sha1, Kind::Tag, &body).expect("a tag's id");
-    let mut writer = ObjectWriter::new(&ctx, Hash::Sha1).unwrap();
+    let mut writer = ObjectWriter::new(&ctx, Hash::Sha1);
     writer
         .keep(named, Object::new(Kind::Blob, b"named\n".to_vec()))
         .expect("kept");

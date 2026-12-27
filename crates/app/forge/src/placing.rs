@@ -9,7 +9,7 @@ use gitcore::walk::held_without_parents;
 use gitcore::{CommitLink, Error as GitError, Link, Objects, Oid};
 
 use crate::Op;
-use crate::collect::oid_from;
+use crate::held::oid_from;
 use crate::objects::{ObjectStore, ROW_WRITTEN, blob_id_of, oid_of};
 use crate::ops::cap;
 use crate::spine::{Placed, Reads, Shortened};
@@ -36,19 +36,6 @@ pub(crate) fn queue_refs(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option
         }
     }
     Ok(page.next)
-}
-
-pub(crate) fn let_go(ctx: &ExecCtx, id: &[u8]) -> Result<(), Error> {
-    let id = id.to_vec();
-    let Some(row) = SPINES.get(ctx, &id)? else {
-        return Ok(());
-    };
-    SPINES.remove(ctx, &id);
-    PLACED_BY_TREE.remove(ctx, &(bytes_of(&row.tree), row.depth, id.clone()));
-    for start in &row.brought {
-        BROUGHT_BY.remove(ctx, &(bytes_of(start), id.clone()));
-    }
-    Ok(())
 }
 
 fn bytes_of(id: &BlobId) -> Vec<u8> {

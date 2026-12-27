@@ -19,8 +19,12 @@ crosspond served/ which requests of a linked network were served, asked by nobod
 crosspond servings/ the same requests by the offer they were served under: cleared by the walk "requests served let go"
 egress coded/ the services each endpoint's code runs, asked by nobody: cleared by the walk "services by their endpoint's code let go"
 forge merge-staging/ the line each merge step forge sent itself was for: put as the step was sent and removed as it ended, in the same frame, so no network holds a row between blocks
+forge collect-gone/ how many roots went from each repository since a node last looked for what none reaches: no release's forge wrote one, so no network holds a row
+forge collect-sorted whether collect-unsettled/ left out only what stays: no release's forge wrote it, so no network holds one
+forge collect-staying/ what stays and is no object of forge's yet: no release's forge wrote one, so no network holds a row
+forge collect-unsettled/ each object a node still had to look at: no release's forge wrote one, so no network holds a row
 forge telling-ci/ the commit each message to the program in the role ci was about: put as the message was sent and removed as its answer came, in the same block, so no network holds a row between blocks
-forge unreached-named/ each object named while a collection was open, which its own row in collect-unsettled/ says: cleared by the walk "names noted while a collection was open let go"
+forge unreached-named/ each object named while a collection was open, asked by nobody: cleared by the walk "names noted while a collection was open let go"
 forge unreached-newest the newest height one was named at, asked by nobody: cleared by the walk "names noted while a collection was open let go"
 harness inherited-tally/ what the frames a branch copied had cost, asked by nobody since the tallies by channel went: cleared by the walk "notes of what branches copied let go"
 harness inherited-tally-at how far the count of those frames had come: cleared by the walk "notes of what branches copied let go"

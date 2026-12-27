@@ -194,7 +194,7 @@ pub(crate) fn has_hand_overs_told(ctx: &ExecCtx) -> Result<bool, Error> {
 }
 
 pub(crate) fn index_repos(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    let limit = crate::collect::bounded(ctx, limit)?;
+    let limit = crate::state::bounded(ctx, limit)?;
     let walked = match has_hand_overs_told(ctx)? {
         true => None,
         false => REPOS_INDEXED.get(ctx)?,

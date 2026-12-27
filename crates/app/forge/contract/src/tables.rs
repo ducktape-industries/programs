@@ -83,13 +83,13 @@ pub const STATUSES: Map<(String, String, Principal, String), CommitStatus> = Map
 pub const ARCHIVED: Set<String> = Set::new("h/");
 pub const REPOS_DEFAULTING_TO_OWNER: Set<String> = Set::new("d/");
 pub const PLACES: Map<Vec<u8>, Place> = Map::new("e/");
-// What a stage held before `STAGED_BY` named who staged it: the next collection drops these.
+// What a stage held before `STAGED_BY` named who staged it.
 pub const STAGED: Map<Vec<u8>, u64> = Map::new("collect-staged/");
-// Each object a stage stored, who staged it and into which repository, until a ref reaches it or
-// they give the upload up; `STAGED_IN` is the same row read from its stager's side.
+// Each object a stage stored, who staged it and into which repository, until they give the upload up;
+// `STAGED_IN` is the same row read from its stager's side.
 pub const STAGED_BY: Set<(Vec<u8>, Principal, String)> = Set::new("collect-staged-by/");
 pub const STAGED_IN: Set<(Principal, String, Vec<u8>)> = Set::new("collect-staged-in/");
-// Every object forge holds, by oid: what a flush stored and what an earlier collection walked.
+// Every object forge holds, by oid: what a flush stored and what turned up by its blob alone.
 pub const OBJECTS: Set<Vec<u8>> = Set::new("collect-objects/");
 // What each commit and tag forge holds names, by oid: a walk of history and a peeled tag read this
 // row and not the object. The object is what it says; one an earlier build stored may have no row
@@ -102,12 +102,8 @@ pub const PLACED_BY_TREE: Set<(Vec<u8>, u64, Vec<u8>)> = Set::new("spine-trees/"
 pub const TO_PLACE: Set<(u64, Vec<u8>)> = Set::new("spine-queue/");
 pub const PLACING: Map<u64, Vec<u8>> = Map::new("spine-path/");
 pub const PLACED_TO: Item<PlacedTo> = Item::new("spine-placed-to");
-// The collection forge's node works out off chain: refs gone, the open one, what it let go of.
+// How many objects no root reached forge let go of, and their bytes.
 pub const UNREACHED: Item<Unreached> = Item::new("unreached");
-pub const ROOTS_GONE: Map<String, u64> = Map::new("collect-gone/");
-pub const UNSETTLED: Map<Vec<u8>, u64> = Map::new("collect-unsettled/");
-pub const STAYING: Set<Vec<u8>> = Set::new("collect-staying/");
-pub const SORTED: Item<Sorted> = Item::new("collect-sorted");
 pub const MERGE_LINE: Map<(String, Vec<u8>, u64), MergeWaiting> = Map::new("merge-line/");
 pub const MERGE_PLACE: Map<(String, u64), (Vec<u8>, u64)> = Map::new("merge-place/");
 pub const MERGE_LEFT: Map<(String, u64), MergeLeft> = Map::new("merge-left/");
@@ -170,20 +166,6 @@ pub struct MadeFrom {
     pub commits: Vec<Vec<u8>>,
 }
 
-/// Whether `UNSETTLED` leaves out only what stays: from `doubted` on not, until a collection opened
-/// since has walked all forge holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
-pub struct Sorted {
-    pub doubted: u64,
-    pub walked: Option<u64>,
-}
-
-impl Sorted {
-    pub fn is_whole(&self) -> bool {
-        self.walked.is_some_and(|walked| walked >= self.doubted)
-    }
-}
-
 /// A commit's place on the way down through the parents that hold most.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct OnSpine {
@@ -241,12 +223,16 @@ impl Kind for SettingsCustody {
     const KIND: &'static str = "forge.settings";
 }
 
-pub const RETIRED_PREFIXES: [&str; 18] = [
+pub const RETIRED_PREFIXES: [&str; 22] = [
     "ci-",
     "collect-again",
     "collect-frontier/",
+    "collect-gone/",
     "collect-kept/",
+    "collect-sorted",
+    "collect-staying/",
     "collect-swept",
+    "collect-unsettled/",
     "collection",
     "ended-rooms",
     "g/",

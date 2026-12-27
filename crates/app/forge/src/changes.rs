@@ -14,7 +14,7 @@ use gitcore::merge::{Base, Merge, Reach};
 use gitcore::walk::{ReadOnce, Verdict as Reached, is_ancestor};
 use gitcore::{Commit, Hash, Kind, Link, Object, Objects, Oid, Signature};
 
-use crate::collect::oid_from;
+use crate::held::oid_from;
 use crate::made_from::ThroughSquashes;
 use crate::objects::{ObjectStore, ObjectWriter, object_not_held, stored};
 use crate::ops::{cap, reach, refusal_of, require_named};
@@ -787,7 +787,7 @@ fn write_made(
     made_from: MadeFrom,
 ) -> Result<Oid, Error> {
     let bounds = load_bounds(ctx)?;
-    let mut objects = ObjectWriter::new(ctx, hash)?;
+    let mut objects = ObjectWriter::new(ctx, hash);
     let body = commit.serialize();
     let id = gitcore::oid_of(hash, Kind::Commit, &body).map_err(refusal_of)?;
     let is_new = !stored(ctx, &id)?;
@@ -1008,7 +1008,7 @@ pub(crate) fn retarget(
             "{shown}'s merge line holds a change: let it land or leave before retargeting"
         )));
     }
-    let limit = crate::collect::bounded(ctx, limit)?;
+    let limit = crate::state::bounded(ctx, limit)?;
     crate::state::index_open_changes_by_target_once(ctx, repo)?;
     let aimed_at_from = OPEN_CHANGES_BY_TARGET.prefix_of(&(repo.to_owned(), from.to_vec()));
     let rows = OPEN_CHANGES_BY_TARGET.scan(ctx, aimed_at_from.limit(limit))?;

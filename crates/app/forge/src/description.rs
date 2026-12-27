@@ -360,46 +360,6 @@ pub fn describe(op: &Op) -> Description {
             };
             (verb, repo, Vec::new())
         }
-        Op::Unreached { step } => {
-            let (title, fields) = match step {
-                crate::UnreachedStep::Open => ("Open a collection", Vec::new()),
-                crate::UnreachedStep::Let {
-                    base,
-                    oids,
-                    unstaged,
-                    ..
-                } => (
-                    "Let go of unreached objects",
-                    vec![
-                        field("base", Value::count(*base)),
-                        field("objects", Value::count(oids.len() as u64)),
-                        field("stages", Value::count(unstaged.len() as u64)),
-                    ],
-                ),
-                crate::UnreachedStep::Close { base, .. } => (
-                    "Close the collection",
-                    vec![field("base", Value::count(*base))],
-                ),
-                crate::UnreachedStep::Settle { base, oids } => (
-                    "Settle objects a commit that stays reaches",
-                    vec![
-                        field("base", Value::count(*base)),
-                        field("objects", Value::count(oids.len() as u64)),
-                    ],
-                ),
-                crate::UnreachedStep::Unsettle { base, oids } => (
-                    "Take objects back into what a collection walks",
-                    vec![
-                        field("base", Value::count(*base)),
-                        field("objects", Value::count(oids.len() as u64)),
-                    ],
-                ),
-            };
-            return Description {
-                title: title.into(),
-                fields,
-            };
-        }
         Op::AdoptOwners { kind, .. } => {
             return Description {
                 title: format!("Record the owners of {kind} items"),

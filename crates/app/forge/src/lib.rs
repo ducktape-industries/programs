@@ -19,6 +19,7 @@
 //! - `ci.rs`: what the program in the role `ci` is told; `ends.rs`: when an op's work is over
 //! - `objects.rs`: git objects over the store's blobs; `file_limit.rs`: the most bytes a new file
 //!   holds, asked of every blob before it is stored
+//! - `held.rs`: the objects forge holds, by their ids; `stages.rs`: an upload in more than one run
 //! - `placing.rs`: each commit's place on its spine, given a block after a ref reaches it;
 //!   `spine.rs`: histories read by those places; `made_from.rs`: read as a merge reads them
 //! - `description.rs`: [`describe()`], an op in a person's words
@@ -33,7 +34,6 @@ mod change_queries;
 mod changes;
 mod checks;
 mod ci;
-mod collect;
 mod conflicts;
 mod conversation;
 mod covers;
@@ -42,7 +42,7 @@ mod diffs;
 mod ends;
 mod file_limit;
 mod folder;
-mod halo;
+mod held;
 mod kept;
 mod let_checks_go;
 mod line;
@@ -57,20 +57,18 @@ mod placing;
 mod previews;
 mod program;
 mod queries;
-mod reach;
 mod reads;
 mod spine;
+mod stages;
 mod standings;
 mod state;
 mod told;
 pub mod tool;
-mod unsettled;
 mod upgrade;
 mod watchers;
 
 pub use conflicts::merge_conflict_message;
 pub use description::describe;
 pub use forge_contract::*;
-pub use halo::ForgeHalo;
 pub use links::{CodeLink, check_path, code_link};
 pub use program::Forge;

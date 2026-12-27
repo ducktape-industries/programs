@@ -1,21 +1,13 @@
-//! Collection of the objects no root reaches: a deleted ref counts in `ROOTS_GONE`, a node forge is
-//! placed on walks what is not settled off chain (`halo`, `unsettled`), and forge lets go of what it
-//! found there, refusing a page with an object named after it was read.
-use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
+//! The objects forge holds, by their ids: what each one names, the commits among them, and what an
+//! earlier build stored without its rows.
+use ::program::{Error, ExecCtx, QueryCtx, invalid};
 use gitcore::{Commit, Hash, Kind, Link, Objects, Oid};
 
 use crate::objects::{Held, ObjectStore, blob_id_of, names_of, oid_of, row_of};
-use crate::state::{
-    LINKS, MADE_FROM, OBJECTS, PLACES, ROOTS_GONE, STAGED, STAGED_BY, STAGED_IN, UNREACHED,
-    UNSETTLED, load_bounds, storage,
-};
-use crate::{
-    Change, ChangeState, Collecting, HeldCommit, Principal, Review, Revision, Unreached,
-    UnreachedStep,
-};
+use crate::state::{LINKS, OBJECTS, PLACES, bounded, load_bounds, place_of, storage};
+use crate::{Change, ChangeState, HeldCommit, Review, Revision};
 
-pub(crate) const LET_A_RUN: u64 = 1_500;
-
+/// What `change` stands on beside its branches.
 pub(crate) fn change_roots(change: &Change) -> Vec<Oid> {
     let roots: Vec<&str> = match change.state {
         ChangeState::Open => match &change.from {
@@ -39,237 +31,33 @@ pub(crate) fn review_roots(review: &Review) -> Vec<Oid> {
         .collect()
 }
 
-pub(crate) fn hex_roots<'a>(hexes: impl IntoIterator<Item = &'a Option<String>>) -> Vec<Oid> {
-    hexes
-        .into_iter()
-        .filter_map(|hex| hex.as_deref())
-        .filter_map(oid_from_hex)
-        .collect()
-}
-
-pub(crate) fn root_gone(ctx: &ExecCtx, repo: &str) -> Result<(), Error> {
-    let repo = repo.to_owned();
-    let gone = ROOTS_GONE.get(ctx, &repo)?.unwrap_or(0);
-    ROOTS_GONE.put(ctx, &repo, &(gone + 1));
-    Ok(())
-}
-
-pub(crate) fn is_open(ctx: &QueryCtx) -> Result<bool, Error> {
-    let unreached = UNREACHED.get(ctx)?;
-    Ok(unreached.is_some_and(|unreached| unreached.open.is_some()))
-}
-
-pub(crate) fn so_far(ctx: &QueryCtx) -> Result<Unreached, Error> {
-    let mut state = UNREACHED.get(ctx)?.unwrap_or_default();
-    state.gone += ROOTS_GONE
-        .all(ctx)?
-        .iter()
-        .map(|(_, gone)| gone)
-        .sum::<u64>();
-    Ok(state)
-}
-
-type Stage = (Vec<u8>, Principal, String);
-
-pub(crate) fn staged(ctx: &ExecCtx, by: &Principal, repo: &str, oids: &[Oid]) {
-    for oid in oids {
-        let oid = oid.as_bytes().to_vec();
-        STAGED_IN.insert(ctx, &(by.clone(), repo.to_owned(), oid.clone()));
-        STAGED_BY.insert(ctx, &(oid, by.clone(), repo.to_owned()));
-    }
-}
-
-fn dropped(ctx: &ExecCtx, stage: Stage) {
-    STAGED_BY.remove(ctx, &stage);
-    let (oid, by, repo) = stage;
-    STAGED_IN.remove(ctx, &(by, repo, oid));
-}
-
-pub(crate) fn given_up(ctx: &ExecCtx, by: &Principal, repo: String) -> Result<bool, Error> {
-    let bound = load_bounds(ctx)?.push_walk.min(LET_A_RUN);
-    let theirs = STAGED_IN
-        .prefix_of(&(by.clone(), repo.clone()))
-        .limit(bound);
-    let stages = STAGED_IN.scan(ctx, theirs)?;
-    let more = stages.len() as u64 == bound;
-    if stages.is_empty() {
-        return Ok(false);
-    }
-    for (by, repo, oid) in stages {
-        dropped(ctx, (oid, by, repo));
-    }
-    root_gone(ctx, &repo)?;
-    Ok(more)
-}
-
-pub(crate) fn bounded(ctx: &QueryCtx, limit: u64) -> Result<u64, Error> {
-    if limit == 0 {
-        return Err(invalid("limit is at least 1"));
-    }
-    Ok(limit.min(load_bounds(ctx)?.push_walk))
-}
-
-pub(crate) fn unreached(ctx: &ExecCtx, step: UnreachedStep) -> Result<Unreached, Error> {
-    placed_node(ctx)?;
-    let before = UNREACHED.get(ctx)?.unwrap_or_default();
-    let mut state = before.clone();
-    match step {
-        UnreachedStep::Open => opened(ctx, &mut state)?,
-        UnreachedStep::Let {
-            base,
-            read,
-            oids,
-            unstaged,
-        } => {
-            current(ctx, &state, base, read)?;
-            let_go(ctx, &mut state, read, (&oids, &unstaged))?;
-        }
-        UnreachedStep::Close { base, read } => {
-            current(ctx, &state, base, read)?;
-            closed(ctx, &mut state)?;
-        }
-        UnreachedStep::Settle { base, oids } => {
-            opened_at(&state, base)?;
-            within_a_page(ctx, oids.len())?;
-            crate::unsettled::settle(ctx, &oids)?;
-        }
-        UnreachedStep::Unsettle { base, oids } => {
-            opened_at(&state, base)?;
-            within_a_page(ctx, oids.len())?;
-            crate::unsettled::unsettle(ctx, &oids)?;
-        }
-    }
-    if state != before {
-        UNREACHED.put(ctx, &state);
-    }
-    Ok(state)
-}
-
-fn placed_node(ctx: &ExecCtx) -> Result<(), Error> {
-    let node = ctx.env().signer()?;
-    let placed_by = halo_queue::placed_on(ctx, &node)?.map(|placement| placement.by);
-    let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    let vote = identity_contract::account_of(ctx, &validators)?;
-    let chain_places = halo_queue::chain_places(ctx, &node)?;
-    if chosen_by_vote(placed_by, vote, chain_places) {
-        return Ok(());
-    }
-    Err(unauthorized(format!(
-        "node {} holds no placement of forge the validators' vote made and still rules: only a node the vote placed forge on, and can still unplace it from, judges what no root reaches",
-        abi::hex(&node)
-    )))
-}
-
-pub(crate) fn chosen_by_vote(
-    placed_by: Option<u64>,
-    vote: Option<u64>,
-    chain_places: bool,
-) -> bool {
-    chain_places && matches!((placed_by, vote), (Some(by), Some(vote)) if by == vote)
-}
-
-fn opened(ctx: &ExecCtx, state: &mut Unreached) -> Result<(), Error> {
-    if let Some(open) = &state.open {
-        return Err(wrong_state(format!(
-            "the collection opened at {} is open still: Close it first",
-            open.at
-        )));
-    }
-    let bound = load_bounds(ctx)?.push_walk;
-    for (repo, gone) in ROOTS_GONE.batch(ctx, None, bound)?.rows {
-        ROOTS_GONE.remove(ctx, &repo);
-        state.gone += gone;
-    }
-    if state.gone == state.done {
-        return Err(wrong_state("no root went since the last collection"));
-    }
-    state.open = Some(Collecting {
-        at: ctx.env().height,
-        gone: state.gone,
-    });
-    Ok(())
-}
-
-fn opened_at(state: &Unreached, base: u64) -> Result<(), Error> {
-    match &state.open {
-        None => Err(wrong_state("no collection is open")),
-        Some(open) if open.at != base => Err(wrong_state(format!(
-            "the open collection began at {}, not at {base}",
-            open.at
-        ))),
-        Some(_) => Ok(()),
-    }
-}
-
-fn current(ctx: &ExecCtx, state: &Unreached, base: u64, read: u64) -> Result<(), Error> {
-    opened_at(state, base)?;
-    if read < base || read > ctx.env().height {
-        return Err(invalid(format!(
-            "read {read} is not between the collection's base {base} and this block"
-        )));
-    }
-    Ok(())
-}
-
-fn within_a_page(ctx: &ExecCtx, asked: usize) -> Result<(), Error> {
-    let bound = load_bounds(ctx)?.push_walk;
-    if asked as u64 > bound {
-        return Err(invalid(format!(
-            "a page holds at most {bound} objects and stages, not {asked}"
-        )));
-    }
-    Ok(())
-}
-
-fn let_go(
+/// Lists each of `oids` that stands by its blob alone, with a hold of forge's own.
+pub(crate) fn listed<'o>(
     ctx: &ExecCtx,
-    state: &mut Unreached,
-    read: u64,
-    (oids, unstaged): (&[Vec<u8>], &[Vec<u8>]),
+    oids: impl IntoIterator<Item = &'o Oid>,
 ) -> Result<(), Error> {
-    within_a_page(ctx, oids.len() + unstaged.len())?;
-    crate::unsettled::told_apart(ctx)?;
-    for bytes in oids {
-        if !crate::unsettled::may_go(ctx, bytes, read)? {
-            continue;
-        }
-        UNSETTLED.remove(ctx, bytes);
-        OBJECTS.remove(ctx, bytes);
-        LINKS.remove(ctx, bytes);
-        MADE_FROM.remove(ctx, bytes);
-        crate::placing::let_go(ctx, bytes)?;
-        let Some(id) = oid_from(bytes).map(|oid| blob_id_of(&oid)) else {
-            continue;
-        };
-        let Some(header) = ctx.blob_stat(id) else {
-            continue;
-        };
-        if Kind::parse(header.kind.as_bytes()).is_err() {
-            continue;
-        }
-        ctx.blob_release(id);
-        state.released += 1;
-        state.released_bytes += header.len;
-    }
-    let bound = load_bounds(ctx)?.push_walk;
-    for bytes in unstaged {
-        crate::unsettled::may_go(ctx, bytes, read)?;
-        STAGED.remove(ctx, bytes);
-        let theirs = STAGED_BY.prefix_of(bytes).limit(bound);
-        for stage in STAGED_BY.scan(ctx, theirs)? {
-            dropped(ctx, stage);
+    for oid in oids {
+        let is_listed = OBJECTS.has(ctx, &oid.as_bytes().to_vec());
+        if !is_listed {
+            listed_late(ctx, oid)?;
         }
     }
     Ok(())
 }
 
-fn closed(ctx: &ExecCtx, state: &mut Unreached) -> Result<(), Error> {
-    let Some(open) = state.open.take() else {
-        return Ok(());
+fn listed_late(ctx: &ExecCtx, oid: &Oid) -> Result<(), Error> {
+    let header = match place_of(ctx, oid)? {
+        Some(_) => None,
+        None => ctx.blob_stat(blob_id_of(oid)),
     };
-    if crate::unsettled::covered(ctx, open.at)? {
-        state.done = open.gone;
+    let is_an_object = header.is_some_and(|header| Kind::parse(header.kind.as_bytes()).is_ok());
+    if !is_an_object {
+        return Ok(());
     }
+    let key = oid.as_bytes().to_vec();
+    ctx.blob_hold_on(blob_id_of(oid), OBJECTS.key(&key))?;
+    OBJECTS.insert(ctx, &key);
+    linked(ctx, &ObjectStore::new(ctx), oid);
     Ok(())
 }
 
@@ -374,7 +162,7 @@ pub(crate) fn link_page(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<
     Ok(Some(abi::encode(&after)))
 }
 
-pub(crate) fn linked(ctx: &ExecCtx, store: &ObjectStore, oid: &Oid) {
+fn linked(ctx: &ExecCtx, store: &ObjectStore, oid: &Oid) {
     let names_another = store
         .header(oid)
         .is_ok_and(|header| matches!(header.kind.as_str(), "commit" | "tag"));

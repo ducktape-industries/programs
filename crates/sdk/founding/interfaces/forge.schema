@@ -3571,11 +3571,6 @@
               "Op__Prune"
             ],
             [
-              50,
-              "Unreached",
-              "Op__Unreached"
-            ],
-            [
               53,
               "Transferred",
               "Op__Transferred"
@@ -4697,21 +4692,6 @@
               [
                 "event",
                 "KeyEvent"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Unreached",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "step",
-                "UnreachedStep"
               ]
             ]
           }
@@ -9811,10 +9791,6 @@
                 "Option<Vec<u8>>"
               ],
               [
-                "Unreached",
-                "Unreached"
-              ],
-              [
                 "Unstage",
                 "bool"
               ],
@@ -10153,25 +10129,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Sorted",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "doubted",
-                "u64"
-              ],
-              [
-                "walked",
-                "Option<u64>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -10632,22 +10589,6 @@
               [
                 "unreached",
                 "Unreached"
-              ],
-              [
-                "collect-gone/",
-                "u64"
-              ],
-              [
-                "collect-unsettled/",
-                "u64"
-              ],
-              [
-                "collect-staying/",
-                "()"
-              ],
-              [
-                "collect-sorted",
-                "Sorted"
               ],
               [
                 "headed/",
@@ -11204,133 +11145,6 @@
               [
                 "released_bytes",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "UnreachedStep",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Open",
-              "UnreachedStep__Open"
-            ],
-            [
-              1,
-              "Let",
-              "UnreachedStep__Let"
-            ],
-            [
-              2,
-              "Close",
-              "UnreachedStep__Close"
-            ],
-            [
-              3,
-              "Settle",
-              "UnreachedStep__Settle"
-            ],
-            [
-              4,
-              "Unsettle",
-              "UnreachedStep__Unsettle"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "UnreachedStep__Close",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "base",
-                "u64"
-              ],
-              [
-                "read",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "UnreachedStep__Let",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "base",
-                "u64"
-              ],
-              [
-                "read",
-                "u64"
-              ],
-              [
-                "oids",
-                "Vec<Vec<u8>>"
-              ],
-              [
-                "unstaged",
-                "Vec<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "UnreachedStep__Open",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "UnreachedStep__Settle",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "base",
-                "u64"
-              ],
-              [
-                "oids",
-                "Vec<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "UnreachedStep__Unsettle",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "base",
-                "u64"
-              ],
-              [
-                "oids",
-                "Vec<Vec<u8>>"
               ]
             ]
           }
@@ -12077,10 +11891,6 @@
               ],
               [
                 "names noted while a collection was open let go",
-                "()"
-              ],
-              [
-                "objects to sort into those that stay and those that may go",
                 "()"
               ]
             ]

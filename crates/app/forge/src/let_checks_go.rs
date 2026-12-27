@@ -20,7 +20,7 @@ pub(crate) fn let_checks_go(
     after: Option<Vec<u8>>,
     limit: u64,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let limit = crate::collect::bounded(ctx, limit)?;
+    let limit = crate::state::bounded(ctx, limit)?;
     if after.is_none() {
         crate::line::tell_ci_what_waits_for_it(ctx)?;
     }

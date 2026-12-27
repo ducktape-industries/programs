@@ -3779,8 +3779,6 @@ dependencies = [
  "forge-ci-contract",
  "forge-contract",
  "gitcore",
- "halo-contract",
- "halo-queue",
  "identity-contract",
  "moves",
  "notifications-contract",

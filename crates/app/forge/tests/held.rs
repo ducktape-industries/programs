@@ -1,11 +1,8 @@
-//! The collection a node forge is placed on works out off chain, as forge's own blocks see it: a
-//! deleted ref only counts as gone, Reaches and Commits read what forge holds, and an account that
-//! is no such node cannot step a collection.
+//! What forge holds and what it answers of it: what each object names, and the commits among them.
 
 mod common;
 use common::story::*;
 use common::*;
-use forge::{Unreached, UnreachedStep, blob_id_of};
 use gitcore::{Commit, Objects};
 
 fn seeded() -> (Rig, Story) {
@@ -18,76 +15,12 @@ fn oid(hex: &str) -> Oid {
     Oid::from_hex(Hash::Sha1, hex.as_bytes()).unwrap()
 }
 
-fn held(rig: &Rig, hex: &str) -> bool {
-    let forge = MockHost::env(forge::PROGRAM).program;
-    let host = rig.sandbox.forge.borrow();
-    host.holders
-        .get(&blob_id_of(&oid(hex)))
-        .is_some_and(|holders| holders.contains(&forge))
-}
-
-fn unreached(rig: &Rig) -> Unreached {
-    let answer = rig.query(&Query::Unreached).unwrap();
-    match abi::decode::<Reply>(&answer).unwrap() {
-        Reply::Unreached { unreached, .. } => unreached,
-        other => panic!("Unreached answered {other:?}"),
-    }
-}
-
 fn reaches(rig: &Rig, oids: Vec<Vec<u8>>) -> Result<Vec<Vec<Vec<u8>>>, program::Error> {
     let answer = rig.query(&Query::Reaches { oids })?;
     match abi::decode::<Reply>(&answer).unwrap() {
         Reply::Reaches { children, .. } => Ok(children),
         other => panic!("Reaches answered {other:?}"),
     }
-}
-
-#[test]
-fn a_deleted_ref_counts_as_gone_and_no_block_walks_or_lets_go() {
-    let (mut rig, story) = seeded();
-    rig.execute(&Op::DeleteBranch {
-        repo: REPO.into(),
-        branch: b"refs/heads/unrelated".to_vec(),
-        expected: story.unrelated.clone(),
-    })
-    .unwrap();
-    for _ in 0..8 {
-        rig.advance();
-    }
-    let state = unreached(&rig);
-    assert_eq!(state.gone, 1);
-    assert_eq!(state.done, 0);
-    assert_eq!(state.open, None);
-    assert!(held(&rig, &story.unrelated), "only forge's node lets go");
-}
-
-#[test]
-fn an_account_that_is_no_node_forge_is_placed_on_steps_no_collection() {
-    let (mut rig, story) = seeded();
-    rig.execute(&Op::DeleteBranch {
-        repo: REPO.into(),
-        branch: b"refs/heads/unrelated".to_vec(),
-        expected: story.unrelated.clone(),
-    })
-    .unwrap();
-    let before = unreached(&rig);
-    for step in [
-        UnreachedStep::Open,
-        UnreachedStep::Let {
-            base: rig.height,
-            read: rig.height,
-            oids: vec![oid(&story.unrelated).as_bytes().to_vec()],
-            unstaged: Vec::new(),
-        },
-        UnreachedStep::Close {
-            base: rig.height,
-            read: rig.height,
-        },
-    ] {
-        rig.refused(&Op::Unreached { step });
-    }
-    assert_eq!(unreached(&rig), before);
-    assert!(held(&rig, &story.unrelated));
 }
 
 #[test]
@@ -111,6 +44,49 @@ fn reaches_reads_at_most_push_walk_objects() {
     let oids = vec![oid(&story.root).as_bytes().to_vec(); walk + 1];
     let refused = reaches(&rig, oids).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
+}
+
+fn a_commit_another_program_holds(rig: &Rig, story: &Story, time: i64) -> Oid {
+    let mut objects = MemoryObjects::new(Hash::Sha1);
+    let root = story.objects.get(&oid(&story.root)).unwrap().unwrap();
+    let tree = Commit::parse(&root.body, Hash::Sha1).unwrap().tree;
+    let made = commit(&mut objects, tree, &[oid(&story.root)], time, "Elsewhere");
+    let body = objects.get(&made).unwrap().unwrap().body;
+    let other = rig.sandbox.forge.exec(MockHost::env("other"));
+    let kind = Kind::Commit.as_str();
+    other.blob_put(HashKind::Sha1, kind, body).unwrap();
+    assert!(!holds(&rig.sandbox, made));
+    made
+}
+
+#[test]
+fn a_change_and_a_review_hold_the_commits_they_stand_on() {
+    let (mut rig, story) = seeded();
+    let [head, base] = [1, 2].map(|time| a_commit_another_program_holds(&rig, &story, time));
+    let opened = Op::ChangeOpen {
+        repo: REPO.into(),
+        from: forge::Revision::Oid(head.to_hex()),
+        into: b"refs/heads/main".to_vec(),
+        title: "From a commit".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    };
+    rig.execute(&opened).unwrap();
+    assert!(holds(&rig.sandbox, head));
+    let review = forge::ReviewDraft {
+        commit_oid: head.to_hex(),
+        base_oid: Some(base.to_hex()),
+        verdict: forge::Verdict::Comment,
+        body: "Read against another base".into(),
+        comments: Vec::new(),
+    };
+    let reviewed = Op::ReviewSubmit {
+        repo: REPO.into(),
+        n: 1,
+        review,
+    };
+    rig.execute(&reviewed).unwrap();
+    assert!(holds(&rig.sandbox, base));
 }
 
 fn commits(rig: &Rig, packed: bool) -> Vec<forge::HeldCommit> {

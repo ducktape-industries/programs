@@ -294,7 +294,7 @@ fn a_review_that_covers_a_merge_of_main() {
         let new = [(moved.feature, merged, FEATURE)];
         let every_id = all_ids(&moved.store);
         let brought: Vec<Oid> = (every_id.into_iter())
-            .filter(|id| !holds_already(moved, id))
+            .filter(|id| !holds(&moved.sandbox, *id))
             .collect();
         let pack = pack_of(&moved.store, &brought);
         push(&moved.sandbox, OWNER, REPO, &new, &pack).unwrap();
@@ -303,8 +303,4 @@ fn a_review_that_covers_a_merge_of_main() {
         let way = moved.way();
         assert!(matches!(way, MergeWay::SquashMerge { .. }), "{way:?}");
     });
-}
-
-fn holds_already(moved: &Moved, id: &Oid) -> bool {
-    node::holds(&moved.sandbox, *id)
 }

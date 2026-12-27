@@ -4,7 +4,7 @@
 
 pub use std::collections::{BTreeMap, BTreeSet};
 
-use forge::tables::{PLACING, TO_PLACE};
+use forge::tables::{OBJECTS, PLACING, TO_PLACE};
 pub use forge::{
     Bounds, Forge, Op, PackFrom, PageRequest, Principal, Query, Received, RefMove, Reply, Service,
     Settings,
@@ -22,7 +22,6 @@ pub use program::{MockHost, Program};
 pub mod deltas;
 pub mod line;
 pub mod names;
-pub mod node;
 pub mod sandbox;
 pub mod story;
 pub mod talk;
@@ -105,6 +104,10 @@ pub fn give_places(sandbox: &MemorySandbox) {
     while waits() {
         signed_op(sandbox, STRANGER, 1, &Op::CarryOn).unwrap();
     }
+}
+
+pub fn holds(sandbox: &MemorySandbox, oid: Oid) -> bool {
+    OBJECTS.has(&sandbox.reads(1), &oid.as_bytes().to_vec())
 }
 
 /// The refusal of `actor`'s op, which left forge's store as it was.

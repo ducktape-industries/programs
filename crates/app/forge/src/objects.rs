@@ -17,7 +17,7 @@ use store::{KeyCodec, Set};
 
 use crate::state::{
     BROUGHT_BY, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, OnSpine, PLACED_BY_TREE, Place,
-    SPINES, UNSETTLED, place_of,
+    SPINES, place_of,
 };
 
 // What one run may spend, in fuel: three quarters of what a network founded with the default limits
@@ -37,9 +37,8 @@ const BYTE: u64 = 64;
 const CHANGES_BYTE: u64 = 400;
 const UNPACKED: u64 = 100_000;
 pub(crate) const ROW_WRITTEN: u64 = 105_000;
-const OBJECT_STORED: u64 = 3 * ROW_WRITTEN + 4 * ROW_WRITTEN + 3 * ROW + 130_000;
-const NAMED_WHILE_COLLECTED: u64 = ROW_WRITTEN + 2 * ROW;
-const LISTED_LATE: u64 = 3 * ROW_WRITTEN + 3 * ROW_WRITTEN + 4 * ROW + UNHELD;
+const OBJECT_STORED: u64 = 3 * ROW_WRITTEN + 3 * ROW_WRITTEN + 3 * ROW + 130_000;
+const LISTED_LATE: u64 = 3 * ROW_WRITTEN + ROW_WRITTEN + 4 * ROW + UNHELD;
 const BYTE_INFLATED: u64 = 100;
 const BYTE_MADE: u64 = 75;
 const TREE_BYTE_MORE: u64 = 140;
@@ -634,27 +633,25 @@ pub struct ObjectWriter<'a> {
     store: ObjectStore<'a>,
     hash: Hash,
     pending: BTreeMap<Oid, Object>,
-    named: RefCell<BTreeSet<Oid>>,
-    is_collecting: bool,
+    unlisted: RefCell<BTreeSet<Oid>>,
 }
 
 impl<'a> ObjectWriter<'a> {
-    pub fn new(sandbox: &'a ExecCtx, hash: Hash) -> Result<Self, Error> {
-        Ok(ObjectWriter {
+    pub fn new(sandbox: &'a ExecCtx, hash: Hash) -> Self {
+        ObjectWriter {
             sandbox,
             store: ObjectStore::new(sandbox),
             hash,
             pending: BTreeMap::new(),
-            named: RefCell::default(),
-            is_collecting: crate::collect::is_open(sandbox)?,
-        })
+            unlisted: RefCell::default(),
+        }
     }
 
-    pub(crate) fn receiving(sandbox: &'a ExecCtx, hash: Hash) -> Result<Self, Error> {
-        Ok(ObjectWriter {
+    pub(crate) fn receiving(sandbox: &'a ExecCtx, hash: Hash) -> Self {
+        ObjectWriter {
             store: ObjectStore::receiving(sandbox),
-            ..Self::new(sandbox, hash)?
-        })
+            ..Self::new(sandbox, hash)
+        }
     }
 
     /// Keeps an object forge made itself, whose names no pack's reader looked up.
@@ -666,29 +663,17 @@ impl<'a> ObjectWriter<'a> {
     }
 
     fn holds(&self, id: &Oid) -> gitcore::Result<bool> {
-        let naming_costs = match self.store.stored(id)? {
-            true => self.is_walked_now(id)?.then_some(NAMED_WHILE_COLLECTED),
-            false => match self.store.loose_header(id)? {
-                Some(header) => Some(LISTED_LATE + linked_late(&header)),
-                None => return Ok(false),
-            },
-        };
-        let Some(price) = naming_costs else {
+        if self.store.stored(id)? {
             return Ok(true);
+        }
+        let Some(header) = self.store.loose_header(id)? else {
+            return Ok(false);
         };
-        let is_first = self.named.borrow_mut().insert(*id);
+        let is_first = self.unlisted.borrow_mut().insert(*id);
         if is_first {
-            self.store.spend_fuel(price)?;
+            self.store.spend_fuel(LISTED_LATE + linked_late(&header))?;
         }
         Ok(true)
-    }
-
-    fn is_walked_now(&self, id: &Oid) -> gitcore::Result<bool> {
-        if !self.is_collecting {
-            return Ok(false);
-        }
-        self.store.spend_row()?;
-        Ok(UNSETTLED.has(self.sandbox, &id.as_bytes().to_vec()))
     }
 
     pub(crate) fn read_a_pack(&self, id: BlobId, pack: &[u8]) -> gitcore::Result<()> {
@@ -710,14 +695,13 @@ impl<'a> ObjectWriter<'a> {
         }
     }
 
-    /// Stores each object the admitted pack brought that forge does not hold, and names them all.
+    /// Stores each object the admitted pack brought that forge does not hold, lists what they name
+    /// that another program alone held, and answers the pack's objects.
     pub fn flush(self) -> Result<Vec<Oid>, Error> {
         crate::file_limit::admit(self.sandbox, self.hash, &self.pending)?;
         let admitted: Vec<Oid> = self.pending.keys().copied().collect();
-        let mut named = self.named.into_inner();
         for (id, object) in self.pending {
             if stored(self.sandbox, &id)? {
-                named.insert(id);
                 continue;
             }
             let row = row_of(&object, self.hash);
@@ -732,12 +716,11 @@ impl<'a> ObjectWriter<'a> {
             }
             let key = id.as_bytes().to_vec();
             OBJECTS.insert(self.sandbox, &key);
-            crate::unsettled::stamped(self.sandbox, &key);
             if let Some(row) = row {
                 LINKS.put(self.sandbox, &key, &row);
             }
         }
-        crate::unsettled::named(self.sandbox, &named)?;
+        crate::held::listed(self.sandbox, &self.unlisted.into_inner())?;
         Ok(admitted)
     }
 }

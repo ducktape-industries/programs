@@ -216,13 +216,11 @@ pub enum Op {
         after: Option<Vec<u8>>,
         limit: u64,
     },
-    #[tool_op(ends = at_once, description = "A step of a collection of the objects no forge root reaches, which a node forge is placed on works out off chain; only a node the validators' vote placed forge on sends one (halo's placement of forge on the signer's node was made by the vote). Open starts a collection once a ref was deleted since the last one closed. An object is unsettled from the block that stores it until Settle names it: one the head of a repository or what a merged change landed as reaches, so no collection walks it again. Let lets go of forge's hold on each unsettled object of oids, one no root reaches, and drops the stages of each object of unstaged, which another root reaches; it is refused whole when a block named one of them after read, the height the node read forge at. Close ends the collection. While what stays is in doubt, as after a push moved a head back or on rows an earlier build kept, Let is refused: Settle and Unsettle then sort all forge holds, the Close of a collection in which Unsettle took nothing back ends the doubt, and the next collection lets go. Each step names the collection by base, the height it opened at, and holds at most push_walk objects. Returns the collection's state.", returns = Unreached, example = crate::examples::unreached)]
-    Unreached { step: UnreachedStep },
     #[tool_op(ends = at_once, description = "What the ownership role tells forge when an item of forge's is handed over: forge reads the repository's owner again from ownership's record and lists the repository under them. An event about any other item changes nothing. Anyone may, since only the record says whose it is.", example = crate::examples::transferred)]
     Transferred { event: ownership_contract::KeyEvent } = 53,
     #[tool_op(ends = at_once, description = "Set the most bytes a new file in git holds on this network, in every repository, or lift the limit with null; a founding sets none. From then on whatever would store a larger file (a push, a stage, a squash, a rebase) is refused whole, naming the file's path, its size and the limit. A file forge stores already stays: it reads, it clones and a push may bring it again. The validators' vote or an account holding forge's name (programs Owner). FileLimit answers it.", example = crate::examples::set_file_limit)]
     SetFileLimit { bytes: Option<u64> },
-    #[tool_op(ends = at_once, description = "Give up what you staged in repo: drop your own stage of each object no ref has reached yet, at most push_walk of them. forge lets go of an object at its next collection once no ref reaches it and nobody else staged it. It drops every upload of yours to repo still under way. Returns whether more of yours are left there: send it again while it answers true.", returns = bool, example = crate::examples::unstage)]
+    #[tool_op(ends = at_once, description = "Give up what you staged in repo: drop your own stage of each object, at most push_walk of them. It drops every upload of yours to repo still under way. Returns whether more of yours are left there: send it again while it answers true.", returns = bool, example = crate::examples::unstage)]
     Unstage { repo: String },
     #[tool_op(ends = at_once, description = "What a program in the role ci sends once, as it arrives. forge tells it each staged squash whose merge line waits for its word and has none, and lets go of what forge kept while it ran checks itself: every status forge reported that still says pending becomes superseded, so whoever waits on one is told, and each run's rows go, and with them its hold on the files it kept. limit rows a block from after (the cursor this op answers), sending itself the next page. Anyone may; once nothing is left it changes nothing. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::let_checks_go)]
     LetChecksGo { after: Option<Vec<u8>>, limit: u64 },
@@ -345,7 +343,6 @@ impl Op {
             Op::Tool(tool) => Some(tool.repo()),
             Op::DropWatch
             | Op::AdoptOwners { .. }
-            | Op::Unreached { .. }
             | Op::SetFileLimit { .. }
             | Op::Transferred { .. }
             | Op::Unstage { .. }
@@ -687,7 +684,7 @@ pub enum Query {
     #[tool_query(description = "The objects each of oids names, in order: a commit's tree and parents and, where Rebase made it, the head it was rebased from, a tree's entries, a tag's object, and a packed object's delta base; none for a blob or an object forge does not hold. At most push_walk oids, and the answer may come to the first of them alone, one at least, where the rest are past what one question reads: ask for those again. An object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::reaches)]
     Reaches { oids: Vec<Vec<u8>> } = 52,
     #[ask(Reply::Unreached { height: u64, unreached: Unreached, newest_named: Option<u64> })]
-    #[tool_query(description = "The collection of the objects no forge root reaches: refs deleted so far (gone), how many of those the last closed collection covered (done), the open one's start and its gone count, and the objects let go of and their bytes. newest_named is always null: an object named while a collection is open keeps that height itself.", example = crate::examples::unreached_state)]
+    #[tool_query(description = "What forge let go of because no ref, change, review, merge line or upload reached it: how many objects (released) and their bytes (released_bytes). gone, done and open tell of the passes earlier builds ran for it, and newest_named is always null.", example = crate::examples::unreached_state)]
     Unreached,
     #[ask(Reply::Commits { height: u64, commits: Vec<HeldCommit>, next: Option<Vec<u8>> })]
     #[tool_query(description = "Every commit forge holds, a page at a time in oid order: the loose ones (packed false, the objects a flush stored) or the packed ones (packed true, the objects of the packs forge holds), each with its parents, author, author time and summary line. A page reads limit objects, at most push_walk or as many as one question reads, and skips what is not a commit; next is the raw key to resume after, null after the last page. An object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::commits)]
@@ -1181,29 +1178,6 @@ pub enum Reply {
         settings: Guarded,
     },
     LinkEnds(::store::ends::Endings),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum UnreachedStep {
-    Open,
-    Let {
-        base: u64,
-        read: u64,
-        oids: Vec<Vec<u8>>,
-        unstaged: Vec<Vec<u8>>,
-    },
-    Close {
-        base: u64,
-        read: u64,
-    },
-    Settle {
-        base: u64,
-        oids: Vec<Vec<u8>>,
-    },
-    Unsettle {
-        base: u64,
-        oids: Vec<Vec<u8>>,
-    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

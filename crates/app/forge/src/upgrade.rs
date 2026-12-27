@@ -5,12 +5,11 @@ use moves::Move;
 
 use crate::Op;
 use crate::change_lists::note_page;
-use crate::collect::link_page;
+use crate::held::link_page;
 use crate::listing::{has_hand_overs_told, index_repos};
 use crate::state::{
     CHANGES_BY_AUTHOR, CHANGES_BY_STATE, CHANGES_LISTED, IndexWalk, LINKS, MERGE_STAGED,
-    REPO_COUNT, REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED, SORTED, SPINES, STAYING,
-    UNSETTLED,
+    REPO_COUNT, REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED, SPINES,
 };
 use crate::told::tell_reviews_page;
 
@@ -60,15 +59,6 @@ pub(crate) const MOVES: &[Move] = &[
         |ctx, after| Ok(moves::clear(ctx, &NAMED_WHILE_COLLECTED, after, 200)),
     )
     .out_of(&NAMED_WHILE_COLLECTED),
-    Move::new(
-        "objects to sort into those that stay and those that may go",
-        |ctx, _| {
-            crate::unsettled::begun(ctx);
-            Ok(None)
-        },
-    )
-    .into(&[UNSETTLED.table(), STAYING.table()])
-    .whole_at(SORTED.table(), crate::unsettled::begun),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
@@ -96,3 +86,6 @@ fn work(ctx: &ExecCtx) -> Result<(), Error> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

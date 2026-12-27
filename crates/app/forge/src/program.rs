@@ -328,11 +328,11 @@ impl Program for Forge {
             },
             Query::Reaches { oids } => Reply::Reaches {
                 height,
-                children: crate::collect::reaches(ctx, oids)?,
+                children: crate::held::reaches(ctx, oids)?,
             },
             Query::Unreached => Reply::Unreached {
                 height,
-                unreached: crate::collect::so_far(ctx)?,
+                unreached: crate::state::UNREACHED.get(ctx)?.unwrap_or_default(),
                 newest_named: None,
             },
             Query::Commits {
@@ -340,8 +340,7 @@ impl Program for Forge {
                 after,
                 limit,
             } => {
-                let (commits, next) =
-                    crate::collect::commits(ctx, *packed, after.as_deref(), *limit)?;
+                let (commits, next) = crate::held::commits(ctx, *packed, after.as_deref(), *limit)?;
                 Reply::Commits {
                     height,
                     commits,
@@ -537,7 +536,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             shallow,
             refs,
         } => receive(ctx, actor, &repo, pack, &shallow, &refs).map(said),
-        Op::Unstage { repo } => crate::collect::given_up(ctx, actor, repo).map(said),
+        Op::Unstage { repo } => crate::stages::given_up(ctx, actor, repo).map(said),
         Op::SquashMerge {
             repo,
             into,
@@ -609,7 +608,6 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             payload,
             at,
         } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
-        Op::Unreached { step } => crate::collect::unreached(ctx, step).map(said),
         Op::SetFileLimit { bytes } => crate::file_limit::set(ctx, bytes).map(|()| None),
         Op::CarryOn => crate::upgrade::carry_on(ctx).map(|()| None),
         Op::Transferred { event } => crate::listing::heard(ctx, event).map(|()| None),

@@ -1,6 +1,6 @@
 //! History as a merge reads it: git's own, a rebased commit's way back to what it was rebased from, and
 //! a squash's way back to the commits it was made from, where one of the sides read stands on those.
-//! What only squashes name may be collected, so it counts for nothing, collected or not yet.
+//! What only squashes name may be let go of, so it counts for nothing, gone or not yet.
 
 use std::collections::BTreeSet;
 

@@ -33,6 +33,13 @@ pub fn load_bounds(ctx: &QueryCtx) -> Result<Bounds, Error> {
         .ok_or_else(|| Error::new(code::PROTOCOL, "the program was founded without bounds"))
 }
 
+pub(crate) fn bounded(ctx: &QueryCtx, limit: u64) -> Result<u64, Error> {
+    if limit == 0 {
+        return Err(invalid("limit is at least 1"));
+    }
+    Ok(limit.min(load_bounds(ctx)?.push_walk))
+}
+
 pub fn repo_exists(ctx: &QueryCtx, name: &str) -> bool {
     REPOS.has(ctx, &name.to_owned())
 }
@@ -148,7 +155,7 @@ pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Res
     let head_moved = old.as_deref() != Some(target.as_bytes());
     crate::listing::ref_moves(ctx, name, reference, old.is_some(), true)?;
     REFS.put(ctx, &key, &target.as_bytes().to_vec());
-    crate::unsettled::named(ctx, [target])?;
+    crate::held::listed(ctx, [target])?;
     moved(ctx, name, reference, old, Some(target.to_hex()))?;
     if head_moved {
         crate::placing::queue(ctx, target)?;
@@ -164,7 +171,6 @@ pub fn delete_ref(ctx: &ExecCtx, name: &str, reference: &[u8]) -> Result<(), Err
     remember_initial_ref(ctx, &key, &old);
     crate::listing::ref_moves(ctx, name, reference, old.is_some(), false)?;
     REFS.remove(ctx, &key);
-    crate::collect::root_gone(ctx, name)?;
     moved(ctx, name, reference, old, None)?;
     crate::line::target_moved(ctx, name, reference)
 }
@@ -314,11 +320,7 @@ pub fn save_change(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Err
         involve(ctx, principal, repo, change.n);
     }
     CHANGES.put(ctx, &row, change);
-    let roots = crate::collect::change_roots(change);
-    if change.state == ChangeState::Merged {
-        crate::unsettled::stays(ctx, &roots)?;
-    }
-    crate::unsettled::named(ctx, &roots)
+    crate::held::listed(ctx, &crate::held::change_roots(change))
 }
 
 pub fn index_open_changes_by_source_once(ctx: &ExecCtx, repo: &str) -> Result<(), Error> {
@@ -368,7 +370,7 @@ fn index_merged_source(ctx: &ExecCtx, repo: &str, change: &Change) {
     let (Revision::Ref(branch), Some(heads)) = (&change.from, &change.merged_heads) else {
         return;
     };
-    if let Some(head) = crate::collect::oid_from_hex(&heads.source) {
+    if let Some(head) = crate::held::oid_from_hex(&heads.source) {
         MERGED_SOURCES.insert(ctx, &(repo.to_owned(), branch.clone(), head.to_hex()));
     }
 }
@@ -402,7 +404,7 @@ pub fn save_review(ctx: &ExecCtx, repo: &str, n: u64, review: &Review) -> Result
     REVIEWS.put(ctx, &(repo.to_owned(), n, review.id), review);
     AUTHORED.insert(ctx, &(repo.to_owned(), n, review.author.clone(), review.id));
     involve(ctx, &review.author, repo, n);
-    crate::unsettled::named(ctx, &crate::collect::review_roots(review))
+    crate::held::listed(ctx, &crate::held::review_roots(review))
 }
 
 pub fn review_asked(ctx: &QueryCtx, repo: &str, n: u64, id: u64) -> Result<Review, Error> {

@@ -1,6 +1,7 @@
 //! Histories drawn from a fixed sequence, read by their places and read whole: both say the same of
 //! every two or three commits, whatever was merged, rebased, squashed, let go of, came back or came
 //! without its parents.
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use gitcore::walk::{commits, is_ancestor, merge_bases, squash_bases};
@@ -10,12 +11,14 @@ use program::{ExecCtx, MockHost};
 use super::{Reads, Shortened};
 use crate::Bounds;
 use crate::apart::{Apart, apart};
-use crate::collect::oid_from;
+use crate::held::oid_from;
 use crate::made_from::ThroughSquashes;
 use crate::objects::{ObjectStore, blob_id_of, oid_of};
-use crate::placing::{has_more, let_go, page, queue};
-use crate::reach::Reach;
-use crate::state::{BOUNDS, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, PLACED_TO, SPINES};
+use crate::placing::{has_more, page, queue};
+use crate::state::{
+    BOUNDS, BROUGHT_BY, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, PLACED_BY_TREE, PLACED_TO,
+    SPINES,
+};
 
 const WALK: usize = 1_000;
 
@@ -69,8 +72,28 @@ fn id(at: usize) -> Oid {
     Oid::from_bytes(Hash::Sha1, &bytes).unwrap()
 }
 
+fn drawn_at(id: &Oid) -> u64 {
+    let mut at = [0; 8];
+    at.copy_from_slice(&id.as_bytes()[12..]);
+    u64::from_be_bytes(at)
+}
+
 fn ctx(host: &MockHost) -> ExecCtx {
     host.exec(MockHost::env("forge"))
+}
+
+// Takes the rows of a commit's place, as the collections earlier builds ran did with what they let go of.
+fn unplaced(ctx: &ExecCtx, id: &Oid) {
+    let id = key(id);
+    let Some(row) = SPINES.get(ctx, &id).unwrap() else {
+        return;
+    };
+    SPINES.remove(ctx, &id);
+    let tree = key(&oid_of(&row.tree));
+    PLACED_BY_TREE.remove(ctx, &(tree, row.depth, id.clone()));
+    for start in &row.brought {
+        BROUGHT_BY.remove(ctx, &(key(&oid_of(start)), id.clone()));
+    }
 }
 
 fn key(id: &Oid) -> Vec<u8> {
@@ -231,18 +254,30 @@ impl Drawn {
         named.collect()
     }
 
-    fn collect(&mut self, percent: usize) -> Vec<Oid> {
+    fn no_longer_reached(&self) -> Vec<Oid> {
+        let names = self.names();
+        let mut reached = BTreeSet::new();
+        let mut left = self.commits.clone();
+        while let Some(id) = left.pop() {
+            if reached.insert(id) {
+                left.extend(names.get(&id).into_iter().flatten());
+            }
+        }
+        let mut gone: Vec<Oid> = names.into_keys().collect();
+        gone.retain(|id| !reached.contains(id));
+        gone.sort_by_key(|id| Reverse(drawn_at(id)));
+        gone
+    }
+
+    fn lets_go(&mut self, percent: usize) -> Vec<Oid> {
         let tips: Vec<Oid> = (0..4).map(|_| self.any()).collect();
         self.commits = self.reached(&tips);
-        let mut reach = Reach::over(self.names());
-        reach.from(self.commits.iter().copied());
-        let mut gone = reach.the_rest();
-        gone.reverse();
+        let mut gone = self.no_longer_reached();
         gone.truncate(gone.len() * percent / 100);
         for host in [&self.placed, &self.whole] {
             let ctx = ctx(host);
             for commit in &gone {
-                let_go(&ctx, &key(commit)).unwrap();
+                unplaced(&ctx, commit);
                 OBJECTS.remove(&ctx, &key(commit));
                 LINKS.remove(&ctx, &key(commit));
                 MADE_FROM.remove(&ctx, &key(commit));
@@ -399,21 +434,21 @@ fn a_history_reads_by_its_places_as_it_reads_whole() {
 }
 
 #[test]
-fn it_does_so_after_a_collection_and_a_collection_leaves_no_row_of_what_it_let_go_of() {
+fn it_does_so_once_some_went_and_no_row_of_them_is_left() {
     for seed in 0..60 {
         let mut drawn = Drawn::of(MIXED, seed);
         let places_first = seed % 2 == 0;
         if places_first {
             drawn.place();
         }
-        drawn.collect(100);
+        drawn.lets_go(100);
         drawn.place();
         drawn.reads_alike();
         let every_one = drawn.commits.clone();
         let ctx = ctx(&drawn.placed);
         assert_eq!(SPINES.all(&ctx).unwrap().len(), every_one.len());
         for commit in &every_one {
-            let_go(&ctx, &key(commit)).unwrap();
+            unplaced(&ctx, commit);
         }
         drop(ctx);
         let host = drawn.placed.borrow();
@@ -423,11 +458,11 @@ fn it_does_so_after_a_collection_and_a_collection_leaves_no_row_of_what_it_let_g
 }
 
 #[test]
-fn it_does_so_while_a_collection_let_go_of_some_of_what_it_will() {
+fn it_does_so_while_only_some_of_what_will_go_went() {
     for seed in 0..60 {
         let mut drawn = Drawn::of(MIXED, seed);
         drawn.place();
-        drawn.collect(50);
+        drawn.lets_go(50);
         drawn.reads_alike();
         drawn.place();
         drawn.reads_alike();
@@ -435,7 +470,7 @@ fn it_does_so_while_a_collection_let_go_of_some_of_what_it_will() {
 }
 
 #[test]
-fn what_a_collection_let_go_of_has_its_place_again_when_it_comes_back() {
+fn what_went_has_its_place_again_when_it_comes_back() {
     let mut came_back = 0;
     for seed in 0..80 {
         let mut drawn = Drawn::of(MIXED, seed);
@@ -446,7 +481,7 @@ fn what_a_collection_let_go_of_has_its_place_again_when_it_comes_back() {
             false => drawn.place_under(&[one]),
         }
         let percent = 1 + drawn.draw.below(100);
-        let gone = drawn.collect(percent);
+        let gone = drawn.lets_go(percent);
         if gone.is_empty() {
             continue;
         }
