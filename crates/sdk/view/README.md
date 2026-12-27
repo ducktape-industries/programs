@@ -1645,7 +1645,14 @@ and only then lets the host answer; another opens the view anew over the same st
 
 ## The language a view speaks
 
-A view that is written in more than English says so: `const SPEAKS: &'static [Tongue] = &[Tongue::Korean];`.
+**A new view is written in English alone**: its words are plain strings and `SPEAKS` stays at its default. The way
+below writes every language into the view's own code, so each language more is an edit of every sentence of
+every view, and a new build of each. So it is not spread: no further view takes Korean by it, and no view a
+third language, until translations have a place outside a view's code, which is not designed yet. Only a
+shortcut's name is a `Words` in every view, since the app says it (The person's shortcuts). What follows is for
+a view that has its Korean already and keeps it: there every sentence, a new one too, is in both languages.
+
+Such a view says so: `const SPEAKS: &'static [Tongue] = &[Tongue::Korean];`.
 From then on it speaks its reader's language (`src/tongue.rs`, over the design crate's): the first of those they read, as the host
 tells them, that the view is written in, and English where it is written in none. The language stands
 for the whole tick, from its first event to its frame, and nothing hands it along: a helper ten calls down
