@@ -1,5 +1,6 @@
 //! A document's bare links, each a run that reads as its own address, and the document with each
-//! of them drawn as the label its program gave it, pressed as before.
+//! of them drawn as the label its program gave it, pressed as before. `redrawn` is the same for any
+//! words of a document that are drawn otherwise than they are written.
 use crate::{Block, Marks, Text};
 
 pub fn bare_links(blocks: &[Block]) -> Vec<String> {
@@ -11,16 +12,25 @@ pub fn bare_links(blocks: &[Block]) -> Vec<String> {
 }
 
 pub fn labelled(blocks: &[Block], label: &dyn Fn(&str) -> Option<String>) -> Vec<Block> {
+    redrawn(blocks, &|shown, marks| {
+        let link = marks.link.as_deref().filter(|link| *link == shown)?;
+        label(link)
+    })
+}
+
+/// The document with each run of its words, marked or not, drawn as what `drawn` gives for it. Its
+/// code blocks stay as they are.
+pub fn redrawn(blocks: &[Block], drawn: &dyn Fn(&str, &Marks) -> Option<String>) -> Vec<Block> {
     blocks
         .iter()
         .map(|block| match block {
-            Block::Heading(level, text) => Block::Heading(*level, text_labelled(text, label)),
-            Block::Paragraph(text) => Block::Paragraph(text_labelled(text, label)),
-            Block::Item(marker, body) => Block::Item(marker.clone(), labelled(body, label)),
-            Block::Quote(body) => Block::Quote(labelled(body, label)),
+            Block::Heading(level, text) => Block::Heading(*level, text_redrawn(text, drawn)),
+            Block::Paragraph(text) => Block::Paragraph(text_redrawn(text, drawn)),
+            Block::Item(marker, body) => Block::Item(marker.clone(), redrawn(body, drawn)),
+            Block::Quote(body) => Block::Quote(redrawn(body, drawn)),
             Block::Table(rows) => Block::Table(
                 rows.iter()
-                    .map(|row| row.iter().map(|cell| text_labelled(cell, label)).collect())
+                    .map(|row| row.iter().map(|cell| text_redrawn(cell, drawn)).collect())
                     .collect(),
             ),
             Block::Code(..) | Block::Rule => block.clone(),
@@ -46,7 +56,7 @@ fn bare(text: &Text) -> impl Iterator<Item = &str> {
     })
 }
 
-fn text_labelled(text: &Text, label: &dyn Fn(&str) -> Option<String>) -> Text {
+fn text_redrawn(text: &Text, drawn: &dyn Fn(&str, &Marks) -> Option<String>) -> Text {
     let in_order = text
         .runs
         .windows(2)
@@ -55,6 +65,10 @@ fn text_labelled(text: &Text, label: &dyn Fn(&str) -> Option<String>) -> Text {
         return text.clone();
     }
     let mut out = Text::default();
+    let mut push = |shown: &str, marks: Marks| {
+        let drawn = drawn(shown, &marks);
+        out.push(drawn.as_deref().unwrap_or(shown), marks);
+    };
     let mut at = 0;
     for (range, marks) in &text.runs {
         let (Some(before), Some(shown)) =
@@ -62,15 +76,11 @@ fn text_labelled(text: &Text, label: &dyn Fn(&str) -> Option<String>) -> Text {
         else {
             return text.clone();
         };
-        out.push(before, Marks::default());
-        let drawn = match marks.link.as_deref() {
-            Some(link) if link == shown => label(link),
-            _ => None,
-        };
-        out.push(drawn.as_deref().unwrap_or(shown), marks.clone());
+        push(before, Marks::default());
+        push(shown, marks.clone());
         at = range.end;
     }
-    out.push(text.text.get(at..).unwrap_or_default(), Marks::default());
+    push(text.text.get(at..).unwrap_or_default(), Marks::default());
     out
 }
 
@@ -161,5 +171,20 @@ mod tests {
         };
         assert_eq!(rows[0][0].text, "Roadmap");
         assert_eq!(blocks[3], document()[3], "code is drawn as it is");
+    }
+
+    #[test]
+    fn words_are_drawn_otherwise_wherever_they_stand_but_in_a_code_block() {
+        let blocks = redrawn(&document(), &|shown, marks| {
+            marks.link.is_none().then(|| shown.replace("now", "today"))
+        });
+        let Block::Paragraph(text) = &blocks[0] else {
+            panic!("{blocks:?}");
+        };
+        assert_eq!(text.text, format!("see {PAGE} and the room today"));
+        let (range, marks) = text.runs.last().expect("its last words are bold");
+        assert_eq!(&text.text[range.clone()], " today");
+        assert!(marks.bold);
+        assert_eq!(blocks[1..], document()[1..]);
     }
 }

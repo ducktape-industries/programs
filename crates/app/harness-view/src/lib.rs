@@ -1,6 +1,8 @@
 //! Agents: harness's agents and how each worked: what they work on (`work`), how far each
 //! conversation has come (`record`) and every step of one (`talk`), an agent's setup, the first team
-//! (`team`). `read` reads, `ui` draws, `look` sets apart the views built on this.
+//! (`team`). `read` reads, `ui` draws, `look` sets apart the views built on this; `card` is a
+//! conversation in a link's card.
+mod card;
 mod context;
 mod create;
 mod day;
@@ -177,6 +179,9 @@ pub struct Agents {
     routing: Option<Task<()>>,
     #[serde(skip)]
     arriving: Option<Arriving>,
+    /// Where the link opened last led, once it is looked up.
+    #[serde(skip)]
+    led: Option<Led>,
     // what chat calls each room the reads came upon this session, as `rooms` says it
     #[serde(skip)]
     called: read::RoomNames,
@@ -195,12 +200,24 @@ pub struct Agents {
     accounts: Accounts,
     #[serde(skip)]
     pub(crate) visits: view::Visits,
+    /// Whether the host said what frames it, and whether a link's card does.
+    #[serde(skip)]
+    framing_heard: bool,
+    #[serde(skip)]
+    in_a_card: bool,
+    #[serde(skip)]
+    card: view::CardOpens,
 }
 
 /// A link under a finger whose screen is still looked up, or why it leads nowhere.
 pub(crate) struct Arriving {
     route: String,
     pub(crate) nowhere: Loadable<String>,
+}
+
+pub(crate) enum Led {
+    To(Screen),
+    Nowhere(String),
 }
 
 const TEAM_PLACE: &str = "team";
@@ -469,14 +486,12 @@ impl View for Agents {
                 view.open_route(&route, cx);
             }
             Err(refusal) => {
-                view.notice = Some(format!(
-                    "Couldn’t follow the link: {}",
-                    design::sentence(&refusal)
-                ));
-                cx.notify();
+                let why = design::sentence(&refusal);
+                view.leads_nowhere(format!("Couldn’t follow the link: {why}"), cx);
             }
         })
         .detach();
+        self.hear_what_frames_it(cx);
         cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
             Ok(ask) => {
                 let item = links::item_of(&ask.route);
@@ -500,6 +515,9 @@ impl View for Agents {
 impl Render for Agents {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ladder = &window.ladder();
+        if let Some(card) = self.in_its_card(ladder, cx) {
+            return card;
+        }
         match self.desktop {
             true => ui::render(self, ladder, cx),
             false => ui::phone::render(self, ladder, cx),
@@ -572,6 +590,7 @@ impl Agents {
             view.settle_waits(cx);
             view.settle_front(cx);
             view.settle_title(cx);
+            view.settle_card(cx);
         })
         .detach();
         Self::pays_as_it_lands(&record, cx);
@@ -638,6 +657,7 @@ impl Agents {
         self.settle_waits(cx);
         self.settle_front(cx);
         self.settle_stats(cx);
+        self.settle_card(cx);
     }
 
     /// Many answers land together, and what follows from them is said once they all have.
@@ -1015,8 +1035,10 @@ impl Agents {
 
     fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
         self.home = Screen::default();
+        self.led = None;
+        cx.notify();
         if let Some(agent) = links::create_target(route) {
-            self.arrive(route, cx);
+            self.arrive(route);
             return self.continue_create(agent, cx);
         }
         if let Some((agent, tab, span)) = links::usage_target(route) {
@@ -1033,18 +1055,18 @@ impl Agents {
             return self.go(Screen::Stats, cx);
         }
         if let Some(subject) = links::work_target(route) {
-            return self.open_work(subject.map(str::to_owned), cx);
+            self.open_work(subject.map(str::to_owned), cx);
+            self.led = Some(Led::To(self.screen));
+            return;
         }
         let path: Vec<&str> = route.split('/').collect();
         if let Some((_, conversation)) = harness_contract::conversation_of(&path) {
-            return self.go(Screen::Thread(conversation), cx);
+            return self.leads_to(Screen::Thread(conversation), cx);
         }
         let Some((agent, place)) = links::route_target(route) else {
-            self.notice = Some(format!(
-                "This view opens no link like “{route}”: open a harness conversation link"
-            ));
-            cx.notify();
-            return;
+            let why =
+                format!("This view opens no link like “{route}”: open a harness conversation link");
+            return self.leads_nowhere(why, cx);
         };
         let Some(place) = place else {
             return self.go(Screen::Agent(agent), cx);
@@ -1058,11 +1080,11 @@ impl Agents {
             };
             Ok((found, called))
         };
-        self.arrive(route, cx);
+        self.arrive(route);
         self.routing = Some(cx.land(finding, move |view, found, cx| {
             view.routing = None;
             match found {
-                Ok((Some(thread), _)) => view.go(Screen::Thread(thread), cx),
+                Ok((Some(thread), _)) => view.leads_to(Screen::Thread(thread), cx),
                 Ok((None, (names, rooms))) => {
                     view.go(Screen::Agent(agent), cx);
                     let called = Called {
@@ -1074,14 +1096,14 @@ impl Agents {
                         || "that place".to_owned(),
                         |place| words::place_label(agent, &place, called),
                     );
-                    view.notice = Some(format!("{name} has no conversation in {place} yet."));
+                    view.leads_nowhere(format!("{name} has no conversation in {place} yet."), cx);
                 }
                 Err(refusal) => view.does_not_open(refusal, cx),
             }
         }));
     }
 
-    fn arrive(&mut self, route: &str, cx: &mut Context<Self>) {
+    fn arrive(&mut self, route: &str) {
         let is_unread = self.screen.is_a_tab() && self.roll().roster.ready().is_none();
         let nothing_read_stands = self.arriving.is_some() || is_unread;
         let has_a_page = !self.desktop && nothing_read_stands;
@@ -1092,21 +1114,23 @@ impl Agents {
             route: route.to_owned(),
             nowhere: Loadable::Idle,
         });
-        cx.notify();
+    }
+
+    fn leads_to(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        self.go(screen, cx);
+        self.led = Some(Led::To(screen));
     }
 
     fn does_not_open(&mut self, refusal: view::host::Error, cx: &mut Context<Self>) {
-        match &mut self.arriving {
-            Some(arriving) => arriving.nowhere = Loadable::Failed(refusal),
-            None => {
-                let why = design::sentence(&refusal);
-                self.notice = Some(format!("Couldn’t open the link: {why}"));
-            }
+        let why = design::sentence(&refusal);
+        self.leads_nowhere(format!("Couldn’t open the link: {why}"), cx);
+        if let Some(arriving) = &mut self.arriving {
+            arriving.nowhere = Loadable::Failed(refusal);
         }
-        cx.notify();
     }
 
     fn leads_nowhere(&mut self, why: String, cx: &mut Context<Self>) {
+        self.led = Some(Led::Nowhere(why.clone()));
         match &mut self.arriving {
             Some(arriving) => arriving.nowhere = Loadable::Ready(why),
             None => self.notice = Some(why),

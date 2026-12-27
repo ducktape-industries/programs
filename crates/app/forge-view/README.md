@@ -158,7 +158,8 @@ phone their rows are that at every text size (`parts::Holds`). `narrow_tests.rs`
 Review bodies and discussion replies use the shared Markdown renderer on desktop
 and phone, just like the change description. Formatting, fenced code, tables and
 links retain the original text; relative links open in the repository, while web
-and duck links use the host. Reviewer/verdict headers, outdated status and code-line
+and duck links use the host. An account mentioned in any of the three (`<@17>`) reads by its name
+(`Forge::written`); a file of the repository keeps its own words as they are. Reviewer/verdict headers, outdated status and code-line
 comment anchors remain separate from the document body.
 
 ## State
@@ -299,7 +300,8 @@ posts no notice: forge reports each review it asks to the notifications role and
 `HostRoute` hands the view a link's tail, `duck://<chain>/forge/<route>`:
 `<repo>`, `<repo>/<n>` or `<repo>/change/<n>` (change n, read by `forge_contract::change_link`,
 the same reading forge's link previews make), `<repo>/change/<n>/<seq>` (a message of its
-conversation, read by `forge_contract::change_message_link`, which opens the change), `<repo>/commit/<commit>/check/<context>` (the commit a check ran
+conversation, read by `forge_contract::change_message_link`, which opens the change), `<repo>/commit/<commit>`
+(read by `forge_contract::commit_link`) and `<repo>/commit/<commit>/check/<context>` (the commit a check ran
 on, read by `forge_contract::check_link`), `change:<repo>:<n>[/<seq>]`, or `<repo>:<n>[/<seq>]` from an older app (a change's
 conversation: forge's manifest takes `forge/change`, `View::TAKES`, so the app opens a change's
 conversations link, a notice's, here as `manifest::Taken`'s route, read by `Taken::of_taken`, and

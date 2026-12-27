@@ -3,7 +3,7 @@
 //! other's; their words are `words`'. Colour says something: an agent's tint, a state.
 mod agent;
 mod context;
-mod conversation;
+pub(crate) mod conversation;
 mod create;
 mod day;
 mod front;

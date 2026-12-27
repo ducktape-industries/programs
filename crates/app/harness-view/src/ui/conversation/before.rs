@@ -463,6 +463,39 @@ impl Row {
     }
 }
 
+/// What was last said to somebody or asked here, whole.
+pub(super) fn newest(
+    view: &Agents,
+    look: &Look,
+    cx: &mut Context<Agents>,
+) -> Option<Stateful<Div>> {
+    let voice = {
+        let record = view.record();
+        let (before, _) = record.before_that();
+        before
+            .into_iter()
+            .find_map(|moment| voice(view, &record, moment))?
+    };
+    let Look {
+        sizes,
+        ladder,
+        theme,
+        ..
+    } = look;
+    let read = (view.called().names, &view.fences);
+    let said = voice
+        .said
+        .whole("conversation-words", sizes.words, read, cx, theme, ladder);
+    let who = div()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .child(design::face(voice.wearer.clone(), AMONG, theme))
+        .child(said_by(&voice.name, &voice.aside, look));
+    let newest = look.inset(div().id("conversation-newest"));
+    Some(newest.pt(rem(14.)).child(who).child(said))
+}
+
 pub(super) fn part(cx: &Context<Agents>, look: Look) -> Memo {
     cx.part(PART, move |view, _, cx| {
         let Look { ladder, theme, .. } = look;

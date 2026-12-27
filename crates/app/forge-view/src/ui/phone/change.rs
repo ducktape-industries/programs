@@ -339,7 +339,7 @@ pub(crate) fn description(
     theme: &Theme,
 ) -> Option<AnyElement> {
     (!change.body.trim().is_empty()).then(|| {
-        let blocks = forge.labelled(&::markdown::parse(&change.body));
+        let blocks = forge.written(&change.body);
         let links = markdown::links(Vec::new(), forge, cx);
         document::markdown(
             "forge-change-body",
@@ -531,7 +531,7 @@ fn review_line(
         let drawn_as = format!("forge-review-body-{}", review.id);
         document::markdown(
             &drawn_as,
-            &forge.labelled(&::markdown::parse(&review.draft.body)),
+            &forge.written(&review.draft.body),
             &markdown::links(Vec::new(), forge, cx),
             &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
             ladder,

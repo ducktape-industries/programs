@@ -3455,14 +3455,18 @@ fn the_refs_tab_reads_the_standing_of_the_branches_it_lists_in_one_ask() {
 }
 
 #[test]
-fn review_bodies_and_replies_render_markdown_on_both_designs() {
-    const TEXT: &str = "**Review finding** with `inline`\n\n```rust\nlet fixed = true;\n```\n\n| Result | State |\n| --- | --- |\n| Check | Good |";
+fn what_is_written_of_a_change_renders_markdown_and_names_whom_it_mentions_on_both_designs() {
+    const TEXT: &str = "**Review finding** with `inline`, cc <@1>\n\n```rust\nlet fixed = true;\n```\n\n| Result | State |\n| --- | --- |\n| Check | Good |";
     const REPLY: &str = "**Review finding** with `inline`, cc <@4>\n```rust\nlet fixed = true;\n```\n| Result | State |\n| --- | --- |\n| Check | Good |";
     for phone in [false, true] {
         let (mut cx, view) = booted("reviewed");
         cx.host().handle::<Ask>(|query| {
             let mut reply = answer(&query, "reviewed");
-            if let Reply::Change { reviews, .. } = &mut reply {
+            if let Reply::Change {
+                change, reviews, ..
+            } = &mut reply
+            {
+                change.body = "Cuts the retry, cc <@9>".into();
                 for review in &mut reviews.items {
                     review.draft.body = TEXT.into();
                 }
@@ -3529,9 +3533,10 @@ fn review_bodies_and_replies_render_markdown_on_both_designs() {
             "{:?}",
             cx.texts()
         );
-        assert!(!cx.texts().iter().any(|text| text.contains("<@4>")));
+        assert!(cx.has_text("Cuts the retry, cc @Wren"), "{:?}", cx.texts());
+        assert!(!cx.texts().iter().any(|text| text.contains("<@")));
         assert!(
-            cx.has_text("Review finding with inline"),
+            cx.has_text("Review finding with inline, cc @Ada"),
             "{:?}",
             cx.texts()
         );

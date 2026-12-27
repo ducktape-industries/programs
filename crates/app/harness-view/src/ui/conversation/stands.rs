@@ -96,12 +96,12 @@ fn after(answered: &Answered) -> String {
 }
 
 impl Stood {
-    fn of(view: &Agents, is_touched: bool) -> Option<Stood> {
+    fn of(view: &Agents, leads_to_write: bool) -> Option<Stood> {
         let record = view.record();
         let page = record.page_lead_first();
         let (lead, bearing) = *page.first()?;
         let agent = bearing.row.agent;
-        let write = writes_to(view).filter(|_| !is_touched);
+        let write = writes_to(view).filter(|_| leads_to_write);
         let plain = |said: String, ink: Ink, aside: Option<String>| Stood {
             worn: view
                 .faces()
@@ -320,10 +320,14 @@ fn waits(
     }
 }
 
+pub(super) fn drawn(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<Stateful<Div>> {
+    Some(Stood::of(view, false)?.drawn(look, cx))
+}
+
 pub(super) fn part(cx: &Context<Agents>, look: Look) -> Memo {
     cx.part(PART, move |view, _, cx| {
         let stands = div().id(PART).flex_none();
-        let Some(stood) = Stood::of(view, look.ladder.touch) else {
+        let Some(stood) = Stood::of(view, !look.ladder.touch) else {
             return stands;
         };
         let drawn = cx.memo(STOOD, stood.clone(), move |_, _, cx| stood.drawn(&look, cx));

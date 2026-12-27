@@ -152,6 +152,9 @@ parsed in conversations from `text` by `parse_message`, the composer's own markd
 paragraph, `<@N>` a mention). A writer with text in hand, an agent or a script, sends it as it is;
 the posted message is the one `Post` with `parse_message(text)` makes.
 
+People write `<@N>` in what another program keeps as markdown too, such as a change's description. Its view
+draws the account's name there with `document::mentions_named`, over the blocks it parsed itself.
+
 Three ticks or more open code, and as many or more close it, so code may hold shorter ones. Closed on
 the line they open, with nothing beside them, they are one line of code; with words beside them they
 are code in a sentence. Otherwise the code is the lines under them, up to a line of closing ticks or

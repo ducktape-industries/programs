@@ -202,6 +202,22 @@ the same (`design::stirring`): asleep with no work, awake as it is called, at wo
 person owes it an answer, glad as it finishes and then asleep, stuck where its work failed or no node
 answers it. One that is not set up wears its plain face.
 
+### In a link's card
+
+In a link's card (`view::Given::inline`) the card's own lines say which conversation it is, and a press on
+them opens its page, so the card draws what that page tells first and nothing around it (`src/card.rs`,
+`conversation::card`): what it is about, how its agent stands, why it stopped if it did, and the line last
+said. Where the page has no such line, as while its agent waits for somebody, the newest thing said or
+asked stands there. These are the page's own parts at the size of a message's words. Its tabs, its hours,
+the steps so far, what it made, what was before and every press that writes or asks again stay on the page.
+
+A link names a conversation or a piece of work, or a place whose conversation is looked up first; one that
+leads to none says so in the card alone. Where the link led is the route's own to say (`Led`), never read
+from a notice, which an act or a copy sets too. A link to an agent or to Stats opens that screen, and a
+conversation opened from there has its own page, whose Back leads there. Until the host
+has said what frames the view (`Agents::framing_heard`) it draws nothing, and a conversation's card draws
+nothing until all it shows is read (`Agents::settle_card`), so it opens once. `src/tests/card.rs` holds it.
+
 ## Home
 
 In the looks that open with Stats, wide windows put the list on the left and narrow ones stack the two

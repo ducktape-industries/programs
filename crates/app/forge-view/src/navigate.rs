@@ -173,10 +173,11 @@ impl Forge {
             return;
         }
         let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
-        if let Some(check) = forge_contract::check_link(&segments) {
-            self.open_repo(check.repo, cx);
+        let checked = forge_contract::check_link(&segments).map(|check| (check.repo, check.commit));
+        if let Some((repo, commit)) = checked.or_else(|| forge_contract::commit_link(&segments)) {
+            self.open_repo(repo, cx);
             self.open_tab(RepoTab::Commits, cx);
-            return self.open_commit(Some(check.commit), cx);
+            return self.open_commit(Some(commit), cx);
         }
         let Some((name, rest)) = forge_contract::repo_in(&segments) else {
             return self.open_repos(cx);

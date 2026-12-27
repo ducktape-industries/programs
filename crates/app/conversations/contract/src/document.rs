@@ -69,6 +69,33 @@ pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<markdown
     document
 }
 
+/// A document another program keeps as markdown, with each mention in it drawn by name.
+pub fn mentions_named(document: &[markdown::Block], names: &Names) -> Vec<markdown::Block> {
+    markdown::labels::redrawn(document, &|shown, marks| {
+        let holds_one = !marks.code && shown.contains("<@");
+        holds_one.then(|| named(shown, names))
+    })
+}
+
+fn named(words: &str, names: &Names) -> String {
+    let chars: Vec<char> = words.chars().collect();
+    let mut named = String::with_capacity(words.len());
+    let mut at = 0;
+    while at < chars.len() {
+        match crate::message::mention_at(&chars, at) {
+            Some((principal, taken)) => {
+                named.push_str(&names.mention(&principal));
+                at += taken;
+            }
+            None => {
+                named.push(chars[at]);
+                at += 1;
+            }
+        }
+    }
+    named
+}
+
 pub fn one_line(blocks: &[Block], names: &Names) -> String {
     on_one_line(&read(blocks, names, Mentions::NameOnly))
 }
@@ -385,6 +412,31 @@ mod tests {
             .collect();
         assert_eq!(quoted, ["a", "b"]);
         assert_eq!(document.len(), 3);
+    }
+
+    #[test]
+    fn a_mention_in_a_document_kept_as_markdown_reads_as_its_name_outside_code() {
+        let mut line = Text::default();
+        line.push("cc <@56>, not <@me> or ", Marks::default());
+        let code = Marks {
+            code: true,
+            ..Marks::default()
+        };
+        line.push("<@56>", code.clone());
+        line.push(" <@7", Marks::default());
+        let fence = markdown::Block::Code("text".into(), "<@56>".into());
+        let written = [
+            markdown::Block::Quote(vec![markdown::Block::Paragraph(line)]),
+            fence.clone(),
+        ];
+        let document = mentions_named(&written, &roster());
+        let markdown::Block::Quote(quoted) = &document[0] else {
+            panic!("not a quote: {:?}", document[0]);
+        };
+        let line = paragraph(&quoted[0]);
+        assert_eq!(line.text, "cc @crosshash, not <@me> or <@56> <@7");
+        assert_eq!(line.runs, vec![(28..33, code)]);
+        assert_eq!(document[1], fence);
     }
 
     #[test]

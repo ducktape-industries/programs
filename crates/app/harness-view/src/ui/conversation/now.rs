@@ -113,6 +113,57 @@ enum Next {
     },
 }
 
+fn error(
+    why: &str,
+    whole: Option<&String>,
+    is_unfolded: bool,
+    look: &Look,
+    cx: &mut Context<Agents>,
+) -> Stateful<Div> {
+    let Look {
+        sizes,
+        ladder,
+        theme,
+        ..
+    } = look;
+    let fold = whole.map(|_| {
+        let fold = div()
+            .id(WHOLE_ERROR)
+            .flex()
+            .items_center()
+            .gap(space::XXS)
+            .min_h(ladder.hit)
+            .text_type(sizes.small)
+            .text_color(theme.muted);
+        design::pressed_row(fold, ladder)
+            .role(Role::Button)
+            .aria_expanded(is_unfolded)
+            .focusable()
+            .on_click(toggler(WHOLE_ERROR.to_owned(), cx))
+            .child("The whole error")
+            .child(design::fold_mark(is_unfolded, rem(11.)))
+    });
+    let held = whole.filter(|_| is_unfolded).map(|whole| {
+        div()
+            .min_w_0()
+            .pb(space::SM)
+            .text_type(sizes.small)
+            .text_color(theme.muted)
+            .child(whole.clone())
+    });
+    div()
+        .id("conversation-error")
+        .w_full()
+        .px(space::LG)
+        .pt(space::MD)
+        .when(whole.is_none(), |card| card.pb(space::MD))
+        .bg(theme.danger_soft)
+        .text_type(sizes.words)
+        .child(div().min_w_0().child(why.to_owned()))
+        .children(fold)
+        .child(design::unfolded("conversation-error-whole", held))
+}
+
 fn asked_at(view: &Agents, record: &State, me: u64) -> Option<String> {
     let opening = match record.last_said_to(me)? {
         Place::Channel { channel } => Opening::room(channel, None),
@@ -152,12 +203,7 @@ impl Next {
     }
 
     fn drawn(&self, look: &Look, cx: &mut Context<Agents>) -> Stateful<Div> {
-        let Look {
-            sizes,
-            ladder,
-            theme,
-            ..
-        } = look;
+        let Look { ladder, theme, .. } = look;
         let next = look.inset(div().id(NEXT)).pt(space::LG);
         match self {
             Next::Answers { link } => {
@@ -183,46 +229,12 @@ impl Next {
                 let again = design::button("conversation-again", "Try again", ladder, theme, again)
                     .kind(design::Kind::Outline)
                     .busy(*is_busy);
-                let fold = whole.as_ref().map(|_| {
-                    let fold = div()
-                        .id(WHOLE_ERROR)
-                        .flex()
-                        .items_center()
-                        .gap(space::XXS)
-                        .min_h(ladder.hit)
-                        .text_type(sizes.small)
-                        .text_color(theme.muted);
-                    design::pressed_row(fold, ladder)
-                        .role(Role::Button)
-                        .aria_expanded(*is_unfolded)
-                        .focusable()
-                        .on_click(toggler(WHOLE_ERROR.to_owned(), cx))
-                        .child("The whole error")
-                        .child(design::fold_mark(*is_unfolded, rem(11.)))
-                });
-                let held = whole.clone().filter(|_| *is_unfolded).map(|whole| {
-                    div()
-                        .min_w_0()
-                        .pb(space::SM)
-                        .text_type(sizes.small)
-                        .text_color(theme.muted)
-                        .child(whole)
-                });
-                let card = div()
-                    .id("conversation-error")
-                    .px(space::LG)
-                    .pt(space::MD)
-                    .when(whole.is_none(), |card| card.pb(space::MD))
-                    .bg(theme.danger_soft)
-                    .text_type(sizes.words)
-                    .child(div().min_w_0().child(why.clone()))
-                    .children(fold)
-                    .child(design::unfolded("conversation-error-whole", held));
+                let why = error(why, whole.as_ref(), *is_unfolded, look, cx);
                 next.flex()
                     .flex_col()
                     .items_start()
                     .gap(space::MD)
-                    .child(card.w_full())
+                    .child(why)
                     .child(again)
             }
         }
@@ -243,6 +255,28 @@ fn so_far(cx: &Context<Agents>, look: Look) -> Memo {
         });
         div().id(SO_FAR).children(kinds)
     })
+}
+
+pub(super) fn said(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<Stateful<Div>> {
+    let said = Said::of(view, cx)?;
+    Some(said.drawn(view, look, cx))
+}
+
+pub(super) fn why_it_stopped(
+    view: &Agents,
+    look: &Look,
+    cx: &mut Context<Agents>,
+) -> Option<Stateful<Div>> {
+    let Some(Next::TriesAgain {
+        why,
+        whole,
+        is_unfolded,
+        ..
+    }) = Next::of(view)
+    else {
+        return None;
+    };
+    Some(error(&why, whole.as_ref(), is_unfolded, look, cx).mt(space::MD))
 }
 
 pub(super) fn part(cx: &Context<Agents>, look: Look) -> Memo {

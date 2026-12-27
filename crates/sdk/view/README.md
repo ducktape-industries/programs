@@ -154,7 +154,7 @@ all of it at once (`CardOpens`): what stands under the card moves once,
 and until then the card's arrow says that it is coming. A card with nothing to
 show says that in words, or the arrow would turn for good. Which
 part of a screen that is, only its view can say (`card.rs` in forge-view,
-pages-view, files-view, task-view and quickchat-view). An app before wire level 94 floats its controls at
+pages-view, files-view, task-view, quickchat-view and harness-view). An app before wire level 94 floats its controls at
 the top right instead; the row keeps 96px clear there for it, so a view draws
 one row for both and never asks which app it is in.
 

@@ -1,6 +1,7 @@
 //! A conversation's page, one under a pointer and under a finger: how far its work has come on one tab
 //! and every step of it on the other, with what it uses over it (`used`). Each part is drawn from what
-//! it shows alone, so a step an agent takes draws the line that says it and nothing else.
+//! it shows alone, so a step an agent takes draws the line that says it and nothing else. A link's card
+//! (`card`) holds the same parts, but for what only its screen has.
 mod about;
 mod before;
 mod call;
@@ -15,7 +16,7 @@ pub(crate) mod used;
 use conversations_contract::Resource;
 use view::design::{Face, Ladder, Orientation, Type, rem, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Memo, Rems, Stateful, Window};
+use view::{Div, FontWeight, Linked, Memo, Rems, Stateful, Window};
 
 use super::{back, docked, payload, placeholders, thread_gone, waiting_as};
 use crate::page::Tab;
@@ -123,6 +124,21 @@ const IN_A_WINDOW: Sizes = Sizes {
     gap: rem(4.),
 };
 
+impl Sizes {
+    /// Among the words of a message, none of which is as large as a page's.
+    fn in_a_card(self) -> Sizes {
+        Sizes {
+            title: self.words,
+            face: Face::of(32.),
+            beside_the_face: space::MD,
+            state: self.words,
+            now: self.words,
+            answer: self.words,
+            ..self
+        }
+    }
+}
+
 /// What every part of the page is drawn with.
 #[derive(Clone, Copy)]
 struct Look {
@@ -143,15 +159,33 @@ impl Look {
             (false, false) => (rem(24.), rem(24.), none),
         };
         Look {
+            left,
+            right,
+            bleed,
+            ..Look::flush(theme, ladder)
+        }
+    }
+
+    fn flush(theme: &Theme, ladder: &Ladder) -> Look {
+        let none = rem(0.);
+        Look {
             sizes: match ladder.touch {
                 true => UNDER_A_FINGER,
                 false => IN_A_WINDOW,
             },
             ladder: *ladder,
             theme: *theme,
-            left,
-            right,
-            bleed,
+            left: none,
+            right: none,
+            bleed: none,
+        }
+    }
+
+    fn in_a_card(theme: &Theme, ladder: &Ladder) -> Look {
+        let page = Look::flush(theme, ladder);
+        Look {
+            sizes: page.sizes.in_a_card(),
+            ..page
         }
     }
 
@@ -396,6 +430,52 @@ fn progress(cx: &Context<Agents>, theme: Theme, ladder: Ladder) -> Memo {
         };
         page.child(before::part(cx, look))
     })
+}
+
+/// How what a card's link names stands, by what `to_come` says of it.
+pub(crate) fn linked(view: &Agents) -> Linked {
+    let record = view.record();
+    let wanted = record.page_ids();
+    if wanted.is_empty() {
+        let work = view.work();
+        let is_on_its_way = !work.recorded(view.look).is_empty();
+        return match &work.opened {
+            Loadable::Failed(_) => Linked::Missing,
+            opened if opened.ready().is_some() && !is_on_its_way => Linked::Missing,
+            _ => Linked::ToBeRead,
+        };
+    }
+    if record.refusal(wanted).is_some() {
+        return Linked::Missing;
+    }
+    match (record.is_unread(), record.lead()) {
+        (true, _) => Linked::ToBeRead,
+        (false, None) => Linked::Missing,
+        (false, Some(_)) => Linked::Read,
+    }
+}
+
+/// What the page tells first, for a link's card. What was last said stands there however the work
+/// stands: where the page has it among what was before, the card shows that one alone.
+pub(crate) fn card(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let look = Look::in_a_card(theme, ladder);
+    if let Some(to_come) = to_come(view, &look, cx) {
+        return vec![to_come];
+    }
+    let said = now::said(view, &look, cx).or_else(|| before::newest(view, &look, cx));
+    let parts = [
+        about::drawn(view, &look, cx),
+        stands::drawn(view, &look, cx),
+        now::why_it_stopped(view, &look, cx),
+        said,
+    ];
+    let parts = parts.into_iter().flatten();
+    parts.map(IntoElement::into_any_element).collect()
 }
 
 /// Where a person writes to the agent at work here: where it was last asked, else the thing itself.

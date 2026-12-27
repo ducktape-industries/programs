@@ -44,7 +44,8 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
 - Labels: `labels::bare_links(blocks)` lists the links drawn as their own address, and
   `labels::labelled(blocks, label)` draws each of them as the label `label` gives it (a view's
   `view::labels::Labels::label`), pressed to its address as before; a `[text](url)` link keeps
-  its text, and code is left as it is.
+  its text, and code is left as it is. `labels::redrawn(blocks, drawn)` is what it is made of, for any
+  words a program draws otherwise than they are written, as conversations does a mention.
 - By ear: a heading is one with its level, a task's box says Done or Not done, a quote and a fenced
   block (with its language) say so before their words, and a table says its rows and columns and
   each cell its column's name before its words (`design::table`, `design::table_cell`). What

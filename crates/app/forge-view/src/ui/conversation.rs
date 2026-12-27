@@ -69,7 +69,7 @@ pub(crate) fn description(
     (!change.body.trim().is_empty()).then(|| {
         markdown::desktop::render_blocks(
             "forge-change-body-text",
-            &forge.labelled(&markdown::parse(&change.body)),
+            &forge.written(&change.body),
             theme,
             &crate::markdown::links(Vec::new(), forge, cx),
             &mut forge.fences_of_the_change("body", "forge-change-body-text", ladder, theme, cx),
@@ -164,7 +164,7 @@ fn review_card(
         let drawn_as = format!("forge-review-body-{}", review.id);
         card = card.child(div().pl(UNDER_NAME).child(markdown::desktop::render_blocks(
             &drawn_as,
-            &forge.labelled(&markdown::parse(&review.draft.body)),
+            &forge.written(&review.draft.body),
             theme,
             &crate::markdown::links(Vec::new(), forge, cx),
             &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),

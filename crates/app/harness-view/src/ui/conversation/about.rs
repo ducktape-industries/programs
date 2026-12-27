@@ -215,6 +215,11 @@ impl About {
     }
 }
 
+pub(super) fn drawn(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<Stateful<Div>> {
+    let about = About::of(view)?;
+    Some(about.drawn(view, look, cx).pt_0())
+}
+
 pub(super) fn part(cx: &Context<Agents>, look: Look) -> Memo {
     cx.part(PART, move |view, _, cx| {
         let headed = div().id(PART).flex_none();

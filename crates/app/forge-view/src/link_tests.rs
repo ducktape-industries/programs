@@ -499,17 +499,26 @@ fn every_link_form_forge_previews_opens_the_screen_it_names() {
         forge::check_link(&tail(&check)).is_some(),
         "{check} is a form forge previews"
     );
-    routes.send(check);
-    cx.run_until_parked();
-    view.read(|forge| {
-        assert_eq!(forge.nav().change, None);
-        assert_eq!(forge.nav().commit.as_deref(), Some(COMMIT));
-    });
+    let commit = forge_contract::commit_path("project", COMMIT).join("/");
     assert!(
-        cx.find("forge-commit-detail").is_some(),
-        "a check opens its commit: {:?}",
-        cx.texts()
+        forge_contract::commit_link(&tail(&commit)).is_some(),
+        "{commit} is a form forge previews"
     );
+    for link in [check, commit] {
+        routes.send("project".into());
+        cx.run_until_parked();
+        routes.send(link.clone());
+        cx.run_until_parked();
+        view.read(|forge| {
+            assert_eq!(forge.nav().change, None);
+            assert_eq!(forge.nav().commit.as_deref(), Some(COMMIT));
+        });
+        assert!(
+            cx.find("forge-commit-detail").is_some(),
+            "{link} opens the commit: {:?}",
+            cx.texts()
+        );
+    }
     let code = format!("project/blob/{COMMIT}/src/lib.rs/L2-L3");
     assert!(
         forge::code_link(&tail(&code)).is_some(),

@@ -910,6 +910,13 @@ impl Forge {
         conversations_contract::document::read(&row.blocks, self.names(), mentions)
     }
 
+    /// What somebody wrote as markdown of a change or in a review of it.
+    pub(crate) fn written(&self, words: &str) -> Vec<::markdown::Block> {
+        let written = ::markdown::parse(words);
+        let named = conversations_contract::document::mentions_named(&written, self.names());
+        self.labelled(&named)
+    }
+
     pub(crate) fn writer_face(&self, writer: &Writer) -> Wearer {
         match writer {
             Writer::Party(Party::Account(number)) => self.faces().of(*number),
