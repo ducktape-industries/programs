@@ -37,12 +37,12 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   (docs/development.md § Building). A change opened or given a new head runs `lint.toml` (rustfmt,
   clippy, the lock files of `examples` and `fuzz`, the licenses and names every crate states), so its
   author sees a red before anyone reviews it. Forge's merge line runs it again on the change's squash,
-  with `gates.toml` (every crate's tests; every program and view built and packed as the founding does,
-  but with the fast profile, `make WASM_PROFILE=fast wasm-founding`; release bytes are built once where
-  they ship, by a deploy's `make wasm-program`, which builds the programs it names and no other, and by each
-  release's pack), each a required status, before it lands. That squash is the commit `main` then
-  holds, so a commit of `main` has passed them all. A push to `main` runs `vendored.toml` and
-  `reproducible.toml`, one run of each at a time, which goes on to its end even when a newer push lands.
+  with `gates.toml` (every crate's tests), each a required status, before it lands. That squash is the
+  commit `main` then holds, so a commit of `main` has passed them. What it has not passed yet is the wasm
+  build: a push to `main` runs `reproducible.toml` (every program and view built and packed as the founding
+  does, with the fast profile), `guide.toml` and `vendored.toml`, one run of each at a time, which goes on to
+  its end even when a newer push lands. Release bytes are built once where they ship, by a deploy's
+  `make wasm-program`, which builds the programs it names and no other, and by each release's pack.
   Every job that builds runs cargo as `target-used cargo` and ends with `target-used sweep`, so its cache
   line keeps only the units its build used. Other checks run as compute runs, by whoever lands a change.
 - Nobody pushes to forge's `main`. Every piece of work, from anyone,

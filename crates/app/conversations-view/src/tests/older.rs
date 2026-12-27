@@ -1589,21 +1589,26 @@ fn goes_up_and_misses_no_row(reading: &mut Reading, whole: &[String]) {
     }
 }
 
+fn goes_up_among_supplied_rows(roots: u64, every: u64, count: u64) {
+    let mut reading = Reading::of(talk_among(roots, every), 44.);
+    let asked = asked_of_an_embedder_with(&mut reading, count);
+    let mut reading = reading.settled();
+    let whole = in_order(roots, every, count);
+    goes_up_and_misses_no_row(&mut reading, &whole);
+    let asked = asked.borrow();
+    assert!(asked.iter().all(|ask| ask.since.is_none()));
+    let pages = count.div_ceil(asked[0].limit);
+    assert_eq!(asked.len() as u64, pages, "each page is asked once");
+}
+
 #[test]
 fn a_reader_going_up_finds_each_supplied_row_in_its_place_and_stays_where_they_read() {
-    let few_messages = (10, 800, 800);
-    let a_message_a_row = (300, 10, 300);
-    for (roots, every, count) in [few_messages, a_message_a_row] {
-        let mut reading = Reading::of(talk_among(roots, every), 44.);
-        let asked = asked_of_an_embedder_with(&mut reading, count);
-        let mut reading = reading.settled();
-        let whole = in_order(roots, every, count);
-        goes_up_and_misses_no_row(&mut reading, &whole);
-        let asked = asked.borrow();
-        assert!(asked.iter().all(|ask| ask.since.is_none()));
-        let pages = count.div_ceil(asked[0].limit);
-        assert_eq!(asked.len() as u64, pages, "each page is asked once");
-    }
+    goes_up_among_supplied_rows(300, 10, 300);
+}
+
+#[test]
+fn a_reader_going_up_finds_each_supplied_row_in_its_place_where_few_messages_are_among_them() {
+    goes_up_among_supplied_rows(10, 800, 800);
 }
 
 #[test]
@@ -1709,12 +1714,11 @@ enum Supplied {
     Later,
 }
 
-const EACH_DESIGN_WITHOUT_AND_WITH_SUPPLIED_ROWS: [(bool, u64); 4] =
-    [(false, 0), (true, 0), (false, 330), (true, 330)];
-
 #[test]
 fn a_link_lands_on_the_message_it_names_though_notices_alone_stand_above_it() {
-    for (touch, supplied) in EACH_DESIGN_WITHOUT_AND_WITH_SUPPLIED_ROWS {
+    let each_design_without_and_with_supplied_rows =
+        [(false, 0), (true, 0), (false, 330), (true, 330)];
+    for (touch, supplied) in each_design_without_and_with_supplied_rows {
         let talk = told_among_notices(330, |seq| seq == 5 || seq >= LINKED);
         let mut reading = reads_the_words_alone(talk, supplied, touch);
         routes(&mut reading.cx, &room(), Some(LINKED));
@@ -1739,18 +1743,35 @@ fn a_reader_going_down_from_a_link_passes_the_notices_to_the_newest_words() {
     }
 }
 
+fn goes_up_past_the_notices(touch: bool, supplied: u64) {
+    let is_said = |seq: u64| seq <= 6 || seq >= 300;
+    let mut reading = reads_the_words_alone(told_among_notices(330, is_said), supplied, touch);
+    let mut whole = in_order(330, APART, supplied);
+    whole.retain(|key| {
+        let message = key.strip_prefix('m').and_then(|seq| seq.parse().ok());
+        message.is_none_or(is_said)
+    });
+    goes_up_and_misses_no_row(&mut reading, &whole);
+}
+
 #[test]
 fn a_reader_going_up_passes_the_notices_to_the_oldest_words_and_misses_no_row() {
-    for (touch, supplied) in EACH_DESIGN_WITHOUT_AND_WITH_SUPPLIED_ROWS {
-        let is_said = |seq: u64| seq <= 6 || seq >= 300;
-        let mut reading = reads_the_words_alone(told_among_notices(330, is_said), supplied, touch);
-        let mut whole = in_order(330, APART, supplied);
-        whole.retain(|key| {
-            let message = key.strip_prefix('m').and_then(|seq| seq.parse().ok());
-            message.is_none_or(is_said)
-        });
-        goes_up_and_misses_no_row(&mut reading, &whole);
-    }
+    goes_up_past_the_notices(false, 0);
+}
+
+#[test]
+fn a_reader_going_up_on_a_phone_passes_the_notices_and_misses_no_row() {
+    goes_up_past_the_notices(true, 0);
+}
+
+#[test]
+fn a_reader_going_up_among_supplied_rows_passes_the_notices_and_misses_no_row() {
+    goes_up_past_the_notices(false, 330);
+}
+
+#[test]
+fn a_reader_going_up_among_supplied_rows_on_a_phone_passes_the_notices_and_misses_no_row() {
+    goes_up_past_the_notices(true, 330);
 }
 
 #[test]
@@ -1802,26 +1823,33 @@ fn a_link_to_a_recent_message_stands_on_it_whenever_the_rows_supplied_below_it_c
     }
 }
 
+fn goes_down_to_the_newest(touch: bool) {
+    let talk = told_among_notices(340, |seq| (LINKED..=330).contains(&seq));
+    let supplied = Supplied::AtOnce(SUPPLIED_PAST_THE_NEWEST_WORDS);
+    let mut reading = opened_by_a_link(&talk, LINKED, touch, Some(supplied));
+    for wheels in 0.. {
+        assert!(wheels < 400, "it never came to the newest message");
+        if !reading.is_landed() {
+            break;
+        }
+        reading.reader.wheel(-250.);
+        let events = reading.reader.lays(&reading.cx);
+        let read = reading.top();
+        reading.cx.tick(events);
+        reading.reader.takes(&reading.cx);
+        reading.holds("what is below lands", &read);
+    }
+    assert_eq!(newest_place(&reading), Some(newest_supplied()));
+}
+
 #[test]
 fn a_reader_going_down_to_the_newest_message_stays_where_they_are_as_the_rows_below_it_show() {
-    for touch in [false, true] {
-        let talk = told_among_notices(340, |seq| (LINKED..=330).contains(&seq));
-        let supplied = Supplied::AtOnce(SUPPLIED_PAST_THE_NEWEST_WORDS);
-        let mut reading = opened_by_a_link(&talk, LINKED, touch, Some(supplied));
-        for wheels in 0.. {
-            assert!(wheels < 400, "it never came to the newest message");
-            if !reading.is_landed() {
-                break;
-            }
-            reading.reader.wheel(-250.);
-            let events = reading.reader.lays(&reading.cx);
-            let read = reading.top();
-            reading.cx.tick(events);
-            reading.reader.takes(&reading.cx);
-            reading.holds("what is below lands", &read);
-        }
-        assert_eq!(newest_place(&reading), Some(newest_supplied()));
-    }
+    goes_down_to_the_newest(false);
+}
+
+#[test]
+fn a_reader_going_down_to_the_newest_message_on_a_phone_stays_where_they_are() {
+    goes_down_to_the_newest(true);
 }
 
 #[test]

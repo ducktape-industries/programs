@@ -1,12 +1,16 @@
-# Every artifact built twice to the same bytes on a push to main, with the fast profile, whose paths and
-# builds are the release's. It builds the whole workspace twice, and one landing seldom changes its answer,
-# so one run goes at a time and the newest push that waited goes next (`supersede`): runs side by side held
-# the build places other checks wait for. It is no merge-line status.
+# Every program and view as wasm, on a push to main: built, gated and packed as a founding does, then every artifact
+# built a second time to the same bytes. The fast profile's paths and builds are the release's, with no release
+# optimization and no wasm-opt: no job here makes the bytes a release does, which are built once where they ship, by
+# a deploy's `make wasm-program` and each pack. One landing seldom changes the answer and the build is long, so it is
+# no merge-line status, and one run goes at a time and the newest push that waited goes next (`supersede`). Nothing
+# else builds every program for wasm before a deploy does, so its runs go with a change's checks (`awaited`): behind
+# them all, none started on a full day.
 name = "reproducible"
 
 [on]
 push = ["main"]
 supersede = "waiting"
+awaited = true
 
 [[jobs]]
 id = "reproducible"
@@ -14,6 +18,7 @@ runs-on = ["after-landing"]
 image = "rust-1.96.1"
 steps = ["""
 git config --global --add safe.directory '*'
+make -j"$(nproc)" CARGO="target-used cargo" WASM_PROFILE=fast wasm-founding view-wasm-check
 make CARGO="target-used cargo" WASM_PROFILE=fast wasm-reproducible
 target-used sweep
 """]

@@ -8,7 +8,10 @@ program's contract crate, its folder's `contract/`: the program's name, its
 names it. A program's own code is linked by its wasm crates, by an
 extension's own node code, by founding and `rig`, which seat real programs,
 and by tests' `[dev-dependencies]`. founding's build script refuses any other
-link, and a program with no contract. A program is a cdylib
+link, and a program with no contract. A wasm crate exports its program and
+nothing else, so its manifest says `test = false`: a crate without that line
+links a test program on every landing, with or without a test in it, and a
+crate with it runs none of its tests anywhere. A program is a cdylib
 for wasm32 the host loads by blob id; a view is a cdylib for wasm32 the
 desktop loads from a file. Both run with a `usize` of 32 bits while every test
 runs with 64, so a product of two counts is taken in `u64`: no test sees it
@@ -249,21 +252,25 @@ rots unrun:
 
 | Workflow | When | What |
 |---|---|---|
-| `lint` | each head of a change, and the merge line | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), every word of a crate that speaks two languages in both (`tools/check-tongues.py`), the tests' runner (`tools/beside-test.py`), when main's wire is built (`tools/main-wire-test.py`), no test that names a hosted network's node, the `Cargo.lock` of `examples` and `fuzz` up to date, clippy over every crate, as its tests build it and as it ships, and view-wire's golden samples, so a variant appended with none is red here |
-| `gates` | the merge line, once on each change's squash | every crate's tests, eight test programs at once (`tools/beside.py`), every program's interface as committed and view-wire's samples as main's build wrote them among them (`tools/main-wire.sh`, which builds main's only where the change's view-wire is built from anything else); every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`); the self-improvement guide's own commands in an empty folder (`make guide-check`) |
+| `lint` | each head of a change, and the merge line | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), every word of a crate that speaks two languages in both (`tools/check-tongues.py`), the tests' runner (`tools/beside-test.py`), no test that names a hosted network's node, the `Cargo.lock` of `examples` and `fuzz` up to date, clippy over every crate, as its tests build it and as it ships, and view-wire's golden samples, so a variant appended with none is red here |
+| `gates` | the merge line, once on each change's squash | every crate's tests, each test program as soon as it is built, eight at once, until one fails (`tools/beside.py`), every program's interface as committed and view-wire's samples as main's wrote them among them |
 | `vendored` | a push to main, one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
-| `reproducible` | a push to main, one run at a time, then the newest that waited | every artifact built twice to the same bytes (`make wasm-reproducible`) |
+| `reproducible` | a push to main, one run at a time, then the newest that waited | every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`), then every artifact built a second time to the same bytes (`make wasm-reproducible`) |
+| `guide` | a push to main, one run at a time, then the newest that waited | the self-improvement guide's own commands in an empty folder (`make guide-check`) |
 
-A new check goes in one of them. One that takes seconds is a step of a job that builds, before the build, and
-no job of its own: a job asks for a place, and a check of seconds that asks for one waits behind builds of
+A new check goes in one of them. One that takes seconds is a script `tools/check-<what>.py`, or `tools/<what>-test.py`
+for a tool's own test: `lint` runs each the tree holds before it builds, and names none, since forge reads the workflow as the
+change and main merge and a branch opened earlier lacks a new script. It is no job of its own: a job asks for a place, and a check of seconds that asks for one waits behind builds of
 twenty minutes. One that builds what another job builds already is a step of that job. A new job's `runs-on` is `["check"]`: all it leaves is pass or fail, so every
-build computer takes it, one with faulty memory included. A job a push to main starts, as those of `vendored`
-and `reproducible`, asks for `["after-landing"]` in its place: nobody waits for it, while every change in line
+build computer takes it, one with faulty memory included. A job a push to main starts, as those of `vendored`,
+`reproducible` and `guide`, asks for `["after-landing"]` in its place: no merge waits for it, while every change in line
 waits for the `merge` machines below, so it goes to the others. A job whose output ships or is committed asks for
 `["pods"]` instead, and that computer never takes it. A job the merge line runs for minutes asks for
 `["merge"]` in place of `check`, as those of `gates` do: every change behind a landing waits for its
-slowest job, and compute hands a run to the machine with the most places free, however fast that machine is. A
-network that hosts this repository rules the label `check` on the terms of the compute slots that take its
+slowest job, and compute hands a run to the machine with the most places free, however fast that machine is. So a
+build is such a job only where landings do break what it alone would show. Every other follows a push to main,
+where one run answers for all that landed since the last, and its red is told in the landed change's
+conversation. A network that hosts this repository rules the label `check` on the terms of the compute slots that take its
 checks (halo `terms`), `merge` on the slots of its fastest machines alone, and `after-landing` on slots that
 carry no `merge`, or they wait in compute's queue. The merge line runs a job only while the repository requires
 that job's status (forge's `RequireStatus`, context `gates.toml#<job>`, reported by forge-ci), so whoever merges

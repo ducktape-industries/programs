@@ -323,7 +323,7 @@ pub(super) fn send(chain: &MockChain, key: &[u8], op: &Op) -> Vec<u8> {
     chain.submit(origin, crate::PROGRAM, op).unwrap()
 }
 
-type Indexed = BTreeSet<(String, Place)>;
+pub(super) type Indexed = BTreeSet<(String, Place)>;
 
 fn all_that_wait(ctx: &QueryCtx, room: Option<&str>) -> BTreeSet<Vec<u8>> {
     let every_word = Lists {

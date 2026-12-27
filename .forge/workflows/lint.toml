@@ -1,16 +1,17 @@
 # What a change most often fails, on each change opened or given a new head, so its author sees a red before
 # asking to merge, and again in the merge line on the change's squash, a required status. A newer head ends the
-# older head's run. It is one job: what takes seconds asks for no place of its own, where it would wait as long
-# as a build does, and goes first in the one job that builds. It goes past a step it refuses, so one run names
-# every red. The first steps are rustfmt, the license every crate states (tools/check-licenses.py), a name of
-# its own for every binary and example (tools/check-target-names.py), the release's packing script
-# (tools/check-release-pack.py), the tests' runner (tools/beside-test.py), when main's wire is built
-# (tools/main-wire-test.py), that a crate which speaks two languages says every word in both
-# (tools/check-tongues.py and its own test), and that no test names a hosted network's node: tests found their
-# own local network. clippy then checks the `Cargo.lock` of the two workspaces beside this
-# one and this one's code, as its tests build it and as it ships, where a crate only tests may name is not
-# there, and view-wire's golden samples: a variant or a method appended with no sample, a `schema.txt` left
-# behind.
+# older head's run. It is one job: what takes seconds asks for no place of its own, where it would wait as long as
+# a build does, and goes first in the one job that builds. It goes past a step it refuses, so one run names every
+# red. The first steps are rustfmt and every tools/check-*.py and tools/*-test.py the tree holds, but the two -abi
+# ones, which a build asks of each module it made. None is named in a step: forge reads this file as the change
+# and main merge and the rest at the change's own head, so a script named here is missing from every change opened
+# before it. They hold the license every crate states (tools/check-licenses.py), a name of its own for every
+# binary and example (tools/check-target-names.py), the release's packing script (tools/check-release-pack.py),
+# the tests' runner (tools/beside-test.py), that a crate which speaks two languages says every word in both
+# (tools/check-tongues.py and its own test), and that no test names a hosted network's node: tests found their own
+# local network. clippy then checks the `Cargo.lock` of the two workspaces beside this one and this one's code, as
+# its tests build it and as it ships, where a crate only tests may name is not there, and view-wire's golden
+# samples: a variant or a method appended with no sample, a `schema.txt` left behind.
 name = "lint"
 
 [on]
@@ -23,8 +24,8 @@ image = "rust-1.96.1"
 steps = ["""
 red=0
 cargo fmt --all -- --check || red=1
-for check in check-licenses check-target-names check-release-pack beside-test main-wire-test check-tongues-test check-tongues; do
-    python3 tools/$check.py || red=1
+for check in $(ls tools/check-*.py tools/*-test.py | grep -v -- -abi.py | sort -u); do
+    python3 $check || red=1
 done
 hits=$(git grep -nIE -e 'https?://[a-z0-9-]+[.]ducktape[.]industries' -- '*tests/*' '*tests.rs' '*_test.rs' '*/e2e/*' '*test*.sh' '*test*.py' '*.test.*' '*.spec.*' || true)
 if [ -n "$hits" ]; then printf '%s\\n' "$hits"; echo 'a test names a hosted node: tests found a local network and never run on a live one'; red=1; fi

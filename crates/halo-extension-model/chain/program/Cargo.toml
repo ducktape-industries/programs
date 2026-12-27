@@ -6,6 +6,7 @@ license.workspace = true
 
 [lib]
 crate-type = ["cdylib"]
+test = false
 
 [dependencies]
 halo-extension-model-halo = { path = "../../halo" }

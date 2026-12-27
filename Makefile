@@ -49,7 +49,7 @@ VIEW_FORBIDDEN := blst commonware-cryptography wasm-bindgen js-sys web-sys
 BUILD_TARGET := $(abspath $(or $(CARGO_TARGET_DIR),target))
 # The Cargo.toml profile every wasm build below comes out of, and the tools that pack it: `release`, the
 # bytes a release ships (`make wasm-founding`), or `fast`, the edit loop's
-# (`make dev` builds with it) and the merge line's (gates.toml#wasm), whose
+# (`make dev` builds with it) and the workflows' (reproducible.toml), whose
 # views wasm-opt skips. Each profile has its own output dir,
 # so fast bytes are never where release bytes are read from. Only the command
 # line sets it, never the environment: a shell that exports it must not turn

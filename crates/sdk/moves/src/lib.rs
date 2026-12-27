@@ -237,13 +237,15 @@ pub fn are_done(ctx: &ExecCtx, moves: &[Move]) -> Result<bool, Error> {
     Ok(first_unfinished(ctx, moves)?.is_none())
 }
 
+// Read as a test runs, so a program that adds a walk doesn't have every crate above this one built again.
 #[cfg(not(target_arch = "wasm32"))]
-const WALKS: &str = include_str!("../walks.txt");
+const WALKS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/walks.txt");
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn listed(program: &str, moves: &[Move]) {
     let program = program.rsplit('/').next().unwrap_or(program);
-    let walks: Vec<&str> = (WALKS.lines())
+    let walks = std::fs::read_to_string(WALKS).expect("crates/sdk/moves/walks.txt reads");
+    let walks: Vec<&str> = (walks.lines())
         .filter(|line| !line.starts_with('#'))
         .filter_map(|line| line.split_once(": "))
         .filter(|(of, _)| *of == program)

@@ -3,9 +3,9 @@
 //! say now.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{ExecCtx, MockHost};
+use ::program::{ExecCtx, MockHost, QueryCtx};
 
-use super::search::{BO_KEY, chain, everywhere, in_rooms, send};
+use super::search::{BO_KEY, Indexed, chain, everywhere, in_rooms, send};
 use super::*;
 use crate::index::{Place, place};
 use crate::state::{BROUGHT, ROOM_WORDS, WAITING, WORDS};
@@ -24,14 +24,15 @@ impl Rng {
         self.0 % end
     }
 
+    /// What one message says; one in forty says more than may wait.
     fn words(&mut self) -> BTreeSet<String> {
-        let many = match self.below(40) {
-            0 => 2000,
-            _ => 1 + self.below(80),
+        let (many, end) = match self.below(40) {
+            0 => (200, "s".repeat(30)),
+            _ => (1 + self.below(80), String::new()),
         };
         let mut word = || {
             let start = ["a", "ab", "b", "나"][self.below(4) as usize];
-            format!("{start}{}", self.below(400))
+            format!("{start}{}{end}", self.below(400))
         };
         (0..many).map(|_| word()).collect()
     }
@@ -41,12 +42,20 @@ struct Said {
     ctx: ExecCtx,
     rng: Rng,
     messages: BTreeMap<Place, BTreeSet<String>>,
+    words: Indexed,
 }
 
 impl Said {
     fn says(&mut self, at: Place, now: BTreeSet<String>) {
         let was = self.messages.insert(at.clone(), now.clone());
-        rewrite(&self.ctx, &at, &was.unwrap_or_default(), &now).unwrap();
+        let was = was.unwrap_or_default();
+        rewrite(&self.ctx, &at, &was, &now).unwrap();
+        for gone in was.difference(&now) {
+            self.words.remove(&(gone.clone(), at.clone()));
+        }
+        let came = now.difference(&was);
+        self.words
+            .extend(came.map(|word| (word.clone(), at.clone())));
     }
 
     fn says_a_new_one(&mut self, time: u64) {
@@ -65,20 +74,12 @@ impl Said {
         self.says(at, now);
     }
 
-    fn is_found(&self) {
-        let said = self.messages.iter().flat_map(|(at, words)| {
-            let words = words.iter();
-            words.map(|word| (word.clone(), at.clone()))
-        });
-        let said: BTreeSet<(String, Place)> = said.collect();
-        for (index, found) in [
-            ("everywhere", everywhere(&self.ctx)),
-            ("in rooms", in_rooms(&self.ctx)),
-        ] {
-            let missing = said.difference(&found).next();
-            assert_eq!(missing, None, "{index}: said and not found");
-            let gone = found.difference(&said).next();
-            assert_eq!(gone, None, "{index}: found and not said");
+    fn is_found_by(&self, finds: fn(&QueryCtx) -> Indexed) {
+        let found = finds(&self.ctx);
+        if found != self.words {
+            let missing = self.words.difference(&found).next();
+            let gone = found.difference(&self.words).next();
+            panic!("said and not found: {missing:?}, found and not said: {gone:?}");
         }
         for (at, words) in WAITING.all(&self.ctx).unwrap() {
             let takes = borsh::to_vec(&words).unwrap().len();
@@ -87,13 +88,15 @@ impl Said {
     }
 }
 
-#[test]
-fn the_index_finds_what_the_messages_say_however_far_a_batch_has_come() {
+/// Two batches, the second beside the packs of the first, read whole after each run and what is said
+/// and changed since: a word a run loses is missing there still.
+fn every_word_is_found_as_batches_come_in(finds: fn(&QueryCtx) -> Indexed) {
     let host = MockHost::default();
     let mut said = Said {
         ctx: host.exec(MockHost::env(crate::PROGRAM)),
         rng: Rng(7),
         messages: BTreeMap::new(),
+        words: Indexed::new(),
     };
     let mut clock = 1_000_000;
     for _ in 0..2 {
@@ -101,15 +104,14 @@ fn the_index_finds_what_the_messages_say_however_far_a_batch_has_come() {
             clock += said.rng.below(2);
             said.says_a_new_one(clock);
         }
-        said.is_found();
+        said.is_found_by(finds);
         let mut runs = 0;
         while bring(&said.ctx).unwrap() {
             runs += 1;
-            said.is_found();
             said.says_a_new_one(clock);
             said.says_a_new_one(clock - 500_000 - runs);
             (0..4).for_each(|_| said.changes_one());
-            said.is_found();
+            said.is_found_by(finds);
         }
         assert!(runs > 8, "{runs} runs brought a batch in");
         let from = BROUGHT.get(&said.ctx).unwrap().unwrap().from;
@@ -117,6 +119,16 @@ fn the_index_finds_what_the_messages_say_however_far_a_batch_has_come() {
         assert!(waiting.len() < A_BATCH as usize, "{}", waiting.len());
         assert!(waiting.iter().all(|(at, _)| *at < from));
     }
+}
+
+#[test]
+fn the_index_of_every_room_finds_what_the_messages_say_however_far_a_batch_has_come() {
+    every_word_is_found_as_batches_come_in(everywhere);
+}
+
+#[test]
+fn the_index_of_each_room_finds_what_the_messages_say_however_far_a_batch_has_come() {
+    every_word_is_found_as_batches_come_in(in_rooms);
 }
 
 #[test]

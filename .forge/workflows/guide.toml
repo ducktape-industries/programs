@@ -1,0 +1,20 @@
+# What docs/ducktape-for-self-improvement.md tells someone outside this repository to do, done in an empty folder
+# (tools/guide-check.py) on a push to main, so a command that stops working is known within the hour. It packs with
+# the fast build. A landing seldom moves its answer, so it is no merge-line status, and one run goes at a time and
+# the newest push that waited goes next (`supersede`), with a change's checks and not behind them (`awaited`).
+name = "guide"
+
+[on]
+push = ["main"]
+supersede = "waiting"
+awaited = true
+
+[[jobs]]
+id = "guide"
+runs-on = ["after-landing"]
+image = "rust-1.96.1"
+steps = ["""
+git config --global --add safe.directory '*'
+make CARGO="target-used cargo" guide-check
+target-used sweep
+"""]
