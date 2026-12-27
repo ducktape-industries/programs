@@ -9,7 +9,7 @@ use view::prelude::*;
 use view::{EntityMut, Level, MicHandle, Playback, Taken};
 
 use crate::attach::{FileKey, Incoming, Unread};
-use crate::composer::{Attaching, Draft, Send, Target, Upload, attachments};
+use crate::composer::{Attaching, Draft, Send, Target, Upload};
 use crate::{Conversation, words};
 
 pub(crate) const NAME: &str = "Voice message.ogg";
@@ -188,6 +188,11 @@ impl Draft {
     pub(crate) fn sends_a_voice(&self) -> bool {
         let stage = self.saying.as_ref().map(|saying| &saying.stage);
         self.queued.is_none() && matches!(stage, Some(Stage::Recording(_) | Stage::Ending(_)))
+    }
+
+    pub(crate) fn awaits_the_microphone(&self) -> bool {
+        let stage = self.saying.as_ref().map(|saying| &saying.stage);
+        matches!(stage, Some(Stage::Opening))
     }
 
     pub(crate) fn is_said_into(&self) -> bool {
@@ -425,7 +430,7 @@ impl Conversation {
         if let Some(shown) = files.shown(file) {
             return shown.voice.clone().map(Carried::Known);
         }
-        if let Some(voice) = self.voice_on_its_way(file) {
+        if let Some(voice) = self.sent_from_here(file, |its| its.voice.clone()) {
             return Some(Carried::Known(voice));
         }
         let reads = matches!(files.unread(file), None | Some(Unread::Reading));
@@ -438,22 +443,6 @@ impl Conversation {
             files.shown(file.landed()?)?.voice.clone()
         };
         file.voice.clone().or_else(as_sent)
-    }
-
-    fn voice_on_its_way(&self, file: &Attachment) -> Option<Voice> {
-        if !attachments::is_on_its_way(file) {
-            return None;
-        }
-        let mut drafts = self.drafts.values();
-        let voice = drafts.find_map(|draft| {
-            let mut files = (draft.waiting.iter()).flat_map(|post| {
-                let key = post.target.key();
-                (post.files.iter()).map(move |its| (attachments::on_its_way(&key, its).path, its))
-            });
-            let (_, its) = files.find(|(path, _)| *path == file.path)?;
-            Some(its.voice.clone())
-        });
-        voice.flatten()
     }
 
     pub(crate) fn voice_seen(&self, file: &Attachment) -> Option<Seen> {

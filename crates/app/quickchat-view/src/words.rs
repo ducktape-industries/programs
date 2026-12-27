@@ -38,11 +38,8 @@ pub fn item_of(route: &str) -> String {
     route_of(route).map_or_else(String::new, |quickchat| quickchat.to_string())
 }
 
-pub fn agent(account: u64, name: Option<&str>) -> String {
-    match name {
-        Some(name) => format!("with {name}"),
-        None => format!("with account {account}"),
-    }
+pub fn with(name: &str) -> String {
+    format!("with {name}")
 }
 
 pub fn ask(name: &str) -> String {

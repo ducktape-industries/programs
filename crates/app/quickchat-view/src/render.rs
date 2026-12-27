@@ -268,7 +268,7 @@ impl Quickchats {
             .told_on_hover()
             .size(ladder.control);
         let has_none = self.offered.is_nobody();
-        let has_choice = self.offered.is_read() & !has_none;
+        let has_choice = self.offered.is_a_choice();
         let chip = has_choice.then(|| {
             let toggle = cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| {
                 view.toggle_choosing(window, cx)
@@ -282,11 +282,13 @@ impl Quickchats {
                 .selected(self.choosing)
         });
         let field = div().w_full().flex().gap(design::space::SM);
-        let field = match ladder.narrow {
+        let gives_the_words_a_line_of_their_own = ladder.touch | ladder.narrow;
+        let field = match gives_the_words_a_line_of_their_own {
             true => field
                 .flex_wrap()
                 .child(input.min_w_full())
                 .children(chip)
+                .child(div().flex_1())
                 .child(send),
             false => field.children(chip).child(input).child(send),
         };
@@ -480,6 +482,7 @@ impl Quickchats {
             story: true,
             inline: self.in_a_card,
             in_a_card: self.in_a_card,
+            writes_to: (self.shown()).map(|shown| self.answers(shown.agent).unwrap_or_default()),
             ..Default::default()
         };
         self.talk_link().map(|link| {

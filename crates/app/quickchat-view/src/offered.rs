@@ -28,12 +28,13 @@ pub(crate) enum Listed<'a> {
 }
 
 impl Offered {
-    pub(crate) fn is_read(&self) -> bool {
-        self.first.ready().is_some()
-    }
-
     pub(crate) fn is_nobody(&self) -> bool {
         (self.first.ready()).is_some_and(|first| first.agents.is_empty() & !first.goes_on)
+    }
+
+    /// Whether there is another agent to pick than the one the question goes to anyway.
+    pub(crate) fn is_a_choice(&self) -> bool {
+        (self.first.ready()).is_some_and(|first| first.goes_on | (first.agents.len() > 1))
     }
 
     pub(crate) fn failed(&self) -> Option<&Error> {

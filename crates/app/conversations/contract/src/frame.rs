@@ -72,6 +72,9 @@ pub struct Given {
     pub in_a_card: bool,
     pub followed_beside: Option<u64>,
     pub topics: Option<Topics>,
+    /// Whom the words written here go to, where that is not what the conversation is called: its field
+    /// asks for a message to them. Empty while their name is being read.
+    pub writes_to: Option<String>,
 }
 
 /// A room laid out as the list of its topics, with room for the one its reader reads beside it: each message
@@ -125,6 +128,7 @@ impl BorshDeserialize for Given {
         let in_a_card = bool::deserialize(&mut rest).unwrap_or_default();
         let followed_beside = Option::<u64>::deserialize(&mut rest).ok().flatten();
         let topics = Option::<Topics>::deserialize(&mut rest).ok().flatten();
+        let writes_to = Option::<String>::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -151,6 +155,7 @@ impl BorshDeserialize for Given {
             in_a_card,
             followed_beside,
             topics,
+            writes_to,
         })
     }
 }
@@ -557,22 +562,22 @@ mod tests {
             in_a_card: false,
             followed_beside: None,
             topics: None,
+            writes_to: None,
         };
         let handed = Given {
             root_row: vec![1, 2, 3],
             in_a_card: true,
             followed_beside: Some(2),
             topics: Some(Topics { open: Some(9) }),
+            writes_to: Some("ada".into()),
             ..now.clone()
         };
         assert_eq!(decode::<Given>(&encode(&handed)), Some(handed));
         let mut previous = encode(&now);
-        previous.pop();
-        assert_eq!(decode::<Given>(&previous), Some(now.clone()));
-        previous.pop();
-        assert_eq!(decode::<Given>(&previous), Some(now.clone()));
-        previous.pop();
-        assert_eq!(decode::<Given>(&previous), Some(now.clone()));
+        for _writes_to_then_topics_then_followed_beside_then_in_a_card in 0..4 {
+            previous.pop();
+            assert_eq!(decode::<Given>(&previous), Some(now.clone()));
+        }
         previous.truncate(previous.len() - 4);
         assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         previous.pop();
@@ -667,6 +672,7 @@ mod tests {
             in_a_card: true,
             followed_beside: Some(2),
             topics: Some(Topics { open: None }),
+            writes_to: Some("ada".into()),
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

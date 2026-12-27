@@ -88,6 +88,7 @@ pub(crate) struct Seen {
 #[derive(PartialEq)]
 struct FileSeen {
     shown: Option<(Option<crate::attach::Picture>, bool, bool)>,
+    photo: Option<std::sync::Arc<view::Image>>,
     unread: Option<crate::attach::Unread>,
     opening: bool,
     downloading: bool,
@@ -158,6 +159,7 @@ impl Seen {
                     let watch_refused = files.watch_refused.get(&key).cloned();
                     FileSeen {
                         shown,
+                        photo: chat.sent_from_here(file, |its| its.photo.clone()),
                         unread,
                         opening,
                         downloading: chat.is_downloading(file),

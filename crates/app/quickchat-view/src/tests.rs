@@ -618,6 +618,14 @@ fn a_kept_agent_past_the_first_page_is_asked_about_by_its_number() {
 }
 
 #[test]
+fn one_agent_alone_is_named_and_offers_no_choice() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let cx = routed_as(&held, "", &[(TECH, "tech")], None);
+    assert!(cx.has_text(&words::opens_with("tech")), "{:?}", cx.texts());
+    assert!(cx.find("quickchat-agent").is_none());
+}
+
+#[test]
 fn with_no_agent_to_ask_or_a_refused_list_nothing_is_sent() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let mut cx = routed_as(&held, "", &[], None);
@@ -674,6 +682,11 @@ fn under_a_finger_the_list_holds_the_composer_and_an_open_quickchat_goes_back_to
     cx.run_until_parked();
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
     assert!(cx.has_text(&words::opens_with("tech")), "{:?}", cx.texts());
+    let its_own_line = cx.style("quickchat-draft").min_size.width.is_some();
+    assert!(
+        its_own_line,
+        "the question is given the whole width, over the agent and Send"
+    );
     cx.simulate_click("quickchat-row-7");
     cx.run_until_parked();
     assert!(cx.has_text("with tech"), "{:?}", cx.texts());
@@ -722,6 +735,62 @@ fn an_open_quickchat_says_who_answers_only_once_the_name_is_read() {
     cx.host().answer_held::<Asked<identity::Identity>>();
     cx.run_until_parked();
     assert!(cx.has_text("with tech"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_conversation_asks_for_a_message_to_the_agent_and_names_nobody_before_the_name_is_read() {
+    let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
+    let mut cx = routed_in(TestAppContext::new(), &held, "7", &[(TECH, "tech")], |cx| {
+        cx.host().never::<Asked<identity::Identity>>();
+        cx.open::<Quickchats>();
+    });
+    assert_eq!(talk_given(&cx).writes_to.as_deref(), Some(""));
+    named(&cx);
+    cx.host().answer_held::<Asked<identity::Identity>>();
+    cx.run_until_parked();
+    assert_eq!(talk_given(&cx).writes_to.as_deref(), Some("tech"));
+}
+
+fn stands_under(cx: &TestAppContext, title: &str) {
+    assert!(cx.has_text("with tech"), "{:?}", cx.texts());
+    assert!(!cx.has_text(words::READING), "{:?}", cx.texts());
+    assert!(cx.find("quickchat-talk").is_some(), "{:?}", cx.texts());
+    let titles = cx.host().requests::<HostTitle>();
+    assert_eq!(titles.last().map(String::as_str), Some(title));
+}
+
+#[test]
+fn a_quickchat_opened_from_the_list_stands_under_its_title_while_it_is_read_again() {
+    for touch in [false, true] {
+        let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
+        let mut cx = routed(&held, "");
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        cx.host().never::<Asked<quickchat::Quickchat>>();
+        cx.simulate_click("quickchat-row-7");
+        cx.run_until_parked();
+        stands_under(&cx, "Slow release build");
+    }
+}
+
+#[test]
+fn a_question_just_asked_stands_under_its_first_line_while_its_quickchat_is_read() {
+    for touch in [false, true] {
+        let held: Held = Rc::new(RefCell::new(Vec::new()));
+        let mut cx = routed(&held, "");
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        cx.host()
+            .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
+        cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
+            Ok(view::testing::applied(abi::encode(&9u64)))
+        });
+        cx.host().never::<Asked<quickchat::Quickchat>>();
+        cx.simulate_input("quickchat-draft", "why is it slow?");
+        cx.simulate_submit("quickchat-draft");
+        cx.run_until_parked();
+        stands_under(&cx, "why is it slow?");
+    }
 }
 
 #[test]

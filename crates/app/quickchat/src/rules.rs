@@ -62,7 +62,7 @@ pub(crate) fn ask(
     blocks: Vec<Block>,
 ) -> Result<QuickchatId, Error> {
     let opener = ctx.sender_account()?;
-    let id = open_titled(ctx, agent, titled_by_its_question(&blocks))?;
+    let id = open_titled(ctx, agent, Title::of_a_question(&blocks))?;
     let wakes_it =
         attributed::mentioned(&blocks).any(|account| account == agent) || is_person(ctx, opener)?;
     let blocks = match wakes_it {
@@ -94,15 +94,6 @@ fn tagging(agent: AccountNumber, mut blocks: Vec<Block>) -> Vec<Block> {
         _ => blocks.insert(0, Block::Paragraph(vec![tag])),
     }
     blocks
-}
-
-fn titled_by_its_question(blocks: &[Block]) -> Option<Title> {
-    let said = conversations_contract::plain_text(blocks);
-    let first_line = said.lines().map(str::trim).find(|line| !line.is_empty())?;
-    Some(Title {
-        text: first_line.to_owned(),
-        by: Titler::Question,
-    })
 }
 
 fn titler(row: &QuickchatRow, sender: AccountNumber) -> Result<Titler, Error> {

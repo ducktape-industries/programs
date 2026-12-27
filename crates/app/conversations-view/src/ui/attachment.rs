@@ -12,7 +12,7 @@ use view::{Div, Img, Stateful};
 
 use super::{button, full};
 use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place};
-use crate::attach::{Enlarged, Picture, Place, Unread, Watching};
+use crate::attach::{Drawing, Enlarged, Place, Unread, Watching};
 use crate::composer::attachments::is_on_its_way;
 use crate::copy_picture::Holder;
 use crate::{Conversation, words};
@@ -23,13 +23,34 @@ const INSET: Pixels = px(24.);
 const WHOLE: &str = "chat-picture";
 pub(crate) const WHOLE_OVERLAY: &str = "chat-picture-overlay";
 
-fn drawn(picture: &Picture, (wide, high): (f32, f32), name: String, theme: Theme) -> Img {
-    blob_img(picture.blobs.clone())
-        .w(px(wide))
-        .h(px(high))
-        .flex_none()
-        .with_loading(move || div().size_full().bg(theme.surface).into_any_element())
-        .with_fallback(move || not_drawn(&name, &theme).size_full().into_any_element())
+/// The layers a picture is drawn in: the photo this device sent, and over it the blobs of its file,
+/// which wait behind a plate only where no photo stands under them.
+fn drawn(
+    drawing: Drawing,
+    (wide, high): (f32, f32),
+    fit: fn() -> ObjectFit,
+    name: String,
+    theme: Theme,
+) -> Vec<Img> {
+    let layer =
+        |image: Img| (image.w(px(wide)).h(px(high)).flex_none().max_w_full()).object_fit(fit());
+    let is_covered = drawing.blobs.is_some();
+    let photo = (drawing.photo).map(|photo| match is_covered {
+        true => layer(img(photo)).absolute().top_0().left_0(),
+        false => layer(img(photo)),
+    });
+    let has_a_photo = photo.is_some();
+    let kept = drawing.blobs.map(|blobs| {
+        let kept = layer(blob_img(blobs))
+            .with_fallback(move || not_drawn(&name, &theme).size_full().into_any_element());
+        match has_a_photo {
+            true => kept,
+            false => {
+                kept.with_loading(move || div().size_full().bg(theme.surface).into_any_element())
+            }
+        }
+    });
+    photo.into_iter().chain(kept).collect()
 }
 
 fn not_drawn(name: &str, theme: &Theme) -> Div {
@@ -53,17 +74,16 @@ fn standing(
     chat: &Conversation,
     id: String,
     place: PicturePlace<'_>,
-    drawn: Img,
+    drawn: Vec<Img>,
     (wide, high): (f32, f32),
     theme: &Theme,
 ) -> Stateful<Div> {
     let seen = chat.picture_up().map(|up| up.place());
     let stands = div().id(id).flex().flex_none().max_w_full();
-    let drawn = drawn.max_w_full();
     match place.holds(seen) {
         InPlace::Gone => stands.w(px(wide)).h(px(high)).bg(theme.surface),
-        InPlace::Beside => stands.child(drawn),
-        InPlace::Named(name) => stands.motion(opens_in_place(name)).child(drawn),
+        InPlace::Beside => stands.children(drawn),
+        InPlace::Named(name) => stands.motion(opens_in_place(name)).children(drawn),
     }
 }
 
@@ -110,9 +130,10 @@ fn itself(
     let key = (file.path.clone(), file.snapshot);
     let files = chat.files();
     let shown = files.shown(file);
-    if let Some(picture) = shown.and_then(|shown| shown.picture.as_ref()) {
+    if let Some(drawing) = chat.drawing(file) {
         let (name, theme) = (file.name.clone(), *theme);
         let touch = ladder.touch;
+        let is_up = !is_on_its_way(file);
         let opening = chat
             .opening
             .as_ref()
@@ -142,12 +163,15 @@ fn itself(
                 .justify_center()
                 .child(said)
         });
-        let size = view::picture::fit(picture.size, (FILE_W.into(), PICTURE_H.into()));
-        let drawn = drawn(picture, size, name, theme).object_fit(ObjectFit::Contain);
+        let size = view::picture::fit(drawing.size, (FILE_W.into(), PICTURE_H.into()));
+        let drawn = drawn(drawing, size, || ObjectFit::Contain, name, theme);
         let picture = standing(
             chat,
             format!("{id}/picture"),
-            PicturePlace { files: &id, at: 0 },
+            PicturePlace {
+                files: &id,
+                which: 0,
+            },
             drawn,
             size,
             &theme,
@@ -159,10 +183,9 @@ fn itself(
             .max_w_full()
             .role(Role::Button)
             .aria_label(words::open(&file.name))
-            .when(opening, |button| button.aria_busy(true))
+            .when(opening || !is_up, |button| button.aria_busy(true))
             .focusable()
-            .on_click(open)
-            .consumes_click()
+            .when(is_up, |button| button.on_click(open).consumes_click())
             .child(picture)
             .children(note);
         let button = design::focus_shown(button, &theme, |button| button);
@@ -219,6 +242,7 @@ fn itself(
         (Some(_), _, Some(sentence)) => (sentence, theme.danger, false),
         (Some(_), _, None) => (words::size(file.size), theme.muted, false),
         (None, Some(Unread::Absent), _) => (words::FILE_MISSING.to_owned(), theme.danger, false),
+        (None, None, _) if is_on_its_way(file) => (words::size(file.size), theme.muted, false),
         (None, None | Some(Unread::Reading), _) => {
             (words::FILE_READING.to_owned(), theme.muted, true)
         }

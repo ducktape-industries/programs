@@ -31,6 +31,7 @@ const TALLEST_REFUSAL: f32 = 0.4;
 enum Last {
     Send(Option<Click>),
     Voice(Option<Click>),
+    Awaits(Click),
 }
 
 /// What the band of `pane` writes: the message edited there, else `post`.
@@ -107,8 +108,12 @@ fn composed(
         } => words::REPLY,
         Target::Edit { .. } => words::EDITED_MESSAGE,
     };
-    let speaks = (chat.offers_voices(&target) && !draft.holds_something())
-        .then(|| Last::Voice(voice::begins(chat, &target, cx)));
+    let speaks = (chat.offers_voices(&target) && !draft.holds_something()).then(|| {
+        match draft.awaits_the_microphone() {
+            true => Last::Awaits(voice::takes_back(&target, cx)),
+            false => Last::Voice(voice::begins(chat, &target, cx)),
+        }
+    });
     let voices = voice::chips(chat, &target, draft, cx, theme, ladder);
     let strip = voice::strip(chat, &target, draft, cx, theme, ladder);
     let handle: Handle<Conversation> =
@@ -458,14 +463,17 @@ fn field_row(
     };
     let field = field.text_type(ladder.body);
     let field = field.when_some(line, |field, line| field.line_height(line));
+    let is_awaited = matches!(last, Last::Awaits(_));
     let (sends, name, click) = match last {
         Last::Send(click) if editing => (true, Words::new("Save edit", "변경 사항 저장"), click),
         Last::Send(click) => (true, words::SEND, click),
         Last::Voice(click) => (false, words::SAY_A_VOICE, click),
+        Last::Awaits(click) => (false, words::AWAITING_MICROPHONE, Some(click)),
     };
-    let glyph = match editing {
-        true => design::icon("check", ladder.icon).into_any_element(),
-        false => design::swapped_icon(
+    let glyph = match (editing, is_awaited) {
+        (true, _) => design::icon("check", ladder.icon).into_any_element(),
+        (false, true) => voice::awaited(ladder.icon, theme).into_any_element(),
+        (false, false) => design::swapped_icon(
             design::icon("mic", ladder.icon),
             design::icon(design::SENDS, ladder.icon),
             sends,

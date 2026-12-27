@@ -360,6 +360,19 @@ fn a_name_is_at_the_head_of_its_page_as_soon_as_any_change_is_made() {
 }
 
 #[test]
+fn a_face_goes_on_in_a_box_of_its_own_however_narrow_its_place() {
+    let face = || div().size(rem(32.));
+    let (held, styles) = drawn(|| lead(face_goes_on("member-7-face", face())));
+    let named = &held.children()[0].children()[0];
+    let moves = motion(named).and_then(|motion| motion.moves.as_ref());
+    let moves = moves.expect("the face goes on under its name");
+    assert_eq!(moves.name.as_deref(), Some("member-7-face"));
+    assert!(!moves.line, "a face is no line of words");
+    let look = look(named, &styles);
+    assert_eq!((look.flex_shrink, look.min_size.width), (Some(0.), None));
+}
+
+#[test]
 fn what_tells_of_work_under_way_is_moved_without_a_layout() {
     let theme = Theme::light();
     let ring = Ring {

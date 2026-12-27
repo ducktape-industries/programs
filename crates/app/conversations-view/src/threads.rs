@@ -24,8 +24,12 @@ impl Threads {
         self.0.get(&root)
     }
 
+    pub(crate) fn entities(&self) -> impl Iterator<Item = &Entity<Thread>> {
+        self.0.values()
+    }
+
     pub(crate) fn hold(&self, thread: &Entity<Thread>) -> bool {
-        self.0.values().any(|held| held == thread)
+        self.entities().any(|held| held == thread)
     }
 
     pub(crate) fn get(&self, root: u64) -> Option<Ref<'_, Thread>> {

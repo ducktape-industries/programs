@@ -43,6 +43,9 @@ pub struct Waiting {
     pub call: Option<view::methods::Call>,
     #[serde(default)]
     pub number: u64,
+    // the chain's time as it was sent
+    #[serde(default)]
+    pub sent_at: Option<u64>,
     #[serde(skip)]
     pub here: bool,
     #[serde(skip)]
@@ -332,6 +335,12 @@ pub(crate) fn on_its_way(key: &str, file: &Attaching) -> Attachment {
         size: file.size,
         content_type: file.content_type.clone(),
     }
+}
+
+/// What a draft or a post on its way shows `file` as: the file its bytes are read in, else one on
+/// its way there.
+pub(crate) fn stands_as(key: &str, file: &Attaching) -> Attachment {
+    (file.read_as().cloned()).unwrap_or_else(|| on_its_way(key, file))
 }
 
 pub(crate) fn is_on_its_way(file: &Attachment) -> bool {

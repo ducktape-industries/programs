@@ -175,6 +175,7 @@ impl Conversation {
         self.opens_latest = given.latest | given.inline;
         self.tells = given.story;
         self.said_alone = given.said_alone;
+        self.writes_to = given.writes_to;
         self.hosted.given(given.rows);
         self.framing = Some(framing);
         self.sighted(given.hidden, cx);

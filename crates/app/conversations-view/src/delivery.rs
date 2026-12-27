@@ -6,8 +6,10 @@ use std::collections::BTreeMap;
 
 use crate::Conversation;
 use crate::compose::Sent;
+use crate::composer::attachments::stands_as;
 use crate::composer::{Attaching, Draft, Send, Target, Waiting, pending_row};
 use crate::seals::Seal;
+use conversations_contract::message::Attachment;
 use conversations_contract::{MsgRow, Op};
 use serde::{Deserialize, Serialize};
 use view::methods::{self, ChainTx, Held, HeldEnd, Submitted, TxAsk, TxRef, refusal};
@@ -133,14 +135,14 @@ impl Waiting {
     }
 
     fn op(&self, id: String) -> Result<Op, Error> {
+        let landed = self.files.iter().filter_map(Attaching::landed);
+        self.op_with(id, landed.cloned().collect())
+    }
+
+    fn op_with(&self, id: String, files: Vec<Attachment>) -> Result<Op, Error> {
         if let Some(call) = &self.call {
             return methods::decode(&call.body).map_err(view::host::malformed);
         }
-        let files: Vec<_> = self
-            .files
-            .iter()
-            .filter_map(|file| file.landed().cloned())
-            .collect();
         crate::composer::op(id, &self.send, &files, &self.target)
     }
 
@@ -149,8 +151,10 @@ impl Waiting {
             return None;
         }
         let author = chat_contract::Principal::writer(self.owner.account)?;
+        let key = self.target.key();
+        let files = self.files.iter().map(|file| stands_as(&key, file));
         let mut row = match self
-            .op(self.name().to_owned())
+            .op_with(self.name().to_owned(), files.collect())
             .ok()
             .and_then(|op| pending_row(&op, author.clone()))
         {
@@ -165,22 +169,6 @@ impl Waiting {
             },
         };
         row.root_key = crate::place::address(self.target.channel()).root_key();
-        let names: Vec<_> = self
-            .files
-            .iter()
-            .filter(|f| f.landed().is_none() && f.voice.is_none())
-            .map(|f| f.name.as_str())
-            .collect();
-        if !names.is_empty() {
-            row.blocks
-                .push(conversations_contract::Block::paragraph(names.join(", ")));
-        }
-        let key = self.target.key();
-        let voices = (self.files.iter())
-            .filter(|file| file.landed().is_none() && file.voice.is_some())
-            .map(|file| crate::composer::attachments::on_its_way(&key, file))
-            .map(conversations_contract::Block::Attachment);
-        row.blocks.extend(voices);
         Some(row)
     }
 
@@ -416,6 +404,7 @@ impl Conversation {
             files,
             stage: Stage::Uploading,
             number: 0,
+            sent_at: cx.timed(|now| now),
             owner: self.session.clone(),
             call: None,
             checking: false,

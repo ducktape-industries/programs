@@ -223,9 +223,6 @@ fn a_press_records_a_second_keeps_and_a_send_posts_the_voice_with_its_shape() {
         assert!(cx.find("chat-voice-1").is_none(), "nothing listens unasked");
         cx.simulate_click(&mic(touch));
         assert_eq!(asked_of_the_microphone(&cx, 1), [MicCommand::Take]);
-        assert!(cx.has_text(&words::AWAITING_MICROPHONE));
-        let wraps = cx.style("opening").min_size.width.is_some();
-        assert!(wraps, "a narrow strip breaks the line and cuts none of it");
         records(&mut cx, 1, 24);
         assert!(cx.has_text("0:02"), "{:?}", cx.texts());
         cx.simulate_click(&format!("{}/keep", draft()));
@@ -255,6 +252,31 @@ fn a_press_records_a_second_keeps_and_a_send_posts_the_voice_with_its_shape() {
         let voice = crate::voice::Voice::in_meta(&held.meta).expect("its shape");
         assert_eq!((voice.ms, voice.levels.len()), (2400, 24));
         assert_eq!(voice.levels[..3], [0, 64, 128]);
+    }
+}
+
+#[test]
+fn the_button_itself_waits_for_the_microphone_and_a_press_on_it_takes_the_wait_back() {
+    for touch in [false, true] {
+        let (mut cx, view, _, _) = opened_speaking(touch);
+        let offers = |cx: &TestAppContext| cx.interactivity(&mic(touch)).aria.label.clone();
+        let over_the_field = |cx: &TestAppContext| {
+            let strip = format!("{}/saying", draft());
+            cx.style(&strip).size.height
+        };
+        let stood = over_the_field(&cx);
+        cx.simulate_click(&mic(touch));
+        assert_eq!(
+            offers(&cx).as_deref(),
+            Some(words::AWAITING_MICROPHONE.said())
+        );
+        assert!(cx.find("opening").is_some(), "touch: {touch}");
+        let stands = over_the_field(&cx);
+        assert_eq!(stands, stood, "the messages stay under the question");
+        cx.simulate_click(&mic(touch));
+        assert_eq!(offers(&cx).as_deref(), Some(words::SAY_A_VOICE.said()));
+        assert!(cx.find("chat-voice-1").is_none(), "touch: {touch}");
+        view.read(|chat| assert!(!chat.microphone_is_held()));
     }
 }
 

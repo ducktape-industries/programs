@@ -126,6 +126,54 @@ fn a_card_whose_message_was_refused_still_says_its_place() {
     });
 }
 
+fn quoting(talk: &Talk, notice: Notice) -> impl FnOnce(&mut TestAppContext) + use<> {
+    let answering = talk.clone();
+    let told = MsgRow {
+        blocks: vec![Block::Notice(notice)],
+        ..row(2, 8, "")
+    };
+    move |cx: &mut TestAppContext| {
+        cx.host()
+            .handle::<Ask<::conversations::Conversations>>(move |query| {
+                let conversations::Query::Quotes { sources, .. } = query else {
+                    return Ok(answering.answer(query));
+                };
+                let quoted = sources
+                    .into_iter()
+                    .map(|source| (source, Some(told.clone())));
+                Ok(conversations::Reply::Quoted(page(quoted.collect())))
+            });
+    }
+}
+
+#[test]
+fn a_card_of_a_notice_names_no_author_and_says_its_places_name_once() {
+    let link = pages_link(&["7", "9", "2"]);
+    let titled = "Ship the comment row";
+    let opened = "Opened for ada";
+    for (subject, detail, captioned) in [
+        (titled, "", None),
+        (titled, opened, Some(opened)),
+        ("Moved", "to Friday", Some("Moved — to Friday")),
+    ] {
+        let notice = Notice {
+            subject: subject.into(),
+            detail: detail.into(),
+            ..activity(&link)
+        };
+        let talk = with_a_row_linking(&link);
+        let quotes = quoting(&talk, notice);
+        let (cx, view) = drawn_with_embeds_on(talk, quotes);
+        view.read(|chat| {
+            let card = chat.message_card(&link).expect("a message link's card");
+            assert_eq!(card.title.as_deref(), Some(titled));
+            assert_eq!(card.caption.as_deref(), captioned);
+        });
+        assert!(cx.has_text(titled), "{:?}", cx.texts());
+        assert!(!cx.has_text("ada: "), "{:?}", cx.texts());
+    }
+}
+
 #[test]
 fn a_message_link_whose_place_its_program_names_nothing_for_opens_itself() {
     let link = comment_link("8");

@@ -1,7 +1,6 @@
 //! How a message's pictures stand in their line: one height for all of them, each as wide as its own
 //! shape is there, and the line moved to where one of them begins.
 use crate::Conversation;
-use crate::attach::files::Files;
 use conversations_contract::message::Attachment;
 use view::Point;
 use view::prelude::*;
@@ -18,18 +17,11 @@ pub(crate) fn wide(size: Option<(u32, u32)>) -> f32 {
     }
 }
 
-impl Files {
-    pub(crate) fn wide_in_line(&self, file: &Attachment) -> f32 {
-        wide(self.picture(file).map(|picture| picture.size))
-    }
-}
-
 impl Conversation {
     pub(crate) fn slide_line(&self, line: &ScrollHandle, files: &[Attachment], to: usize) {
-        let held = self.files();
         let apart = self.layout.pixels(design::space::XXS);
         let begins: f32 = (files.iter().take(to))
-            .map(|file| held.wide_in_line(file) + apart)
+            .map(|file| wide(self.drawing(file).map(|drawing| drawing.size)) + apart)
             .sum();
         line.set_offset(Point {
             x: px(-begins),

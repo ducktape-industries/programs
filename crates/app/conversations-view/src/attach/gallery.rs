@@ -7,7 +7,10 @@ use crate::{
         Enlarged, FileKey, Opening, Picture, Place, Unread,
         files::{Files, Landed},
     },
-    composer::{Attaching, Target, attachments::on_its_way},
+    composer::{
+        Target,
+        attachments::{is_on_its_way, stands_as},
+    },
     words,
 };
 use conversations_contract::message::Attachment;
@@ -33,6 +36,7 @@ pub(crate) fn pictured(
 
 pub(crate) struct Gallery {
     from: String,
+    which: Vec<u64>,
     pub(crate) files: Vec<Attachment>,
     photos: Vec<Option<Arc<Image>>>,
     pub(crate) selected: usize,
@@ -150,11 +154,12 @@ pub(crate) struct Draw {
     pub(crate) factor: f32,
 }
 
-/// A picture of a post, by the files it is drawn among and its turn there.
+/// A picture by the files it is drawn among and which of them it is: its turn in a post, whose
+/// files stay as they are, and its own id in a draft, where one taken out moves those after it.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct PicturePlace<'a> {
     pub(crate) files: &'a str,
-    pub(crate) at: usize,
+    pub(crate) which: u64,
 }
 
 /// What a picture's place holds: the picture, by the name it opens under, or nothing while it is
@@ -184,7 +189,7 @@ pub(crate) fn opens_in_place(name: String) -> view::motion::Motion {
 #[derive(PartialEq)]
 pub(crate) struct Up {
     from: String,
-    at: usize,
+    which: u64,
     file: Attachment,
 }
 
@@ -192,7 +197,7 @@ impl Up {
     pub(crate) fn place(&self) -> PicturePlace<'_> {
         PicturePlace {
             files: &self.from,
-            at: self.at,
+            which: self.which,
         }
     }
 
@@ -203,13 +208,13 @@ impl Up {
 
 impl PicturePlace<'_> {
     pub(crate) fn name(&self) -> String {
-        format!("picture/{}/{}", self.files, self.at)
+        format!("picture/{}/{}", self.files, self.which)
     }
 
     pub(crate) fn holds(&self, seen: Option<PicturePlace<'_>>) -> InPlace {
         match seen.filter(|seen| seen.files == self.files) {
             None => InPlace::Named(self.name()),
-            Some(seen) if seen.at == self.at => InPlace::Gone,
+            Some(seen) if seen.which == self.which => InPlace::Gone,
             Some(_) => InPlace::Beside,
         }
     }
@@ -220,6 +225,7 @@ impl Gallery {
         let grounds = vec![Ground::Unread; files.len()];
         Self {
             from,
+            which: (0..).take(files.len()).collect(),
             photos: vec![None; files.len()],
             files,
             selected,
@@ -318,7 +324,7 @@ impl Gallery {
     pub(crate) fn place(&self) -> PicturePlace<'_> {
         PicturePlace {
             files: &self.from,
-            at: self.selected,
+            which: self.which[self.selected],
         }
     }
 
@@ -529,7 +535,8 @@ impl Conversation {
     }
 
     pub(crate) fn opens(&self, files: &[Attachment], selected: usize, touch: bool) -> bool {
-        self.shows_whole(files, selected, touch) || self.gallery_ready(files)
+        let is_up = !files.iter().any(is_on_its_way);
+        is_up && (self.shows_whole(files, selected, touch) || self.gallery_ready(files))
     }
 
     pub(crate) fn see(
@@ -570,12 +577,9 @@ impl Conversation {
             })
             .collect();
         let selected = staged.iter().position(|file| file.id == id)?;
-        let named = |file: &&Attaching| match file.read_as() {
-            Some(read) => read.clone(),
-            None => on_its_way(key, file),
-        };
-        let files = staged.iter().map(named).collect();
+        let files = staged.iter().map(|file| stands_as(key, file)).collect();
         Some(Gallery {
+            which: staged.iter().map(|file| file.id).collect(),
             photos: staged.iter().map(|file| file.photo.clone()).collect(),
             ..Gallery::open(key.to_owned(), files, selected)
         })
@@ -673,7 +677,7 @@ impl Conversation {
         gallery.draw(size)?;
         Some(Up {
             from: gallery.from.clone(),
-            at: gallery.selected,
+            which: gallery.which[gallery.selected],
             file: gallery.file().clone(),
         })
     }

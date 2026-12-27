@@ -392,7 +392,7 @@ fn composed(
         }
     );
     let (theme, ladder) = (*cx.global::<Theme>(), &chat.layout.ladder);
-    let mic = super::voice::tool(chat, &target, cx, &theme);
+    let mic = super::voice::tool(chat, &target, draft, cx, &theme);
     let pieces = crate::composer::Pieces {
         ladder: *ladder,
         share: chat.share(chat.written_in(&target)),

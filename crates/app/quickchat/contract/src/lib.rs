@@ -31,6 +31,24 @@ pub struct Title {
     pub by: Titler,
 }
 
+impl Title {
+    /// What a quickchat asked with `blocks` is called until a peer names it: their first line. Whoever
+    /// shows one it just asked, before reading it, titles it by this too.
+    pub fn of_a_question(blocks: &[conversations_contract::Block]) -> Option<Self> {
+        let text = blocks.iter().find_map(first_line_of)?;
+        Some(Title {
+            text,
+            by: Titler::Question,
+        })
+    }
+}
+
+fn first_line_of(block: &conversations_contract::Block) -> Option<String> {
+    let said = conversations_contract::plain_text(std::slice::from_ref(block));
+    let line = said.lines().map(str::trim).find(|line| !line.is_empty());
+    line.map(str::to_owned)
+}
+
 /// The block a quickchat was opened in and its time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Stamp {

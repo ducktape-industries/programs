@@ -83,7 +83,7 @@ pub(super) fn screen(
     let page = match chat.dm_peer() {
         Some(_) => {
             let face = design::face(peer, ladder.avatar_inline, theme).id("chat-room-avatar");
-            page.leading(design::goes_on(super::face_key(&room.id), face))
+            page.leading(design::face_goes_on(super::face_key(&room.id), face))
         }
         None => match caption(chat, room) {
             Some(caption) => page.caption(caption),

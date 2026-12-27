@@ -308,7 +308,7 @@ fn member_row(
         .aria_label(row.name.clone())
         .aria_description(description)
         .aria_selected(place.cursor)
-        .child(design::lead(design::goes_on(
+        .child(design::lead(design::face_goes_on(
             face_key(number),
             design::face(view.wearer(row), ladder.avatar, theme),
         )))

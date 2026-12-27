@@ -335,8 +335,7 @@ fn chip(
 ) -> AnyElement {
     let key = target.key();
     let id = format!("{key}/file/{}", file.id);
-    let attachment =
-        (file.read_as().cloned()).unwrap_or_else(|| attachments::on_its_way(&key, file));
+    let attachment = attachments::stands_as(&key, file);
     let narrow = chat.layout.narrow();
     let beside = match narrow {
         true => design::space::SM * 5.,
@@ -403,16 +402,38 @@ fn chip(
 pub(crate) fn tool(
     chat: &Conversation,
     target: &Target,
+    draft: &Draft,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Option<AnyElement> {
     if !chat.offers_voices(target) {
         return None;
     }
-    let begins = begins(chat, target, cx);
-    let (key, name) = (target.key(), words::SAY_A_VOICE);
-    let tool = crate::composer::tool_control(&key, "voice", "mic", name, begins, theme);
+    let (glyph, name, press) = match draft.awaits_the_microphone() {
+        true => {
+            let turning = awaited(design::text::BODY, theme).into_any_element();
+            (
+                turning,
+                words::AWAITING_MICROPHONE,
+                Some(takes_back(target, cx)),
+            )
+        }
+        false => {
+            let glyph = design::icon("mic", design::text::BODY).into_any_element();
+            (glyph, words::SAY_A_VOICE, begins(chat, target, cx))
+        }
+    };
+    let tool = crate::composer::tool_control(&target.key(), "voice", glyph, name, press, theme);
     Some(tool.into_any_element())
+}
+
+pub(crate) fn awaited(side: Rems, theme: &Theme) -> Stateful<Div> {
+    design::spinner_sized("opening", words::AWAITING_MICROPHONE, side, theme.muted)
+}
+
+pub(crate) fn takes_back(target: &Target, cx: &mut Context<Conversation>) -> Click {
+    let key = target.key();
+    Box::new(cx.listener(move |chat, _: &ClickEvent, _, _| chat.unsay(&key)))
 }
 
 pub(crate) fn begins(
@@ -459,10 +480,9 @@ pub(crate) fn strip(
     let key = target.key();
     let tall = chat.layout.pixels(shape(ladder.touch).strip);
     let narrow = chat.layout.narrow();
-    let said = (draft.saying.as_ref())
-        .map(|saying| said(&key, saying, (tall, narrow), cx, (theme, ladder)));
-    let is_as_tall_as_its_words =
-        (draft.saying.as_ref()).is_some_and(|saying| narrow | saying.is_refused());
+    let saying = (draft.saying.as_ref()).filter(|_| !draft.awaits_the_microphone());
+    let said = saying.map(|saying| said(&key, saying, (tall, narrow), cx, (theme, ladder)));
+    let is_as_tall_as_its_words = saying.is_some_and(|saying| narrow | saying.is_refused());
     let a_chip_takes_its_place =
         said.is_none() && draft.attachments.iter().any(|file| file.voice.is_some());
     let stands = match said.is_some() {
@@ -556,18 +576,12 @@ fn said(
         discard: discard.into_any_element(),
         narrow,
     };
-    let (levels, goes) = match &saying.stage {
-        Stage::Opening => {
-            let words = div().min_w_0().child(words::AWAITING_MICROPHONE);
-            let line = div().flex_1().min_w_0().text_type(ladder.caption);
-            let line = line.text_color(theme.muted).id("opening").child(words);
-            let line = design::spinner_after(line, theme);
-            return strip.holds(vec![line.into_any_element()], None);
-        }
+    let levels: &[Bar] = match &saying.stage {
         Stage::Refused(refusal) => return refused(strip, key, refusal, cx, (theme, ladder)),
-        Stage::Recording(levels) => (levels, true),
-        Stage::Ending(levels) => (levels, false),
+        Stage::Recording(levels) | Stage::Ending(levels) => levels,
+        Stage::Opening => &[],
     };
+    let goes = matches!(saying.stage, Stage::Recording(_));
     let dot = div()
         .id("dot")
         .size(DOT)

@@ -1,5 +1,6 @@
 //! A conversation's title follows the program that names it: once conversations answers another
-//! one, the pane and the window show it; an answer that is the same draws nothing.
+//! one, the pane and the window show it; an answer that is the same draws nothing. The field names whom
+//! its embedder says the words go to in place of it.
 use super::*;
 use view::methods::HostTitle;
 
@@ -79,4 +80,30 @@ fn the_field_of_a_place_that_has_no_title_hints_at_a_message() {
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
     assert_eq!(hints(cx.root()), ["Message"]);
+}
+
+#[test]
+fn the_field_asks_for_a_message_to_whom_its_embedder_names_and_not_to_the_title() {
+    let (mut cx, ..) = opened();
+    let route = conversations::link::path(&Address::of(a_page()), None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    for (whom, hint) in [
+        (Some(""), ""),
+        (Some("tech"), "Message tech"),
+        (None, "Message Block of page 7"),
+    ] {
+        let given = conversations::frame::Given {
+            writes_to: whom.map(str::to_owned),
+            ..Default::default()
+        };
+        let framing = view::methods::Framing {
+            given: conversations::frame::encode(&given),
+            ..Default::default()
+        };
+        cx.host()
+            .stream::<view::methods::FramingGiven>()
+            .send(framing);
+        cx.run_until_parked();
+        assert_eq!(hints(cx.root()), [hint]);
+    }
 }

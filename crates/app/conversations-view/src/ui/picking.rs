@@ -376,20 +376,16 @@ fn tile(
             )
             .into_any_element()
     };
-    let content = match files.tile(file) {
-        Tile::Picture(picture) => pictured(None, Some(&picture)).map_or_else(
-            || named(file.name.clone(), false),
-            |(picture, _)| {
-                picture
-                    .size_full()
-                    .object_fit(ObjectFit::Cover)
-                    .into_any_element()
-            },
-        ),
-        Tile::Opening => div().into_any_element(),
-        Tile::Missing => named(words::FILE_MISSING.to_owned(), true),
-        Tile::Failed => named(words::FILE_FAILED.to_owned(), true),
-        Tile::Video(_) | Tile::NoPicture => named(file.name.clone(), false),
+    let picture = pictured(None, files.picture(file).as_ref());
+    let content = match (picture, files.tile(file)) {
+        (Some((picture, _)), _) => picture
+            .size_full()
+            .object_fit(ObjectFit::Cover)
+            .into_any_element(),
+        (None, Tile::Opening) => div().into_any_element(),
+        (None, Tile::Missing) => named(words::FILE_MISSING.to_owned(), true),
+        (None, Tile::Failed) => named(words::FILE_FAILED.to_owned(), true),
+        (None, Tile::Video(_) | Tile::NoPicture) => named(file.name.clone(), false),
     };
     let heard = words::with_state(&file.name, files.tile(file).said().as_deref());
     let mark = is_taken.then(|| {

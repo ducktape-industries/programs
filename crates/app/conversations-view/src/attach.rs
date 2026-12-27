@@ -15,7 +15,9 @@ use conversations_contract::Block;
 use conversations_contract::message::Attachment;
 use files_contract::{BlobId, Change, Content};
 use futures::StreamExt;
-use view::file_preview::{Preview, Shows, of_type};
+use view::file_preview::{Preview, Shows, drawn_format, of_type};
+use view::picture::picture_size;
+use view::pictures::blob_get_id;
 use view::prelude::*;
 
 use crate::composer::attachments::Kept;
@@ -33,6 +35,15 @@ pub(crate) struct Shown {
     pub(crate) voice: Option<Voice>,
     /// Its bytes are a sealed folder's, opened by a key only its own meta has.
     pub(crate) sealed: bool,
+}
+
+/// What a message's picture is drawn from: the blobs its file is in, over the photo this device sent
+/// for as long as its post is on its way.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Drawing {
+    pub(crate) photo: Option<Arc<Image>>,
+    pub(crate) blobs: Option<Vec<String>>,
+    pub(crate) size: (u32, u32),
 }
 
 pub(crate) fn files_of(blocks: &[Block]) -> Vec<Attachment> {
@@ -122,10 +133,9 @@ pub(crate) enum Unread {
     Reading,
 }
 
-// What a tile of a message's gallery shows.
+// What a tile of a message's gallery shows of a file it draws no picture of.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Tile {
-    Picture(Picture),
     Video(VideoFile),
     Opening,
     Missing,
@@ -139,7 +149,7 @@ impl Tile {
             Self::Opening => Some(words::OPENING),
             Self::Missing => Some(words::FILE_MISSING),
             Self::Failed => Some(words::FILE_FAILED),
-            Self::Picture(_) | Self::Video(_) | Self::NoPicture => None,
+            Self::Video(_) | Self::NoPicture => None,
         }
     }
 }
@@ -660,16 +670,7 @@ impl Conversation {
             }
             .await;
             let _ = this.update(cx, |chat, cx| {
-                if let (Ok(snapshot), Some(voice)) = (&landed, Voice::in_meta(&selected.meta)) {
-                    let shown = Shown {
-                        chunks: Some(chunks(&selected.chunks)),
-                        voice: Some(voice),
-                        ..Shown::default()
-                    };
-                    let key = (path.clone(), *snapshot);
-                    chat.files_mut().shown.insert(key, shown);
-                }
-                chat.committed(&on, id, path, landed, cx);
+                chat.committed(&on, id, path, &selected, landed, cx);
             });
         })
         .detach();
@@ -680,12 +681,15 @@ impl Conversation {
         target: &Target,
         id: u64,
         path: String,
+        put: &Selected,
         landed: Result<[u8; 32], String>,
         cx: &mut Context<Self>,
     ) {
+        let shows = self.files().shows.unwrap_or_default();
         let mut draft = self.drafts.get_mut(&target.key());
         let file = draft.as_mut().and_then(|draft| draft.file_mut(id));
         let mut read_already = None;
+        let mut put_here = None;
         let left: Option<(String, [u8; 32])> = match file {
             Some(file) if !matches!(file.upload, Upload::Committing) => return,
             Some(file) => {
@@ -703,6 +707,9 @@ impl Conversation {
                     Err(why) => Upload::Failed(why),
                 };
                 tells_it_did_not_go_up(file, cx);
+                put_here = (file.landed())
+                    .zip(put_from_here(file, put, shows))
+                    .map(|(landed, shown)| (key_of(landed), shown));
                 read_already = (file.again.as_ref())
                     .zip(file.landed())
                     .map(|(again, landed)| (key_of(again), landed.clone()));
@@ -716,6 +723,9 @@ impl Conversation {
             None => landed.ok().map(|snapshot| (path, snapshot)),
         };
         drop(draft);
+        if let Some((landed, shown)) = put_here {
+            (self.files_held()).update(cx, |files, cx| files.put_here(landed, shown, cx));
+        }
         if let Some((again, landed)) = read_already {
             (self.files_held()).update(cx, |files, cx| files.reads_as(&again, landed, cx));
         }
@@ -778,6 +788,37 @@ impl Conversation {
             return Vec::new();
         };
         files_of(&message.blocks)
+    }
+
+    /// What `known` says of the file a post still on its way from here shows as `file`.
+    pub(crate) fn sent_from_here<T>(
+        &self,
+        file: &Attachment,
+        known: impl Fn(&Attaching) -> Option<T>,
+    ) -> Option<T> {
+        self.drafts.values().find_map(|draft| {
+            draft.waiting.iter().find_map(|post| {
+                let key = post.target.key();
+                let mut files = post.files.iter();
+                let its = files.find(|its| attachments::stands_as(&key, its) == *file)?;
+                known(its)
+            })
+        })
+    }
+
+    pub(crate) fn drawing(&self, file: &Attachment) -> Option<Drawing> {
+        let photo = self.sent_from_here(file, |its| its.photo.clone());
+        let kept = self.files().picture(file);
+        let size = match (&kept, &photo) {
+            (Some(kept), _) => kept.size,
+            (None, Some(photo)) => picture_size(photo.bytes())?,
+            (None, None) => return None,
+        };
+        Some(Drawing {
+            photo,
+            blobs: kept.map(|kept| kept.blobs),
+            size,
+        })
     }
 
     pub(crate) fn message_id_at(&self, pane: Pane, seq: u64) -> Option<String> {
@@ -996,13 +1037,11 @@ async fn read_attachment(
         Preview::Picture => view::pictures::picture_in_chunks(&host, &blobs, shows).await?,
         _ => None,
     };
-    let snippet = matches!(preview, Preview::Text | Preview::Spec | Preview::Schema);
-    let text = match (snippet, blobs.first()) {
+    let text = match (shows_its_text(preview), blobs.first()) {
         (true, Some(first)) => crate::snippets::text(&blob(&host, first).await?),
         _ => None,
     };
-    let zipped = file.name.to_ascii_lowercase().ends_with(".zip");
-    let site = match zipped {
+    let site = match is_zipped(&file.name) {
         true => holds_a_site(&host, &id, size).await.unwrap_or(false),
         false => false,
     };
@@ -1014,6 +1053,38 @@ async fn read_attachment(
         voice,
         sealed,
     })
+}
+
+/// What a read of a file this device put up would find, where the put itself tells all of it: a
+/// text's first lines, the site in a zip and a picture whose photo is not here are read.
+fn put_from_here(file: &Attaching, put: &Selected, shows: Shows) -> Option<Shown> {
+    let preview = of_type(&file.content_type, &file.name, shows);
+    let picture = match preview {
+        Preview::Picture => {
+            let photo = file.photo.as_ref()?.bytes();
+            drawn_format(photo, shows)?;
+            Some(Picture {
+                blobs: put.chunks.iter().map(blob_get_id).collect(),
+                size: picture_size(photo)?,
+            })
+        }
+        _ => None,
+    };
+    let is_still_read = shows_its_text(preview) || is_zipped(&file.name);
+    (!is_still_read).then(|| Shown {
+        chunks: Some(chunks(&put.chunks)),
+        picture,
+        voice: Voice::in_meta(&put.meta),
+        ..Shown::default()
+    })
+}
+
+fn shows_its_text(preview: Preview) -> bool {
+    matches!(preview, Preview::Text | Preview::Spec | Preview::Schema)
+}
+
+fn is_zipped(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".zip")
 }
 
 fn chunks(blobs: &[BlobId]) -> Vec<[u8; 32]> {

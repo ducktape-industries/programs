@@ -427,19 +427,31 @@ pub fn carried(name: impl Into<String>) -> Motion {
     }
 }
 
-pub fn goes_on(name: impl Into<String>, what: impl IntoElement) -> Div {
-    let name = name.into();
+/// A line of words that goes from the row it names to the page that opens, cut short in either
+/// where there is no room for it.
+pub fn goes_on(name: impl Into<String>, words: impl IntoElement) -> Div {
+    let words = goes_by(name.into(), true).min_w_0().child(words);
+    div().flex().min_w_0().child(words)
+}
+
+/// A face that goes there. What moves is cut to its box on the way, so the box is the face's own
+/// even in a [`super::lead`], which is narrower than a face under a finger.
+pub fn face_goes_on(name: impl Into<String>, face: impl IntoElement) -> Div {
+    let face = goes_by(name.into(), false).flex_none().child(face);
+    div().flex().min_w_0().child(face)
+}
+
+fn goes_by(name: String, line: bool) -> Stateful<Div> {
     let motion = Motion {
         moves: Some(Moves {
             timing: CHANGE,
             name: Some(name.clone()),
-            line: true,
+            line,
             ..Default::default()
         }),
         ..Default::default()
     };
-    let what = div().id(name).min_w_0().motion(motion).child(what);
-    div().flex().min_w_0().child(what)
+    div().id(name).motion(motion)
 }
 
 pub fn appears_in_turn(turn: Option<usize>, rests: Motion) -> Motion {

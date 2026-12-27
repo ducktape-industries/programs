@@ -152,6 +152,8 @@ pub struct Conversation {
     pub(crate) tells: bool,
     #[serde(skip)]
     pub(crate) said_alone: bool,
+    #[serde(skip)]
+    pub(crate) writes_to: Option<String>,
     pub(crate) menu: Option<Menu>,
     // the reaction whose choosers `Mode::Reactors` names
     #[serde(default)]
@@ -327,10 +329,13 @@ impl Drawn {
         self.list.is_some() && event.count == self.keys.len()
     }
 
+    pub(crate) fn in_sight(&self) -> &[String] {
+        self.keys.get(self.shown.clone()).unwrap_or_default()
+    }
+
     /// Shows the row `key`, a message a link in these rows named.
     pub(crate) fn brings_to(&mut self, message: u64, key: String) {
-        let seen = self.keys.get(self.shown.clone()).unwrap_or_default();
-        let is_seen_under_another = seen.iter().skip(1).any(|row| *row == key);
+        let is_seen_under_another = (self.in_sight().iter().skip(1)).any(|row| *row == key);
         if !is_seen_under_another {
             self.opened_on = Some(message);
         }
@@ -603,6 +608,9 @@ pub struct Room {
     pub(crate) older_failed: Option<String>,
     #[serde(skip)]
     pub(crate) newer: Option<view::Task<()>>,
+    /// The rows around a message a link names are being read, the reader still among those held.
+    #[serde(skip)]
+    pub(crate) lands: Option<view::Task<()>>,
     #[serde(skip)]
     pub(crate) read_to: u64,
     /// opened around a landing seq: the window may not reach the head

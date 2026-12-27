@@ -443,6 +443,7 @@ impl Conversation {
                 .then(|| self.delivery_for(&message.id, message.thread))
                 .flatten();
             message.failed = delivery.as_ref().is_some_and(|post| post.stopped());
+            message.sent_at = delivery.as_ref().and_then(|post| post.sent_at);
             message.is_sent = delivery.is_some_and(|post| post.counts_as_sent());
             message.opened_on = drawn.opened_on == Some(row.seq);
         }

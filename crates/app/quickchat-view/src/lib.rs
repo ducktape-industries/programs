@@ -34,6 +34,14 @@ pub(crate) struct Shown {
 }
 
 impl Shown {
+    fn of(row: QuickchatRow) -> Self {
+        Shown {
+            id: row.id,
+            agent: row.agent,
+            named: row.title.map(|title| title.text),
+        }
+    }
+
     fn title(&self) -> &str {
         self.named
             .as_deref()
@@ -240,15 +248,29 @@ impl Quickchats {
     }
 
     fn open(&mut self, quickchat: Option<u64>, cx: &mut Context<Self>) {
+        let listed = quickchat.and_then(|id| self.listed_as(id));
+        self.open_as(quickchat, listed, cx);
+    }
+
+    /// Opens a quickchat under what is `known` of it here, while it is read as it stands now.
+    fn open_as(&mut self, quickchat: Option<u64>, known: Option<Shown>, cx: &mut Context<Self>) {
         if self.opened != quickchat {
             self.opened = quickchat;
             self.rename = None;
             self.told = None;
             self.choosing = false;
-            self.quickchat = Reread::default();
+            self.quickchat = match known {
+                Some(known) => Loadable::Ready(Some(known)).into(),
+                None => Reread::default(),
+            };
             self.reread(cx);
         }
         cx.notify();
+    }
+
+    fn listed_as(&self, quickchat: u64) -> Option<Shown> {
+        let mut rows = self.listed.as_ref()?.rows().iter();
+        rows.find(|row| row.id == quickchat).cloned().map(Shown::of)
     }
 
     fn leave(&mut self, cx: &mut Context<Self>) {
@@ -344,8 +366,8 @@ impl Quickchats {
         if self.asking().sending() {
             return;
         }
-        let landed = Self::landed(account);
-        if self.asking().question().is_some() {
+        if let Some(agent) = self.agent_asked() {
+            let landed = Self::landed(account, agent);
             return quickchat_ask::again(self, Self::asking_of(account), landed, cx);
         }
         let text = self.draft.text().trim().to_owned();
@@ -353,31 +375,53 @@ impl Quickchats {
             return;
         };
         self.asking.entry(account).or_default();
+        let landed = Self::landed(account, agent);
         quickchat_ask::ask(self, Self::asking_of(account), agent, text, landed, cx);
     }
 
     fn look(&mut self, cx: &mut Context<Self>) {
-        if let Some(account) = self.account {
-            quickchat_ask::look(self, Self::asking_of(account), Self::landed(account), cx);
+        if let Some((account, agent)) = self.account.zip(self.agent_asked()) {
+            let landed = Self::landed(account, agent);
+            quickchat_ask::look(self, Self::asking_of(account), landed, cx);
         }
+    }
+
+    fn agent_asked(&self) -> Option<u64> {
+        self.asking().question().map(|question| question.agent)
     }
 
     fn asking_of(account: u64) -> impl Fn(&mut Self) -> Option<&mut Asking> + 'static {
         move |view| view.asking.get_mut(&account)
     }
 
-    fn landed(account: u64) -> impl FnOnce(&mut Self, &str, Asked, &mut Context<Self>) + 'static {
-        move |view, text, asked, cx| view.asked(account, text, asked, cx)
+    fn landed(
+        account: u64,
+        agent: u64,
+    ) -> impl FnOnce(&mut Self, &str, Asked, &mut Context<Self>) + 'static {
+        move |view, text, asked, cx| view.asked((account, agent), text, asked, cx)
     }
 
-    fn asked(&mut self, account: u64, text: &str, asked: Asked, cx: &mut Context<Self>) {
+    fn asked(
+        &mut self,
+        (account, agent): (u64, u64),
+        text: &str,
+        asked: Asked,
+        cx: &mut Context<Self>,
+    ) {
         let asker_is_here = self.whose.account() == Some(account);
         match asked {
             Asked::Opened(quickchat) => {
                 self.posted(account, text);
                 if asker_is_here && self.opened.is_none() {
                     self.results.say(words::SENT);
-                    self.open(Some(quickchat), cx);
+                    let question = conversations_contract::parse_message(text);
+                    let title = quickchat_contract::Title::of_a_question(&question);
+                    let known = Shown {
+                        id: quickchat,
+                        agent,
+                        named: title.map(|title| title.text),
+                    };
+                    self.open_as(Some(quickchat), Some(known), cx);
                 }
             }
             Asked::Refused(why) if asker_is_here && self.opened.is_some() => {
@@ -532,13 +576,17 @@ impl Quickchats {
     }
 
     /// Who answers here: nothing while its name is being read, and its number once no name comes.
-    fn agent(&self, agent: u64) -> String {
+    fn answers(&self, agent: u64) -> Option<String> {
         let names = self.accounts.names();
         let is_coming = matches!(names.read(agent), Read::Coming);
-        match is_coming && self.accounts.refused().is_none() {
-            true => String::new(),
-            false => words::agent(agent, names.name(&Principal::Account(agent))),
-        }
+        let is_awaited = is_coming && self.accounts.refused().is_none();
+        let name = || names.name(&Principal::Account(agent)).map(str::to_owned);
+        (!is_awaited).then(|| name().unwrap_or_else(|| words::account(agent)))
+    }
+
+    fn agent(&self, agent: u64) -> String {
+        let name = self.answers(agent);
+        name.as_deref().map(words::with).unwrap_or_default()
     }
 }
 
@@ -549,9 +597,5 @@ async fn read_quickchat(host: Host, opened: Option<u64>) -> Result<Option<Shown>
     let row = host
         .query(quickchat_contract::ask::Quickchat { quickchat })
         .await?;
-    Ok(row.map(|row| Shown {
-        id: row.id,
-        agent: row.agent,
-        named: row.title.map(|title| title.text),
-    }))
+    Ok(row.map(Shown::of))
 }

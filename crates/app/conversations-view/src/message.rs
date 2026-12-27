@@ -73,6 +73,8 @@ pub struct ChatMessage {
     pub joined: bool,
     pub failed: bool,
     pub is_sent: bool,
+    /// The chain's time as it was sent from here, till its block gives it its own.
+    pub sent_at: Option<u64>,
     pub unlisted: Option<Unlisted>,
     /// The network holds it sealed, or it is on its way there sealed.
     pub sealed: bool,
@@ -264,6 +266,7 @@ pub fn chat_message(
         joined: is_joined,
         failed: false,
         is_sent: false,
+        sent_at: None,
         unlisted: None,
         sealed: false,
         just_sealed: false,
@@ -318,6 +321,17 @@ fn notice_said(notice: &Notice, names: &Names) -> String {
         "" => notice.status.word().to_owned(),
         said => said.to_owned(),
     }
+}
+
+/// What a notice says under `title`, which may be its subject already.
+pub(crate) fn notice_under(title: Option<&str>, notice: &Notice, names: &Names) -> Option<String> {
+    let after = span_text(&after_the_subject(notice), names);
+    let said = match title == Some(notice.subject.as_str()) {
+        true => after,
+        false => notice.subject.clone() + &after,
+    };
+    let said = said.trim_start_matches([' ', '—', '·']);
+    (!said.is_empty()).then(|| said.to_owned())
 }
 
 fn after_the_subject(notice: &Notice) -> Vec<Span> {
@@ -443,7 +457,8 @@ pub struct Around {
 /// above ([`ChatMessage::goes_on`]), and `lay` says what parts the two.
 /// A row whose day differs from the row above it (or that has none above) opens its day. A pending
 /// row carries no time and is of `today`, as it is once served, so its day stands from the moment it
-/// is sent; one whose delivery failed is of no day.
+/// is sent; one whose delivery failed is of no day. Its quiet is counted from when it was sent, so
+/// that its author's name stands over it from then on too.
 pub fn mark_message_groups(
     messages: &mut [ChatMessage],
     read: Option<&ReadTo>,
@@ -480,9 +495,8 @@ pub fn mark_message_groups(
                 || this.opened_on
                 || this.led.is_some()
                 || (lay.leaves_bare(this) && !this.goes_on(above))
-                || this
-                    .time
-                    .zip(above.time)
+                || (this.time.or(this.sent_at))
+                    .zip(above.time.or(above.sent_at))
                     .is_some_and(|(now, then)| now.saturating_sub(then) > GROUP_GAP_MS)
         });
         let parting = opens.then(|| lay.parts(above, this));

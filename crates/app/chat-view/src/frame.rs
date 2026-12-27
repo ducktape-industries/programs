@@ -182,6 +182,7 @@ impl Chat {
             root_row: (room.filter(|room| root.is_some() && room.thread == root))
                 .map_or_else(Vec::new, |room| room.thread_root.clone()),
             in_a_card: self.inline,
+            writes_to: None,
             followed_beside: (room.filter(|room| root.is_none() && room.thread_followed))
                 .and_then(|_| self.thread_beside()),
             topics: (root.is_none()).then(|| self.topics(cx)).flatten(),

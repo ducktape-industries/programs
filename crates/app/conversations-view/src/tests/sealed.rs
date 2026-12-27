@@ -480,6 +480,7 @@ fn a_jump_to_the_newest_from_far_back_never_says_the_conversation_is_just_beginn
         dm_opens(&mut cx, Some(5));
         assert!(cx.has_text(intro), "{:?}", cx.texts());
         assert!(cx.has_text(&words_of(5)), "{:?}", cx.texts());
+        super::threads::list_shows(&mut cx, 0..1);
         cx.host().never::<FrameAsk>();
         cx.simulate_click("chat-jump-latest-button");
         cx.run_until_parked();

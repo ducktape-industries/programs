@@ -1061,7 +1061,7 @@ fn replies_held(view: &Entity<Conversation>) -> Vec<u64> {
     })
 }
 
-fn rows_held(view: &Entity<Conversation>, pane: Pane) -> Vec<u64> {
+pub(super) fn rows_held(view: &Entity<Conversation>, pane: Pane) -> Vec<u64> {
     let Pane::Timeline = pane else {
         return replies_held(view);
     };

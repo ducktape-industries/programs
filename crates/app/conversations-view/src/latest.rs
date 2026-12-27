@@ -13,13 +13,20 @@ impl Conversation {
         match pane {
             Pane::Timeline => {
                 let is_a_room = !self.linear() && self.inline_post().is_none();
-                is_a_room && (room.landed || !room.at_tail)
+                let is_laid = !room.landed || !self.timeline_drawn.borrow().shown.is_empty();
+                let is_away = !room.at_tail || self.shows_whole_and_goes_on();
+                is_a_room && is_laid && is_away
             }
             Pane::Thread(root) => room.threads.get(root).is_some_and(|thread| {
                 let is_away = thread.has_newer || thread.scroll == ThreadScroll::Reading;
                 thread.replies.ready().is_some() && is_away
             }),
         }
+    }
+
+    // A list as tall as its rows scrolls none of them, and so reads no newer ones by itself.
+    fn shows_whole_and_goes_on(&self) -> bool {
+        self.laid_out_whole(Pane::Timeline) && self.is_known_to_be_short()
     }
 
     pub(crate) fn latest_at(&self, place: Pane) -> Option<Pane> {

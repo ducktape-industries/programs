@@ -152,7 +152,7 @@ fn head(
         .gap(space::LG)
         .p(space::BLOCK)
         .pb(space::LG)
-        .child(design::goes_on(
+        .child(design::face_goes_on(
             face_key(face.number),
             design::face(view.wearer(face), ladder.avatar_detail, theme),
         ))

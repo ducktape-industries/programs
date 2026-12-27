@@ -99,6 +99,13 @@ fn swipes_back(cx: &mut TestAppContext) {
     }
 }
 
+/// The name what stands at `key` moves under.
+fn goes_by(cx: &TestAppContext, key: &str) -> Option<String> {
+    cx.find(key)?;
+    let moves = cx.interactivity(key).motion.as_ref()?.moves.as_ref();
+    moves?.name.clone()
+}
+
 fn is_whole(cx: &TestAppContext) -> bool {
     cx.find("chat-gallery/image").is_some()
 }
@@ -159,13 +166,7 @@ fn a_press_on_a_staged_picture_opens_it_whole_and_closing_leaves_the_draft_as_it
 #[test]
 fn a_staged_picture_opens_out_of_its_place_and_goes_back_into_it() {
     const WHOLE: &str = "chat-gallery/image";
-    let names = |cx: &TestAppContext, keys: [&str; 3]| {
-        keys.map(|key| {
-            cx.find(key)?;
-            let moves = cx.interactivity(key).motion.as_ref()?.moves.as_ref();
-            moves?.name.clone()
-        })
-    };
+    let names = |cx: &TestAppContext, keys: [&str; 3]| keys.map(|key| goes_by(cx, key));
     for touch in [false, true] {
         let (mut cx, view) = on(touch);
         let staged = stages(&mut cx, &view, &under(&view, None), &["one.png", "two.png"]);
@@ -190,6 +191,33 @@ fn a_staged_picture_opens_out_of_its_place_and_goes_back_into_it() {
         }
         cx.run_until_parked();
         assert_eq!(names(&cx, keys), rests);
+    }
+}
+
+#[test]
+fn a_picture_taken_out_from_between_two_moves_neither() {
+    for touch in [false, true] {
+        let (mut cx, view) = on(touch);
+        let target = under(&view, None);
+        let staged = stages(
+            &mut cx,
+            &view,
+            &target,
+            &["one.png", "two.png", "three.png"],
+        );
+        let photos = staged.iter().map(|chip| format!("{chip}/photo"));
+        let photos: Vec<_> = photos.collect();
+        let rests = [0, 2].map(|at: usize| goes_by(&cx, &photos[at]));
+        assert!(rests.iter().all(Option::is_some));
+
+        cx.simulate_click(&format!("{}/remove", staged[1]));
+        cx.run_until_parked();
+        assert_eq!(
+            chips(&view, &target),
+            [staged[0].clone(), staged[2].clone()]
+        );
+        assert!(goes_by(&cx, &photos[1]).is_none());
+        assert_eq!([0, 2].map(|at: usize| goes_by(&cx, &photos[at])), rests);
     }
 }
 

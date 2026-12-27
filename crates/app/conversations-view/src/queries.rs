@@ -383,6 +383,16 @@ pub(crate) async fn in_timeline(
     .await
 }
 
+pub(crate) const MESSAGE_UNAVAILABLE: &str = "message_unavailable";
+
+pub(crate) fn message_unavailable() -> Error {
+    let why = says!(
+        "The linked message is unavailable.",
+        "연결된 메시지를 볼 수 없습니다."
+    );
+    Error::new(MESSAGE_UNAVAILABLE, why)
+}
+
 // The `limit` rows around `seq`, which is one of them.
 pub(crate) async fn landing(
     host: Host,
@@ -396,13 +406,7 @@ pub(crate) async fn landing(
     let rows = once(host, rows, held).await?.rows;
     let present = rows.iter().any(|row| row.seq == seq);
     if !present {
-        return Err(Error::new(
-            "message_unavailable",
-            says!(
-                "The linked message is unavailable.",
-                "연결된 메시지를 볼 수 없습니다."
-            ),
-        ));
+        return Err(message_unavailable());
     }
     Ok(rows)
 }

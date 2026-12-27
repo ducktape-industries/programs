@@ -1384,7 +1384,7 @@ fn a_thread_below_its_message_leaves_its_root_to_the_row_above_it() {
     assert_eq!(roots_drawn, 1, "the timeline draws the root once");
 }
 
-fn landed_told(asking: &FrameAsking) -> Option<Landed> {
+pub(super) fn landed_told(asking: &FrameAsking) -> Option<Landed> {
     let landed = asking.kind == LANDED;
     landed.then(|| borsh::from_slice(&asking.body).expect("a landed decodes"))
 }

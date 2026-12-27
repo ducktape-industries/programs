@@ -391,7 +391,7 @@ fn dm_row(
         .when(unread, |tail| tail.child(dot(&id, theme)));
     let room = &info.channel.id;
     let face = design::face(with.face, ladder.avatar, theme);
-    let face = design::goes_on(super::face_key(room), face);
+    let face = design::face_goes_on(super::face_key(room), face);
     let heard = crate::heard::row(chat, info, with.spoken);
     row(chat, &id, heard, room, cx, theme, ladder)
         .when(agent, |row| row.aria_description(words::AGENT))

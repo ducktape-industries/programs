@@ -10,7 +10,7 @@ use view::prelude::*;
 use view::{Entity, EntityMut};
 
 use super::{FileKey, Located, Picture, Place, Shown, Tile, Unread, Watching, chunks, key_of};
-use crate::composer::attachments::Kept;
+use crate::composer::attachments::{Kept, is_on_its_way};
 use crate::voice::{Heard, Listening};
 use crate::{Conversation, words};
 
@@ -97,6 +97,13 @@ impl Files {
         })
     }
 
+    /// A file this device put up is read by that: `shown` is all a read of it would find.
+    pub(crate) fn put_here(&mut self, landed: FileKey, shown: Shown, cx: &mut Context<Self>) {
+        self.shown.insert(landed, shown);
+        cx.emit(Landed);
+        cx.notify();
+    }
+
     /// What was read of `again` stands for the file its bytes landed as, which reads the rest itself
     /// where that read has not ended.
     pub(crate) fn reads_as(&mut self, again: &FileKey, landed: Attachment, cx: &mut Context<Self>) {
@@ -133,9 +140,6 @@ impl Files {
     }
 
     pub(crate) fn tile(&self, file: &Attachment) -> Tile {
-        if let Some(picture) = self.picture(file) {
-            return Tile::Picture(picture);
-        }
         if let Some(poster) = self.poster(file, Place::Card) {
             return Tile::Video(poster.file);
         }
@@ -143,6 +147,7 @@ impl Files {
             (Some(Unread::Absent), _) => Tile::Missing,
             (Some(Unread::Failed), _) => Tile::Failed,
             (Some(Unread::Reading), _) => Tile::Opening,
+            (None, None) if is_on_its_way(file) => Tile::NoPicture,
             (None, None) => Tile::Opening,
             (None, Some(_)) => Tile::NoPicture,
         }

@@ -532,7 +532,8 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     if takes_files {
         let attach = attaches(editable, &handle, cx);
         let theme = cx.global::<Theme>();
-        let control = tool_control(key, "attach", "paperclip", words::ATTACH, attach, theme);
+        let clip = design::icon("paperclip", design::text::BODY);
+        let control = tool_control(key, "attach", clip, words::ATTACH, attach, theme);
         controls = controls.child(control);
     }
     controls = controls.children(pieces.tools);
@@ -752,7 +753,7 @@ pub(crate) fn dropped<V: 'static>(
 pub(crate) fn tool_control(
     key: &str,
     tag: &str,
-    glyph: &str,
+    glyph: impl IntoElement,
     label: Words,
     on_click: Option<Click>,
     theme: &Theme,
@@ -768,7 +769,7 @@ pub(crate) fn tool_control(
         .justify_center()
         .size(design::size::CONTROL)
         .text_color(theme.muted)
-        .child(design::icon(glyph, design::text::BODY));
+        .child(glyph);
     if let Some(on_click) = on_click {
         control = control
             .hover(move |style| style.bg(theme.surface_raised).text_color(theme.foreground))
@@ -797,7 +798,6 @@ pub(crate) fn chips<V: 'static>(
     let theme = *cx.global::<Theme>();
     let editor_id = super::draft::editor_id(key);
     let presses = presses(editable, &editor_id, handle, cx);
-    let mut at = 0;
     let chips = files.into_iter().map(|file| {
         if let Some(chip) = drawn.remove(&file.id) {
             return div().flex_none().child(chip).into_any_element();
@@ -815,8 +815,10 @@ pub(crate) fn chips<V: 'static>(
             true => {
                 let kept = file.read_as().and_then(pictures);
                 let photo = pictured(file.photo.as_ref(), kept.as_ref()).map(|(photo, _)| {
-                    let place = PicturePlace { files: key, at };
-                    at += 1;
+                    let place = PicturePlace {
+                        files: key,
+                        which: file.id,
+                    };
                     (photo, place.holds(seen), sees(file.id, handle, cx))
                 });
                 chip.picture(draft.went.before(file, cx), photo)

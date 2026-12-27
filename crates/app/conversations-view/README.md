@@ -114,7 +114,9 @@ reply, a screenful before it (`RepliesBetween`) and one after (`RepliesFrom`), a
 ones as its reader goes down, so an old reply opens as fast in a thread of thousands. Until it is
 read to its newest it offers Latest and draws no reply that comes meanwhile, and the reader's own
 reply takes it there. Latest goes to the newest rows, of a room or a thread, once they are read:
-until then, and where they cannot be, the reader stays at the row they read. The room's Latest and a
+until then, and where they cannot be, the reader stays at the row they read. A room entered at a
+message offers it once its list has said where it stands, so none flashes where the newest is in sight
+already. The room's Latest and a
 thread's never stand on each other: while the last row in sight holds an open thread its reader
 stands away from the newest of, one Latest stands, at the foot of the room, and goes to that
 thread's newest first, bringing the thread's foot into the room (`latest.rs`). In place of Latest it
@@ -151,8 +153,14 @@ delivered. Of several that come in one read the newest rises. Only the row that 
 never sideways; the rows above it are placed at once, as before, and one that left the screen has
 arrived. The card of a link it carries unfolds once the row stands.
 
-A post on its way stands under Today from the press, the day it is of once it lands; one whose delivery
-failed is of no day. A line that says who, over a message or among the rows an embedder supplies, is
+A post on its way stands from the press as the row it lands as, so that nothing moves when it does. It
+is under Today, the day it is of once it lands (one whose delivery failed is of no day), and its
+author's name stands over it where a quiet lies between it and the post above, counted from the
+chain's time as it was sent (`Waiting::sent_at`). Its files stand in their places: a picture is drawn
+from the device's own photo while it goes up, and its file is then drawn over that photo
+(`Conversation::drawing`), any other file is the card it lands as. None of them is read again once it
+is up, since the put tells what a read would (`put_from_here`), but for a text's first lines and the
+site in a zip. A line that says who, over a message or among the rows an embedder supplies, is
 unseen until every name in it is read (the view SDK's `Accounts::once_named`), since a name that came last would push aside
 what stood after it.
 
@@ -237,6 +245,10 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   or the conversation it left, where it stood. The host's own `host.visible` does not say this: a
   frame under a hidden box keeps the answer it had. An embedder that only covers a frame it still
   counts as open leaves this false, and the conversation stays live under the cover.
+- `Given { writes_to }`: whom the words written here go to, where the conversation is called something else (a
+  quickchat is called by its question and written to its agent). The field asks for a message to them, and for
+  nothing while the name is empty, which says the embedder is still reading it. Left out, the field names the
+  conversation by its title.
 - `Given { full_width: true, .. }`: the embedder gives words the whole width (Words at their whole
   width, below), on a phone or on a desktop.
 - `Given { topics: Some(Topics { open }), .. }`: the embedder shows the thread under `open` beside this room, which
@@ -472,7 +484,7 @@ stands unfolded until its chevron folds it, and opens the link wherever it is pr
 A bare link to a message on this network is drawn as the view SDK's link card, as any bare link
 is, titled by the name its place's program gives the place (conversations `PlaceLabel`: a page's
 block reads as its first line; followed while the card shows), captioned by the message's author and text as it reads now
-(`Quotes`), and opened, when its words are pressed, at the place's own link where the program gives one (a block opens its
+(`Quotes`), a notice, which no person wrote, by what it says beside that title, and opened, when its words are pressed, at the place's own link where the program gives one (a block opens its
 page at the block). A link that conversations mints itself, which is what Copy link gives, is its card
 alone, with nothing to unfold: the app frames no view in one of the same program (`links::unfolds`). A
 link of any other program unfolds. Unfolded it has no caption, since the message in it says who wrote it,
@@ -488,6 +500,13 @@ uses no host embed, so it draws the same on every host and on a phone. A page's 
 a block comment this way: conversations leaves an activity notice there with no subject and the
 comment's link, and nothing is copied into the row. A notice with no subject that links anything
 else draws as that link's card where embeds draw, and as its link where they don't.
+
+A link followed within the room that is open keeps the reader at their row, and the threads they
+opened open, until the rows around the message it names are read (`land_once_read`). Where that message
+cannot be read they stay there, and the room's notice says why. A room not read yet opens at its newest
+with that notice (`found_no_landing`): the place is there though the message is not. A card of one
+message has nothing else to show, so it says it in that message's place. A reply that is not there leaves
+its thread as it stands, with the same notice.
 
 A composer that quotes a message says who said it and what in the words that message is drawn in
 (`words_quoted`): a notice by its subject, never the address under it, a program's post by its line.
@@ -1104,10 +1123,11 @@ so its last row comes to rest over the field and not behind it.
 
 **A voice is said into the draft it was started in.** The microphone stands beside the paperclip; on a
 phone it takes the place of Send while there is nothing to send, and a press there answers for the
-draft as it is by then: one made on the frame before the words came sends them. A press opens it, and the strip under
-the text shows the level as it is heard, with a way to discard it and one to keep it. Until something is
-heard the strip says that it waits for the microphone: that may be the device, or the person who has
-not said yet whether it may be used. Kept, it is one
+draft as it is by then: one made on the frame before the words came sends them. A press opens it. Until it listens the
+button turns and is named as waiting for the microphone, and a press on it takes the wait back: that may
+be the device, or the person who has not said yet whether it may be used, and nothing moves under that
+question. Then the strip under
+the text shows the level as it is heard, with a way to discard it and one to keep it. Kept, it is one
 of the draft's files, drawn as the card it will be. A send while the microphone still listens keeps
 the voice and waits for it, so words and voice go in one post; if nothing was recorded the words
 stand in the draft as unsent, with Restore. One draft at a time holds the microphone. Leaving the conversation keeps what was

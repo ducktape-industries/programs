@@ -4,7 +4,7 @@
 use super::gallery::played;
 use crate::attach::gallery::PicturePlace;
 use crate::attach::line::{HIGH, wide};
-use crate::attach::{Place, Tile};
+use crate::attach::{Drawing, Place, Tile};
 use crate::copy_picture::Holder;
 use crate::ui::message::Whose;
 use crate::{Conversation, words};
@@ -100,16 +100,23 @@ fn tile(
             cx.notify();
         })
     };
-    let shows = chat.files().tile(file);
-    let is_picture = matches!(shows, Tile::Picture(_));
-    let heard = words::with_state(&words::open(&file.name), shows.said().as_deref());
+    let drawing = chat.drawing(file);
+    let is_picture = drawing.is_some();
+    let wide = wide(drawing.as_ref().map(|drawing| drawing.size));
+    let stands = chat.files().tile(file);
+    let state = stands.said().filter(|_| !is_picture);
+    let heard = words::with_state(&words::open(&file.name), state.as_deref());
+    let shown = match drawing {
+        Some(drawing) => pictured(chat, line, at, drawing, theme),
+        None => shown(line, at, stands, cx, theme, ladder),
+    };
     let tile = div()
         .id(line.tile(at))
         .when_some(super::link_to(chat, file), |tile, address| {
             tile.resource(address)
         })
         .flex_none()
-        .w(px(chat.files().wide_in_line(file)))
+        .w(px(wide))
         .h(px(HIGH))
         .flex()
         .items_center()
@@ -125,7 +132,7 @@ fn tile(
         .consumes_keys(["left", "right"])
         .when(!opens, |tile| tile.aria_busy(true))
         .when(opens, |tile| tile.consumes_click().on_click(open))
-        .child(shown(chat, line, at, shows, cx, theme, ladder));
+        .child(shown);
     match holder.filter(|_| chat.opens_over()) {
         Some(holder) => {
             let picture = (file.path.clone(), file.snapshot);
@@ -135,11 +142,28 @@ fn tile(
     }
 }
 
-fn shown(
+fn pictured(
     chat: &Conversation,
     line: &Line,
     at: usize,
-    shows: Tile,
+    drawing: Drawing,
+    theme: &Theme,
+) -> AnyElement {
+    let size = (wide(Some(drawing.size)), HIGH);
+    let name = line.files[at].name.clone();
+    let drawn = super::drawn(drawing, size, || ObjectFit::Cover, name, *theme);
+    let place = PicturePlace {
+        files: &line.id,
+        which: at as u64,
+    };
+    let key = format!("{}/picture", line.tile(at));
+    super::standing(chat, key, place, drawn, size, theme).into_any_element()
+}
+
+fn shown(
+    line: &Line,
+    at: usize,
+    stands: Tile,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -158,18 +182,7 @@ fn shown(
             .into_any_element()
     };
     let said = |status: String| named(div().child(status).into_any_element());
-    match shows {
-        Tile::Picture(picture) => {
-            let size = (wide(Some(picture.size)), HIGH);
-            let drawn = super::drawn(&picture, size, file.name.clone(), *theme);
-            let place = PicturePlace {
-                files: &line.id,
-                at,
-            };
-            let drawn = drawn.object_fit(ObjectFit::Cover);
-            super::standing(chat, format!("{key}/picture"), place, drawn, size, theme)
-                .into_any_element()
-        }
+    match stands {
         Tile::Video(poster) => {
             let video = (file.path.clone(), file.snapshot);
             let heard = cx.listener(move |chat: &mut Conversation, state: &MediaState, _, cx| {

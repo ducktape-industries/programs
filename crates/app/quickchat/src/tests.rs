@@ -355,6 +355,7 @@ fn an_asked_quickchat_takes_its_first_line_as_its_title_until_a_peer_names_it() 
     let tidy = vec![
         conversations::Block::Divider,
         said("\n  Tidy my desk  \nthe rest of it"),
+        said("duck://example-0a1b2c3d/@studio/sketch/7"),
     ];
     let asked = ask_with("ask-18-1", tidy);
     assert_eq!(
