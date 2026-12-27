@@ -130,7 +130,7 @@ impl Conversation {
     }
 
     pub(crate) fn may_quote(&self, pane: Pane, seq: u64) -> bool {
-        self.may_write() & self.is_quotable(pane, seq)
+        self.writes_here() & self.is_quotable(pane, seq)
     }
 
     pub(crate) fn quote_message(

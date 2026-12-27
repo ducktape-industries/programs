@@ -644,7 +644,14 @@ pub(crate) fn amended_lists(cx: &TestAppContext) -> Vec<(Vec<u64>, Vec<u64>)> {
         .collect()
 }
 
+pub(crate) fn in_a_pane(cx: &TestAppContext) {
+    cx.host()
+        .stream::<view::methods::FramingGiven>()
+        .hold(view::methods::Framing::default());
+}
+
 pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
+    in_a_pane(cx);
     cx.host().measure_text();
     cx.host()
         .handle::<Ask>(move |query| Ok(answer(&query, mode)));
@@ -1091,6 +1098,7 @@ fn an_unborn_repository_has_no_history_and_says_so_with_its_address() {
 #[test]
 fn a_refused_read_keeps_its_reason_and_offers_one_retry() {
     let mut cx = TestAppContext::new();
+    in_a_pane(&cx);
     cx.host()
         .handle::<Ask>(|_| Err(refusal("refused-object-not-held")));
     cx.host()
@@ -2355,6 +2363,9 @@ mod faces_tests;
 
 #[path = "ci_tests.rs"]
 mod ci_tests;
+
+#[path = "card_tests.rs"]
+mod card_tests;
 
 #[path = "link_tests.rs"]
 mod link_tests;

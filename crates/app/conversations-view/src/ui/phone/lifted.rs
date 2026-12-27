@@ -214,7 +214,7 @@ impl Conversation {
                 height: px(tall),
             },
         };
-        let room = match self.frame_layout {
+        let room = match self.laid_out_as() {
             FrameLayout::Flow => room.intersect(&window),
             FrameLayout::Fill | FrameLayout::Fit => room,
         };

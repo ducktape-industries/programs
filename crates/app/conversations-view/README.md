@@ -104,7 +104,8 @@ nothing: a guess would turn into the label before the reader's eyes.
 
 In a frame that flows in its embedder's page (`FrameLayout::Flow`, from a host at wire level 63), the
 view sets its rows out whole: every list is as tall as its rows (`ListFit::Whole`), none keeps a
-viewport of its own, and the page that holds the frame scrolls them. Older messages come from a
+viewport of its own, and the page that holds the frame scrolls them. Only the replies of the one message a card shows scroll
+in a box there, at most a third of the pane tall (`Tallest::AThirdOfThePane`). Older messages come from a
 Show older control above the first row, where a list that scrolls itself pages them in as its
 first row comes into view. A thread's replies are read the same way, back from the newest: a box
 that scrolls pages them in, and replies laid out whole, in such a frame or as rows of a comment
@@ -179,6 +180,7 @@ form a column that can shrink all the way down to the list: the pane's list is a
 until the body is full, then shrinks and scrolls inside it, and the composer, with the close
 button beside it, stays under it and in sight.
 The list follows its end and pages older rows in as a capped thread box's does.
+An `inline` conversation has no composer, so it stands at its rows and nothing else.
 While its messages are read such a frame holds the composer alone, with no placeholder shapes over it: how many there
 are is not known yet, and the composer goes down once, as they land, and never up. Until a view knows its room and
 its host has said how it is framed, its root stands at what it holds too (`fits_frame`), since a frame is drawn at its most
@@ -226,7 +228,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   time it frames a place (a task's conversation does). Where this reader last stood there is not
   restored, though it is still kept for a pane that opens the place; a route that names a message
   still lands on it. Left false, the frame enters as a room does: where the reader stood, else
-  the newest.
+  the newest. A card is no room: where a reader stands belongs to the pane that opens the place, so
+  an `inline` frame opens at its newest whatever this says and keeps nowhere it was scrolled to.
 - `Given { hidden: true, .. }`: the embedder keeps the frame in its tree out of sight. The view
   leaves its conversation (`sight.rs`): what it received stays, no question about it stands, a
   gallery closes and what plays stops. It draws nothing meanwhile: the host shows that last drawing
@@ -343,10 +346,20 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   is to come to anything the view asked for it (`Conversation::settle_card`): the thread, a picture, the
   cards of what it links or what links it, a web page. So what stands around it moves once, whichever
   read comes last; what can't be read holds nothing back, and a message that is gone says so.
+- A link in this view's own form is framed by the card itself, which frames every view alike and hands
+  only that it does (`view::Given::inline`). The view then gives itself what a program that shows one
+  message in a card gives it (`Given::a_cards_message`), and how it is laid out (`Conversation::laid_out_as`), a
+  message as tall as it is and a whole conversation at its newest within the card.
+- A card sets what it shows in from its sides, so an `inline` frame draws its rows out to its very edges
+  (`Conversation::flush`) and their words begin where the card's own do. The box its replies stand in ends
+  at that edge too, so their own words keep the room they have to its side.
 - The host cuts an `inline` frame off at the card's edge, and one whose embedder is itself shown in a card
   is cut off there with it: such an embedder says so (`Given { in_a_card: true, .. }`, as a task, a page and a
-  quickchat a link's card unfolds do) and its conversation stays whole. Nothing opens over the messages of
-  either (`Conversation::opens_over`). It draws no button that opens a menu or the emoji picker, and a press
+  quickchat a link's card unfolds do) and its conversation stays whole, `inline` too where that is all the
+  card shows (a task's, a chat room's), so that it stands at its newest. Nothing opens over the messages of
+  either (`Conversation::opens_over`). An `inline` one has no field to write in (`Conversation::writes_here`): it is
+  what the card is for, and a press on the card's title opens the place; a page's comments, which their reader
+  opened there, keep theirs. Neither draws a button that opens a menu or the emoji picker, and a press
   that would open one, or a face's card, or a picture whole, opens the message in its room. What needs
   no more room works in the card: a link, a reaction already there, 👍, saving, the replies, a fold, a
   proposal's answers.
@@ -447,9 +460,11 @@ A bare link to a message on this network is drawn as the view SDK's link card, a
 is, titled by the name its place's program gives the place (conversations `PlaceLabel`: a page's
 block reads as its first line; followed while the card shows), captioned by the message's author and text as it reads now
 (`Quotes`), and opened, when its words are pressed, at the place's own link where the program gives one (a block opens its
-page at the block). chat's and conversations' own links say in themselves which message they name. One of any other
+page at the block). Unfolded it has no caption, since the message in it says who wrote it, when and what,
+and it stands whole, as tall as the message drawn in a room: a long one is cut at its Show more, which opens
+the rest in place. chat's and conversations' own links say in themselves which message they name. One of any other
 program that ends in a number may name one too, as `task/7/136` does, and only that program can tell, so the view
-asks (`LinkedAt`) and the card stands empty until it hears; one that names no message is that link's own card.
+asks (`LinkedAt`) and the card stands empty and folded until it hears; one that names no message is that link's own card.
 
 A notice with no subject whose link names a message is a remark, drawn as a quote the way a
 reply quotes in chat: the place's name in a quote strip over the message's own blocks as they

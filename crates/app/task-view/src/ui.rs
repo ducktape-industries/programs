@@ -15,7 +15,7 @@ use crate::list::{Began, List};
 use crate::panes::{Details, Panes};
 use crate::sections::{Beside, CLOSED, Section};
 use crate::task_row::{self, Drawn};
-use crate::{Tasks, Word, day, detail, find, making, waits};
+use crate::{Tasks, Word, card, day, detail, find, making, waits};
 
 pub(crate) fn caption(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     div()
@@ -425,6 +425,12 @@ impl Render for Tasks {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = &window.ladder();
+        if !self.framing_heard {
+            return div().id("tasks-unframed").w_full().into_any_element();
+        }
+        if let Some(id) = self.shown().filter(|_| self.in_a_card) {
+            return card::card(self, id, ladder, &theme, cx);
+        }
         let panes = Panes::of(self);
         let beside = cx.measure(move |size| panes.beside(size.width));
         let list_beside = beside && panes.has_a_task();
@@ -490,5 +496,6 @@ impl Render for Tasks {
             .children(list_edge)
             .children(task_pane)
             .child(self.told.tells(told_at, told, cx))
+            .into_any_element()
     }
 }

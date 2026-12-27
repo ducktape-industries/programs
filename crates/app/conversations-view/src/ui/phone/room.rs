@@ -40,9 +40,10 @@ pub(super) fn screen(
             .children(lit(chat, pane, theme))
             .into_any_element();
     }
-    let post = Target::to(room, None);
-    let hint = chat.composer_hint(room);
-    let band = composer::band(chat, Pane::Timeline, post, &hint, cx, theme, ladder);
+    let band = (!chat.inline).then(|| {
+        let (post, hint) = (Target::to(room, None), chat.composer_hint(room));
+        composer::band(chat, Pane::Timeline, post, &hint, cx, theme, ladder)
+    });
     let under_way = crate::ui::strip::strip(chat, Pane::Timeline, cx, theme, ladder);
     let place = div()
         .id("chat-room-place")
@@ -54,7 +55,7 @@ pub(super) fn screen(
         .children(parts::above(chat, cx, theme, ladder))
         .child(timeline::list(Pane::Timeline, cx, theme, ladder))
         .children(under_way)
-        .child(band)
+        .children(band)
         .children(lit(chat, Pane::Timeline, theme))
         .into_any_element();
     if chat.framed {

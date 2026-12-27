@@ -227,4 +227,10 @@ impl Conversation {
     pub(crate) fn may_write(&self) -> bool {
         self.write_gate().is_none()
     }
+
+    /// Whether the reader writes messages here: what a card shows is there to read and has no field,
+    /// since a press on the card opens the place, which has one.
+    pub(crate) fn writes_here(&self) -> bool {
+        self.may_write() & !self.inline
+    }
 }

@@ -1,16 +1,19 @@
 //! A thread open below its message: its replies stand as tall as they are, at most seven tenths of
-//! the conversation's pane, until the reader drags its edge. Then a drag alone changes how tall they
-//! may stand: how tall they were drawn is only where one that shortens them begins. A composer stands
-//! at most the three tenths left, its text and staged files scrolling inside.
+//! the conversation's pane, a third of it where a card shows the one message, until the reader drags
+//! its edge. Then a drag alone changes how tall they may stand: how tall they were drawn is only
+//! where one that shortens them begins. A composer stands at most the three tenths left, its text and
+//! staged files scrolling inside.
 use std::collections::BTreeMap;
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
+use view::methods::FrameLayout;
 use view::prelude::*;
 
 use crate::{Conversation, Pane};
 
 const OPENS_AT_MOST_OF_THE_PANE: f32 = 0.7;
+const OPENS_AT_MOST_IN_A_CARD: f32 = 1. / 3.;
 const SHORTEST_DRAGGED: f32 = 96.;
 
 #[derive(Serialize, Deserialize, Default)]
@@ -22,19 +25,17 @@ pub(crate) struct ThreadsOpening {
 }
 
 impl ThreadsOpening {
-    pub(crate) fn tallest(&self, room: &str, root: u64) -> Tallest {
-        match at(&self.chosen, room, root) {
-            Some(chosen) => Tallest::Dragged(*chosen),
-            None => Tallest::MostOfThePane,
-        }
+    pub(crate) fn tallest(&self, room: &str, root: u64, opens: Tallest) -> Tallest {
+        let chosen = at(&self.chosen, room, root);
+        chosen.map_or(opens, |chosen| Tallest::Dragged(*chosen))
     }
 
     pub(crate) fn drawn(&mut self, room: &str, root: u64, top_to_foot: Range<f32>) {
         (self.drawn_at.entry(room.to_owned()).or_default()).insert(root, top_to_foot);
     }
 
-    pub(crate) fn drag(&mut self, room: &str, root: u64, dy: f32, pane: f32) {
-        let tallest = f32::from(self.tallest(room, root).of(px(pane)));
+    pub(crate) fn drag(&mut self, (room, root): (&str, u64), dy: f32, opens: Tallest, pane: f32) {
+        let tallest = f32::from(self.tallest(room, root, opens).of(px(pane)));
         let drawn = at(&self.drawn_at, room, root)
             .map_or(tallest, |top_to_foot| top_to_foot.end - top_to_foot.start);
         let shortens = dy < 0.;
@@ -64,6 +65,7 @@ fn at<'a, T>(
 pub(crate) enum Tallest {
     Dragged(f32),
     MostOfThePane,
+    AThirdOfThePane,
 }
 
 impl Tallest {
@@ -71,6 +73,7 @@ impl Tallest {
         match self {
             Tallest::Dragged(height) => px(height).min(pane),
             Tallest::MostOfThePane => pane * OPENS_AT_MOST_OF_THE_PANE,
+            Tallest::AThirdOfThePane => pane * OPENS_AT_MOST_IN_A_CARD,
         }
     }
 }
@@ -109,18 +112,39 @@ impl Conversation {
     }
 
     pub(crate) fn list_fit(&self, pane: Pane) -> ListFit {
-        let in_its_frame = match self.frame_layout {
-            view::methods::FrameLayout::Flow => return ListFit::Whole,
-            view::methods::FrameLayout::Fit => ListFit::Shrinks,
-            view::methods::FrameLayout::Fill => ListFit::Fill,
+        let in_its_frame = match self.laid_out_as() {
+            FrameLayout::Flow => ListFit::Whole,
+            FrameLayout::Fit => ListFit::Shrinks,
+            FrameLayout::Fill => ListFit::Fill,
         };
-        let Pane::Thread(root) = pane else {
-            return in_its_frame;
-        };
-        let Some(room) = (self.room.as_ref()).filter(|_| self.boxed_below_its_message(root)) else {
-            return in_its_frame;
-        };
-        ListFit::Capped(self.threads_open.tallest(&room.id, root))
+        let scrolls_in_its_box = (in_its_frame != ListFit::Whole) | self.inline_post().is_some();
+        let boxed =
+            (pane.root()).filter(|root| scrolls_in_its_box && self.boxed_below_its_message(*root));
+        match self.room.as_ref().zip(boxed) {
+            Some((room, root)) => {
+                let opens = self.threads_open_at_most();
+                ListFit::Capped(self.threads_open.tallest(&room.id, root, opens))
+            }
+            None => in_its_frame,
+        }
+    }
+
+    pub(crate) fn threads_open_at_most(&self) -> Tallest {
+        match self.inline_post() {
+            Some(_) => Tallest::AThirdOfThePane,
+            None => Tallest::MostOfThePane,
+        }
+    }
+
+    /// How its frame lays it out. A link's card says so of no view it frames: there one message is as
+    /// tall as it is, and a whole conversation stands at its newest in what the card gives it.
+    pub(crate) fn laid_out_as(&self) -> FrameLayout {
+        let shows_a_message = self.routed.as_ref().is_some_and(|(_, seq)| *seq != 0);
+        match (self.frame_layout, self.a_cards_own) {
+            (FrameLayout::Fill, true) if shows_a_message => FrameLayout::Flow,
+            (FrameLayout::Fill, true) => FrameLayout::Fit,
+            (as_given, _) => as_given,
+        }
     }
 
     pub(crate) fn laid_out_whole(&self, pane: Pane) -> bool {
@@ -182,7 +206,10 @@ mod tests {
     use super::*;
 
     fn tallest(opening: &ThreadsOpening, room: &str, root: u64) -> f32 {
-        opening.tallest(room, root).of(px(1000.)).into()
+        opening
+            .tallest(room, root, Tallest::MostOfThePane)
+            .of(px(1000.))
+            .into()
     }
 
     #[test]
@@ -195,9 +222,9 @@ mod tests {
     fn a_drag_that_shortens_starts_from_the_height_drawn_not_the_cap() {
         let mut opening = ThreadsOpening::default();
         opening.drawn("a", 1, 0.0..200.);
-        opening.drag("a", 1, -50., 1000.);
+        opening.drag(("a", 1), -50., Tallest::MostOfThePane, 1000.);
         assert_eq!(tallest(&opening, "a", 1), 150.);
-        opening.drag("a", 1, -30., 1000.);
+        opening.drag(("a", 1), -30., Tallest::MostOfThePane, 1000.);
         assert_eq!(tallest(&opening, "a", 1), 120.);
     }
 
@@ -205,10 +232,10 @@ mod tests {
     fn a_drag_keeps_the_box_between_a_reply_and_the_whole_pane() {
         let mut opening = ThreadsOpening::default();
         opening.drawn("a", 1, 0.0..700.);
-        opening.drag("a", 1, 900., 1000.);
+        opening.drag(("a", 1), 900., Tallest::MostOfThePane, 1000.);
         assert_eq!(tallest(&opening, "a", 1), 1000.);
         opening.drawn("a", 1, 0.0..1000.);
-        opening.drag("a", 1, -5000., 1000.);
+        opening.drag(("a", 1), -5000., Tallest::MostOfThePane, 1000.);
         assert_eq!(tallest(&opening, "a", 1), SHORTEST_DRAGGED);
     }
 
@@ -216,7 +243,7 @@ mod tests {
     fn a_height_is_the_readers_whatever_is_drawn() {
         let mut opening = ThreadsOpening::default();
         opening.drawn("a", 1, 0.0..700.);
-        opening.drag("a", 1, -300., 1000.);
+        opening.drag(("a", 1), -300., Tallest::MostOfThePane, 1000.);
         for drawn in [0., 80., 0., 400.] {
             opening.drawn("a", 1, 0.0..drawn);
             assert_eq!(tallest(&opening, "a", 1), 400., "drawn {drawn} tall");
@@ -227,8 +254,8 @@ mod tests {
     fn a_height_dragged_past_the_replies_shortens_them_at_the_next_drag_up() {
         let mut opening = ThreadsOpening::default();
         opening.drawn("a", 1, 0.0..300.);
-        opening.drag("a", 1, 400., 1000.);
-        opening.drag("a", 1, -20., 1000.);
+        opening.drag(("a", 1), 400., Tallest::MostOfThePane, 1000.);
+        opening.drag(("a", 1), -20., Tallest::MostOfThePane, 1000.);
         assert_eq!(tallest(&opening, "a", 1), 280.);
     }
 
@@ -237,7 +264,7 @@ mod tests {
         let mut opening = ThreadsOpening::default();
         opening.drawn("a", 1, 0.0..700.);
         for _ in 0..4 {
-            opening.drag("a", 1, 50., 1000.);
+            opening.drag(("a", 1), 50., Tallest::MostOfThePane, 1000.);
         }
         assert_eq!(tallest(&opening, "a", 1), 900.);
     }
@@ -247,7 +274,7 @@ mod tests {
         let mut opening = ThreadsOpening::default();
         for drawn in [0., 60., SHORTEST_DRAGGED] {
             opening.drawn("a", 1, 0.0..drawn);
-            opening.drag("a", 1, -5., 1000.);
+            opening.drag(("a", 1), -5., Tallest::MostOfThePane, 1000.);
             assert_eq!(tallest(&opening, "a", 1), 700., "drawn {drawn} tall");
         }
     }
@@ -256,7 +283,7 @@ mod tests {
     fn each_thread_and_each_rooms_root_keeps_its_own_height() {
         let mut opening = ThreadsOpening::default();
         opening.drawn("a", 1, 0.0..700.);
-        opening.drag("a", 1, -100., 1000.);
+        opening.drag(("a", 1), -100., Tallest::MostOfThePane, 1000.);
         assert_eq!(tallest(&opening, "a", 1), 600.);
         assert_eq!(tallest(&opening, "a", 2), 700.);
         assert_eq!(tallest(&opening, "b", 1), 700.);

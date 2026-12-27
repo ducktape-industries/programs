@@ -78,6 +78,7 @@ pub(crate) fn thread(
         .relative()
         .w_full()
         .pl(face + gap)
+        .when(chat.inline, |hung| hung.pr(chat.sides()))
         .flex()
         .flex_col()
         .child(under_the_face)
@@ -162,7 +163,8 @@ fn edge(
         cx,
         move |chat: &mut Conversation, dy, size| {
             let pane = size.height.into();
-            chat.threads_open.drag(&room, root, dy, pane);
+            let opens = chat.threads_open_at_most();
+            chat.threads_open.drag((&room, root), dy, opens, pane);
         },
     )
 }
@@ -196,7 +198,7 @@ fn body(
             ));
         body.push(loading.into_any_element());
     }
-    if chat.inline_post().is_some() {
+    if chat.inline {
         return body;
     }
     let target = Target::to(room, Some(thread_state.root));

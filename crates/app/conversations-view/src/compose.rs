@@ -303,7 +303,7 @@ impl Conversation {
     }
 
     fn focus_field(&self, thread: Option<u64>, window: &mut Window) {
-        if !self.may_write() {
+        if !self.writes_here() {
             return;
         }
         let channel = self.room_id();

@@ -243,6 +243,7 @@ fn screen(state: &str) -> TestAppContext {
         "repos-empty" => booted("empty").0,
         "repos-refused" => {
             let mut cx = TestAppContext::new();
+            super::in_a_pane(&cx);
             cx.host()
                 .handle::<Ask>(|_| Err(refusal("refused-not-found")));
             cx.host()

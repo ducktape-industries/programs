@@ -856,7 +856,6 @@ impl Conversation {
         );
         let left = self.drawn(pane).borrow_mut().rested(event);
         let scrolls = !self.laid_out_whole(pane);
-        let is_a_card = self.inline_post().is_some();
         match pane {
             Pane::Timeline => {
                 if moved || left {
@@ -905,7 +904,7 @@ impl Conversation {
                     self.hold_to(kept, cx);
                 }
                 let stands_in_the_room =
-                    !is_a_card && self.timeline_drawn.borrow().holds_the_rows_of(event);
+                    !self.inline && self.timeline_drawn.borrow().holds_the_rows_of(event);
                 if stands_in_the_room {
                     let anchor = self.anchor(Pane::Timeline);
                     self.standing.keep(cx, &route, anchor.clone());
@@ -1025,7 +1024,7 @@ impl Conversation {
             true => self.hands_root(root),
             false => Vec::new(),
         };
-        let gets_a_field = self.may_write();
+        let gets_a_field = self.writes_here();
         let Some(room) = self.room.as_mut().filter(|_| asks) else {
             opens(self, cx);
             if let Some(seq) = landed {

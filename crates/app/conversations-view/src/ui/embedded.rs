@@ -1,7 +1,7 @@
 //! A thing a link names, as the SDK's link card: under the block that writes the link, or under the message the
 //! thing itself links (`linking`), as wide as `widths::DETAIL`, wider and at most a third of the pane tall
-//! once open, or whole where its reader answers (`offers`). It says how its thing stands (`linked`, `cards`)
-//! and is drawn by itself as that moves.
+//! once open, or whole where it is one message (`cards`) or its reader answers it (`offers`). It says how its
+//! thing stands (`linked`), or who said its message and what, and is drawn by itself as that moves.
 use std::borrow::Cow;
 
 use view::accounts::Names;
@@ -72,12 +72,13 @@ pub(crate) fn view(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let message = chat.message_card(&link);
     let card = Card {
-        message: chat.message_card(&link),
         title: chat.card_title(&link).map(Cow::into_owned),
         place: chat.link_place(&link),
-        unfolded: chat.card_open(&id, &link),
-        whole: chat.offer_stands(&link).whole,
+        unfolded: chat.card_open(&id, &link) && !chat.reads_which_message(&link),
+        whole: message.is_some() || chat.offer_stands(&link).whole,
+        message,
         slim: chat.full_width,
         under,
         names: chat.names().clone(),
@@ -153,11 +154,15 @@ fn drawn(
             (title, standing(chat, card, cx, theme))
         }
     };
-    let said = message.as_ref().and_then(|said| said.caption.as_deref());
+    let caption = match message {
+        Some(_) if card.unfolded => None,
+        Some(message) => Some(message.caption.as_deref().unwrap_or(&card.place)),
+        None => Some(card.place.as_str()),
+    };
     let linked = LinkCard {
         link,
         label,
-        caption: said.unwrap_or(&card.place),
+        caption,
         standing,
         unfolded: card.unfolded,
         shows: match card.whole {

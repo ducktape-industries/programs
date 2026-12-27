@@ -8,8 +8,9 @@ use conversations::frame::{Given, SHOWN};
 use conversations::{Block, LinkedPage, Linking, Mark, Query, Span, WebPage};
 use view::methods::{
     BlobGet, FrameAsk, FrameLayout, FrameTell, Framing, FramingGiven, LinkPlace, LinkVisit,
-    StoreSet, TellShown,
+    StoreGet, StoreSet, TellShown,
 };
+use view::testing::drawn_px;
 use view::wire::Node;
 
 const IN_THE_CARD: u64 = 10;
@@ -481,6 +482,163 @@ fn a_press_on_a_card_that_would_open_over_it_opens_its_message_in_the_room() {
         cx.run_until_parked();
         no_menu_is_over(&view);
         opened_in_its_room(&cx, IN_THE_CARD);
+    }
+}
+
+/// A card frames every view alike and says only that it does: a link in this view's own form is told
+/// no more than that.
+fn by_its_own_link() -> Framing {
+    let given = view::Given {
+        inline: true,
+        titled: true,
+        ..view::Given::default()
+    };
+    Framing {
+        given: given.to_bytes(),
+        ..Framing::default()
+    }
+}
+
+fn unfolds_by_its_own_link(
+    talk: &Talk,
+    seq: Option<u64>,
+    touch: bool,
+) -> (TestAppContext, Entity<Conversation>) {
+    unfolds_as(by_its_own_link(), talk, seq, touch, |_| {})
+}
+
+fn unfolds_as(
+    framing: Framing,
+    talk: &Talk,
+    seq: Option<u64>,
+    touch: bool,
+    prepare: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>) {
+    let mut cx = TestAppContext::new();
+    a_reader_of(&mut cx, talk);
+    prepare(&mut cx);
+    cx.simulate_touch(touch);
+    let (width, height) = match touch {
+        true => (342., 281.),
+        false => (760., 300.),
+    };
+    cx.simulate_resize(width, height);
+    let view = cx.open::<Conversation>();
+    cx.host().stream::<HostSession>().send(session());
+    cx.host().stream::<HostVisible>().send(true);
+    cx.host().stream::<FramingGiven>().send(framing);
+    routes(&mut cx, &room(), seq);
+    cx.run_until_parked();
+    is_laid_out(&mut cx);
+    (cx, view)
+}
+
+#[test]
+fn a_link_in_this_views_own_form_shows_its_message_alone_as_tall_as_it_is() {
+    for touch in [false, true] {
+        let talk = a_room_of(20);
+        let (cx, view) = unfolds_by_its_own_link(&talk, Some(IN_THE_CARD), touch);
+        assert_eq!(listed(&view), [IN_THE_CARD]);
+        assert!(cx.has_text(SAID), "{:?}", cx.texts());
+        assert!(!cx.has_text("a root"), "{:?}", cx.texts());
+        let frame = cx.style("chat-frame");
+        assert_eq!(frame.size.height, None, "touch {touch}");
+        assert_eq!(frame.max_size.height, None, "the card scrolls the rest");
+    }
+}
+
+fn field(cx: &TestAppContext, touch: bool) -> bool {
+    let place = room().place_key();
+    let post = crate::composer::Target::Post {
+        channel: place,
+        thread: None,
+    };
+    match touch {
+        true => cx.find(&format!("{}/drop", post.key())).is_some(),
+        false => cx.find("chat-room-compose").is_some(),
+    }
+}
+
+#[test]
+fn a_whole_conversation_in_a_card_stands_at_its_newest_with_no_field() {
+    use crate::threads_open::ListFit;
+    for touch in [false, true] {
+        let newest = 20;
+        let talk = a_room_of(newest);
+        let (cx, view) = unfolds_by_its_own_link(&talk, None, touch);
+        assert_eq!(listed(&view).last(), Some(&newest));
+        let fit = view.read(|chat| chat.list_fit(Pane::Timeline));
+        assert_eq!(fit, ListFit::Shrinks, "in what the card gives it");
+        assert!(!field(&cx, touch), "touch {touch}");
+        for a_part_of_what_a_card_shows in [true, false] {
+            let (cx, _view) = embedded_on(&talk, IN_THE_CARD, a_part_of_what_a_card_shows, |cx| {
+                cx.simulate_touch(touch)
+            });
+            assert!(field(&cx, touch), "a page's comments are written in");
+        }
+    }
+}
+
+#[test]
+fn a_card_of_a_whole_conversation_opens_at_its_newest_and_leaves_the_reader_where_they_stood() {
+    let as_chat_frames_a_room = || Framing {
+        given: conversations::frame::encode(&Given {
+            inline: true,
+            ..Given::default()
+        }),
+        hears: true,
+        layout: FrameLayout::Fit,
+    };
+    let newest = 60;
+    for touch in [false, true] {
+        for framing in [as_chat_frames_a_room(), by_its_own_link()] {
+            let talk = a_room_of(newest);
+            let (mut cx, view) = unfolds_as(framing, &talk, None, touch, |cx| {
+                cx.host().handle::<StoreGet>(|key| {
+                    let stood = view::scroll::Anchor {
+                        id: "m1".to_owned(),
+                        seq: 1,
+                        offset: 0.,
+                    };
+                    let is_asked = key.starts_with("scroll/");
+                    Ok(is_asked.then(|| view::methods::encode(&stood)))
+                });
+            });
+            assert_eq!(listed(&view).last(), Some(&newest), "touch {touch}");
+            let landed = view.read(|chat| chat.room.as_ref().map(|room| room.landed));
+            assert_eq!(landed, Some(false), "touch {touch}");
+            let rows = listed(&view).len();
+            super::threads::list_shows(&mut cx, 0..1);
+            super::threads::list_rests_at_its_end(&mut cx, "chat-timeline", 0..rows);
+            cx.run_until_parked();
+            let kept = cx.host().requests::<StoreSet>();
+            let mut stood = kept.iter().filter(|(key, _)| key.starts_with("scroll/"));
+            assert_eq!(stood.next(), None, "touch {touch}");
+        }
+    }
+}
+
+#[test]
+fn the_replies_of_a_cards_message_stand_in_a_box_of_their_own() {
+    use crate::threads_open::{ListFit, Tallest};
+    let root = 17;
+    for touch in [false, true] {
+        let talk = talk_of(20, 3);
+        let (mut cx, view) = unfolds_on(&talk, root, |cx| cx.simulate_touch(touch));
+        is_laid_out(&mut cx);
+        view.read(|chat| {
+            assert_eq!(chat.list_fit(Pane::Timeline), ListFit::Whole);
+            let replies = chat.list_fit(Pane::Thread(root));
+            assert_eq!(replies, ListFit::Capped(Tallest::AThirdOfThePane));
+        });
+        let past_the_card = drawn_px(cx.style("chat-flush").margin.right).expect("how far out");
+        let hung = cx.style(&format!("chat-thread-below-{root}-hung"));
+        let set_in = drawn_px(hung.padding.right.map(Into::into));
+        assert_eq!(
+            set_in,
+            Some(-past_the_card),
+            "its ground ends where the words do"
+        );
     }
 }
 

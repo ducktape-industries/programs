@@ -1165,7 +1165,7 @@ fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
     let card = design::LinkCard {
         link,
         label: title.as_deref(),
-        caption: &place,
+        caption: Some(&place),
         standing: None,
         unfolded: view.embed_open(row, link),
         shows: design::LinkShows::Framed(|_| px(EMBED_MAX_H)),

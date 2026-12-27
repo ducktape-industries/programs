@@ -31,6 +31,10 @@ pub(crate) struct OpenTask {
     pub(crate) sessions: Option<Entity<Sessions>>,
     pub(crate) record: Record,
     pub(crate) landing: Option<Landing>,
+    /// The message the link that opened it names, which a card shows alone.
+    pub(crate) named: Option<u64>,
+    /// How tall a card laid out what the task says of itself now.
+    pub(crate) now_h: f32,
 }
 
 impl OpenTask {
@@ -71,9 +75,10 @@ impl Tasks {
     }
 
     pub(crate) fn read_anew(&mut self, cx: &mut Context<Self>) {
-        let landing = self.open.landing.take();
+        let (landing, named) = (self.open.landing.take(), self.open.named);
         self.show(cx);
         self.open.landing = landing;
+        self.open.named = named;
         self.ask_rows_again(cx);
     }
 
@@ -185,12 +190,16 @@ impl Tasks {
         let waited = self.open.head().into_iter().flat_map(|task| &task.waits);
         let waited = waited.map(|wait| wait.link.clone());
         let happened = self.open.record.links();
-        let brief = self.open.told_brief();
-        let brief = brief.map(|brief| whole(self.faces(), &brief.what));
-        let briefed = brief.map(|brief| markdown::labels::bare_links(&brief));
+        let brief = self.open.told_brief().map(|brief| brief.what.as_str());
+        let now = self.open.head().filter(|_| self.in_a_card);
+        let written = brief.into_iter().chain(now.map(|task| task.now.as_str()));
+        let written = written.flat_map(|written| {
+            let said = whole(self.faces(), written);
+            markdown::labels::bare_links(&said)
+        });
         let shown: Vec<String> = (linked.iter().cloned())
             .chain(waited)
-            .chain(briefed.unwrap_or_default())
+            .chain(written)
             .chain(happened)
             .collect();
         (self.open.labels).show(&chain, shown, PAGE, cx, |view: &mut Tasks| {

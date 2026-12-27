@@ -296,7 +296,8 @@ posts no notice: forge reports each review it asks to the notifications role and
 
 `HostRoute` hands the view a link's tail, `duck://<chain>/forge/<route>`:
 `<repo>`, `<repo>/<n>` or `<repo>/change/<n>` (change n, read by `forge_contract::change_link`,
-the same reading forge's link previews make), `<repo>/commit/<commit>/check/<context>` (the commit a check ran
+the same reading forge's link previews make), `<repo>/change/<n>/<seq>` (a message of its
+conversation, read by `forge_contract::change_message_link`, which opens the change), `<repo>/commit/<commit>/check/<context>` (the commit a check ran
 on, read by `forge_contract::check_link`), `change:<repo>:<n>[/<seq>]`, or `<repo>:<n>[/<seq>]` from an older app (a change's
 conversation: forge's manifest takes `forge/change`, `View::TAKES`, so the app opens a change's
 conversations link, a notice's, here as `manifest::Taken`'s route, read by `Taken::of_taken`, and
@@ -311,6 +312,11 @@ and with why and a way to ask again where they are refused.
 A ref that names nothing says the branch doesn't exist (it may have merged) and
 offers the same path on the default branch, split where the default branch's
 root holds the path's first name.
+
+In a link's card (`view::Given::inline`) a link to a message of a change's conversation shows that
+message alone, as conversations draws it (`card.rs`), and reads nothing of the change: the card's own
+lines say which change it is, and a press on them opens it. Until the host has said what frames the
+view (`Forge::framing_heard`) it reads and draws nothing.
 
 `Browsed::route` names a path at a revision for everything that leads there: the route on screen,
 Copy link, and the address a tree row, a link in a document and a listed ref are carried by. It is

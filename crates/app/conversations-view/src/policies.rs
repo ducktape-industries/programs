@@ -69,7 +69,7 @@ impl Conversation {
         let row = shown.row(seq).filter(|row| !row.deleted);
         let has_use = row.is_some_and(|row| {
             let has_replies = row.thread.is_some() | (row.reply_count > 0);
-            self.may_write() | has_replies
+            self.writes_here() | has_replies
         });
         let has_threads = (self.room.as_ref()).is_some_and(|room| crate::place::threads(&room.id));
         let takes_replies = has_threads & self.takes_thread_replies();

@@ -81,7 +81,7 @@ fn web_card(
     let card = LinkCard {
         link,
         label: Some(&page.title),
-        caption: crate::web_pages::web_host(link),
+        caption: Some(crate::web_pages::web_host(link)),
         standing: None,
         unfolded,
         shows: LinkShows::Drawn(drawn),

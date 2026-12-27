@@ -69,6 +69,7 @@ impl Tasks {
             cx.notify();
         });
         self.open.landing = Some(Landing::Asked { _read: read });
+        self.open.named = Some(seq);
     }
 
     fn talk_at(&self) -> Option<Address> {
@@ -83,9 +84,9 @@ impl Tasks {
         }
     }
 
-    fn talk_link(&self) -> Option<String> {
+    fn talk_link(&self, seq: Option<u64>) -> Option<String> {
         let chain = self.chain.as_ref()?;
-        let path = conversations_contract::link::path(&self.talk_at()?, self.landing_at());
+        let path = conversations_contract::link::path(&self.talk_at()?, seq);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
         ducklink::mint(chain, conversations_contract::PROGRAM, &path)
     }
@@ -140,13 +141,19 @@ impl Tasks {
     }
 
     fn rows_read(&mut self, ask: u64, page: Result<Page, Error>, cx: &mut Context<Self>) {
+        let said_over_it = (self.open.head())
+            .filter(|_| self.in_a_card)
+            .map(|task| conversations_contract::parse_message(&task.now));
         let flow = &mut self.open.flow;
         let was_refused = flow.asks.get(&ask).is_some_and(|asked| asked.refused);
         match (page, was_refused) {
-            (Ok(page), false) => {
+            (Ok(mut page), false) => {
                 flow.asks.remove(&ask);
                 flow.asked_in = page.asked_in.or(flow.asked_in.take());
                 flow.reviewers.extend(page.reviewers);
+                if let Some(now) = said_over_it {
+                    page.rows.items.retain(|row| row.blocks != now);
+                }
                 answer(ask, frame::encode(&page.rows), cx);
                 cx.notify();
             }
@@ -188,31 +195,57 @@ impl Tasks {
     }
 }
 
+fn embedded(
+    view: &Tasks,
+    seq: Option<u64>,
+    given: &Given,
+    cx: &mut Context<Tasks>,
+) -> Option<view::Embed> {
+    let link = view.talk_link(seq)?;
+    let asked = cx
+        .listener(|view: &mut Tasks, asked: &view::FrameAsked, _, cx| view.frame_asked(asked, cx));
+    let frame = view::embed("task-talk-frame", link)
+        .body()
+        .given(frame::encode(given))
+        .on_ask(asked);
+    Some(frame.w_full())
+}
+
+fn with_its_rows(view: &Tasks) -> Given {
+    Given {
+        rows: Some(view.rows_rev),
+        latest: true,
+        visit: view.visit.shown(),
+        said_alone: true,
+        ..Given::default()
+    }
+}
+
+/// The opened task's flow in a card, as tall as it is.
+pub(crate) fn at_its_newest(view: &Tasks, cx: &mut Context<Tasks>) -> Option<view::Embed> {
+    let given = Given {
+        inline: true,
+        in_a_card: true,
+        ..with_its_rows(view)
+    };
+    Some(embedded(view, None, &given, cx)?.fits())
+}
+
+/// One message of the opened task in a card. It is shown whatever it says, a line the flow leaves out too.
+pub(crate) fn message(view: &Tasks, seq: u64, cx: &mut Context<Tasks>) -> Option<view::Embed> {
+    Some(embedded(view, Some(seq), &Given::a_cards_message(), cx)?.flows())
+}
+
 pub(crate) fn frame(
     view: &Tasks,
     keeps: f32,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> AnyElement {
-    let Some(link) = view.talk_link() else {
+    let given = with_its_rows(view);
+    let Some(frame) = embedded(view, view.landing_at(), &given, cx) else {
         return reading_line("task-talk-reading", theme).into_any_element();
     };
-    let given = Given {
-        rows: Some(view.rows_rev),
-        latest: true,
-        visit: view.visit.shown(),
-        said_alone: true,
-        in_a_card: view.in_a_card,
-        ..Given::default()
-    };
-    let asked = cx
-        .listener(|view: &mut Tasks, asked: &view::FrameAsked, _, cx| view.frame_asked(asked, cx));
-    let frame = view::embed("task-talk-frame", link)
-        .body()
-        .given(frame::encode(&given))
-        .on_ask(asked)
-        .shares_layer()
-        .flex_1()
-        .w_full();
+    let frame = frame.shares_layer().flex_1();
     fitted(frame, move |size, style| style.min_h(size.height * keeps)).into_any_element()
 }

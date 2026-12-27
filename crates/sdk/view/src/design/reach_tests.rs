@@ -204,7 +204,7 @@ fn a_link_cards_fold_says_whether_it_is_open() {
             let card = LinkCard {
                 link: "duck://net/@a/pages/1",
                 label: Some("Plan"),
-                caption: "Pages · 1",
+                caption: Some("Pages · 1"),
                 standing: None,
                 unfolded,
                 shows: LinkShows::Framed(|size| size.height),
@@ -227,7 +227,7 @@ fn a_link_card_says_nothing_until_it_is_named_and_then_no_word_twice() {
         let card = LinkCard {
             link: "duck://net-0a1b2c3d/@a/pages/1796724416",
             label,
-            caption,
+            caption: Some(caption),
             standing: None,
             unfolded: false,
             shows: LinkShows::Framed(|size| size.height),
@@ -240,6 +240,39 @@ fn a_link_card_says_nothing_until_it_is_named_and_then_no_word_twice() {
     assert_eq!(drawn(None, "Pages"), [NOT_SAID, NOT_SAID]);
     assert_eq!(drawn(Some("Pages"), "Pages"), ["Pages", NOT_SAID]);
     assert_eq!(drawn(Some("Roadmap"), "Pages"), ["Roadmap", "Pages"]);
+}
+
+#[test]
+fn an_unfolded_link_card_writes_its_whole_title_and_no_line_its_view_has_none_for() {
+    let theme = Theme::light();
+    for slim in [true, false] {
+        for unfolded in [true, false] {
+            let (card, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+                let card = LinkCard {
+                    link: "duck://net-0a1b2c3d/@a/task/7",
+                    label: Some("Unlist the relay that takes no calls once its owner says so"),
+                    caption: (!unfolded).then_some("Task · 7"),
+                    standing: None,
+                    unfolded,
+                    shows: LinkShows::Framed(|size| size.height),
+                    arriving: false,
+                    slim,
+                };
+                link_card("card", card, &TOUCH, &theme, |_, _, _| {}, |_, _, _| {})
+            });
+            let title = "Unlist the relay that takes no calls once its owner says so";
+            let lines: Vec<&str> = match unfolded {
+                true => vec![title],
+                false => vec![title, "Task · 7"],
+            };
+            assert_eq!(crate::testing::texts(Some(&card)), lines);
+            let cut: Vec<&str> = match unfolded {
+                true => vec![],
+                false => lines,
+            };
+            assert_eq!(crate::testing::cut(&card, &styles), cut, "slim {slim}");
+        }
+    }
 }
 
 #[test]
@@ -258,7 +291,7 @@ fn what_opens_a_link_is_carried_by_that_link_and_a_cards_fold_by_none() {
     let card = LinkCard {
         link: PLAN,
         label: Some("Plan"),
-        caption: "Pages · 1",
+        caption: Some("Pages · 1"),
         standing: None,
         unfolded: true,
         shows: LinkShows::Framed(|size| size.height),

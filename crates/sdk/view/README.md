@@ -720,7 +720,11 @@ do in its place, for a view that keeps something of each link: it goes over thos
 it on another and with no part that is only an id something made up (`design::is_made_up`), so a call's
 `call/call-9b77…` reads `Huddle · call`: `shown(link)` says it where there is no label, and a
 `design::LinkCard` takes it as its caption, the line under the title where nothing says how the thing
-stands. The caption stands empty, as tall as before, where it would say the title again. The card's
+stands. The caption stands empty, as tall as before, where it would say the title again, and a card given
+none has no such line: what it shows says that itself. Unfolded, a card writes its title out whole and,
+where it says how the thing stands too or shows it whole, hands the view it frames `Given::titled`, so that
+view says neither again; it sets the view in from its sides and its foot, so a view draws no inset of its own
+there. The card's
 label is `title(link)`: none while it is on its way, for which both its lines stand empty and their
 words come at once, and where the program gives no label the end of the address, or the program's name
 where that end is only an id. No line shows an address

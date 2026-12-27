@@ -272,9 +272,10 @@ impl Chat {
             },
         );
         let embed = view::embed(key, link).body().given(given).on_ask(asked);
-        Some(match self.inline {
-            true => embed.flows(),
-            false => embed.shares_layer(),
+        Some(match (self.inline, landing) {
+            (true, Some(_)) => embed.flows(),
+            (true, None) => embed.fits(),
+            (false, _) => embed.shares_layer(),
         })
     }
 

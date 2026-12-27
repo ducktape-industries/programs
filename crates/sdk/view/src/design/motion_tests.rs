@@ -217,7 +217,7 @@ fn linking(arriving: bool, slim: bool, ladder: &Ladder) -> Drawn {
     let card = LinkCard {
         link: "duck://net-1/@ducktape-industries/task/7",
         label: Some("Mend the door"),
-        caption: "Task · 7",
+        caption: Some("Task · 7"),
         standing: None,
         unfolded: false,
         shows: LinkShows::Framed(|_| px(300.)),

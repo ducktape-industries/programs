@@ -18,7 +18,7 @@ use forge_contract::{
     ReviewDraft, Revision, Settings, Side, Verdict, repo_name_fault,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) struct Talk {
     pub(crate) repo: String,
     pub(crate) n: u64,
@@ -27,6 +27,15 @@ pub(crate) struct Talk {
 #[derive(Default, Serialize, Deserialize)]
 pub struct Forge {
     pub(crate) nav: Nav,
+    /// The message of a change's conversation the link that opened this names, which a card shows alone.
+    #[serde(default)]
+    pub(crate) named: Option<(Talk, u64)>,
+    #[serde(default)]
+    pub(crate) in_a_card: bool,
+    /// Whether the host has said what frames this. Until it has, nothing is read or drawn: the whole
+    /// screen would take all the height a card may have and give it back.
+    #[serde(default)]
+    pub(crate) framing_heard: bool,
     pub(crate) session: Session,
     pub(crate) whose: view::Whose,
     pub(crate) filter: Filter,

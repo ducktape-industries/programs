@@ -192,7 +192,7 @@ fn card(
     let card = LinkCard {
         link,
         label: title.as_deref(),
-        caption: kind.as_deref().unwrap_or(&place),
+        caption: Some(kind.as_deref().unwrap_or(&place)),
         standing: None,
         unfolded: view.open.unfolded.contains(link),
         shows: LinkShows::Framed(frame_h),

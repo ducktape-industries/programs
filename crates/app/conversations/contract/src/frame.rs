@@ -73,6 +73,19 @@ pub struct Given {
     pub followed_beside: Option<u64>,
 }
 
+impl Given {
+    /// What the one message a link's card shows is framed with: read whole at its Show more, and cut off
+    /// at the card's edge.
+    pub fn a_cards_message() -> Self {
+        Given {
+            inline: true,
+            in_a_card: true,
+            fold: true,
+            ..Given::default()
+        }
+    }
+}
+
 impl BorshDeserialize for Given {
     fn deserialize_reader<R: Read>(reader: &mut R) -> Result<Self> {
         let entry = Option::<u64>::deserialize_reader(reader)?;

@@ -79,7 +79,9 @@ pub(crate) fn frame(
     cx: &mut Context<Chat>,
 ) -> AnyElement {
     match (chat.frame(key, id, root, cx), chat.inline) {
-        (Some(embed), true) => embed.w_full().into_any_element(),
+        (Some(embed), true) => {
+            fitted(embed.w_full(), |size, style| style.max_h(size.height)).into_any_element()
+        }
         (Some(embed), false) => embed.flex_1().min_h(px(0.)).w_full().into_any_element(),
         (None, _) => div().id(key).flex_1().into_any_element(),
     }

@@ -318,6 +318,9 @@ impl Forge {
     }
 
     pub(crate) fn sync(&mut self, cx: &mut Context<Self>) {
+        if !self.framing_heard || self.message_alone().is_some() {
+            return;
+        }
         self.land_link(cx);
         self.land_goto(cx);
         self.land_reveal();

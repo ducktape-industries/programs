@@ -8,7 +8,7 @@ use crate::markdown::Target;
 use crate::select::{BRANCHES, TAGS};
 use crate::state::{
     ChangeTab, Dock, Dropdown, Filter, Forge, Marked, Menu, Nav, OnPage, Overlay, Page, RepoTab,
-    Sheet, change_key,
+    Sheet, Talk, change_key,
 };
 use crate::turned::Turned;
 use crate::ui::code::folder_of;
@@ -881,14 +881,29 @@ fn bare_path_reads_otherwise(path: &[String]) -> bool {
 }
 
 fn change_of(route: &str) -> Option<(String, u64)> {
+    said_on(route).map(|(talk, _)| (talk.repo, talk.n))
+}
+
+pub(crate) fn message_of(route: &str) -> Option<(Talk, u64)> {
+    let (talk, seq) = said_on(route)?;
+    Some((talk, seq?))
+}
+
+/// The change a route names, with the message of its conversation where it names one.
+fn said_on(route: &str) -> Option<(Talk, Option<u64>)> {
     let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
     let taken = view::wire::manifest::Taken::of_taken(route, forge_contract::CHANGE_KIND);
-    let taken = taken
-        .and_then(|taken| forge_contract::change_named(forge_contract::CHANGE_KIND, &taken.id));
-    let said_in = || forge_contract::change_message_link(&segments).map(|(repo, n, _)| (repo, n));
-    taken
-        .or_else(|| forge_contract::change_link(&segments))
-        .or_else(said_in)
+    let taken = taken.and_then(|taken| {
+        let change = forge_contract::change_named(forge_contract::CHANGE_KIND, &taken.id)?;
+        Some((change, taken.seq))
+    });
+    let named = || Some((forge_contract::change_link(&segments)?, None));
+    let message = || {
+        let (repo, n, seq) = forge_contract::change_message_link(&segments)?;
+        Some(((repo, n), Some(seq)))
+    };
+    let ((repo, n), seq) = taken.or_else(named).or_else(message)?;
+    Some((Talk { repo, n }, seq))
 }
 
 pub(crate) fn item_of(route: &str) -> String {
@@ -912,6 +927,12 @@ mod taken_routes {
         assert_eq!(super::change_of("app/851"), change);
         assert_eq!(super::change_of("app/change/851/12"), change);
         assert_eq!(super::change_of("app/src/lib.rs"), None);
+        let message =
+            |route: &str| super::message_of(route).map(|(talk, seq)| (talk.repo, talk.n, seq));
+        for route in ["app/change/851/12", "app:851/12", &marked] {
+            assert_eq!(message(route), Some(("app".to_owned(), 851, 12)), "{route}");
+        }
+        assert_eq!(message("app/change/851"), None);
     }
 
     #[test]

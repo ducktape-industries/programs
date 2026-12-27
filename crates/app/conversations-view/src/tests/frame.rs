@@ -8,6 +8,8 @@ use conversations::frame::{
 };
 use view::methods::{FrameAsk, FrameAsking, FrameLayout, FrameTell, Framing, FramingGiven};
 
+use crate::threads_open::Tallest;
+
 mod appeared;
 
 fn appeared(cx: &mut TestAppContext, seq: u64) {
@@ -854,8 +856,8 @@ fn a_snapshot_with_thread_heights_by_another_name_restores_all_but_them() {
         .expect("new code takes the state");
     restored.read(|chat| {
         assert_eq!(chat.room.as_ref().map(|room| &room.id), Some(&place()));
-        let tallest = chat.threads_open.tallest(&place(), 2);
-        assert_eq!(tallest, crate::threads_open::Tallest::MostOfThePane);
+        let tallest = (chat.threads_open).tallest(&place(), 2, Tallest::MostOfThePane);
+        assert_eq!(tallest, Tallest::MostOfThePane);
     });
 }
 

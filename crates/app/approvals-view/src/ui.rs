@@ -233,7 +233,7 @@ fn under_its_title(
         .flex_col()
         .gap(space::MD)
         .px(space::XS)
-        .pb(space::MD)
+        .pb(space::XS)
         .children(under_the_headline(&shown.asked.why))
         .child(by(wearer, &answered, ladder, theme))
         .children(origin(view, card, shown, ladder, theme, cx))
@@ -411,7 +411,7 @@ fn origin(
     let drawn = LinkCard {
         link,
         label: origin_said(view, link),
-        caption: &caption,
+        caption: Some(&caption),
         standing: None,
         unfolded: card.unfolds_origin,
         shows: LinkShows::Framed(frame_h),

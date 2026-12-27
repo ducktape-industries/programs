@@ -154,8 +154,8 @@ and the gathered list say the link itself, its network and program first, and it
 asked. A request asked with no origin, a program's own choice or one from before approvals kept them,
 has no such card.
 
-Under a link card that already wrote the request's title and how it stands (`Given::titled`, a
-conversation's card for a signer) the view leaves out the headline and how it stands, and draws the
+Under a link card that already wrote the request's title and how it stands (`Given::titled`, in
+a conversation or an agent's record) the view leaves out the headline and how it stands, and draws the
 why's other lines, who asked, what it came from, the op and the verbs. That is for one op whose
 every value, whatever its kind, is one line no longer than a key or a digest in hex, which is the
 longest a description carries whole (`Value::WHOLE_BYTES`). A request of several ops, or one with a

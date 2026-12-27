@@ -44,6 +44,7 @@ use crate::Conversation;
 use crate::compose::Replying;
 use crate::words;
 use view::design::{Further, Ladder};
+use view::methods::FrameLayout;
 
 pub(crate) const REST: &str = "chat-keys-rest";
 
@@ -98,7 +99,7 @@ impl Conversation {
     pub(crate) fn fits_frame(&self) -> bool {
         let shows_nothing = self.room.is_none() & !self.reports.opened;
         let waits_for_its_frame = self.framing.is_none() & shows_nothing;
-        waits_for_its_frame || self.frame_layout == view::methods::FrameLayout::Fit
+        waits_for_its_frame || self.laid_out_as() != FrameLayout::Fill
     }
 
     fn frame_box<T: Styled>(&self, node: T) -> T {
@@ -113,13 +114,41 @@ impl Conversation {
         let frame = div()
             .id("chat-frame")
             .when_some(back, |frame, back| frame.on_back(back));
-        match self.fits_frame() {
-            true => {
-                let frame = frame.w_full().flex().flex_col().child(screen);
+        if !self.fits_frame() {
+            return frame.size_full().child(screen).into_any_element();
+        }
+        let frame = frame
+            .w_full()
+            .flex()
+            .flex_col()
+            .map(|frame| match self.inline {
+                true => frame.overflow_hidden().child(self.flush(screen)),
+                false => frame.child(screen),
+            });
+        match self.laid_out_as() {
+            FrameLayout::Flow => frame.into_any_element(),
+            FrameLayout::Fit | FrameLayout::Fill => {
                 fitted(frame, |size, style| style.max_h(size.height)).into_any_element()
             }
-            false => frame.size_full().child(screen).into_any_element(),
         }
+    }
+
+    /// The room a row leaves at either side of what it shows.
+    fn sides(&self) -> view::Rems {
+        let beside_faces = columns::Columns::of(self, &self.layout.ladder).edge;
+        full::edge_or(self, crate::Pane::Timeline, beside_faces)
+    }
+
+    /// `screen` with its rows' words at its very sides: a card sets what it shows in by itself.
+    fn flush(&self, screen: AnyElement) -> impl IntoElement + use<> {
+        div()
+            .id("chat-flush")
+            .mx(-self.sides())
+            .flex_initial()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(screen)
     }
 }
 

@@ -51,7 +51,7 @@ pub fn render(
             .children(lit(chat, thread, theme));
     }
     let fits = chat.list_fit(Pane::Timeline).fits();
-    let runs_to_the_field = !fits && !chat.linear() && chat.write_gate().is_none();
+    let runs_to_the_field = !fits && !chat.linear() && chat.writes_here();
     let beneath = match runs_to_the_field {
         true => OVER_THE_FIELD,
         false => Rems(0.),
@@ -183,6 +183,10 @@ fn foot(
     ladder: &Ladder,
 ) -> AnyElement {
     let under_way = super::strip::strip(chat, Pane::Timeline, cx, theme, ladder);
+    if chat.inline {
+        let under_way = under_way.unwrap_or_else(|| div().into_any_element());
+        return super::full::in_column(chat, under_way);
+    }
     let compose = compose(chat, room, under_way.is_some(), cx, theme, ladder);
     let foot = match under_way {
         Some(under_way) => {

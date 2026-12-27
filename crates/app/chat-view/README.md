@@ -223,7 +223,8 @@ frame sends:
   the frame opens where it stood, never at that landing again, and the same reply pressed again is
   a new address to land on. `Room::landing` stays
   where the route put the reader, for the read line (`read.rs`). An inline chat keeps its landing in
-  the address, where it names the one post it shows.
+  the address, where it names the one post it shows, as tall as that is; one whose link names a room
+  shows it at its newest, within the card.
 - `ACCESSORIES`: what became of each post chat sent on to the linked network (`delivered.rs`),
   read with `queries::deliveries`: a mark beside the time, or in the face column of a row with
   no author, while it is on its way and once the other network took it, and a line under a post

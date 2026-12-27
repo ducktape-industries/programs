@@ -14,7 +14,7 @@
 //   sends and looks up.
 // - `words`: every sentence both designs say; `markdown`: where a document's links go; `blob`:
 //   the open file's lines, text and blocks, read once for either design (the SDK's `markdown`
-//   crate parses and draws them); `labels`: the labels of the bare duck:// links a document
+//   crate parses and draws them); `card`: one message of a change in a link's card; `labels`: the labels of the bare duck:// links a document
 //   draws; `sources`: the texts the host colours a line per row;
 //   `line`: the merge line the open change waits in; `list`: a list as one Tab stop.
 // - `ui`: the desktop's screens; `ui::phone`: the phone's (the Expo app's).
@@ -29,6 +29,7 @@ view::export_notifier!(ForgeItems);
 mod amend;
 mod api;
 mod blob;
+mod card;
 mod ci;
 mod commit;
 mod drafts;
@@ -100,6 +101,7 @@ impl View for Forge {
         cx.follow::<HostRoute>((), |forge, route, cx| match route {
             Ok(route) => {
                 forge.visits.routed();
+                forge.named = navigate::message_of(&route);
                 match forge.stands_in(&route) {
                     true => cx.notify(),
                     false => forge.open_route(&route, cx),
@@ -111,6 +113,7 @@ impl View for Forge {
             }
         })
         .detach();
+        self.hear_what_frames_it(cx);
         view::Visits::follow(
             cx,
             |forge| &mut forge.visits,
@@ -139,6 +142,12 @@ impl View for Forge {
 
 impl Render for Forge {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.framing_heard {
+            return div().id("forge-unframed").w_full().into_any_element();
+        }
+        if let Some(message) = self.message_card() {
+            return message.into_any_element();
+        }
         let ladder = window.ladder();
         match window.touch() {
             true => ui::phone::render(self, &ladder, cx),

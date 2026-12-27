@@ -143,8 +143,11 @@ impl Conversation {
         if self.framing.as_ref() == Some(&framing) {
             return;
         }
-        let given =
-            conversations_contract::frame::decode::<Given>(&framing.given).unwrap_or_default();
+        self.a_cards_own = view::Given::of(&framing.given).inline;
+        let given = match self.a_cards_own {
+            true => Given::a_cards_message(),
+            false => conversations_contract::frame::decode(&framing.given).unwrap_or_default(),
+        };
         self.framed = !framing.given.is_empty() || framing.hears;
         self.frame_layout = framing.layout;
         self.closable = framing.hears && given.close_only;
@@ -166,7 +169,7 @@ impl Conversation {
         self.in_a_card = given.in_a_card;
         self.intro = given.intro.clone();
         self.posts = given.posts;
-        self.opens_latest = given.latest;
+        self.opens_latest = given.latest | given.inline;
         self.tells = given.story;
         self.said_alone = given.said_alone;
         self.hosted.given(given.rows);

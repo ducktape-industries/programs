@@ -84,7 +84,7 @@ impl Made {
             let card = LinkCard {
                 link: &thing.link,
                 label: thing.label.as_deref(),
-                caption: &thing.program,
+                caption: Some(&thing.program),
                 standing,
                 unfolded: thing.is_unfolded,
                 shows: LinkShows::Framed(|size| size.height / 3.),

@@ -139,6 +139,61 @@ fn a_message_link_whose_place_its_program_names_nothing_for_opens_itself() {
     assert!(cx.find("chat-message-m4-block-0-embed-0-naming").is_none());
 }
 
+const CARD: &str = "chat-message-m4-block-0-embed-0";
+
+#[test]
+fn a_message_card_unfolds_the_message_whole_and_says_it_once() {
+    for link in [comment_link("9"), pages_link(&["7", "9", "2"])] {
+        for touch in [false, true] {
+            let (mut cx, _view) = drawn_with_embeds(with_a_row_linking(&link));
+            cx.simulate_touch(touch);
+            cx.run_until_parked();
+            assert!(cx.has_text("ada: looks right"), "{:?}", cx.texts());
+            cx.simulate_click(&format!("{CARD}-unfold"));
+            cx.run_until_parked();
+            let view::wire::Node::Embed {
+                link: shown, flows, ..
+            } = cx.node(CARD)
+            else {
+                panic!("the card frames what it links: {:?}", cx.texts());
+            };
+            assert_eq!((shown, *flows), (&link, true), "as tall as it is");
+            let twice = cx.has_text("ada: looks right");
+            assert!(!twice, "the message itself says who wrote it and what");
+        }
+    }
+}
+
+#[test]
+fn a_card_unfolds_once_it_is_known_whether_a_message_is_linked() {
+    for (tail, names_one) in [(&["7", "9", "2"][..], true), (&["7", "9"], false)] {
+        let link = pages_link(tail);
+        let talk = with_a_row_linking(&link);
+        let (answering, is_known) = (talk.clone(), Rc::new(std::cell::Cell::new(false)));
+        let answers = is_known.clone();
+        let (mut cx, view) = drawn_with_embeds_on(talk, |cx| {
+            cx.host()
+                .handle_or_hold::<Ask<::conversations::Conversations>>(move |query| {
+                    let asks = matches!(query, conversations::Query::LinkedAt { .. });
+                    let answered = !asks || answers.get();
+                    answered.then(|| Ok(answering.answer(query)))
+                });
+        });
+        let naming = format!("{CARD}-naming");
+        assert!(cx.find(&naming).is_some(), "{:?}", cx.texts());
+        cx.simulate_click(&format!("{CARD}-unfold"));
+        cx.run_until_parked();
+        assert!(cx.find(CARD).is_none(), "nor is it unfolded");
+        is_known.set(true);
+        cx.host()
+            .answer_held::<Ask<::conversations::Conversations>>();
+        cx.run_until_parked();
+        assert!(cx.find(&naming).is_none(), "{:?}", cx.texts());
+        assert!(cx.find(CARD).is_some(), "it is as its reader left it");
+        view.read(|chat| assert_eq!(chat.message_card(&link).is_some(), names_one));
+    }
+}
+
 #[test]
 fn an_activity_notice_with_no_subject_quotes_its_block_over_the_comment() {
     let link = comment_link("9");

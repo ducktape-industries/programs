@@ -12,7 +12,12 @@ use crate::{Head, Tasks, facts, flow, turns};
 const FLOW_KEEPS: f32 = 0.5;
 const FLOW_KEEPS_IN_LARGE_LETTERS: f32 = 0.75;
 
-fn gone(view: &Tasks, id: u32, look: &OpenedLook, cx: &mut Context<Tasks>) -> AnyElement {
+pub(crate) fn gone(
+    view: &Tasks,
+    id: u32,
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+) -> AnyElement {
     let OpenedLook { ladder, theme, .. } = look;
     if let Some(refusal) = view.open.refusal() {
         let retry = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.read_anew(cx));

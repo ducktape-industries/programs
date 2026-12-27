@@ -3,6 +3,7 @@
 //! message's strip carries Open thread for whoever may write, and for anyone else where there are
 //! replies to read.
 use super::*;
+use crate::threads_open::Tallest;
 use conversations::Switch;
 
 pub(super) fn a_whole_page(talk: Talk) -> (TestAppContext, Entity<Conversation>) {
@@ -44,7 +45,7 @@ fn a_thread_below_its_message_is_as_tall_as_its_replies_up_to_its_cap() {
     assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
     let cap = view.read(|chat| {
         let room = (chat.room.as_ref()).map_or(String::new(), |room| room.id.clone());
-        chat.threads_open.tallest(&room, 2)
+        chat.threads_open.tallest(&room, 2, Tallest::MostOfThePane)
     });
     let tallest = cap.of(px(600.));
     let fit = view.read(|chat| chat.list_fit(Pane::Thread(2)));
@@ -316,7 +317,7 @@ fn a_reply_field_holding_many_pictures_stands_in_the_share_its_replies_leave() {
     cx.run_until_parked();
     let room = room_of(&view);
     let pane = 600.;
-    let cap = view.read(|chat| chat.threads_open.tallest(&room, 2));
+    let cap = view.read(|chat| chat.threads_open.tallest(&room, 2, Tallest::MostOfThePane));
     let replies = f32::from(cap.of(px(pane)));
     let composer = f32::from(crate::threads_open::composer_tallest(px(pane)));
     assert!(
@@ -357,7 +358,7 @@ fn a_dragged_pane_caps_the_replies_at_its_new_height_with_nothing_built() {
     }
     assert_eq!(cx.renders(), renders);
     let room = room_of(&view);
-    let cap = view.read(|chat| chat.threads_open.tallest(&room, 2));
+    let cap = view.read(|chat| chat.threads_open.tallest(&room, 2, Tallest::MostOfThePane));
     let replies = list_in(cx.node("chat-thread-below-2")).expect("its replies list");
     let style = &cx.styles()[replies.style().expect("the list's style")];
     assert_eq!(style.max_size.height, Some(cap.of(px(700.)).into()));

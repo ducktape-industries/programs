@@ -19,7 +19,7 @@ pub(crate) fn body(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let pane = Pane::Thread(root);
-    if chat.inline_post().is_some() {
+    if chat.inline {
         return vec![timeline::list(pane, cx, theme, ladder)];
     }
     let target = Target::to(room, Some(root));

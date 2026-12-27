@@ -127,6 +127,9 @@ pub struct Conversation {
     /// Whether what embeds this frame is itself in a card, cut off at the card's edge.
     #[serde(skip)]
     pub(crate) in_a_card: bool,
+    /// Whether a link's card frames it itself, by a link in conversations' own form.
+    #[serde(default)]
+    pub(crate) a_cards_own: bool,
     #[serde(default)]
     pub(crate) routed: Option<(String, u64)>,
     #[serde(default)]

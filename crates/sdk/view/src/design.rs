@@ -4060,16 +4060,19 @@ pub fn link(
 }
 
 /// A link as a card: what it links, its label, the line under it (how what it links stands, else
-/// its caption), what it shows of it and whether that is unfolded in place. With no label, which is
-/// while its program has not said (`Labels::title`), both lines stand empty, so that their words
-/// come at once. Its chevron unfolds what it shows; pressing its words opens the link. A folded one
-/// under a message that is `arriving` unfolds itself once the message stands. A `slim` one stands
-/// among words that take the whole width: its title a label and what is under it a caption, so
-/// neither is as loud as the words, and its chevron after them, in the last of its width.
+/// its caption, or none where what it shows says it), what it shows of it and whether that is
+/// unfolded in place: its label is written out then, however long, and a view it frames is told so
+/// where the card says how the thing stands too (`Given::titled`), so it says neither again. With
+/// no label, which is while its program has not said
+/// (`Labels::title`), both lines stand empty, so that their words come at once. Its chevron
+/// unfolds what it shows; pressing its words opens the link. A folded one under a message that is
+/// `arriving` unfolds itself once the message stands. A `slim` one stands among words that take
+/// the whole width: its title a label and what is under it a caption, so neither is as loud as the
+/// words, and its chevron after them, in the last of its width.
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
-    pub caption: &'a str,
+    pub caption: Option<&'a str>,
     pub standing: Option<LinkStanding>,
     pub unfolded: bool,
     pub shows: LinkShows,
@@ -4078,13 +4081,13 @@ pub struct LinkCard<'a> {
 }
 
 const NOT_SAID: &str = "\u{a0}";
+const EDGE: Rems = space::MD;
 
-/// What an unfolded card shows of what it links.
+/// What an unfolded card shows of what it links, set in from the card's sides by the card.
 pub enum LinkShows {
     /// The view of what it links, at most this tall in a view of a size.
     Framed(fn(gpui::Size<Pixels>) -> Pixels),
-    /// That view as tall as what it holds, the label written out and the view told so
-    /// (`Given::titled`).
+    /// That view as tall as what it holds.
     Whole,
     /// What the card's own view drew of it, under its words and pressed with them, so it takes no
     /// press of its own. With nothing drawn there is nothing to unfold, and the card has no chevron.
@@ -4129,57 +4132,59 @@ pub fn link_card(
         )
         .opened(card.unfolded)
     });
-    let opens_it = format!("Open {} separately", card.label.unwrap_or(card.caption));
+    let called = card.label.or(card.caption).unwrap_or("it");
+    let opens_it = format!("Open {called} separately");
     let is_named = card.label.is_some();
     let standing = card.standing.filter(|_| is_named);
     let washed = (standing.as_ref())
         .and_then(|standing| standing.moved.as_ref())
         .map(|moved| moves::wash_under_its_words(moved.times, moved.tone));
+    let says_how_it_stands = standing.is_some();
     let (under, name) = match standing {
         Some(standing) => {
             let line = match standing.moved {
                 Some(moved) => moves::turned_over(moved.from, standing.line, moved.times),
                 None => standing.line,
             };
-            (line, format!("{opens_it}, {}", standing.words))
+            (Some(line), format!("{opens_it}, {}", standing.words))
         }
         None => {
-            let caption = match card.label {
-                Some(label) if label != card.caption => card.caption,
-                Some(_) | None => NOT_SAID,
-            };
-            let caption = one_line(div(), ladder)
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child(caption.to_owned())
-                .into_any_element();
+            let is_said = is_named && card.label != card.caption;
+            let caption = card.caption.map(|caption| {
+                let caption = match is_said {
+                    true => caption,
+                    false => NOT_SAID,
+                };
+                one_line(div(), ladder)
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(caption.to_owned())
+                    .into_any_element()
+            });
             (caption, opens_it)
         }
     };
-    let stands_whole = card.unfolded && !matches!(card.shows, LinkShows::Framed(_));
     let title = card.label.unwrap_or(NOT_SAID).to_owned();
-    let title = match stands_whole {
+    let heads_what_is_drawn = card.unfolded & matches!(card.shows, LinkShows::Drawn(_));
+    let title = match card.unfolded {
         true => div()
             .text_type(ladder.body)
             .text_color(theme.foreground)
             .font_weight(FontWeight::MEDIUM)
-            .when(matches!(card.shows, LinkShows::Drawn(_)), |title| {
-                title.line_clamp(2)
-            })
+            .when(heads_what_is_drawn, |title| title.line_clamp(2))
             .child(title),
-        false => {
-            let title = row_title(title, ladder, theme);
-            title.when(card.slim, |title| {
-                title
-                    .text_type(ladder.small)
-                    .font_weight(FontWeight::MEDIUM)
-            })
-        }
+        false => row_title(title, ladder, theme),
     };
+    let title = title.when(card.slim & !heads_what_is_drawn, |title| {
+        title
+            .text_type(ladder.small)
+            .font_weight(FontWeight::MEDIUM)
+    });
+    let stands_whole = matches!(card.shows, LinkShows::Whole);
     let embedded = || {
         let given = crate::Given {
             inline: true,
-            titled: stands_whole,
+            titled: says_how_it_stands | stands_whole,
             ..crate::Given::default()
         };
         crate::embed(id.to_owned(), card.link.to_owned())
@@ -4194,12 +4199,13 @@ pub fn link_card(
             (None, Some(frame.into_any_element()))
         }
         (true, LinkShows::Whole) => {
-            let is_set_in = !card.slim && !ladder.touch;
-            let under_the_words = is_set_in.then(|| div().w(ladder.hit).flex_none());
+            let under_the_words = (!card.slim & !ladder.touch).then(|| {
+                let past_the_chevron = ladder.hit - (EDGE - space::XS);
+                div().w(past_the_chevron).flex_none()
+            });
             let frame = div()
                 .flex()
                 .gap(space::SM)
-                .when(!card.slim, |frame| frame.px(space::XS))
                 .children(under_the_words)
                 .child(div().flex_1().min_w_0().child(embedded().flows()));
             (None, Some(frame.into_any_element()))
@@ -4208,8 +4214,9 @@ pub fn link_card(
     let named_by_what_it_says = drawn.is_some();
     let arriving = card.arriving && !card.unfolded;
     let words = match arriving {
-        true => row_words(unfold::words_in_turn(0, title)).child(unfold::words_in_turn(1, under)),
-        false => row_words(title).child(under),
+        true => row_words(unfold::words_in_turn(0, title))
+            .children(under.map(|under| unfold::words_in_turn(1, under))),
+        false => row_words(title).children(under),
     };
     let words = words.children(drawn.map(|drawn| div().pt(space::XS).child(drawn)));
     let raised = theme.surface_raised;
@@ -4253,7 +4260,7 @@ pub fn link_card(
         .relative()
         .flex()
         .items_center()
-        .when(stands_whole, |head| head.items_start())
+        .when(card.unfolded, |head| head.items_start())
         .gap(space::SM)
         .py(space::XS)
         .map(|head| wraps(head, ladder))
@@ -4261,7 +4268,7 @@ pub fn link_card(
     let head = match card.slim {
         false => {
             let edge = match nothing_to_unfold {
-                true => space::MD,
+                true => EDGE,
                 false => space::XS,
             };
             head.px(edge).children(unfold).child(opens)
@@ -4281,12 +4288,13 @@ pub fn link_card(
                 .children(chevron)
         }
     };
-    let frame = frame.map(|frame| match card.slim {
-        false => frame,
-        true => {
-            let set_in = div().flex().flex_col().px(space::LG).pb(space::LG);
-            set_in.child(frame).into_any_element()
-        }
+    let edge = match card.slim {
+        true => space::LG,
+        false => EDGE,
+    };
+    let frame = frame.map(|frame| {
+        let set_in = div().flex().flex_col().px(edge).pb(edge);
+        set_in.child(frame)
     });
     let drawn = div()
         .id(format!("{id}-card"))
@@ -5318,7 +5326,7 @@ mod tests {
             let card = LinkCard {
                 link: "duck://net-1/@ducktape-industries/task/7",
                 label: Some("Mend the door"),
-                caption: "Task · 7",
+                caption: Some("Task · 7"),
                 standing: None,
                 unfolded: false,
                 shows: LinkShows::Framed(|_| px(300.)),

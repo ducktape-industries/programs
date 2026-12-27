@@ -1,6 +1,7 @@
 //! Tasks: what waits on the reader, what is under way and who is at it now, what waits, what is not
 //! started and what was finished in the last day; and the task opened or being made. An opened one
 //! says whose turn it is over one flow of all that was told of it, answered in the same place.
+mod card;
 mod day;
 mod detail;
 mod event;
@@ -80,8 +81,12 @@ pub struct Tasks {
     pub(crate) details: bool,
     pub(crate) details_w: f32,
     /// Whether a link's card frames it, cut off at the card's edge.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) in_a_card: bool,
+    /// Whether the host has said what frames it. Until it has, nothing is drawn: the whole screen
+    /// would take all the height a card may have and give it back.
+    #[serde(default)]
+    pub(crate) framing_heard: bool,
     #[serde(skip)]
     pub(crate) rows_rev: u64,
     #[serde(skip)]
@@ -241,9 +246,14 @@ impl View for Tasks {
         cx.follow_framing(|view, framing, cx| match framing {
             Ok(framing) => {
                 view.in_a_card = view::Given::of(&framing.given).inline;
+                view.framing_heard = true;
                 cx.notify();
             }
-            Err(refused) => cx.log_refused("what the embed hands", &refused),
+            Err(refused) => {
+                cx.log_refused("what the embed hands", &refused);
+                view.framing_heard = true;
+                cx.notify();
+            }
         })
         .detach();
         cx.follow::<WatchItemAsks>((), |_, ask, cx| match ask {
@@ -368,6 +378,7 @@ impl Tasks {
         self.leave_the_new_one(cx);
         self.open(visit.map(|visit| visit.task), cx);
         self.open.landing = None;
+        self.open.named = None;
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {

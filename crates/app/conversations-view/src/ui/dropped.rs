@@ -17,8 +17,7 @@ impl Conversation {
     /// The message files let go over `pane` go to: its new message or its reply. None where the
     /// reader may not write, and where an edit stands in that message's place.
     fn files_go_to(&self, pane: Pane) -> Option<Target> {
-        let is_written_in = self.may_write() && self.inline_post().is_none();
-        let room = self.room.as_ref().filter(|_| is_written_in)?;
+        let room = self.room.as_ref().filter(|_| self.writes_here())?;
         let thread = pane
             .root()
             .filter(|root| !self.flat() || self.alone() == Some(*root));
