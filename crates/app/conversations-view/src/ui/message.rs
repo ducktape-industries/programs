@@ -374,7 +374,10 @@ pub fn card(
                 true => after_the_name(chat, &message, pane, &cells, cx, theme, ladder),
                 false => gutter.into_iter().collect(),
             };
-            let aside = full::aside(theme, ladder).children(beside);
+            let says_a_block = message.show_author && chat.post_debug.says_blocks();
+            let aside = (full::aside(theme, ladder).children(beside)).when(says_a_block, |aside| {
+                aside.min_h(Rems(ladder.hit.0 + full::UNDER_ASIDE.0))
+            });
             let line = full::own(chat, &id, said, aside, theme);
             let opens = took.then(|| taken(took, head, (FULL_OWN_TAKES, UNDER_HEAD), div()));
             let unsent = full::unsent(chat, &message, cx, theme, ladder);
@@ -1347,6 +1350,9 @@ fn header(
         .flex()
         .items_center()
         .gap(design::space::XXS)
+        .when(chat.post_debug.says_blocks(), |header| {
+            header.min_h(ladder.hit)
+        })
         .children(face.map(|face| div().mr(design::space::XXS).child(face)))
         .child(author);
     if let Some(origin) = crate::origins::draw(message, theme, ladder) {

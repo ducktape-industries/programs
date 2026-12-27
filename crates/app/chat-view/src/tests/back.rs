@@ -251,6 +251,18 @@ fn on_the_phone_the_room_a_route_landed_on_is_left_by_the_window_s_back() {
 }
 
 #[test]
+fn on_the_phone_a_link_to_a_reply_comes_as_one_page_and_not_a_room_with_a_thread_slid_over_it() {
+    let (mut cx, _view) = boot(true);
+    let depth = |cx: &TestAppContext, page: &str| cx.interactivity(page).page;
+    route_untaken(&mut cx, "general/150");
+    assert_eq!(depth(&cx, "chat-room-page"), None, "it is still read");
+    super::frame::landing_in_thread(&mut cx, 10, Some(150));
+    assert_eq!(depth(&cx, "chat-thread-page"), Some(2));
+    route(&mut cx, "general/250");
+    assert_eq!(depth(&cx, "chat-room-page"), Some(1));
+}
+
+#[test]
 fn under_a_pointer_an_open_room_has_no_back_of_its_own() {
     let (mut cx, _view) = boot(false);
     route(&mut cx, "general/250");

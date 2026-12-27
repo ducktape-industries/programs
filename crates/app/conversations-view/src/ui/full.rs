@@ -14,6 +14,8 @@ use crate::message::{ChatMessage, Lay, Parting};
 use crate::{Conversation, Pane};
 
 pub(super) const ASIDE: Rems = design::rem(40.);
+/// Under what stands beside a box, so it ends where the last line in the box does.
+pub(crate) const UNDER_ASIDE: Rems = space::XXS;
 pub(super) const FACE: Face = Face::of(32.);
 pub(super) const NAME: Rems = design::text::SECTION;
 pub(crate) const COLUMN: Rems = design::rem(768.);
@@ -109,7 +111,7 @@ pub(super) fn aside(theme: &Theme, ladder: &Ladder) -> Div {
     div()
         .min_w(ASIDE)
         .flex_none()
-        .pb(space::XXS)
+        .pb(UNDER_ASIDE)
         .flex()
         .items_center()
         .justify_end()

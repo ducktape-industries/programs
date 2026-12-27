@@ -8,11 +8,19 @@ use crate::words;
 use crate::{Chat, Room};
 use view::design::Ladder;
 
+/// A link may lead to a reply, whose page is the thread's: until that is read, the page has no depth
+/// for the thread's to slide over.
 fn back_nav(
     chat: &Chat,
+    room: &Room,
     back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> design::Nav {
-    design::Nav::back(chat.pages().depth(), back)
+    let depth = chat.pages().depth();
+    let is_a_link_on_its_way = room.landing_untaken.is_some() & chat.visits.landed_on(depth);
+    match is_a_link_on_its_way {
+        true => design::Nav::arriving(back),
+        false => design::Nav::back(depth, back),
+    }
 }
 
 pub(super) fn screen(
@@ -47,7 +55,7 @@ pub(super) fn screen(
         return design::page(
             "chat-room-page",
             chat.room_name(&room.id),
-            back_nav(chat, back),
+            back_nav(chat, room, back),
             ladder,
             theme,
         )
@@ -58,7 +66,7 @@ pub(super) fn screen(
     let page = design::page(
         "chat-room-page",
         chat.room_name(&room.id),
-        back_nav(chat, back),
+        back_nav(chat, room, back),
         ladder,
         theme,
     )

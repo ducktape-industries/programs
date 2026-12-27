@@ -11,6 +11,11 @@ pub(crate) struct PostDebug {
 }
 
 impl PostDebug {
+    /// Whether a delivered post says its block beside its time, on a line as tall as that link is.
+    pub(crate) fn says_blocks(self) -> bool {
+        self.enabled
+    }
+
     pub(crate) fn block(self, height: u64) -> Option<u64> {
         (self.enabled && height > 0).then_some(height)
     }

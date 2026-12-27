@@ -68,6 +68,18 @@ fn block_links_follow_debug_even_without_agent_diagnostics() {
 }
 
 #[test]
+fn a_post_on_its_way_has_the_line_its_block_will_stand_on() {
+    let talk = Talk::new();
+    talk.rows.borrow_mut()[0].height = 0;
+    let (mut cx, _view, _) = open_on(talk, with_agent);
+    let line = |cx: &TestAppContext| cx.style("chat-message-m1-header").min_size.height;
+    assert_eq!(line(&cx), None);
+    debug(&mut cx, true);
+    assert!(cx.find("chat-message-m1-height").is_none());
+    assert_eq!(line(&cx), Some(design::POINTER.hit.into()));
+}
+
+#[test]
 fn what_a_held_message_is_about_heads_the_rest_under_more() {
     let (mut cx, _view, _) = opened();
     lifted::held(&mut cx, "m3");

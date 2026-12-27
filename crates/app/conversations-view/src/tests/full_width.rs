@@ -792,6 +792,34 @@ fn on_a_desktop_the_readers_own_words_stand_in_a_box_and_only_they_have_no_name_
 }
 
 #[test]
+fn a_post_of_no_words_has_the_line_its_block_will_stand_on_over_what_it_hands_over() {
+    let works = Works::default();
+    let talk = Talk::new();
+    let link = task(7);
+    let handed = paragraph(&link, Some(Mark::Link(link.clone())));
+    talk.rows.replace(vec![MsgRow {
+        height: 0,
+        ..of(7, 1, vec![handed])
+    }]);
+    let (mut cx, _view) = at_a_desk(true, talk, |cx| works.serve(cx));
+    let line = |cx: &TestAppContext| {
+        let holds_the_time = |node: &Node| {
+            let time = Some("chat-message-m1-time");
+            let holds = node.children().iter().any(|child| child.key() == time);
+            node.style().filter(|_| holds)
+        };
+        let at = first(cx.root(), &holds_the_time).expect("the time stands in a line");
+        cx.styles()[at].min_size.height
+    };
+    assert_eq!(line(&cx), None);
+    super::debug::debug(&mut cx, true);
+    assert!(!stands(&cx, "m1", "own"), "no words, so no box");
+    assert!(!stands(&cx, "m1", "height"), "no block yet");
+    let tall = view::design::POINTER.hit.0 + crate::ui::full::UNDER_ASIDE.0;
+    assert_eq!(line(&cx), Some(view::Rems(tall).into()));
+}
+
+#[test]
 fn a_post_not_sent_says_so_under_its_box_and_takes_no_width_from_its_words() {
     let works = Works::default();
     let (mut cx, view) = at_a_desk(true, Talk::new(), |cx| {

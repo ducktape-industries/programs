@@ -215,6 +215,8 @@ frame sends:
   With `landing` no press asked: the message a link named stands in that thread, and chat opens it
   only while that link is the one it still lands on. `Below` on a reply lets the picked tag go, as a
   link to a message does: the thread opens under its root, which may not carry that tag.
+  Until either answer a phone's room page has no depth (`Nav::arriving`), so the thread takes its place
+  and is not a second page slid over it.
 - `LANDED` (told, never answered): the frame shows the landing its address named, or could not read
   it, so chat closes what stood over the room until then and drops the landing from that address, the room's (`Room::landing_untaken`) or the thread's beside it
   (`Room::thread_landing_untaken`), in `Chat::landing_taken`; any later seat of
