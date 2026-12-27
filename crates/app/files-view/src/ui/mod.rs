@@ -1,12 +1,6 @@
-//! The desktop's pages, under a pointer, laid out by the pane's width
-//! ([`Layout`]): a bar with the Places and History tabs over the page,
-//! and once the pane is wide enough a file or a snapshot opens beside the
-//! list it is in. A folder's or a file's path
-//! runs as crumbs over it, the line the last write left lies over the page,
-//! and a write's form opens as a sheet over it all. Square corners, rows
-//! split by one-pixel rules, paths and sizes in the data face, as the
-//! Explorer draws. The phone's screens are `phone/`: both trees read the
-//! model, `words` and the SDK, never each other.
+//! The desktop's pages, under a pointer: the tabs over the page, and in a pane wide enough for two columns
+//! ([`Layout`]) a snapshot beside the history and a file beside the list it was opened from. One a link opened
+//! stands alone. A write's form is a sheet over it all; the phone's screens are `phone/`, which reads none of this.
 use view::design::space;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -136,6 +130,11 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
         }
         Route::Linked(_) => {
             return scrolled("files-page", linked(view, cx, k)).into_any_element();
+        }
+        Route::File(path) if !view.is_from_a_list() => {
+            return scrolled("files-page", file::file(view, &path, cx, k))
+                .track_scroll(&view.page_scroll)
+                .into_any_element();
         }
         Route::Folder(path) => {
             let folder = view.folder_at(&path);

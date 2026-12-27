@@ -1,6 +1,7 @@
 //! Files over the fake node: the real `files` program seated beside the boot set, its tree seeded
 //! through its own commits, the view opened as the dev account (named `dev`, so its home is
 //! `/home/dev`). Each file of tests says at its head what it covers.
+mod alone;
 mod beside;
 mod by_link;
 mod carded;

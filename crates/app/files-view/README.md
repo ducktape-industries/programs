@@ -31,11 +31,16 @@ The window's Back and Forward know a page by the bytes Files names it with (`Rou
 pages with the same bytes are one page to them: a press from one to the other is no step, and Back
 passes over it. A folder or a file is its path without the leading slash, and Places, the first page,
 is empty. A name that starts with a slash is then free for the others: `/` is Everything, `/history`
-the history and `/snapshot/<id>` a snapshot. A new page takes such a name too, and `Route::visited`
-reads it back.
+the history, `/snapshot/<id>` a snapshot and `/beside/<path>` a file opened from a list, which returns
+beside its folder's and not as the page a link to it opens. A new page takes such a name too, and
+`Route::visited` reads it back as the pages it stands on.
+
+A link to the file already on the screen is no step either: it takes the list away at once, since nothing
+is left to look up, and stands in the same visit (`stands_alone`). So does a link into a pane that starts
+from the snapshot another pane left on that file, which stands there before the link comes.
 
 The route Files says it shows (`host.showing`) is another thing: what a link to the page holds, so it
-is empty for each of these.
+is the path alone for a file opened from a list and empty for the others of these.
 
 ## A write is based on what the person saw, or writes over nothing
 
@@ -104,6 +109,16 @@ that was read, it stays until then. Where nothing was read yet, as in a Files th
 path has a page of its own from the press on (`Route::Linked`), which says that it is read and, where it
 is refused, why, with a way to ask again. The file or the folder takes its place at the same depth and in
 the same visit (`land_where_it_stands`), and that page is what `Left` keeps until a folder's rows are read.
+
+## A list stands beside a file only where the file was opened from it
+
+Who opens a file by a link came to read it, so it has the whole pane, however wide, and its path leads to
+its folder. A file pressed in a folder or among what was found keeps that list beside it. The pages under
+the file say which it is (`Files::is_from_a_list`): the list is the one right under it, or there is none.
+So whatever opens a file gives it the pages it was opened over, and nothing else keeps that fact. A link
+in a file's own text takes the list along where one stands (`land_followed`) and brings none where none
+does. A file opened from a snapshot, or in a window the app opens again by its route, is opened by its
+path, as a link opens it, and stands alone.
 
 ## A folder stands still as a file opens beside it
 

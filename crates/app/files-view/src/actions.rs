@@ -88,14 +88,9 @@ impl Files {
     }
 
     pub(crate) fn open_from_places(&mut self, route: Route, cx: &mut Context<Self>) {
-        let typed_on = match &route {
-            Route::Found(asked) => Some((*asked.typed_on).clone()),
-            _ => None,
-        };
         let mut pages = Pages::root(Route::Places);
-        let over_places = typed_on.into_iter().chain([route]);
-        for page in over_places.filter(|page| *page != Route::Places) {
-            pages.push(page);
+        if route != Route::Places {
+            pages.push(route);
         }
         self.goes_to(pages, false, cx);
     }
@@ -113,16 +108,36 @@ impl Files {
     }
 
     pub(crate) fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
-        self.open_path(format!("/{route}"), cx)
+        let path = format!("/{route}");
+        match self.shows_the_file(&path) {
+            true => self.stands_alone(path, cx),
+            false => self.open_path(path, cx),
+        }
+    }
+
+    fn shows_the_file(&self, path: &str) -> bool {
+        let read = self.file_at(path);
+        let is_its_page = matches!(self.page(), Route::File(shown) if shown == path);
+        is_its_page & read.is_none_or(|read| read.file().is_some())
+    }
+
+    fn stands_alone(&mut self, path: String, cx: &mut Context<Self>) {
+        self.visits.returned();
+        self.open_from_places(Route::File(path), cx);
+        self.arrives(cx);
     }
 
     pub(crate) fn open_path(&mut self, path: String, cx: &mut Context<Self>) {
+        self.lead_to(path, Self::land_routed, cx)
+    }
+
+    fn lead_to(&mut self, path: String, open: Open, cx: &mut Context<Self>) {
         if let Err(refusal) = files_contract::paths::segments(&path) {
             self.note = Some(Note::Refused(refusal.message));
             cx.notify();
             return;
         }
-        self.go_to(path, Self::land_routed, cx);
+        self.go_to(path, open, cx);
     }
 
     fn go_to(&mut self, path: String, open: Open, cx: &mut Context<Self>) {
@@ -166,6 +181,16 @@ impl Files {
         self.open_from_places(route, cx);
     }
 
+    fn land_followed(&mut self, route: Route, cx: &mut Context<Self>) {
+        match route {
+            Route::File(path) if self.is_from_a_list() => {
+                self.visits.routed();
+                self.goes_to(Route::beside_its_folder(path), false, cx);
+            }
+            route => self.land_routed(route, cx),
+        }
+    }
+
     fn land_where_it_stands(&mut self, route: Route, cx: &mut Context<Self>) {
         self.visits.replaces();
         self.open_from_places(route, cx);
@@ -179,7 +204,10 @@ impl Files {
     pub(crate) fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
         let visit = String::from_utf8(place).unwrap_or_default();
         match Route::visited(&visit) {
-            Some(route) => self.land_returned(route, cx),
+            Some(pages) => {
+                self.visits.returned();
+                self.goes_to(pages, false, cx);
+            }
             None => self.go_to(format!("/{visit}"), Self::land_returned, cx),
         }
     }
@@ -235,8 +263,6 @@ impl Files {
         }
     }
 
-    // A link pressed in a markdown file in `dir`: the web through the host,
-    // a path of the network's files opened as a link into Files is.
     pub(crate) fn follow_link(&mut self, dir: &str, dest: &str, cx: &mut Context<Self>) {
         match markdown::links::target(dir.as_bytes(), dest) {
             Some(markdown::links::Target::Web(url)) => cx.host().open_link(&url),
@@ -244,7 +270,7 @@ impl Files {
                 let path = String::from_utf8_lossy(&path);
                 match self.in_a_card {
                     true => self.opens_in_the_app(&path, cx),
-                    false => self.open_link(&path, cx),
+                    false => self.lead_to(format!("/{path}"), Self::land_followed, cx),
                 }
             }
             None => {}
@@ -375,7 +401,7 @@ impl Files {
         if self.left.is_some() {
             return;
         }
-        let visit = self.page().visit().into_bytes();
+        let visit = self.page().visit(self.is_from_a_list()).into_bytes();
         self.visits.settle(self.pages.depth(), visit, cx);
         let open = self.page().in_the_open(self).path();
         cx.set_showing(open.trim_start_matches('/'));

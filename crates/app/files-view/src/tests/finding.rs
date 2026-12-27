@@ -184,15 +184,19 @@ fn a_search_is_told_from_its_visit_whatever_page_it_was_typed_on() {
         Route::Folder("/history".into()),
         Route::Folder("/shared/two\nlines".into()),
         Route::File("/shared/notes.txt".into()),
+        Route::File("/shared/two\nlines.txt".into()),
     ];
     for page in pages {
-        for everywhere in [false, true] {
+        for (everywhere, from_a_list) in
+            [(false, false), (false, true), (true, false), (true, true)]
+        {
             let found = Route::Found(Asked {
                 typed_on: Box::new(page.clone()),
                 everywhere,
                 text: "shot 1224".into(),
             });
-            assert_eq!(Route::visited(&found.visit()), Some(found));
+            let pages = Route::visited(&found.visit(from_a_list)).expect("a page of its own");
+            assert_eq!(*pages.top(), found);
         }
     }
 }

@@ -24,6 +24,7 @@ pub const SHARED_PATH: &str = "/shared";
 pub const ROOT: &str = "/";
 
 const HISTORY_VISIT: &str = "/history";
+const BESIDE_VISIT: &str = "/beside";
 const SNAPSHOT_VISIT: &str = "/snapshot/";
 const FOUND_VISIT: &str = "/found";
 const FOUND_EVERYWHERE_VISIT: &str = "/everywhere";
@@ -125,9 +126,10 @@ impl Route {
         }
     }
 
-    pub(crate) fn visit(&self) -> String {
+    pub(crate) fn visit(&self, from_a_list: bool) -> String {
         match self {
             Route::Places => String::new(),
+            Route::File(path) if from_a_list => format!("{BESIDE_VISIT}{path}"),
             Route::Folder(path) | Route::Linked(path) if path == ROOT => ROOT.to_owned(),
             Route::Folder(path) | Route::File(path) | Route::Linked(path) => {
                 path.trim_start_matches('/').to_owned()
@@ -139,7 +141,7 @@ impl Route {
                     true => FOUND_EVERYWHERE_VISIT,
                     false => FOUND_VISIT,
                 };
-                let typed_on = asked.typed_on.visit();
+                let typed_on = asked.typed_on.visit(from_a_list);
                 let ends = match &*asked.typed_on {
                     Route::Folder(path) if path != ROOT => "/",
                     _ => "",
@@ -149,11 +151,15 @@ impl Route {
         }
     }
 
-    pub(crate) fn visited(visit: &str) -> Option<Route> {
+    pub(crate) fn visited(visit: &str) -> Option<Pages<Route>> {
+        if let Some(path) = visit.strip_prefix(BESIDE_VISIT) {
+            return Some(Route::beside_its_folder(path.to_owned()));
+        }
+        let mut pages = Pages::root(Route::Places);
         match visit {
-            "" => Some(Route::Places),
-            ROOT => Some(Route::Folder(ROOT.to_owned())),
-            HISTORY_VISIT => Some(Route::History),
+            "" => {}
+            ROOT => pages.push(Route::Folder(ROOT.to_owned())),
+            HISTORY_VISIT => pages.push(Route::History),
             _ if visit.contains('\n') => {
                 let (found, asked) = visit.split_once('\n')?;
                 let everywhere = match found {
@@ -162,24 +168,38 @@ impl Route {
                     _ => return None,
                 };
                 let (text, typed_on) = asked.split_once('\n')?;
-                Some(Route::Found(Asked {
-                    typed_on: Box::new(Route::typed_on(typed_on)),
+                pages = Route::typed_on(typed_on);
+                let asked = Asked {
+                    typed_on: Box::new(pages.top().clone()),
                     everywhere,
                     text: text.to_owned(),
-                }))
+                };
+                pages.push(Route::Found(asked));
             }
             _ => {
                 let id = named_snapshot(visit.strip_prefix(SNAPSHOT_VISIT)?).ok()?;
-                Some(Route::Snapshot(id))
+                pages.push(Route::Snapshot(id));
             }
         }
+        Some(pages)
     }
 
-    fn typed_on(visit: &str) -> Route {
-        Route::visited(visit).unwrap_or_else(|| match visit.strip_suffix('/') {
-            Some(folder) => Route::Folder(format!("/{folder}")),
-            None => Route::File(format!("/{visit}")),
+    fn typed_on(visit: &str) -> Pages<Route> {
+        Route::visited(visit).unwrap_or_else(|| {
+            let mut pages = Pages::root(Route::Places);
+            pages.push(match visit.strip_suffix('/') {
+                Some(folder) => Route::Folder(format!("/{folder}")),
+                None => Route::File(format!("/{visit}")),
+            });
+            pages
         })
+    }
+
+    pub(crate) fn beside_its_folder(path: String) -> Pages<Route> {
+        let mut pages = Pages::root(Route::Places);
+        pages.push(Route::Folder(parent_of(&path).to_owned()));
+        pages.push(Route::File(path));
+        pages
     }
 
     pub(crate) fn lists(&self) -> Option<&str> {
@@ -689,6 +709,18 @@ impl Files {
 
     pub(crate) fn page(&self) -> &Route {
         self.on_screen().top()
+    }
+
+    pub(crate) fn is_from_a_list(&self) -> bool {
+        let pages: Vec<&Route> = self.on_screen().iter().collect();
+        let to_the_file = match pages.as_slice() {
+            [typed_on @ .., Route::Found(_)] => typed_on,
+            pages => pages,
+        };
+        matches!(
+            to_the_file,
+            [.., Route::Folder(_) | Route::Found(_), Route::File(_)]
+        )
     }
 
     pub(crate) fn shows_source(&self, path: &str) -> bool {

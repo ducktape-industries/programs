@@ -1,6 +1,6 @@
 //! A file: the path as crumbs, its name over its kind and size, Download and the writes the reader may
 //! make to it, then what it holds: its picture or video, a markdown file, a `.spec.json` screen or a `.schema` record
-//! drawn, its text, where a link points, or how big it is. Split, it stands beside the folder it is in.
+//! drawn, its text, where a link points, or how big it is. Split, it stands beside the list it was opened from.
 use files_contract::NodeRow;
 
 use super::*;

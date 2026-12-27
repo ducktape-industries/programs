@@ -1,6 +1,6 @@
 //! Files in the window's history: every page it opens is a visit of its own, and the window's Back
 //! and Forward lead to exactly that page, under a pointer and under a finger.
-use view::methods::{HostNavigate, HostReturn, HostShowing, Navigation};
+use view::methods::{HostNavigate, HostReturn, HostRoute, HostShowing, Navigation};
 
 use super::*;
 use crate::state::Route;
@@ -97,9 +97,35 @@ fn a_page_closed_on_a_phone_stands_again_in_the_visit_of_the_one_under_it() {
 }
 
 #[test]
+fn a_file_returns_beside_its_list_or_alone_as_it_was_opened() {
+    let net = seeded();
+    let mut cx = desktop_at(&net, 1440.);
+    let has_a_list = |cx: &TestAppContext| cx.find("files-list").is_some();
+    press(&mut cx, "files/place/shared");
+    press(&mut cx, "files/entry/readme.txt");
+    let Some(Navigation::Visit(beside)) = last_step(&cx) else {
+        panic!("a file pressed in its folder is a step from it");
+    };
+    returned(&mut cx, b"");
+    let routes = cx.host().stream::<HostRoute>();
+    routes.send("shared/readme.txt".into());
+    cx.run_until_parked();
+    let Some(Navigation::Visit(alone)) = last_step(&cx) else {
+        panic!("a file a link opens is a step from Places");
+    };
+    for (visit, stands_beside) in [(&beside, true), (&alone, false), (&beside, true)] {
+        returned(&mut cx, visit);
+        assert_eq!(page(&cx), "a file");
+        assert_eq!(has_a_list(&cx), stands_beside, "{:?}", cx.texts());
+    }
+    let shown = cx.host().requests::<HostShowing>();
+    assert_eq!(shown.last().map(String::as_str), Some("shared/readme.txt"));
+}
+
+#[test]
 fn a_folder_called_as_a_page_is_still_opened_by_its_path() {
-    for path in ["/history", "/snapshot", "/shared"] {
-        let visit = Route::Folder(path.to_owned()).visit();
+    for path in ["/history", "/snapshot", "/beside", "/shared"] {
+        let visit = Route::Folder(path.to_owned()).visit(false);
         assert_eq!(visit, path[1..]);
         assert_eq!(Route::visited(&visit), None, "files say what is there");
     }
