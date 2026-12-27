@@ -1,6 +1,8 @@
-//! The bytes this view seals and opens: a value for the vault, sealed to its node as (secrets,
-//! value), and a value delivered to this device, opened with the key its asks name.
+//! The bytes this view seals and opens: a value for the vault, sealed to its node as (secrets, the
+//! value with the secret it is for), and a value delivered to this device, opened with the key its
+//! asks name.
 use delivery::{FILE_KEY, KEY, PAYLOAD_NONCE, Seeds};
+use secrets_contract::Bound;
 
 pub(crate) const DRAWN: usize = KEY + FILE_KEY + PAYLOAD_NONCE;
 
@@ -15,12 +17,12 @@ pub(crate) fn seeds(drawn: &[u8]) -> Option<Seeds> {
     })
 }
 
-pub(crate) fn for_vault(node: &[u8], seeds: &Seeds, value: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn for_vault(node: &[u8], seeds: &Seeds, value: &Bound) -> Result<Vec<u8>, String> {
     let node: [u8; KEY] = node
         .try_into()
         .map_err(|_| format!("a node's key is {KEY} bytes"))?;
     let recipient = delivery::node_recipient(&node).map_err(|refused| refused.to_string())?;
-    let plain = abi::encode(&(secrets_contract::PROGRAM.to_owned(), value.to_vec()));
+    let plain = abi::encode(&(secrets_contract::PROGRAM.to_owned(), abi::encode(value)));
     delivery::seal(recipient, seeds, &plain).map_err(|refused| refused.to_string())
 }
 

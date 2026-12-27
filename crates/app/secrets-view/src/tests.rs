@@ -1,12 +1,12 @@
-//! The secrets view against a fake host: a value sealed to the vault's node opens there as
-//! (secrets, value), an ask routed from its notice sends its owner to approvals, and what is typed,
-//! read or being sent for one secret or one account never reaches another.
+//! The secrets view against a fake host: a value sealed to the vault's node opens there as its own
+//! secret's, an ask routed from its notice sends its owner to approvals, and what is typed, read or
+//! being sent for one secret or one account never reaches another.
 use std::cell::Cell;
 use std::rc::Rc;
 
 use secrets::{
-    Access, AskEntry, AskRow, AskState, For, NodeValue, PageResponse, PageRows, Query, RefRow,
-    Reply, SecretKind, SecretRow, To, ValueStanding,
+    Access, AskEntry, AskRow, AskState, Bound, For, NodeValue, PageResponse, PageRows, Query,
+    RefRow, Reply, SecretKind, SecretRow, To, ValueStanding,
 };
 use view::methods::{
     ClipboardWrite, HostNavigate, HostRandom, HostRoute, Navigation, Session, StoreSecretGet,
@@ -23,22 +23,27 @@ const ORTHORY: u64 = 15;
 const CHIEF: u64 = 17;
 const VAULT_SEED: [u8; 32] = [11; 32];
 
+fn plain_for(name: &str, value: &[u8]) -> Vec<u8> {
+    let bound = Bound::to(ORTHORY, name, value.to_vec());
+    abi::encode(&(secrets::PROGRAM.to_owned(), abi::encode(&bound)))
+}
+
 fn vault() -> [u8; 32] {
     let signing = ed25519_dalek::SigningKey::from_bytes(&VAULT_SEED);
     signing.verifying_key().to_bytes()
 }
 
 #[test]
-fn a_value_for_the_vault_opens_on_its_node_as_secrets_and_the_value() {
-    let pending = delivery::Pending::from_seed([3; 32]);
+fn a_value_for_the_vault_opens_on_its_node_as_secrets_and_the_value_of_its_secret() {
     let drawn = [7u8; sealing::DRAWN];
     let seeds = sealing::seeds(&drawn).unwrap();
-    let recipient = pending.recipient();
-    let plain = abi::encode(&(secrets::PROGRAM.to_owned(), b"ghp_token".to_vec()));
-    let sealed = delivery::seal(recipient, &seeds, &plain).unwrap();
-    assert_eq!(pending.accept(&sealed).unwrap(), plain);
+    let value = Bound::to(ORTHORY, "github", b"ghp_token".to_vec());
+    let sealed = sealing::for_vault(&vault(), &seeds, &value).unwrap();
+    let opened = delivery::open_as_node(&VAULT_SEED, &sealed).unwrap();
+    assert_eq!(opened, plain_for("github", b"ghp_token"));
     assert!(sealing::seeds(&drawn[1..]).is_none());
-    assert!(sealing::for_vault(&[1; 31], &seeds, b"v").is_err());
+    let value = Bound::to(ORTHORY, "github", b"v".to_vec());
+    assert!(sealing::for_vault(&[1; 31], &seeds, &value).is_err());
 }
 
 #[test]
@@ -287,8 +292,7 @@ fn an_ask_for_a_secret_with_no_value_takes_one_there_sealed_to_the_vault() {
         ("github", vault().as_slice())
     );
     let opened = delivery::open_as_node(&VAULT_SEED, sealed).unwrap();
-    let plain = abi::encode(&(secrets::PROGRAM.to_owned(), b"ghp_token".to_vec()));
-    assert_eq!(opened, plain);
+    assert_eq!(opened, plain_for("github", b"ghp_token"));
     let typed = sealed.windows(9).any(|window| window == b"ghp_token");
     assert!(!typed);
 }
@@ -323,9 +327,9 @@ fn a_typed_value_is_never_put_for_another_secret() {
     let [secrets::Op::Store { name, sealed, .. }] = sent.as_slice() else {
         panic!("{sent:?}");
     };
-    let plain = abi::encode(&(secrets::PROGRAM.to_owned(), b"aws_token".to_vec()));
     assert_eq!(name, "aws");
-    assert_eq!(delivery::open_as_node(&VAULT_SEED, sealed).unwrap(), plain);
+    let opened = delivery::open_as_node(&VAULT_SEED, sealed).unwrap();
+    assert_eq!(opened, plain_for("aws", b"aws_token"));
 }
 
 #[test]

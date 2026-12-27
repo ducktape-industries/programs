@@ -1,7 +1,7 @@
 //! The program: one match over every op and one over every query, each handed to its rule.
 use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 use abi::role::halo::Capability;
 
 use crate::asks::{
@@ -12,10 +12,12 @@ use crate::noticed::words;
 use crate::readers::{may_read, offer, offered, offered_to, shared, withdraw};
 use crate::rules::{create, refs, relabel, remove, secret, set_access};
 use crate::vault::{
-    deleted, deleting, dropped, held, held_by, holder, store, stored_for, unplaced,
-    unplaced_holders, untaken, value, values_of, vault, waiting_for,
+    deleted, deleting, dropped, held, held_by, holder, store, unplaced, unplaced_holders, untaken,
+    value, values_of, vault, waiting_for,
 };
 use crate::{Op, PROGRAM, Query, Reply, SecretRef, UNNUMBERED, ValueRef};
+
+const SEALED_ANSWERS: &str = "a value waits for the vault sealed with the name of its secret: Sealed lists it, for a vault that reads that name";
 
 pub struct Secrets;
 
@@ -128,13 +130,14 @@ impl Program for Secrets {
             Query::Vault => Reply::Vault(vault(ctx)?),
             Query::Holder { owner, name } => Reply::Holder(holder(ctx, &(owner, name))?),
             Query::HeldBy { node, page } => Reply::HeldBy(held_by(ctx, node, &page)?),
-            Query::Stored { node, page } => Reply::Stored(stored_for(ctx, node, &page)?),
             Query::Ask { id } => Reply::Ask(ask_row(ctx, id)?),
             Query::Asks { owner, page } => Reply::Asks(asks(ctx, owner, &page)?),
             Query::OpenAsks { owner, page } => Reply::Asks(open_asks(ctx, owner, &page)?),
             Query::AsksOf { key, page } => Reply::Asks(asks_of(ctx, key, &page)?),
             Query::Unplaced { page } => Reply::Unplaced(unplaced_holders(ctx, &page)?),
-            Query::Waiting { node, page } => Reply::Waiting(waiting_for(ctx, node, &page)?),
+            #[allow(deprecated)]
+            Query::Stored { .. } | Query::Waiting { .. } => return Err(invalid(SEALED_ANSWERS)),
+            Query::Sealed { node, page } => Reply::Waiting(waiting_for(ctx, node, &page)?),
             Query::Values { node, page } => Reply::Values(values_of(ctx, node, &page)?),
             Query::Deleting { node, page } => Reply::Values(deleting(ctx, node, &page)?),
             Query::Value { owner, name } => Reply::Value(value(ctx, &(owner, name))?),

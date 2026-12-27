@@ -11,13 +11,13 @@ use program::awaiting::{Step, resume, start};
 use program::{Called, Error, MockHost, Program, code};
 use secrets::lane::{Frames, Handed, Hello, LANE};
 use secrets::{
-    AskRow, AskState, For, NodeValue, Op, PageResponse, Query, Reply, To, UNNUMBERED, Untaken,
-    ValueRef, ValueStanding, WaitingValue,
+    AskRow, AskState, Bound, For, NodeValue, Op, PageResponse, Query, Reply, To, UNNUMBERED,
+    Untaken, ValueRef, ValueStanding, WaitingValue,
 };
 
 use crate::{
-    ASKS_FOLLOWED, DELETING_FOLLOWED, SLOTS_FOLLOWED, STORED_FOLLOWED, Vault, deliverable, file_of,
-    written,
+    ASKS_FOLLOWED, DELETING_FOLLOWED, NOT_FOR_IT, SLOTS_FOLLOWED, STORED_FOLLOWED, Vault,
+    deliverable, file_of, written,
 };
 
 const ME: [u8; 32] = [1; 32];
@@ -123,7 +123,7 @@ fn refused(code: &str, why: &str) -> Error {
 impl World {
     fn queried(&self, query: Query) -> Reply {
         match query {
-            Query::Waiting { .. } => Reply::Waiting(page(self.waiting.clone())),
+            Query::Sealed { .. } => Reply::Waiting(page(self.waiting.clone())),
             Query::Deleting { .. } => Reply::Values(page(self.deleting.clone())),
             Query::Ask { id } => {
                 let ask = self.asks.iter().find(|(asked, _)| *asked == id);
@@ -269,6 +269,10 @@ fn changed(id: u32) -> Event {
     }
 }
 
+fn sealed_for(owner: u64, name: &str, value: &[u8]) -> Vec<u8> {
+    abi::encode(&Bound::to(owner, name, value.to_vec()))
+}
+
 fn waits(name: &str, number: u64, sealed: &[u8]) -> WaitingValue {
     WaitingValue {
         owner: 15,
@@ -281,7 +285,10 @@ fn waits(name: &str, number: u64, sealed: &[u8]) -> WaitingValue {
 #[test]
 fn each_waiting_value_is_held_or_said_untaken_by_its_number() {
     let mut world = World {
-        waiting: vec![waits("torn", 4, b"torn"), waits("github", 5, b"token")],
+        waiting: vec![
+            waits("torn", 4, b"torn"),
+            waits("github", 5, &sealed_for(15, "github", b"token")),
+        ],
         ..World::default()
     };
     world.run(changed(STORED_FOLLOWED)).unwrap();
@@ -306,9 +313,32 @@ fn each_waiting_value_is_held_or_said_untaken_by_its_number() {
 }
 
 #[test]
+fn a_value_is_kept_for_the_secret_it_was_sealed_for_and_for_no_other() {
+    let of_another_account = sealed_for(17, "github", b"token");
+    let of_another_name = sealed_for(15, "npm", b"token");
+    for sealed in [of_another_account, of_another_name, b"token".to_vec()] {
+        let mut world = World {
+            waiting: vec![waits("github", 5, &sealed)],
+            ..World::default()
+        };
+        world.run(changed(STORED_FOLLOWED)).unwrap();
+        let untaken = Untaken {
+            value: value("github", 5),
+            why: NOT_FOR_IT.into(),
+        };
+        let values = vec![untaken];
+        assert_eq!(world.landed, [Op::UntakenValues { values }]);
+        assert!(world.files.is_empty());
+    }
+}
+
+#[test]
 fn a_value_the_host_failed_to_read_stays_waiting_and_the_run_ends_refused() {
     let mut world = World {
-        waiting: vec![waits("later", 4, b"unread"), waits("github", 5, b"token")],
+        waiting: vec![
+            waits("later", 4, b"unread"),
+            waits("github", 5, &sealed_for(15, "github", b"token")),
+        ],
         ..World::default()
     };
     let ended = world.run(changed(STORED_FOLLOWED)).unwrap_err();

@@ -179,13 +179,6 @@ pub(crate) fn held_by() -> Query {
     }
 }
 
-pub(crate) fn stored() -> Query {
-    Query::Stored {
-        node: node(),
-        page: first_page(),
-    }
-}
-
 pub(crate) fn one_ask() -> Query {
     Query::Ask { id: 4 }
 }
@@ -261,8 +254,8 @@ pub(crate) fn deleted() -> Op {
     }
 }
 
-pub(crate) fn waiting() -> Query {
-    Query::Waiting {
+pub(crate) fn sealed() -> Query {
+    Query::Sealed {
         node: node(),
         page: first_page(),
     }

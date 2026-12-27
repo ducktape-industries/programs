@@ -6,11 +6,12 @@ mod hosted;
 mod tests;
 
 use abi::role::halo::{Arrived, Event, Heads};
+use borsh::BorshDeserialize as _;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, invalid, unauthorized};
 use secrets::lane::{Handed, Hello, LANE, Stream, batches};
 use secrets::{
-    AskRow, AskState, NodeValue, Op, PROGRAM, PageRequest, Query, Reply, SecretRef, To, UNNUMBERED,
-    Untaken, ValueRef, WaitingValue,
+    AskRow, AskState, Bound, NodeValue, Op, PROGRAM, PageRequest, Query, Reply, SecretRef, To,
+    UNNUMBERED, Untaken, ValueRef, WaitingValue,
 };
 use sha2::{Digest, Sha256};
 
@@ -18,6 +19,8 @@ use hosted::{
     follow, held_at, land, opened, ours, own, placement, put, recipient, remove, seal, trouble,
     value,
 };
+
+const NOT_FOR_IT: &str = "it was not sealed for this secret";
 
 pub struct Vault;
 
@@ -89,9 +92,9 @@ async fn waiting(
 ) -> Result<(Vec<WaitingValue>, Option<Vec<u8>>), Error> {
     let page = PageRequest { after, limit: None };
     let node = node.to_vec();
-    match ours(ctx, &Query::Waiting { node, page }).await? {
+    match ours(ctx, &Query::Sealed { node, page }).await? {
         Reply::Waiting(page) => Ok((page.items, page.next)),
-        _ => Err(invalid("secrets answered Waiting with another reply")),
+        _ => Err(invalid("secrets answered Sealed with another reply")),
     }
 }
 
@@ -130,13 +133,18 @@ async fn took(ctx: &Ctx, waits: WaitingValue) -> Took {
         name: waits.name,
         value: waits.value,
     };
-    let kept = match opened(ctx, waits.sealed).await {
-        Ok(kept) => kept,
+    let opened = match opened(ctx, waits.sealed).await {
+        Ok(opened) => opened,
         Err(error) if trouble(&error) => return Took::Trouble(error),
         Err(error) => {
             let why = error.message;
             return Took::Unopened(Untaken { value, why });
         }
+    };
+    let bound = Bound::try_from_slice(&opened).ok();
+    let Some(kept) = bound.and_then(|bound| bound.value_for(value.owner, &value.name)) else {
+        let why = NOT_FOR_IT.to_owned();
+        return Took::Unopened(Untaken { value, why });
     };
     match put(ctx, &file_of(&value), kept).await {
         Ok(()) => Took::Kept(value),

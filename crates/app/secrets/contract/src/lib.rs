@@ -1,5 +1,7 @@
 //! The `secrets` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
+#![allow(deprecated)]
+
 mod examples;
 
 pub use ::program::AccountNumber;
@@ -66,6 +68,25 @@ pub struct SecretRef {
 pub struct Stored {
     pub node: Vec<u8>,
     pub sealed: Vec<u8>,
+}
+
+/// What `Store` seals to the vault's node: a value and the secret it is for, `<owner>/<name>`.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Bound {
+    pub secret: String,
+    pub value: Vec<u8>,
+}
+
+impl Bound {
+    pub fn to(owner: AccountNumber, name: &str, value: Vec<u8>) -> Bound {
+        let secret = format!("{owner}/{name}");
+        Bound { secret, value }
+    }
+
+    pub fn value_for(self, owner: AccountNumber, name: &str) -> Option<Vec<u8>> {
+        let asked = Bound::to(owner, name, Vec::new());
+        (self.secret == asked.secret).then_some(self.value)
+    }
 }
 
 /// One value waiting for a vault node, with its secret.
@@ -208,7 +229,7 @@ pub enum Op {
         name: String,
         accounts: Vec<AccountNumber>,
     } = 5,
-    #[tool_op(ends = later, description = "Leave one of your secrets' value, sealed to the vault's node key (the node Vault answers), for the vault to take. The device of the person who types the value seals it and sends this, on this program's own screen. The value takes the next number, and Value says whether the vault holds it, has yet to take it or could not take it. The sealed value stays on chain only until then. It ends as the vault says it holds the value, or cannot take it and why.", example = crate::examples::store)]
+    #[tool_op(ends = later, description = "Leave one of your secrets' value, sealed to the vault's node key (the node Vault answers), for the vault to take. The device of the person who types the value seals it and sends this, on this program's own screen: sealed is an age file to that key, of borsh (this program's id, bytes), whose bytes are borsh (`<your account's number>/<name>`, the value), and the vault takes none sealed for another secret. The value takes the next number, and Value says whether the vault holds it, has yet to take it or could not take it. The sealed value stays on chain only until then. It ends as the vault says it holds the value, or cannot take it and why.", example = crate::examples::store)]
     Store {
         name: String,
         node: Vec<u8>,
@@ -238,7 +259,7 @@ pub enum Op {
     Close { id: u64 } = 14,
     #[tool_op(ends = at_once, description = "Open the halo lane one vault hands its values to the next on (`<secrets>/vault`), unless halo lists it already. Anyone. secrets opens it as a network founds or adds it and as its code changes, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
     Register = 15,
-    #[tool_op(ends = at_once, description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy or Waiting lists for it. Each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again; that one, and one sealed to it, read as untaken. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
+    #[tool_op(ends = at_once, description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy or Sealed lists for it. Each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again; that one, and one sealed to it, read as untaken. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
     Unplaced {
         node: Vec<u8>,
         secrets: Vec<SecretRef>,
@@ -315,7 +336,10 @@ pub enum Query {
     #[tool_query(description = "A page of the secrets one node holds the values of.", example = crate::examples::held_by)]
     HeldBy { node: Vec<u8>, page: PageRequest } = 7,
     #[ask(Reply::Stored(PageResponse<StoredRow>))]
-    #[tool_query(description = "A page of the values sealed to one node that it has not taken yet.", example = crate::examples::stored)]
+    #[deprecated(note = "Sealed lists the values sealed to one node")]
+    #[tool_query(
+        description = "Refused, as Waiting is: Sealed lists the values sealed to one node."
+    )]
     Stored { node: Vec<u8>, page: PageRequest } = 8,
     #[ask(Reply::Ask(Option<AskRow>))]
     #[tool_query(description = "One ask by id; null for none.", example = crate::examples::one_ask)]
@@ -333,7 +357,12 @@ pub enum Query {
     #[tool_query(description = "A page of the nodes that by the chain hold, await or must delete values but on which halo places no secrets slot any more: whose values Unplaced and Deleted end.", example = crate::examples::unplaced_holders)]
     Unplaced { page: PageRequest } = 15,
     #[ask(Reply::Waiting(PageResponse<WaitingValue>))]
-    #[tool_query(description = "A page of the values sealed to one node that it has not taken yet, each with its number.", example = crate::examples::waiting)]
+    #[deprecated(
+        note = "a vault that asks this keeps the name in the seal as part of the value: Sealed lists what this did"
+    )]
+    #[tool_query(
+        description = "Refused: a value is sealed with the name of its secret now, and a vault that asks this would keep that name as part of the value. Sealed lists what this did."
+    )]
     Waiting { node: Vec<u8>, page: PageRequest } = 16,
     #[ask(Reply::Values(PageResponse<ValueRef>))]
     #[tool_query(description = "A page of the values one node holds, each with its number.", example = crate::examples::values)]
@@ -368,6 +397,9 @@ pub enum Query {
         name: String,
         account: AccountNumber,
     } = 23,
+    #[ask(Reply::Waiting(PageResponse<WaitingValue>))]
+    #[tool_query(description = "A page of the values sealed to one node, as Store describes it, that it has not taken yet, each with its number.", example = crate::examples::sealed)]
+    Sealed { node: Vec<u8>, page: PageRequest } = 24,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -455,7 +487,8 @@ fn query_and_reply_variants_only_append() {
             "OpenAsks",
             "Words",
             "Shared",
-            "MayRead"
+            "MayRead",
+            "Sealed"
         ]
     );
     assert_eq!(

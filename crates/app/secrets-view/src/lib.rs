@@ -378,6 +378,9 @@ impl Secrets {
     }
 
     fn put(&mut self, name: String, put: Entity<Put>, by_keys: bool, cx: &mut Context<Self>) {
+        let Some(owner) = self.account() else {
+            return;
+        };
         let value = put.get().typed.text();
         if value.is_empty() {
             return;
@@ -390,7 +393,7 @@ impl Secrets {
         if by_keys & closes_a_form & self.out.is_none() {
             self.keys.owe(PUT_NEW);
         }
-        let work = act::put(cx.host(), name.clone(), value);
+        let work = act::put(cx.host(), owner, name.clone(), value);
         self.act(
             name,
             work,

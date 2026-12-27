@@ -254,7 +254,10 @@ const KEPT_FOR_OLDER: &[(&str, &str, &str)] = &[
         "Settle",
         "an apps page from before release heard how each change ended",
     ),
+    ("secrets", "Stored", VAULT_OF_BEFORE),
+    ("secrets", "Waiting", VAULT_OF_BEFORE),
 ];
+const VAULT_OF_BEFORE: &str = "the vault of a build before the query Sealed, which a node runs until the build after it loads there: it asks for waiting values by this and has to be refused them";
 const KEPT_WATCH: &str = "a network that ran before the subscriptions role, whose programs kept a watch there: harness, task";
 const LETTERS: &str = "the letters between linked networks, which carry the whole of Op as it grew";
 

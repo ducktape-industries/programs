@@ -203,6 +203,17 @@ fn page() -> PageRequest {
     }
 }
 
+fn sealed(host: &MockHost) -> Vec<WaitingValue> {
+    let asking = Query::Sealed {
+        node: VAULT.to_vec(),
+        page: page(),
+    };
+    match asked(host, asking) {
+        Reply::Waiting(waiting) => waiting.items,
+        other => panic!("{other:?}"),
+    }
+}
+
 fn github(host: &MockHost) {
     let create = Op::Create {
         name: "github".into(),
@@ -370,29 +381,38 @@ fn a_value_sealed_to_the_vault_is_held_once_the_vault_takes_it() {
     let elsewhere = stored(&host, OTHER).unwrap_err();
     assert_eq!(elsewhere.code, code::INVALID_INPUT);
     stored(&host, VAULT).unwrap();
-    let waiting = Query::Stored {
-        node: VAULT.to_vec(),
-        page: page(),
-    };
-    let Reply::Stored(waiting) = asked(&host, waiting) else {
-        panic!("no stored page");
-    };
-    assert_eq!(waiting.items.len(), 1);
-    assert_eq!(waiting.items[0].sealed, b"sealed to the vault".to_vec());
+    let waiting = sealed(&host);
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].sealed, b"sealed to the vault".to_vec());
     let not_the_vault = held(&host, OTHER, None).unwrap_err();
     assert_eq!(not_the_vault.code, code::UNAUTHORIZED);
     assert_eq!(holder(&host), None);
     held(&host, VAULT, None).unwrap();
     assert_eq!(holder(&host), Some(VAULT.to_vec()));
     assert_eq!(held_by(&host, VAULT), ours());
-    let taken = Query::Stored {
-        node: VAULT.to_vec(),
-        page: page(),
-    };
-    let Reply::Stored(taken) = asked(&host, taken) else {
-        panic!("no stored page");
-    };
-    assert!(taken.items.is_empty());
+    assert!(sealed(&host).is_empty());
+}
+
+#[test]
+#[allow(deprecated)]
+fn a_vault_that_does_not_read_the_name_in_the_seal_is_answered_no_value() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    for earlier in [
+        Query::Stored {
+            node: VAULT.to_vec(),
+            page: page(),
+        },
+        Query::Waiting {
+            node: VAULT.to_vec(),
+            page: page(),
+        },
+    ] {
+        let refused = Secrets::query(&host.query(env()), earlier).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT);
+    }
+    assert_eq!(sealed(&host).len(), 1);
 }
 
 #[test]

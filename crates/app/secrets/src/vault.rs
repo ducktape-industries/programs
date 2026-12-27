@@ -13,8 +13,8 @@ use crate::state::{
     STORED_VALUE, UNTAKEN,
 };
 use crate::{
-    NodeValue, PageRequest, PageResponse, SecretRef, Stored, StoredRow, UNNUMBERED, Untaken,
-    ValueRef, ValueStanding, WaitingValue,
+    NodeValue, PageRequest, PageResponse, SecretRef, Stored, UNNUMBERED, Untaken, ValueRef,
+    ValueStanding, WaitingValue,
 };
 
 pub const VAULT_LEFT: &str = "the node it was sealed to runs the vault no more";
@@ -306,25 +306,6 @@ pub(crate) fn held_by(
     Ok(HELD_BY
         .range_of(ctx, &node, page)?
         .map(|(_, owner, name)| SecretRef { owner, name }))
-}
-
-pub(crate) fn stored_for(
-    ctx: &QueryCtx,
-    node: Key,
-    page: &PageRequest,
-) -> Result<PageResponse<StoredRow>, Error> {
-    STORED_FOR
-        .range_of(ctx, &node, page)?
-        .try_map(|(_, owner, name)| {
-            let kept = STORED.get(ctx, &(owner, name.clone()))?.ok_or_else(|| {
-                not_found(format!("the value of {owner}/{name} left its index behind"))
-            })?;
-            Ok(StoredRow {
-                owner,
-                name,
-                sealed: kept.sealed,
-            })
-        })
 }
 
 pub(crate) fn waiting_for(
