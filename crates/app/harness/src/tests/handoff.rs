@@ -95,6 +95,43 @@ fn a_message_tagging_two_agents_wakes_both_and_each_owes_an_answer_of_its_own() 
 }
 
 #[test]
+fn a_persons_call_wakes_every_seated_agent_in_the_room_and_in_a_thread_and_an_agents_none() {
+    let world = world();
+    let chain = &world.chain;
+    let scout = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(chain, says("Hi."), "end_turn");
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
+    let unseated = agent_on(&world, "Miner", MODEL, PROVIDER);
+    for agent in [world.agent, ranger] {
+        let seat = chat::Op::SetMembership {
+            channel_id: "general".into(),
+            principal: Principal::Account(agent),
+            member: true,
+        };
+        chain.submit(signed(ADA), chat::PROGRAM, &seat).unwrap();
+    }
+    chain.at(4, 0);
+    world.post_owing(ADA, "general", "q1", "@here who builds it?");
+    let rangers = only_thread(chain, ranger);
+    let both_heard = |words: &str| {
+        for thread in [scout, rangers] {
+            let heard = last_heard(chain, thread);
+            assert!(heard.ends_with(words), "{heard}");
+        }
+    };
+    both_heard("who builds it?");
+    said_in_thread(&world, ADA, 1, "q2", "@here by when?");
+    both_heard("by when?");
+    said_in_thread(&world, ADA, 1, "q3", "@agents at what cost?");
+    both_heard("at what cost?");
+    assert_eq!(owes(chain, ranger), ["q1", "q2", "q3"]);
+    assert!(owes(chain, unseated).is_empty(), "no seat, no call");
+    said_in_thread(&world, &key_of(ranger), 1, "a1", "@here @agents tomorrow");
+    both_heard("at what cost?");
+}
+
+#[test]
 fn an_agent_that_tags_two_others_hears_from_each_as_it_answers() {
     let world = world();
     let chain = &world.chain;

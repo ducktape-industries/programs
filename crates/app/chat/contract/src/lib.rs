@@ -332,7 +332,7 @@ pub enum Query {
         message_ids: Vec<String>,
     } = 67,
     #[ask(Reply::InRoom(Vec<AccountNumber>))]
-    #[tool_query(description = "For conversations: of accounts, in the order asked, those holding a member seat in a room (a direct room seats its two peers). A person's top-level @agents there calls only the agents among them.", example = examples::in_room)]
+    #[tool_query(description = "For conversations: of accounts, in the order asked, those holding a member seat in a room (a direct room seats its two peers). A person's @agents or @here there calls only the agents among them.", example = examples::in_room)]
     InRoom {
         kind: String,
         id: String,

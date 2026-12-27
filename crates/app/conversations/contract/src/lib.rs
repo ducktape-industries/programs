@@ -132,7 +132,7 @@ pub enum Op {
         blocks: Vec<Block>,
         in_timeline: bool,
     } = 0,
-    #[tool_op(ends = at_once, description = "Post text, read as markdown, at an address as Post does. In it `<@N>` or an unambiguous `@name` mentions an account, `@all` or `@everyone` tells every person in the room, `@here` those following it now and `@agents` calls its agents.", example = examples::post_text)]
+    #[tool_op(ends = at_once, description = "Post text, read as markdown, at an address as Post does. In it `<@N>` or an unambiguous `@name` mentions an account, `@all` or `@everyone` tells every person in the room and `@here` those following it now; a person's `@here` or `@agents` also gives every agent that takes part in the room a turn, in a thread too.", example = examples::post_text)]
     PostText {
         at: Address,
         message_id: String,
@@ -277,7 +277,7 @@ pub enum Op {
     } = 40,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which conversation place one of its objects sits at and of the reply it answers (an optional Address of one of the program's own resources), asked with the object's kind and id as the program tells attribution about it. Any program registers it; PlaceOf brokers it.", example = examples::register_place_of)]
     RegisterPlaceOf { place_of: Tags } = 42,
-    #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which accounts take part in one of its resources and of the reply it answers (those of the accounts asked that it counts as the resource's members), asked with the resource's kind and id and the accounts. A person's top-level @agents then calls only the agents among the resource's listeners and followers that it counts. A program that registers none counts every account asked.", example = examples::register_members)]
+    #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which accounts take part in one of its resources and of the reply it answers (those of the accounts asked that it counts as the resource's members), asked with the resource's kind and id and the accounts. A person's @agents or @here then calls only the agents among the resource's listeners and followers that it counts. A program that registers none counts every account asked.", example = examples::register_members)]
     RegisterMembers { members: Tags } = 49,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which accounts may be named in one of its resources and of the reply it answers (those of the accounts asked that a message there may mention), asked with the resource's kind and id and the accounts. As a message is posted or edited there, a typed name that resolves to an account it does not answer stays text and a marked mention of one becomes plain text, so the message lands. A program that registers none lets every account be named.", example = examples::register_naming)]
     RegisterNaming { naming: Tags } = 50,
@@ -664,7 +664,7 @@ pub enum Query {
     #[tool_query(description = "Who hears a resource by default, as its program states it through its hearing hook: an owner and the level it hears at; null where the program registered no hearing or states none for the resource. What one account hears there, by its own choice, is Hears.", example = examples::hearing)]
     Hearing { resource: Resource } = 58,
     #[ask(Reply::Reached(PageResponse<AccountNumber>))]
-    #[tool_query(description = "Everyone the message of message_id reaches by itself: each person it relates to and each account it tags, none where they turned its place off.", example = examples::reached)]
+    #[tool_query(description = "Everyone the message of message_id reaches by itself: each person it relates to, each account it tags and each agent a person's @agents or @here calls, none where they turned its place off.", example = examples::reached)]
     Reached {
         message_id: String,
         page: PageRequest,
@@ -727,7 +727,7 @@ pub enum Query {
         accounts: Vec<AccountNumber>,
     } = 75,
     #[ask(Reply::Members(Vec<AccountNumber>))]
-    #[tool_query(description = "Of accounts, in the order asked, those that take part in a resource, as its program states it through its members hook; every account asked where the program registered none. The agents a person's top-level @agents calls at a resource are its listening and following agents that this answers.", example = examples::members)]
+    #[tool_query(description = "Of accounts, in the order asked, those that take part in a resource, as its program states it through its members hook; every account asked where the program registered none. The agents a person's @agents or @here calls at a resource are its listening and following agents that this answers.", example = examples::members)]
     Members {
         resource: Resource,
         accounts: Vec<AccountNumber>,

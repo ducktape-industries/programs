@@ -262,6 +262,7 @@ pub(crate) fn listeners(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumbe
     Ok(hearing.into_iter().collect())
 }
 
+/// Whom a call to the room reaches: its people, and its agents where a person wrote it.
 #[derive(Default)]
 pub(crate) struct InRoom {
     pub(crate) agents: Vec<AccountNumber>,
@@ -282,7 +283,13 @@ pub(crate) fn in_room(ctx: &QueryCtx, row: &MsgRow) -> Result<InRoom, Error> {
             false => room.people.push(account),
         }
     }
-    room.agents = crate::members::of(ctx, &row.root_key, agents)?;
+    let by_a_person = match row.author {
+        Principal::Account(author) => crate::foreign::is_a_person(ctx, author)?,
+        Principal::Root => false,
+    };
+    if by_a_person {
+        room.agents = crate::members::of(ctx, &row.root_key, agents)?;
+    }
     Ok(room)
 }
 

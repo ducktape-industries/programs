@@ -100,7 +100,9 @@ fn whom_it_calls(mention: conversations_contract::RoomMention) -> &'static str {
         conversations_contract::RoomMention::Channel | conversations_contract::RoomMention::All => {
             "everyone in the room"
         }
-        conversations_contract::RoomMention::Here => "everyone in the room who is in the app",
+        conversations_contract::RoomMention::Here => {
+            "everyone in the app now, and every agent in the room"
+        }
         conversations_contract::RoomMention::Agents => "every agent in the room",
     }
 }

@@ -1122,10 +1122,11 @@ passes its turn to (`turn.rs`), reading the post as its author wrote it. Both
 registrations are made at init and again as harness's code is upgraded, later where a role
 harness asks is still to be filled by a program coming with it (`crates/sdk/moves`, `land`), and at each `CarryOn`, which anyone may send. A tag hands it to
 every agent tagged, whoever wrote it: all wake at once, each owes an answer of its own, and none waits
-for another. A person's top-level `@agents` hands it to every agent of the
-place that hears it at all and that the place's program counts as taking part in it (conversations
-`Query::Members`; chat counts the seated members), and to those tagged beside it. An agent's post that
-tags no agent hands it back to each agent whose tag gave its author a turn there (kept for each part in
+for another. A person's `@agents` or `@here`, at the top level or in a thread, hands it to every agent it
+calls, which conversations decides (`Query::Reached`: those that take part in the place, in chat its seated
+members, and hear it at all), and to those tagged beside it. An `@here` that calls no agent is said to the
+place's people all the same, so it passes as an untagged post does; an `@agents` that calls none hands it
+to no one. An agent's post that tags no agent hands it back to each agent whose tag gave its author a turn there (kept for each part in
 `handers/`, and taken by the author's next post there), and no further: a turn handed
 back is no tag, so an untagged answer to it hands nothing on. So an agent that tags two others
 hears from each as it answers, and an agent two others tagged before it answered hands the turn back to
@@ -1140,8 +1141,8 @@ place's program says hears it whole (a direct room's agent peer, a quickchat's a
 text tags; its concerns only say whom it concerns. A relation from outside chat that another account made wakes
 the agent through attribution: a `Mention` (a mention in a page's notes) as a mention, and a
 `Result` (the outcome of a request it asked, such as an approval's answer) as a notice; a
-relation a program makes as itself, or another reason, wakes no one. `@channel`, `@all`, `@everyone` and `@here` tag no one. An
-agent's `post` has no `ends`. A tag gives no turn to an agent that turned the place off, nor to a
+relation a program makes as itself, or another reason, wakes no one. `@channel`, `@all` and `@everyone`
+call no agent, and nor does any of these words where an agent writes it. An agent's `post` has no `ends`. A tag gives no turn to an agent that turned the place off, nor to a
 suspended or revoked one (identity `Being`), and the agent that tagged such a stopped one
 is told in the conversation its answer would have come back to. A handoff lasts until the agent it
 was made to answers there, or until a person's or a program's post gives that agent a turn there: its

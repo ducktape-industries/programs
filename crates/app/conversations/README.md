@@ -81,13 +81,12 @@ it, and a reader that wants the listeners alone stops at the first that is not l
 A program may also say who takes part in its resources with `RegisterMembers { members }`, sent as
 itself: the tags of its query asked with a resource's kind and id and a list of accounts,
 answering those of them it counts as the resource's members (chat answers the accounts holding a
-seat in the room). A person's top-level `@agents` calls the agents among the resource's listeners
+seat in the room). A person's `@agents` or `@here` calls the agents among the resource's listeners
 and followers that its program counts, and no other, so an agent that listens to a place without
 taking part in it is not called; a program that registered none counts every account asked. They are
 also the followers a sealed conversation counts as its readers (Sealed rooms, below).
-`Query::Members { resource, accounts }` brokers that hook for readers such as harness, whose turn
-rule gives each called agent its turn, so the `agents` relation and the turn read one owner. Each
-registration replaces the program's whole one.
+`Query::Members { resource, accounts }` brokers that hook. Each registration replaces the program's
+whole one.
 
 A program may also say who may be named in its resources with `RegisterNaming { naming }`, sent as
 itself: the tags of its query asked with a resource's kind and id and a list of accounts, answering
@@ -198,16 +197,17 @@ A network name that no link or several links hold, or an account the place may n
 
 `@channel`, `@all`, `@everyone`, `@here` and `@agents` (`RoomMention::words`) are read before any
 account's name and kept as `Mark::RoomMention(RoomMention)`, never as an account's mention, so none is a
-tag in harness's one-agent wake rule. `@everyone` is the same call as `@all`, kept as `RoomMention::All`
-with the word as it was typed. `@channel` and `@all` call every person in the room, in a thread as well:
+tag. `@everyone` is the same call as `@all`, kept as `RoomMention::All` with the word as it was typed. `@channel` and `@all` call every person in the room, in a thread as well:
 each is related under `channel`, unless they turned the room `Off`; a cut to `Mentions` keeps it.
 `@here` calls the same people under `here`, and sidebar's notifier tells it only while the room is
-followed as it happens, never when caught up on. `@agents` calls no person: a top-level post with it
-relates each agent (a program account) that the place's program counts as a member (`RegisterMembers`;
-in chat, one that holds a seat) and that it relates in no other way, as `agents`. An agent that listens
-without a seat is related as a listener and is not called (`attributed::AGENTS`), and such a post from a
-person passes its turn to each agent called but one that turned the room `Off` (Whose turn a message
-is).
+followed as it happens, never when caught up on. `@here` and `@agents` also call the room's agents,
+at its top level and in a thread, where a person writes them, and `@agents` calls no person: each agent
+(a program account) that the place's program counts as a member (`RegisterMembers`; in chat, one that
+holds a seat) is related as `agents` (`attributed::AGENTS`), unless the post tags it as well or it turned
+the room `Off`. An agent that listens without a seat is related as a listener and is not called. An
+agent's own `@agents` or `@here` calls no agent, so none sets the others off by the room. Whom a call
+reaches is decided here alone: harness reads the agents called in `Query::Reached` and gives each its
+turn (Whose turn a message is).
 
 ## Citation blocks
 
@@ -713,9 +713,9 @@ they chose for the room goes over it, one of three levels (`hearing::level`, bel
 every message; Mentions (`SetNotices` with `Mentions`, and the default) is their mentions, room mentions
 that reach a room they are in, direct rooms and threads they are in; Off is nothing, save for a direct
 room's agent. sidebar's notifier tells each relation. A call to the room (`@channel`, `@all`,
-`@everyone`) relates each person in it under `channel`, an `@here` under `here`, agents never; a
-person's top-level `@agents` relates each agent among its listeners and followers that its program
-counts as a member (`RegisterMembers`) under `agents`.
+`@everyone`) relates each person in it under `channel`, an `@here` under `here`; a person's `@agents`
+or `@here` relates each agent among its listeners and followers that its program counts as a member
+(`RegisterMembers`) under `agents`.
 
 Conversations keeps no reader's read position. The host's notice centre keeps each
 conversation's unread notices as they land and are read (view-wire `host.notice_counts`), and
@@ -773,7 +773,7 @@ An upgrade removes them a page a run (the move `turns retired`, `retired.rs`). T
 `LastResponders` are retired with their tags kept.
 
 `Query::Reached { message_id, page }` answers, a page at a time, everyone that message reaches by
-itself: each person it relates to and each account it tags, by the
+itself: each person it relates to, each account it tags and each agent it calls, by the
 same relations and muting `report` tells the notifications role; an agent it relates only by a thread,
 listening or watching is not among them, since that relation wakes no one, and neither is an agent
 harness passed a person's untagged post to, since that turn is harness's alone. A program told of a

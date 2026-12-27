@@ -52,7 +52,5 @@ pub fn room_mentions(blocks: &[Block]) -> impl Iterator<Item = RoomMention> + '_
 }
 
 pub fn calls_agents(row: &MsgRow) -> bool {
-    let top_level = row.thread.is_none();
-    let calls = room_mentions(&row.blocks).any(RoomMention::wakes_agents);
-    top_level && calls
+    room_mentions(&row.blocks).any(RoomMention::calls_agents)
 }

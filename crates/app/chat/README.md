@@ -19,7 +19,7 @@ in its `Deliveries`; `Told` is the same from a conversations that has no `Regist
 are named now, or by the name its opener's app wrote where the one in another network has no account here yet), `Hearing` (registered with
 `RegisterHearing`) states that a direct room's one agent peer on this network hears it whole (a room linked to another network has one peer here, the account its id names first), `InRoom` (registered
 with `RegisterMembers`) answers which of the accounts asked hold a seat in a room, so a person's
-`@agents` there calls only seated agents, `Nameable` (registered with `RegisterNaming`) answers
+`@agents` or `@here` there calls only seated agents, `Nameable` (registered with `RegisterNaming`) answers
 which of the accounts asked a message in a room may mention, and `Held` and `Handed` hand the
 messages chat kept before conversations over to it (`Move`). While chat still holds a room's
 own old rows it answers that room as moving; the room opens as soon as they move, and the search

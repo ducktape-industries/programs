@@ -77,8 +77,12 @@ impl RoomMention {
             .find(|mention| mention.words().contains(&word))
     }
 
-    pub fn wakes_agents(self) -> bool {
-        self == RoomMention::Agents
+    pub fn calls_people(self) -> bool {
+        self != RoomMention::Agents
+    }
+
+    pub fn calls_agents(self) -> bool {
+        matches!(self, RoomMention::Here | RoomMention::Agents)
     }
 }
 

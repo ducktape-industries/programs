@@ -19,7 +19,7 @@ struct Fake {
     who: BTreeMap<AccountNumber, Who>,
     listening: Vec<AccountNumber>,
     last: Option<AccountNumber>,
-    agents: Vec<AccountNumber>,
+    reached: Vec<AccountNumber>,
     answering: Vec<AccountNumber>,
     answering_around: Vec<AccountNumber>,
 }
@@ -62,8 +62,8 @@ impl Fake {
         self
     }
 
-    fn in_room(mut self, accounts: &[AccountNumber]) -> Fake {
-        self.agents = accounts.to_vec();
+    fn reaching(mut self, accounts: &[AccountNumber]) -> Fake {
+        self.reached = accounts.to_vec();
         self
     }
 
@@ -91,8 +91,8 @@ impl Place for Fake {
         Ok(self.last)
     }
 
-    fn agents(&self) -> Result<Vec<AccountNumber>, Error> {
-        Ok(self.agents.clone())
+    fn reached(&self) -> Result<Vec<AccountNumber>, Error> {
+        Ok(self.reached.clone())
     }
 
     fn answering(&self) -> Result<Answering, Error> {
@@ -108,17 +108,16 @@ fn top(author: AccountNumber) -> Said<'static> {
     Said {
         author: Some(author),
         by_person,
-        top_level: true,
         in_room: true,
         tags: &[],
         calls_agents: false,
+        calls_people: false,
         handed_the_turn_by: &[],
     }
 }
 
 fn reply(author: AccountNumber) -> Said<'static> {
     Said {
-        top_level: false,
         in_room: false,
         ..top(author)
     }
@@ -154,54 +153,62 @@ fn a_dm_agent_peer_takes_a_persons_word_and_an_agents_untagged_word_goes_nowhere
 }
 
 #[test]
-fn a_persons_top_level_agents_call_passes_to_every_agent_of_the_place_but_those_off() {
+fn a_persons_call_passes_to_every_agent_it_reaches_but_those_off_wherever_it_is_said() {
     let place = Fake::new()
         .hears(GRACE, Hears::Off)
-        .in_room(&[TECH, CHIEF, GRACE]);
-    let said = Said {
-        calls_agents: true,
-        ..top(PERSON)
-    };
-    assert_eq!(turn(said, &place), Turn::Agents(vec![TECH, CHIEF]));
+        .answered_last(CHIEF)
+        .reaching(&[OTHER_PERSON, TECH, CHIEF, GRACE]);
     let tags = [CHIEF, REVIEWER];
-    let tagging_beside_it = Said {
-        tags: &tags,
-        ..said
-    };
-    assert_eq!(
-        turn(tagging_beside_it, &place),
-        Turn::Agents(vec![TECH, CHIEF, REVIEWER]),
-        "one tagged beside the call wakes too, and one both name wakes once"
-    );
-    let only_off = Fake::new().hears(GRACE, Hears::Off).in_room(&[GRACE]);
-    let said = Said {
+    for calls_people in [true, false] {
+        for said_there in [top(PERSON), reply(PERSON), in_discussion(PERSON)] {
+            let said = Said {
+                calls_agents: true,
+                calls_people,
+                ..said_there
+            };
+            assert_eq!(turn(said, &place), Turn::Agents(vec![TECH, CHIEF]));
+            let tagging_beside_it = Said {
+                tags: &tags,
+                ..said
+            };
+            assert_eq!(
+                turn(tagging_beside_it, &place),
+                Turn::Agents(vec![TECH, CHIEF, REVIEWER]),
+                "one tagged beside the call wakes too, and one both name wakes once"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_call_that_reaches_no_agent_is_an_untagged_word_where_it_is_said_to_people_too() {
+    let place = Fake::new()
+        .hears(GRACE, Hears::Off)
+        .listens(TECH)
+        .reaching(&[OTHER_PERSON, GRACE]);
+    let to_agents_alone = Said {
         calls_agents: true,
         ..top(PERSON)
     };
-    assert_eq!(turn(said, &only_off), Turn::Nobody);
+    assert_eq!(turn(to_agents_alone, &place), Turn::Nobody);
+    let to_people_too = Said {
+        calls_people: true,
+        ..to_agents_alone
+    };
+    assert_eq!(turn(to_people_too, &place), Turn::One(TECH));
 }
 
 #[test]
 fn an_agents_call_by_an_agent_is_no_tag_and_passes_nothing() {
-    let place = Fake::new().listens(CHIEF).in_room(&[TECH, CHIEF]);
-    let said = Said {
-        calls_agents: true,
-        ..top(TECH)
-    };
-    assert_eq!(turn(said, &place), Turn::Nobody);
-}
-
-#[test]
-fn a_persons_agents_call_in_a_thread_is_an_untagged_reply() {
-    let place = Fake::new()
-        .listens(CHIEF)
-        .answered_last(REVIEWER)
-        .in_room(&[TECH, CHIEF, REVIEWER]);
-    let said = Said {
-        calls_agents: true,
-        ..reply(PERSON)
-    };
-    assert_eq!(turn(said, &place), Turn::One(REVIEWER));
+    let place = Fake::new().listens(CHIEF);
+    for calls_people in [true, false] {
+        let said = Said {
+            calls_agents: true,
+            calls_people,
+            ..top(TECH)
+        };
+        assert_eq!(turn(said, &place), Turn::Nobody);
+    }
 }
 
 #[test]
@@ -394,7 +401,7 @@ fn in_a_discussion_a_tag_and_an_agents_call_still_decide_over_who_answered_last(
     let place = Fake::new()
         .hears_whole(CHIEF)
         .answered_last(TECH)
-        .in_room(&[TECH, CHIEF]);
+        .reaching(&[TECH, CHIEF]);
     let tags = [REVIEWER];
     let tagged = Said {
         tags: &tags,

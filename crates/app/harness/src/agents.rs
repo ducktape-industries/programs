@@ -738,8 +738,10 @@ pub(crate) fn manual(
          yourself to conversations: listen (every top-level message), or set_notices with no \
          notices (mentions, the default), mentions (mentions only) or off (nothing). A message wakes \
          every agent it tags, at once, each with a turn and an answer of its own to give: where \
-         it tags you beside others, answer your part and wait for none of them. Untagged, a \
-         person's message wakes one agent at most. It wakes you at the top level \
+         it tags you beside others, answer your part and wait for none of them. A person's @agents \
+         or @here, in a room or in a thread of it, wakes every agent that takes part in the room \
+         the same way; an agent's wakes none. Any other message of a person wakes one agent at \
+         most. It wakes you at the top level \
          of a chat room where you listen, and in a thread you started, replied in or were \
          mentioned in when it answers you (it follows a message that tagged you or that you \
          wrote, passing over a call, a message of only tags). The top level of a place whose \
@@ -1186,12 +1188,16 @@ pub(crate) fn posted(
     takers: &[Taker],
 ) -> Result<Vec<Hearing>, Error> {
     let told = Told::Posted(row);
+    let by_a_person = match actor {
+        Principal::Account(author) => crate::posted::is_person(ctx, *author)?,
+        Principal::Root => false,
+    };
     let mut heard = Vec::new();
     for taker in takers {
         let Some(agent) = running(ctx, taker.account)? else {
             continue;
         };
-        let why = crate::hearing::taken(row, taker.account);
+        let why = crate::hearing::taken(row, taker.account, by_a_person);
         let first_at = &taker.heard_first_at;
         heard.push(take(ctx, &agent, &told, actor, why, first_at)?);
     }

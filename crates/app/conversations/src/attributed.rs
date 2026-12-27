@@ -92,8 +92,8 @@ pub(crate) fn relations(
                 held.extend(called_now);
             }
             if calls_agents(row) {
-                let related = told(&held, |_| true);
-                held.extend(beyond(&room.agents, &related, AGENTS));
+                let tagged = told(&held, |reason| *reason == Reason::Mention);
+                held.extend(beyond(&room.agents, &tagged, AGENTS));
             }
             let related = told(&held, |_| true);
             held.extend(beyond(listeners, &related, LISTEN));
@@ -229,13 +229,14 @@ fn reached_accounts(ctx: &QueryCtx, message_id: &str) -> Result<BTreeSet<Account
         return Ok(accounts);
     };
     let row = message(ctx, &root_key, seq)?;
+    let called = Reason::Defined(AGENTS.into());
     for relation in reached(ctx, None, &row)? {
-        let tagged = relation.reason == Reason::Mention;
+        let tagged_or_called = relation.reason == Reason::Mention || relation.reason == called;
         let is_person = matches!(
             crate::listen::kind(ctx, relation.recipient)?,
             Some(Kind::User)
         );
-        let reaches = tagged || is_person;
+        let reaches = tagged_or_called || is_person;
         if reaches {
             accounts.insert(relation.recipient);
         }

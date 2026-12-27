@@ -1178,7 +1178,7 @@ fn an_account_the_root_or_an_earlier_reply_mentions_takes_part_in_the_thread() {
 }
 
 #[test]
-fn a_top_level_call_to_agents_relates_each_agent_in_the_room_once_and_no_person() {
+fn a_call_to_agents_relates_each_agent_in_the_room_wherever_it_is_said_and_no_person() {
     let chain = chain();
     let scout: &[u8] = b"scout-key";
     for (key, number) in [(scout, 4), (b"ranger-key".as_slice(), 5)] {
@@ -1201,17 +1201,29 @@ fn a_top_level_call_to_agents_relates_each_agent_in_the_room_once_and_no_person(
     let agents = Reason::Defined(AGENTS.into());
     assert_eq!(
         held(&chain, chat_source("m1")),
-        [(2, listening()), (4, agents)]
+        [(2, listening()), (4, agents.clone())]
     );
     post_in(&chain, ADA, "general", "m2", "@agents in a thread", Some(1));
     assert_eq!(
         held(&chain, chat_source("m2")),
-        [(2, listening()), (4, listening())]
+        [(2, listening()), (4, agents.clone())]
+    );
+    post_in(&chain, scout, "general", "m3", "on it", Some(1));
+    post_in(&chain, ADA, "general", "m4", "@agents and then?", Some(1));
+    assert_eq!(
+        held(&chain, chat_source("m4")),
+        [(2, listening()), (4, agents.clone()), (4, in_thread())],
+        "one that took part in the thread before is called too"
+    );
+    post_in(&chain, ADA, "general", "m5", "@agents <@4>", Some(1));
+    assert!(
+        !held(&chain, chat_source("m5")).contains(&(4, agents)),
+        "one tagged beside the call is tagged"
     );
 }
 
 #[test]
-fn a_top_level_call_to_agents_relates_only_the_agents_the_rooms_program_counts_in_it() {
+fn a_call_to_agents_relates_only_the_agents_the_rooms_program_counts_in_it() {
     let chain = chain();
     agent_on(&chain, b"scout-key", 4);
     agent_on(&chain, b"ranger-key", 5);
@@ -1232,7 +1244,7 @@ fn a_top_level_call_to_agents_relates_only_the_agents_the_rooms_program_counts_i
 }
 
 #[test]
-fn a_call_to_the_room_relates_each_person_in_it_and_no_agent() {
+fn a_call_to_the_room_relates_each_person_in_it_and_a_persons_here_each_agent_too() {
     let chain = chain();
     let scout: &[u8] = b"scout-key";
     chain.hold(scout.to_vec(), 4);
@@ -1256,6 +1268,7 @@ fn a_call_to_the_room_relates_each_person_in_it_and_no_agent() {
     chain.submit(signed(CY), crate::PROGRAM, &seat).unwrap();
     let channel = Reason::Defined(CHANNEL.into());
     let here = Reason::Defined(HERE.into());
+    let agents = Reason::Defined(AGENTS.into());
     post(&chain, ADA, "general", "m1", "@channel look");
     assert_eq!(
         held(&chain, chat_source("m1")),
@@ -1264,8 +1277,14 @@ fn a_call_to_the_room_relates_each_person_in_it_and_no_agent() {
     post(&chain, ADA, "general", "m2", "@here look");
     assert_eq!(
         held(&chain, chat_source("m2")),
-        [(3, here), (4, listening())]
+        [(3, here.clone()), (4, agents.clone())]
     );
+    agent_on(&chain, b"ranger-key", 5);
+    let words = "@here @agents look";
+    post(&chain, b"ranger-key", "general", "by-agent", words);
+    let by_agent = held(&chain, chat_source("by-agent"));
+    assert!(by_agent.contains(&(3, here)), "{by_agent:?}");
+    assert!(!by_agent.contains(&(4, agents)), "{by_agent:?}");
     for (id, words) in [("all", "@all look"), ("everyone", "@everyone look")] {
         post(&chain, ADA, "general", id, words);
         let called = [(3, channel.clone()), (4, listening())];
@@ -1289,6 +1308,8 @@ fn reached_answers_the_people_a_post_relates_and_whom_it_tags() {
     post_in(&chain, quiet, "general", "aside", "an aside", Some(1));
     post_in(&chain, BO, "general", "follow", "and then?", Some(1));
     post(&chain, CY, "general", "tag", "<@2> and <@5> look");
+    listen(&chain, quiet, "general", true).unwrap();
+    post_in(&chain, CY, "general", "call", "@here look", Some(1));
     let reached = |message_id: &str| {
         let asked = Query::Reached {
             message_id: message_id.into(),
@@ -1307,6 +1328,18 @@ fn reached_answers_the_people_a_post_relates_and_whom_it_tags() {
     );
     assert_eq!(reached("answer"), [1]);
     assert_eq!(reached("tag"), [2, 5]);
+    assert_eq!(
+        reached("call"),
+        [1, 2, 5],
+        "the thread's people and the agent called, not one that is not in the room"
+    );
+    listen(&chain, scout, "general", true).unwrap();
+    post(&chain, quiet, "general", "by-agent", "@here look");
+    assert_eq!(
+        reached("by-agent"),
+        [1],
+        "an agent's call reaches the room's people and no agent in it"
+    );
     assert!(reached("no-such-message").is_empty());
 }
 

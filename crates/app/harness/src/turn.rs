@@ -1,6 +1,7 @@
-//! The turn a new message passes, decided here alone: to every agent it tags; from an agent's
-//! untagged word back to each agent whose tag gave it a turn the word answers, and no further; from
-//! a person's untagged word to the one agent answering its place.
+//! The turn a new message passes, decided here alone: to every agent it tags, and to every agent a
+//! person's word calls the room by; from an agent's untagged word back to each agent whose tag gave
+//! it a turn the word answers, and no further; from a person's untagged word to the one agent
+//! answering its place.
 use ::conversations_contract::Hears;
 use ::program::Error;
 use identity_contract::{AccountNumber, Standing};
@@ -26,14 +27,14 @@ pub(crate) struct Said<'a> {
     pub(crate) author: Option<AccountNumber>,
     /// Whether its author is a person.
     pub(crate) by_person: bool,
-    /// Whether it is said at its place's top level rather than in a thread.
-    pub(crate) top_level: bool,
     /// Whether it is said at the top level of a place that uses threads, where listeners hear.
     pub(crate) in_room: bool,
     /// The accounts it tags, in order.
     pub(crate) tags: &'a [AccountNumber],
-    /// Whether it calls the room's agents (`@agents`).
+    /// Whether it calls the room's agents (`@agents`, `@here`).
     pub(crate) calls_agents: bool,
+    /// Whether it calls the room's people (`@here`, `@all`).
+    pub(crate) calls_people: bool,
     pub(crate) handed_the_turn_by: &'a [AccountNumber],
 }
 
@@ -53,8 +54,8 @@ pub(crate) trait Place {
     fn listening(&self) -> Result<Vec<AccountNumber>, Error>;
     /// The agent that last answered the message's part: wrote there, or took a person's tag there.
     fn last_responder(&self) -> Result<Option<AccountNumber>, Error>;
-    /// The place's agents a person's `@agents` calls.
-    fn agents(&self) -> Result<Vec<AccountNumber>, Error>;
+    /// Everyone the message reaches by itself, the agents it calls and tags among them.
+    fn reached(&self) -> Result<Vec<AccountNumber>, Error>;
     fn answering(&self) -> Result<Answering, Error>;
 }
 
@@ -67,7 +68,7 @@ pub(crate) enum Turn {
     One(AccountNumber),
     /// Every agent the message's tags name, in order.
     Tagged(Vec<AccountNumber>),
-    /// The place's agents, for a person's top-level `@agents`, and those tagged beside it.
+    /// The place's agents, for a person's `@agents` or `@here`, and those tagged beside it.
     Agents(Vec<AccountNumber>),
     HandedBack(Vec<AccountNumber>),
 }
@@ -82,17 +83,22 @@ impl Turn {
     }
 }
 
-/// What `passed` does with a person's message at a room's top level that tags nobody, for whoever
+/// What `passed` does with a person's message at a room's top level that calls nobody, for whoever
 /// has an agent listen there.
-pub(crate) const UNTAGGED_IN_A_ROOM: &str = "what a person writes at a room's top level and tags no agent in goes to one agent alone, and to no other: the one whose conversation is bound there, else of those that listen the one that answered there last, else the first of them to listen";
+pub(crate) const UNTAGGED_IN_A_ROOM: &str = "what a person writes at a room's top level, tagging no agent and calling none by @here or @agents, goes to one agent alone, and to no other: the one whose conversation is bound there, else of those that listen the one that answered there last, else the first of them to listen";
 
 pub(crate) fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
     let by_person = said.by_person;
-    let person_calls_agents = by_person && said.top_level && said.calls_agents;
+    let person_calls_agents = by_person && said.calls_agents;
     if person_calls_agents {
-        let mut accounts = place.agents()?;
+        let mut accounts = place.reached()?;
         accounts.extend(said.tags);
-        return Ok(given(called(said, place, &accounts)?, Turn::Agents));
+        let agents = called(said, place, &accounts)?;
+        let is_said_to_agents_alone = !said.calls_people;
+        let passes = is_said_to_agents_alone || !agents.is_empty();
+        if passes {
+            return Ok(given(agents, Turn::Agents));
+        }
     }
     if !said.tags.is_empty() {
         return Ok(given(called(said, place, said.tags)?, Turn::Tagged));

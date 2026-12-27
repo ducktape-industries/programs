@@ -9,7 +9,8 @@ use ::program::{
     Ctx, Error, ExecCtx, Principal, QueryCtx, all, invalid, unauthorized, unexpected_reply,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::{Address, Hearer, Hears, MsgRow, Posted, Resource};
+use conversations_contract::attributed::{calls_agents, room_mentions};
+use conversations_contract::{Address, Hears, MsgRow, Posted, Resource, RoomMention};
 use identity_contract::{AccountNumber, Nature, Standing};
 use store::{Map, PageRequest, Set};
 use subscriptions_contract::Announcement;
@@ -174,10 +175,10 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
     let said = Said {
         author: account,
         by_person: by == Who::Person,
-        top_level: row.thread.is_none(),
         in_room: row.thread.is_none() && threads,
         tags: &tags,
-        calls_agents: ::conversations_contract::attributed::calls_agents(&row),
+        calls_agents: calls_agents(&row),
+        calls_people: room_mentions(&row.blocks).any(RoomMention::calls_people),
         handed_the_turn_by: &handers,
     };
     let turn = crate::turn::passed(&said, &place)?;
@@ -469,9 +470,7 @@ impl crate::turn::Place for Gathered<'_> {
         if let Some(listening) = self.listening.borrow().as_ref() {
             return Ok(listening.clone());
         }
-        let listening = self.hearers(|hearer| hearer.listening)?;
-        let listening: Vec<AccountNumber> =
-            listening.into_iter().map(|hearer| hearer.account).collect();
+        let listening = self.listeners()?;
         *self.listening.borrow_mut() = Some(listening.clone());
         Ok(listening)
     }
@@ -481,23 +480,16 @@ impl crate::turn::Place for Gathered<'_> {
         Ok(LAST_ANSWERED.get(self.ctx, &part)?.map(|(agent, _)| agent))
     }
 
-    fn agents(&self) -> Result<Vec<AccountNumber>, Error> {
-        let mut agents = Vec::new();
-        for hearer in self.hearers(|_| true)? {
-            let who = who_is(nature(self.ctx, hearer.account)?, || Ok(hearer.hears))?;
-            if matches!(who, Who::Agent(_)) {
-                agents.push(hearer.account);
-            }
-        }
-        let asked = ::conversations_contract::Query::Members {
-            resource: self.resource.clone(),
-            accounts: agents,
+    fn reached(&self) -> Result<Vec<AccountNumber>, Error> {
+        let asked = ::conversations_contract::Query::Reached {
+            message_id: self.row.message_id.clone(),
+            page: PageRequest::every(),
         };
         match crate::place_names::ask(self.ctx, &asked)? {
-            ::conversations_contract::Reply::Members(members) => Ok(members),
+            ::conversations_contract::Reply::Reached(page) => Ok(page.items),
             other => Err(unexpected_reply(
                 ::conversations_contract::PROGRAM,
-                "Members",
+                "Reached",
                 &other,
             )),
         }
@@ -562,11 +554,11 @@ impl Gathered<'_> {
         Ok(hears.map_or(Hears::Unchosen, |(_, hears)| hears))
     }
 
-    fn hearers(&self, up_to_the_first_not: fn(&Hearer) -> bool) -> Result<Vec<Hearer>, Error> {
-        let mut hearers = Vec::new();
+    fn listeners(&self) -> Result<Vec<AccountNumber>, Error> {
+        let mut listeners = Vec::new();
         let mut after = None;
         loop {
-            let read = hearers.len();
+            let read = listeners.len();
             let asked = ::conversations_contract::Query::Hearers {
                 resource: self.resource.clone(),
                 page: PageRequest { after, limit: None },
@@ -582,10 +574,11 @@ impl Gathered<'_> {
                 }
             };
             let asked = page.items.len();
-            hearers.extend(page.items.into_iter().take_while(up_to_the_first_not));
+            let listening = page.items.into_iter().take_while(|hearer| hearer.listening);
+            listeners.extend(listening.map(|hearer| hearer.account));
             after = page.next;
-            if (hearers.len() < read + asked) | after.is_none() {
-                return Ok(hearers);
+            if (listeners.len() < read + asked) | after.is_none() {
+                return Ok(listeners);
             }
         }
     }
