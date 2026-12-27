@@ -7,6 +7,8 @@ use crate::design;
 use crate::host::{Error, Host};
 use crate::methods::{Description, Field, Outcome, ProgramDescribe, Receipt, Value};
 
+pub const MOST_READ_FOR_A_ROW: u32 = 64 << 10;
+
 pub async fn op(
     host: &Host,
     target: &str,

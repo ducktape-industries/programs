@@ -96,7 +96,9 @@ caller's one `op.bulk`.
   room, a message where it was said, an agent), and does not press where nothing shows it: a
   service, a room or a message that is gone, a message kept from the reader. A press runs `opened`
   first, with which a sheet closes, since the item may open in the view under it; a
-  switched policy's page says its items follow the one it was switched to. A policy
+  switched policy's page says its items follow the one it was switched to.
+  `PolicyPage::is_whole` says when all it opens with is read or refused, and `title()` is the
+  policy's name once that is known. A policy
   a program names in its own settings (an egress route) links no item, and the empty
   list says so. A row's title keeps its width and its value wraps beside it, and what
   follows a name in a sentence (`,`, ` and`) stands inside the name's link, whose box

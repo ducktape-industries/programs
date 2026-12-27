@@ -1,13 +1,13 @@
 //! What the reader may do about the account shown: report it, block it and, where they run the
 //! network, suspend it. The offers, the words of what stands and the dialogs, for the desk and the
 //! phone alike.
-use identity_contract::{Standing, ask};
+use identity_contract::{Face, Standing, ask};
 use trust_view::{About, Asking, Someone, Trust, words};
 use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::{Group, Members, Row, Told as _};
+use crate::{Group, Members, Told as _};
 
 #[derive(Default)]
 pub(crate) struct Moderation {
@@ -72,7 +72,7 @@ impl Members {
     }
 
     // Whom the acts are about: the account shown, unless it is the reader or a program.
-    fn acted_on(&self, row: &Row) -> Option<Someone> {
+    fn acted_on(&self, row: &Face) -> Option<Someone> {
         let (_, account) = self.moderation.between.of?;
         let someone = account == row.number && row.group() != Group::Programs;
         someone.then(|| Someone {
@@ -81,13 +81,13 @@ impl Members {
         })
     }
 
-    pub(crate) fn blocks(&self, row: &Row) -> bool {
+    pub(crate) fn blocks(&self, row: &Face) -> bool {
         let blocked = self.moderation.between.blocked.ready() == Some(&true);
         blocked && self.acted_on(row).is_some()
     }
 
     // A person's own: an agent's standing is in its row, with its own badge.
-    fn suspended(&self, row: &Row) -> bool {
+    fn suspended(&self, row: &Face) -> bool {
         let a_person = self.acted_on(row).is_some() && row.standing().is_none();
         a_person && self.stands() == Some(Standing::Suspended)
     }
@@ -105,7 +105,7 @@ impl Members {
     }
 }
 
-pub(crate) fn verbs(view: &Members, row: &Row, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
     let Some(who) = view.acted_on(row) else {
         return Vec::new();
     };
@@ -207,7 +207,7 @@ where
 
 pub(crate) fn badges(
     view: &Members,
-    row: &Row,
+    row: &Face,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<Stateful<Div>> {
@@ -223,7 +223,7 @@ pub(crate) fn badges(
 // What a block or a suspension that stands does, and why the last Unblock or Resume was refused.
 pub(crate) fn told(
     view: &Members,
-    row: &Row,
+    row: &Face,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {

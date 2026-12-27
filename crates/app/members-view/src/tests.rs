@@ -15,6 +15,7 @@ use view::{Hsla, StyleRefinement, Styled, Theme};
 mod faces;
 mod heard;
 mod lines;
+mod opening;
 mod owned;
 mod phone;
 mod screens;
@@ -831,6 +832,75 @@ fn recent_activity_says_what_each_transaction_did_and_opens_it() {
 }
 
 #[test]
+fn a_long_post_is_said_by_what_it_did() {
+    for touch in [false, true] {
+        let (mut cx, _) = ready();
+        let long = vec![b'a'; 5_302];
+        cx.host().handle::<ChainTx>(move |ask: TxAsk| {
+            let size = long.len() as u32;
+            let payload = (size <= ask.most).then(|| long.clone());
+            Ok(Some(Located {
+                height: 12,
+                position: 0,
+                time: 0,
+                tx: Tx {
+                    size,
+                    payload,
+                    ..tx(EDDY)
+                },
+            }))
+        });
+        cx.host().handle::<ProgramDescribe>(|_| {
+            Ok(Some(view::methods::Description {
+                title: "Post in #general".into(),
+                fields: Vec::new(),
+            }))
+        });
+        if touch {
+            phone::on_a_phone(&mut cx);
+        }
+        cx.simulate_click("members-row-7");
+        cx.run_until_parked();
+        let texts = cx.texts();
+        assert!(cx.has_text("Post in #general"), "touch {touch}: {texts:?}");
+        assert!(!texts.iter().any(|text| text.ends_with(" bytes")));
+    }
+}
+
+#[test]
+fn what_a_transaction_did_stands_after_the_node_let_go_of_it() {
+    for touch in [false, true] {
+        let (mut cx, _) = ready();
+        if touch {
+            phone::on_a_phone(&mut cx);
+        }
+        cx.simulate_click("members-row-7");
+        cx.run_until_parked();
+        assert!(cx.has_text("Post in #general"), "{:?}", cx.texts());
+        let later = vec![block(12, vec![tx(EDDY)]), block(13, vec![tx(EDDY)])];
+        chain(&mut cx, later);
+        cx.host().handle::<ChainTx>(|_| Ok(None));
+        if touch {
+            cx.simulate_back();
+        }
+        cx.simulate_click("members-row-11");
+        cx.run_until_parked();
+        if touch {
+            cx.simulate_back();
+        }
+        cx.simulate_click("members-row-7");
+        cx.run_until_parked();
+        for (at, said) in [(0, "chat"), (1, "Post in #general")] {
+            let row = match touch {
+                true => format!("{:?}", cx.node(&format!("members-signed-{at}"))),
+                false => format!("{:?}", cx.interactivity(&format!("members-tx-{at}"))),
+            };
+            assert!(row.contains(said), "touch {touch}, {said}: {row}");
+        }
+    }
+}
+
+#[test]
 fn a_profile_says_what_changes_sent_as_one_did() {
     for touch in [false, true] {
         let (mut cx, _) = ready();
@@ -1014,6 +1084,8 @@ fn no_count_is_said_before_it_is_read() {
         let texts = cx.texts();
         let says_none = |text: &String| text.starts_with("0 ") || text.ends_with(" 0");
         assert!(!texts.iter().any(says_none), "{texts:?}");
+        let is_a_number = |text: &String| text.parse::<u64>().is_ok();
+        assert!(!texts.iter().any(is_a_number), "{texts:?}");
         cx.host().handle::<Query<Identity>>(knows(everyone()));
         cx.host().answer_held::<Query<Identity>>();
         cx.run_until_parked();

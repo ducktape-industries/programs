@@ -61,6 +61,14 @@ pub(crate) struct Member {
     is_shown: bool,
 }
 
+/// How the account of a page stands.
+pub(crate) enum Stand<'a> {
+    Coming,
+    Refused(&'a Error),
+    Nobody,
+    Is(&'a Row),
+}
+
 fn managed(by: u64, cx: &mut Context<Member>) -> Paged<Face, Member> {
     let ask = move |reading: &Reading, after| {
         let page = reading.host().query(identity_contract::ask::Managed {
@@ -77,8 +85,8 @@ fn managed(by: u64, cx: &mut Context<Member>) -> Paged<Face, Member> {
     Paged::new(ask, managed_slot, cx)
 }
 
-pub(crate) fn is_read(recent: &Loadable<Recent>) -> bool {
-    !matches!(recent, Loadable::Idle | Loadable::Loading(_))
+pub(crate) fn is_read<T>(asked: &Loadable<T>) -> bool {
+    !matches!(asked, Loadable::Idle | Loadable::Loading(_))
 }
 
 pub(crate) fn managed_slot(member: &mut Member) -> Option<&mut Paged<Face, Member>> {
@@ -130,8 +138,25 @@ impl Member {
         self.account.ready()?.as_ref()
     }
 
-    pub(crate) fn is_someone(&self) -> bool {
-        self.row().is_some()
+    pub(crate) fn stand(&self) -> Stand<'_> {
+        match &*self.account {
+            Loadable::Idle | Loadable::Loading(_) => Stand::Coming,
+            Loadable::Failed(refusal) => Stand::Refused(refusal),
+            Loadable::Ready(row) | Loadable::Reloading(row, _) => {
+                row.as_ref().map_or(Stand::Nobody, Stand::Is)
+            }
+        }
+    }
+
+    pub(crate) fn has_what_it_opens_with(&self) -> bool {
+        match self.stand() {
+            Stand::Coming => false,
+            Stand::Refused(_) | Stand::Nobody => true,
+            Stand::Is(_) => {
+                let lists_are_read = !self.managed.is_loading() & self.policies.get().is_read();
+                is_read(&self.status) & lists_are_read
+            }
+        }
     }
 
     fn keys(&self) -> Option<Vec<Vec<u8>>> {
@@ -165,7 +190,9 @@ impl Member {
             }
             return;
         }
-        let read = activity::recent(cx.host(), self.number);
+        let held = self.activity.ready();
+        let held = held.map(|recent| recent.items.clone()).unwrap_or_default();
+        let read = activity::recent(cx.host(), self.number, held);
         cx.reread_then(
             self,
             |member| &mut member.activity,

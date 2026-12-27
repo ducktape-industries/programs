@@ -31,6 +31,7 @@ pub(crate) const DEVICES: &str = "Devices";
 pub(crate) const MANAGES: &str = "Manages";
 pub(crate) const RECENT_ACTIVITY: &str = "Recent activity";
 pub(crate) const NO_DEVICES: &str = "No devices";
+pub(crate) const READING_ACCOUNT: &str = "Reading the account";
 pub(crate) const READING_ACTIVITY: &str = "Reading the activity";
 pub(crate) const NO_ACTIVITY: &str = "No activity recorded.";
 pub(crate) const NO_ACCOUNT_WHY: &str = "No account has this number.";

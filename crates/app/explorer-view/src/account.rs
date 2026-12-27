@@ -13,7 +13,6 @@ use crate::queries;
 use crate::tx::described;
 
 const NEWEST: usize = queries::PAGE as usize;
-const ROW_PAYLOAD: u32 = 4 << 10;
 
 pub(crate) struct OpenAccount {
     pub(crate) number: u64,
@@ -169,7 +168,7 @@ impl OpenAccount {
                         height: place.height,
                         position: place.position,
                     },
-                    most: ROW_PAYLOAD,
+                    most: view::described::MOST_READ_FOR_A_ROW,
                 };
                 let host = &host;
                 async move {

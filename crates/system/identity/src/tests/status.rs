@@ -116,3 +116,14 @@ fn status_uses_existing_profile_authority_and_revoked_accounts_remain_unchanged(
         code::WRONG_STATE
     );
 }
+
+#[test]
+fn a_status_that_is_cleared_is_not_said_to_be_set() {
+    let says = |text: Option<&str>| {
+        let text = text.map(str::to_owned);
+        crate::describe(&Op::SetStatus { account: 9, text }).title
+    };
+    assert_eq!(says(Some("At lunch")), "Set custom status");
+    assert_eq!(says(Some("  ")), "Clear custom status");
+    assert_eq!(says(None), "Clear custom status");
+}

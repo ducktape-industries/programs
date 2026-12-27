@@ -21,7 +21,7 @@ use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, Paged, Reading, Stateful};
 
-use member::{Device, Member, Row};
+use member::{Device, Member};
 use owned::Owned;
 use roster::Laid;
 
@@ -285,6 +285,17 @@ fn refused(
 ) -> Stateful<Div> {
     let retry = cx.listener(|view, _: &ClickEvent, _, cx| view.read(cx));
     design::refused("members", design::sentence(refusal), ladder, theme, retry)
+}
+
+fn no_account(number: u64, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
+    design::empty_state(
+        "members-no-account",
+        "user-x",
+        words::no_account(number),
+        words::NO_ACCOUNT_WHY,
+        ladder,
+        theme,
+    )
 }
 
 type Reads<V> = fn(&mut V, &mut Context<V>);
@@ -625,13 +636,28 @@ impl Members {
     }
 
     fn shows_detail(&self) -> bool {
-        match *self.pages.top() {
-            Page::Roster => false,
-            Page::Member(_) => self
-                .member()
-                .is_some_and(|member| member.get().is_someone()),
-            Page::Group(_) | Page::Policy(_) => true,
+        *self.pages.top() != Page::Roster
+    }
+
+    fn detail_has_what_it_opens_with(&self) -> bool {
+        match &self.owned {
+            Owned::Group(group) => group.get().has_what_it_opens_with(),
+            Owned::Policy(_, policy) => policy.get().is_whole(),
+            Owned::Nothing => {
+                let member = self.member().map(Entity::get);
+                member.is_none_or(|member| member.has_what_it_opens_with())
+            }
         }
+    }
+
+    fn face(&self, number: u64) -> Option<&Face> {
+        let listed = self.laid.members().find(|face| face.number == number);
+        let named = || match self.names().read(number) {
+            Read::Is(face) => Some(face),
+            Read::Coming | Read::Nobody => None,
+        };
+        let is_shown = |face: &&Face| !face.revoked && Sort::of(&face.kind) != Sort::Linked;
+        listed.or_else(named).filter(is_shown)
     }
 
     /// The account the top page shows, if it is a member's.
@@ -674,7 +700,7 @@ impl Members {
 
     /// Open DM's link to `row`: any account but the reader and one they block,
     /// while chat runs.
-    fn dm_link(&self, row: &Row) -> Option<String> {
+    fn dm_link(&self, row: &Face) -> Option<String> {
         if !self.chat.runs() {
             return None;
         }

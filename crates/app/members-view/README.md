@@ -11,6 +11,16 @@ search that its program cuts short before that says more accounts are left, neve
 nobody matches. Only the account shown is read whole (`Get`), and a revoked one is in none
 of the lists.
 
+The accounts listed stay while a search is read, and on a desk the page beside them stays
+while the next one chosen is: each is a `cx.until_read`. A page has what it opens with once
+its account, status, agents and policies are read or refused, a group's once its manager,
+members and policies are; what the account signed lately comes after. Where no page stood,
+and on a phone, an account opens at once with the name and the picture its row or a name
+already told, and the rest as it is read. An account that is coming, was refused or is
+nobody's is drawn as each of those (`Stand` in `member.rs`), and "Choose a member" stands
+only where nobody is chosen and somebody is listed. No count is said before it is read, and
+no page is titled by a number while its name is.
+
 The three stand as the lines of one kit `list`: each group's head, its accounts and its
 Show more. So a draw builds the lines on screen, however many accounts are loaded. When
 accounts come or go the list is told which lines, and those that stay keep their place
@@ -22,7 +32,8 @@ desktop and touch screens. Edit status is offered to the account itself and to i
 manager, the two identity lets edit a profile, and to nobody else. Identity remains the
 authority for profile edits; a refused write keeps the draft and shows the refusal beside it, and Save on a
 field nobody typed in sends nothing, so it never puts back a status set elsewhere
-since the field opened. A write belongs
+since the field opened. Until a write ends, the status it was sent over is shown, so the new one
+comes as the field goes. A write belongs
 to the account it is about: one still under way when another account is chosen
 ends on its own account's page, where its draft and its refusal stand when that
 account is chosen again. A draft is gone once another account reads, and waits while
@@ -54,7 +65,8 @@ itself and shows what it holds:
 - `Member` (`member.rs`): one account, the agents it manages, its policies, its status
   with the draft typed over it (`status.rs`) and its recent activity (`activity.rs`).
   Each account opened stays, at rest while another page is shown, so choosing it again
-  shows what it held while it is read anew.
+  shows what it held while it is read anew. The words a program said of a transaction stay
+  with its row: a transaction never changes, and a node lets go of the old ones.
 - `OpenGroup` and `policy-view`'s `PolicyPage` (`owned.rs`): one group and one policy,
   made anew as they come on top.
 

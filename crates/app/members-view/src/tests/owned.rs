@@ -127,7 +127,7 @@ fn shared() -> Policy {
     policy(32, "rota", Party::Account(7), listed, false)
 }
 
-fn words(node: &Node) -> String {
+pub(super) fn words(node: &Node) -> String {
     let own = node.text().map(ToString::to_string).unwrap_or_default();
     node.children()
         .iter()

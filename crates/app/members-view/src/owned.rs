@@ -42,6 +42,10 @@ impl Policies {
     pub(crate) fn rest(&mut self) {
         self.listed.rest();
     }
+
+    pub(crate) fn is_read(&self) -> bool {
+        !self.listed.is_loading()
+    }
 }
 
 pub(crate) struct OpenGroup {
@@ -72,6 +76,11 @@ impl OpenGroup {
         };
         open.read_group(cx);
         open
+    }
+
+    pub(crate) fn has_what_it_opens_with(&self) -> bool {
+        let lists_are_read = !self.members.is_loading() & self.policies.get().is_read();
+        crate::member::is_read(&self.group) & lists_are_read
     }
 
     fn read_group(&mut self, cx: &mut Context<Self>) {
@@ -313,8 +322,11 @@ pub(crate) fn group_page(
     theme: &Theme,
 ) -> AnyElement {
     let read = open.get();
-    let found = read.group.ready().and_then(Option::as_ref);
-    let title = found.map_or_else(|| words::group_title(read.id), |found| found.name.clone());
+    let title = match &*read.group {
+        Loadable::Ready(Some(found)) | Loadable::Reloading(Some(found), _) => found.name.clone(),
+        Loadable::Idle | Loadable::Loading(_) => String::new(),
+        _ => words::group_title(read.id),
+    };
     let about = match &*read.group {
         Loadable::Ready(Some(found)) | Loadable::Reloading(Some(found), _) => {
             manager(view, &found.manager, cx, ladder, theme)
@@ -471,8 +483,11 @@ pub(crate) fn policy_page_of(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let title = policy.get().title();
-    let title = title.unwrap_or_else(|| words::policy_title(id));
+    let read = policy.get();
+    let title = read.title().unwrap_or_else(|| match read.is_whole() {
+        true => words::policy_title(id),
+        false => String::new(),
+    });
     let stays = |_: &mut App| {};
     let shown = page::render(policy, "members-policy", &view.chain, stays, ladder, theme);
     let column = body("members-policy").child(shown);

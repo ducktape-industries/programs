@@ -14,7 +14,7 @@ use view::{Div, Rems, Stateful};
 
 use super::parts::{face_key, name_key, waiting, you};
 use crate::roster::{Instead, Line};
-use crate::ui::{found_more, list_more};
+use crate::ui::{found_more, list_more, roster};
 use crate::{Group, Members, Told, name_or_number, standing_badge, words};
 
 const FILTER_OPEN: &str = "members-filter-open";
@@ -29,6 +29,10 @@ pub(super) fn page(
     theme: &Theme,
 ) -> AnyElement {
     let count = view.count();
+    let (its_ladder, its_theme) = (*ladder, *theme);
+    let listed = roster(view, cx, move |view, cx| {
+        list(view, cx, &its_ladder, &its_theme)
+    });
     let body = div()
         .flex_1()
         .min_h_0()
@@ -37,7 +41,7 @@ pub(super) fn page(
         .when(count > Some(0), |body| {
             body.child(chips(view, cx, ladder, theme))
         })
-        .child(list(view, cx, ladder, theme));
+        .child(listed);
     if view.filtering {
         return div()
             .id("members-roster")

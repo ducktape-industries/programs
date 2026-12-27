@@ -44,6 +44,34 @@ fn a_status_saved_untouched_puts_back_nothing_over_the_one_set_elsewhere() {
 }
 
 #[test]
+fn a_status_sent_shows_once_as_the_field_it_was_typed_in_closes() {
+    for touch in [false, true] {
+        let (mut cx, _) = ready();
+        cx.host().handle::<ProgramDescribe>(|_| Ok(None));
+        if touch {
+            super::phone::on_a_phone(&mut cx);
+        }
+        cx.host().stream::<HostRoute>().send("9".into());
+        cx.run_until_parked();
+        cx.host().never::<Submit<Identity>>();
+        cx.simulate_click("members-status-edit");
+        cx.simulate_input("members-status-input", "Back at two");
+        cx.simulate_click("members-status-save");
+        status_is(&cx, "Back at two");
+        cx.host().stand::<Identity>().moved();
+        cx.run_until_parked();
+        assert!(cx.has_text("No status set"), "touch {touch}");
+        assert!(cx.find("members-status-text").is_none(), "touch {touch}");
+        cx.host()
+            .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
+        cx.host().answer_held::<Submit<Identity>>();
+        cx.run_until_parked();
+        assert!(cx.find("members-status-text").is_some(), "touch {touch}");
+        assert!(cx.find("members-status-input").is_none(), "touch {touch}");
+    }
+}
+
+#[test]
 fn a_status_typed_while_another_was_set_is_kept_and_sent() {
     let mut cx = editing_while_another_sets_it();
     cx.simulate_input("members-status-input", "Back at two");

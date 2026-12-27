@@ -6,7 +6,6 @@ use view::described;
 use view::prelude::*;
 
 pub const SHOWN: usize = 8;
-const ROW_PAYLOAD: u32 = 4 << 10;
 
 #[derive(Clone, Default, PartialEq)]
 pub struct Recent {
@@ -14,16 +13,18 @@ pub struct Recent {
     pub items: Vec<Signed>,
 }
 
+/// One frame it acted in. Described once, it stays so: a frame never changes, and nodes forget it.
 #[derive(Clone, PartialEq)]
 pub struct Signed {
     pub title: String,
+    is_described: bool,
     pub applied: bool,
     pub height: u64,
     pub position: u32,
     pub time: u64,
 }
 
-pub async fn recent(host: Host, account: u64) -> Result<Recent, Error> {
+pub async fn recent(host: Host, account: u64, held: Vec<Signed>) -> Result<Recent, Error> {
     let tip = host.ask::<ChainBlocks>(BlockPage {
         before: None,
         limit: 1,
@@ -34,17 +35,40 @@ pub async fn recent(host: Host, account: u64) -> Result<Recent, Error> {
         page: PageRequest::first(SHOWN as u64),
     });
     let (tip, acted) = futures::try_join!(tip, acted)?;
-    let items = acted.items.into_iter().map(|frame| signed(&host, frame));
+    let items = acted.items.into_iter().map(|frame| {
+        let held = held.iter().find(|held| held.is_of(&frame)).cloned();
+        let host = &host;
+        async move {
+            match held {
+                Some(held) => held,
+                None => signed(host, frame).await,
+            }
+        }
+    });
     Ok(Recent {
         now: tip.blocks.first().map_or(0, |block| block.time),
         items: join_all(items).await,
     })
 }
 
+impl Signed {
+    fn is_of(&self, frame: &Frame) -> bool {
+        let is_its_place = (self.height, self.position) == (frame.height, frame.position);
+        self.is_described & is_its_place
+    }
+}
+
 async fn signed(host: &Host, frame: Frame) -> Signed {
-    let title = title(host, &frame).await;
+    let said = said(host, &frame).await;
+    let is_described = matches!(said, Said::Described(_));
+    let title = match said {
+        Said::Described(title) => title,
+        Said::Sized(size) => described::sized(&frame.target, size),
+        Said::Nothing => described::called(&frame.target).to_owned(),
+    };
     Signed {
-        title: title.unwrap_or_else(|| described::called(&frame.target).to_owned()),
+        title,
+        is_described,
         applied: frame.applied,
         height: frame.height,
         position: frame.position,
@@ -52,16 +76,26 @@ async fn signed(host: &Host, frame: Frame) -> Signed {
     }
 }
 
-async fn title(host: &Host, frame: &Frame) -> Option<String> {
+/// What is known of a transaction.
+enum Said {
+    Described(String),
+    Sized(u64),
+    Nothing,
+}
+
+async fn said(host: &Host, frame: &Frame) -> Said {
     let at = TxAsk {
         tx: TxRef::At {
             height: frame.height,
             position: frame.position,
         },
-        most: ROW_PAYLOAD,
+        most: described::MOST_READ_FOR_A_ROW,
     };
     let located = host.ask::<ChainTx>(at).await;
-    let tx = read(host, "a transaction", located).flatten()?.tx;
+    let Some(located) = read(host, "a transaction", located).flatten() else {
+        return Said::Nothing;
+    };
+    let tx = located.tx;
     let said = match tx.payload {
         Some(payload) => {
             let said = described::op(host, &tx.target, payload, tx.receipt.as_ref()).await;
@@ -70,7 +104,7 @@ async fn title(host: &Host, frame: &Frame) -> Option<String> {
         None => None,
     };
     let title = said.map(|op| op.title).filter(|title| !title.is_empty());
-    Some(title.unwrap_or_else(|| described::sized(&tx.target, tx.size.into())))
+    title.map_or_else(|| Said::Sized(tx.size.into()), Said::Described)
 }
 
 fn read<T>(host: &Host, what: &str, answer: Result<T, Error>) -> Option<T> {

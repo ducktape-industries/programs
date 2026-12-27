@@ -15,11 +15,11 @@ use view::{Div, Rems, Stateful};
 use super::over_the_roster;
 use super::parts::{face_key, name_key, quiet, waiting, you};
 use crate::activity::{Recent, Signed};
-use crate::member::Member;
+use crate::member::{Member, Row, Stand};
 use crate::ui::{WORDS, key_to_copy};
 use crate::{
-    Device, Group, Members, Row, Told, explorer_account, explorer_block, name_or_number, opens,
-    spoken, standing_badge, valset_badge, words,
+    Device, Group, Members, Told, explorer_account, explorer_block, name_or_number, no_account,
+    opens, spoken, standing_badge, valset_badge, words,
 };
 
 pub(super) fn page(
@@ -30,12 +30,78 @@ pub(super) fn page(
     theme: &Theme,
 ) -> AnyElement {
     let read = member.get();
-    let Some(row) = read.row() else {
-        return missing(view, &read, cx, ladder, theme);
-    };
     let number = read.number;
-    let explorer = explorer_account(number);
-    let open_explorer = opens(explorer.clone());
+    let stand = read.stand();
+    let is_there = matches!(stand, Stand::Coming | Stand::Is(_));
+    let (title, body) = match stand {
+        Stand::Is(row) => {
+            let whole = whole(view, (member, &read, row), cx, ladder, theme);
+            (row.name.clone(), whole)
+        }
+        Stand::Coming => {
+            let face = view.face(number);
+            let name = face.map(|face| face.name.clone());
+            let coming = coming(view, face, cx, ladder, theme);
+            (name.unwrap_or_default(), coming)
+        }
+        Stand::Refused(refusal) => {
+            let refused = crate::refused(refusal, cx, ladder, theme);
+            (words::account_title(number), refused.into_any_element())
+        }
+        Stand::Nobody => {
+            let nobody = no_account(number, ladder, theme);
+            (words::account_title(number), nobody.into_any_element())
+        }
+    };
+    design::page(
+        "members-member",
+        title,
+        over_the_roster(view, cx),
+        ladder,
+        theme,
+    )
+    .when(is_there, |page| {
+        let explorer = design::icon_button(
+            "members-explorer-open",
+            design::icon("compass", ladder.icon),
+            words::EXPLORER,
+            ladder,
+            theme,
+            opens(explorer_account(number)),
+        );
+        page.goes_on(name_key(number))
+            .when(view.me == Some(number), |page| {
+                page.mark(you(ladder, theme))
+            })
+            .caption(words::account(number))
+            .trailing(explorer)
+    })
+    .child(body)
+    .into_any_element()
+}
+
+fn coming(
+    view: &Members,
+    face: Option<&Face>,
+    cx: &mut Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let reads = words::READING_ACCOUNT;
+    div()
+        .children(face.map(|face| head(view, (face, None), cx, ladder, theme)))
+        .child(waiting("members-loading", reads, ladder, theme))
+        .into_any_element()
+}
+
+fn whole(
+    view: &Members,
+    (member, read, row): (&Entity<Member>, &Member, &Row),
+    cx: &mut Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let explorer = explorer_account(row.number);
     let mut body = div()
         .id("members-detail")
         .flex_1()
@@ -44,7 +110,7 @@ pub(super) fn page(
         .flex()
         .flex_col()
         .pb(space::BLOCK)
-        .child(head(view, row, cx, ladder, theme))
+        .child(head(view, (row, Some(row)), cx, ladder, theme))
         .children(bio(row, ladder))
         .child(crate::status::section(view, member, cx, ladder, theme))
         .child(actions(view, row, explorer, ladder, theme))
@@ -71,67 +137,12 @@ pub(super) fn page(
         let note = words::managed_where(row.harnessed);
         body = body.child(quiet("members-managed-in-settings", note, ladder, theme));
     }
-    design::page(
-        "members-member",
-        row.name.clone(),
-        over_the_roster(view, cx),
-        ladder,
-        theme,
-    )
-    .goes_on(name_key(number))
-    .when(view.me == Some(number), |page| {
-        page.mark(you(ladder, theme))
-    })
-    .caption(words::account(number))
-    .trailing(design::icon_button(
-        "members-explorer-open",
-        design::icon("compass", ladder.icon),
-        words::EXPLORER,
-        ladder,
-        theme,
-        open_explorer,
-    ))
-    .child(body)
-    .into_any_element()
-}
-
-fn missing(
-    view: &Members,
-    read: &Member,
-    cx: &mut Context<Members>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
-    let number = read.number;
-    let body = match &*read.account {
-        Loadable::Failed(refusal) => crate::refused(refusal, cx, ladder, theme).into_any_element(),
-        Loadable::Ready(_) | Loadable::Reloading(..) => design::empty_state(
-            "members-no-account",
-            "user-x",
-            words::no_account(number),
-            words::NO_ACCOUNT_WHY,
-            ladder,
-            theme,
-        )
-        .into_any_element(),
-        Loadable::Idle | Loadable::Loading(_) => {
-            waiting("members-loading", words::READING_ROSTER, ladder, theme)
-        }
-    };
-    design::page(
-        "members-member",
-        words::account_title(number),
-        over_the_roster(view, cx),
-        ladder,
-        theme,
-    )
-    .child(body)
-    .into_any_element()
+    body.into_any_element()
 }
 
 fn head(
     view: &Members,
-    row: &Row,
+    (face, whole): (&Face, Option<&Row>),
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
@@ -142,28 +153,30 @@ fn head(
         .p(space::BLOCK)
         .pb(space::LG)
         .child(design::goes_on(
-            face_key(row.number),
-            design::face(view.wearer(row), ladder.avatar_detail, theme),
+            face_key(face.number),
+            design::face(view.wearer(face), ladder.avatar_detail, theme),
         ))
         .child(
             design::room(div(), WORDS)
                 .flex()
                 .flex_col()
                 .gap(space::XXS)
-                .child(account_line(view, row, cx, ladder, theme))
-                .child(badges(view, row, ladder, theme)),
+                .child(account_line(view, (face, whole), cx, ladder, theme))
+                .child(badges(view, (face, whole), ladder, theme)),
         )
 }
 
 fn account_line(
     view: &Members,
-    row: &Row,
+    (face, whole): (&Face, Option<&Row>),
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let what = row.kind_word();
-    let devices = words::devices(row.devices.len());
+    let what = face.kind_word();
+    let devices = whole.filter(|_| face.group() != Group::Programs);
+    let devices = devices.map(|row| format!(" · {}", words::devices(row.devices.len())));
+    let devices = devices.unwrap_or_default();
     let line = div()
         .id("members-account-line")
         .flex()
@@ -172,7 +185,7 @@ fn account_line(
         .font_family(design::fonts::FAMILY_MONO)
         .text_type(ladder.caption)
         .text_color(theme.muted);
-    match row.manager() {
+    match face.manager() {
         Some(manager) => {
             let who = name_or_number(view.names(), manager);
             let who = (who, spoken(view.names(), manager));
@@ -180,22 +193,27 @@ fn account_line(
             let line = view.accounts.once_named(line, [who.0.as_str()]);
             line.child(format!("{what} · {} ", words::MANAGED_BY))
                 .child(inline_link("members-manager", who, open, ladder, theme))
-                .child(format!(" · {devices}"))
+                .child(devices)
         }
-        None if row.group() == Group::Programs => line.child(what),
-        None => line.child(format!("{what} · {devices}")),
+        None => line.child(format!("{what}{devices}")),
     }
 }
 
-fn badges(view: &Members, row: &Row, ladder: &Ladder, theme: &Theme) -> Div {
-    let standing = standing_badge("members-standing", row, ladder, theme);
+fn badges(
+    view: &Members,
+    (face, whole): (&Face, Option<&Row>),
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let standing = standing_badge("members-standing", face, ladder, theme);
+    let seat = whole.and_then(|row| row.seat);
     div()
         .flex()
         .flex_wrap()
         .gap(space::XS)
         .children(standing)
-        .children(crate::trust::badges(view, row, ladder, theme))
-        .children(row.seat.map(|seat| valset_badge(seat, ladder, theme)))
+        .children(crate::trust::badges(view, face, ladder, theme))
+        .children(seat.map(|seat| valset_badge(seat, ladder, theme)))
 }
 
 fn bio(row: &Row, ladder: &Ladder) -> Option<Stateful<Div>> {

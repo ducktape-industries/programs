@@ -63,7 +63,10 @@ pub fn describe(op: &Op) -> describe::Description {
             account: number,
             text,
         } => (
-            "Set custom status".into(),
+            match text.as_deref().map(str::trim) {
+                None | Some("") => "Clear custom status".into(),
+                Some(_) => "Set custom status".into(),
+            },
             vec![account(number), field("status", optional(text))],
         ),
         Op::Create { name, scheme: s } => (

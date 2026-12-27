@@ -152,6 +152,9 @@ struct Listed {
 
 impl Members {
     pub(crate) fn lay(&mut self) {
+        if self.is_reading() {
+            return;
+        }
         let narrowed = Narrowed {
             only: self.only,
             text: self.filter.text().trim().to_owned(),
@@ -163,8 +166,16 @@ impl Members {
         self.laid.lay(narrowed, lines);
     }
 
+    pub(crate) fn is_reading(&self) -> bool {
+        matches!(self.waits(), Some(Instead::Reading))
+    }
+
+    pub(crate) fn lists_nobody(&self) -> bool {
+        self.laid.lines.is_empty()
+    }
+
     pub(crate) fn instead(&self) -> Option<Instead<'_>> {
-        let nobody = || self.laid.lines.is_empty().then(|| self.nobody());
+        let nobody = || self.lists_nobody().then(|| self.nobody());
         self.waits().or_else(nobody)
     }
 
@@ -172,10 +183,13 @@ impl Members {
         if self.filter.is_blank() {
             return None;
         }
+        let is_said_whole = !self.found.is_out(self.filter.text().trim());
         let words = match self.instead() {
-            None => words::matching(self.laid.members().count(), self.laid.goes_on()),
+            None if is_said_whole => {
+                words::matching(self.laid.members().count(), self.laid.goes_on())
+            }
             Some(Instead::Nobody { detail, .. }) => detail,
-            Some(Instead::Reading | Instead::Refused(_)) => return None,
+            None | Some(Instead::Reading | Instead::Refused(_)) => return None,
         };
         Some(design::Said::polite(words))
     }
@@ -258,12 +272,15 @@ impl Members {
     fn listed(&self) -> Vec<Listed> {
         let listed = |group: Group| {
             let list = self.lists.get(group as usize)?;
-            let count = self.counts.of(group.sort());
-            let known = || known(list.rows(), list.goes_on());
+            let count = match (self.counts.of(group.sort()), self.counts.refused()) {
+                (Some(count), _) => count.to_string(),
+                (None, Some(_)) => known(list.rows(), list.goes_on()),
+                (None, None) => String::new(),
+            };
             Some(Listed {
                 group,
                 faces: list.rows().to_vec(),
-                count: count.map_or_else(known, |count| count.to_string()),
+                count,
                 goes_on: list.goes_on(),
             })
         };
@@ -271,7 +288,10 @@ impl Members {
     }
 
     fn matching(&self) -> Vec<Listed> {
-        let every = self.found.finds(self.filter.text().trim(), self.names());
+        let typed = self.filter.text();
+        let text = typed.trim();
+        let is_out = self.found.is_out(text);
+        let every = self.found.finds(text, self.names());
         let every: Vec<Rc<Face>> = every
             .into_iter()
             .filter(|face| Sort::of(&face.kind) != Sort::Linked)
@@ -280,9 +300,13 @@ impl Members {
         let of = |group: Group| {
             let faces = every.iter().filter(|face| face.group() == group);
             let faces: Vec<Rc<Face>> = faces.cloned().collect();
+            let count = match is_out {
+                true => String::new(),
+                false => known(&faces, self.found.goes_on()),
+            };
             Listed {
                 group,
-                count: known(&faces, self.found.goes_on()),
+                count,
                 goes_on: false,
                 faces,
             }

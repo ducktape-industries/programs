@@ -1,5 +1,6 @@
 //! A member's custom status, and the draft typed over it. The draft and its write belong to the
 //! member they are about: a write left under way ends on that member's page, whatever is shown.
+use identity_contract::Status;
 use view::accounts::Names;
 use view::prelude::*;
 
@@ -16,7 +17,12 @@ pub(crate) struct Draft {
 
 enum Stands {
     Typed,
-    Out { clears: bool, _sent: Task<()> },
+    /// Sent over the status that `stood`, which is shown until the write ends.
+    Out {
+        clears: bool,
+        stood: Option<Status>,
+        _sent: Task<()>,
+    },
     Refused(String),
 }
 
@@ -27,6 +33,13 @@ impl Draft {
 
     fn is_clearing(&self) -> bool {
         matches!(self.stands, Stands::Out { clears: true, .. })
+    }
+
+    fn sent_over(&self) -> Option<&Option<Status>> {
+        match &self.stands {
+            Stands::Out { stood, .. } => Some(stood),
+            Stands::Typed | Stands::Refused(_) => None,
+        }
     }
 
     fn problem(&self) -> Option<&str> {
@@ -94,6 +107,7 @@ impl Member {
 
     fn set_status(&mut self, text: Option<String>, cx: &mut Context<Self>) {
         let account = self.number;
+        let stood = self.status.ready().cloned().flatten();
         let Some(draft) = self.draft.as_mut().filter(|draft| !draft.is_out()) else {
             return;
         };
@@ -135,6 +149,7 @@ impl Member {
         });
         draft.stands = Stands::Out {
             clears,
+            stood,
             _sent: sent,
         };
         cx.notify();
@@ -199,7 +214,8 @@ pub(crate) fn section(
         }
         Loadable::Ready(status) | Loadable::Reloading(status, _) => status,
     };
-    section = match status {
+    let sent_over = read.draft.as_ref().and_then(Draft::sent_over);
+    section = match sent_over.unwrap_or(status) {
         Some(status) => section
             .child(div().id("members-status-text").child(status.text.clone()))
             .child(
@@ -260,7 +276,7 @@ pub(crate) fn section(
     section.child(field).child(verbs).into_any_element()
 }
 
-fn setter(status: &identity_contract::Status, names: &Names) -> String {
+fn setter(status: &Status, names: &Names) -> String {
     let parties: Vec<String> = status
         .set_by
         .iter()

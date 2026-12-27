@@ -386,14 +386,14 @@ fn ada_before_the_roster(answer: impl FnOnce(&mut TestAppContext)) -> TestAppCon
 }
 
 #[test]
-fn a_member_page_reads_the_roster_until_it_lands() {
+fn a_member_page_says_it_is_reading_the_account_until_it_lands() {
     let cx = ada_before_the_roster(|cx| cx.host().never::<Query<Identity>>());
-    assert!(cx.has_text("Account 11") && cx.has_text("Reading the roster"));
+    assert!(cx.has_text("account 11") && cx.has_text("Reading the account"));
     assert!(cx.back_handler().is_some(), "Back leaves the page it draws");
 }
 
 #[test]
-fn a_member_page_says_why_the_roster_was_refused_and_retry_reads_it_again() {
+fn a_member_page_says_why_the_account_was_refused_and_retry_reads_it_again() {
     let mut cx = ada_before_the_roster(|cx| {
         cx.host()
             .refuse::<Query<Identity>>("unavailable", "identity is not running here");
@@ -426,14 +426,14 @@ fn a_phone_titles_activity_by_what_each_transaction_did() {
                     height: 12,
                     position: 0
                 },
-                4096
+                view::described::MOST_READ_FOR_A_ROW
             ),
             (
                 TxRef::At {
                     height: 11,
                     position: 0
                 },
-                4096
+                view::described::MOST_READ_FOR_A_ROW
             ),
         ]
     );

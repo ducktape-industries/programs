@@ -10,15 +10,15 @@
 use identity_contract::Face;
 use view::design::{Column, size, space, text, widths};
 use view::prelude::*;
-use view::{Div, FontWeight, Rems, Stateful};
+use view::{Div, FontWeight, Rems, Stateful, UntilRead};
 
 use crate::activity::Recent;
-use crate::member::Member;
+use crate::member::{Member, Row, Stand};
 use crate::owned::Owned;
 use crate::roster::{Instead, Line};
 use crate::{
-    Device, Group, Members, Page, Row, Told, explorer_account, explorer_tx, name_or_number,
-    refused, spoken, standing_badge, valset_badge, words,
+    Device, Group, Members, Page, Told, explorer_account, explorer_tx, name_or_number, no_account,
+    place_of, refused, spoken, standing_badge, valset_badge, words,
 };
 use view::design::Ladder;
 
@@ -44,7 +44,7 @@ pub(crate) fn render(
     // too narrow for the detail beside the list: the list takes the pane
     // and the chosen account floats over it
     let list = beside(view);
-    let docked = cx.measure(move |size| list.docks(size.width));
+    let docked = docks(view, cx);
     let is_over = !docked && view.shows_detail();
     let landed = trust_view::told(view.trust_held(), cx);
     let (under, over) = match is_over {
@@ -72,11 +72,11 @@ pub(crate) fn render(
                 cx,
                 |view, width| view.list = Some(width),
             ))
-            .child(list.rest(detail_pane(view, false, cx, &theme, ladder))),
+            .child(list.rest(detail_pane(view, cx, &theme, ladder))),
         false => screen,
     };
     let detail = is_over.then(|| {
-        detail_pane(view, true, cx, &theme, ladder)
+        detail_pane(view, cx, &theme, ladder)
             .relative()
             .children(over)
     });
@@ -101,22 +101,66 @@ fn beside(view: &Members) -> design::SidePane {
         .wants(view.list.unwrap_or(LIST))
 }
 
-/// The chosen account, scrolling on its own; `over` the list it carries
-/// its close.
+fn docks(view: &Members, cx: &App) -> bool {
+    let list = beside(view);
+    cx.measure(move |size| list.docks(size.width))
+}
+
 fn detail_pane(
     view: &Members,
-    over: bool,
     cx: &mut Context<Members>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
+    let pane = div().id("members-detail").min_w(px(0.)).flex().flex_col();
+    let page = *view.pages.top();
+    if page == Page::Roster {
+        let has_whom_to_choose = !view.lists_nobody();
+        return pane.children(has_whom_to_choose.then(|| nobody_chosen(theme)));
+    }
+    let (theme, ladder) = (*theme, *ladder);
+    let place = room().id("members-detail-page");
+    let is_read = view.detail_has_what_it_opens_with();
+    pane.child(
+        cx.until_read(place, place_of(page), is_read, move |view, _, cx| {
+            let is_over = !docks(view, cx);
+            let shown = room_that_scrolls("members-detail-scrolled");
+            room().child(shown.children(detail(view, is_over, cx, &theme, &ladder)))
+        }),
+    )
+}
+
+fn room() -> Div {
+    div().flex_1().min_h_0().flex().flex_col()
+}
+
+fn room_that_scrolls(id: &'static str) -> Stateful<Div> {
+    room().id(id).overflow_y_scroll()
+}
+
+fn nobody_chosen(theme: &Theme) -> impl IntoElement {
     div()
-        .id("members-detail")
-        .min_w(px(0.))
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .child(detail(view, over, cx, theme, ladder))
+        .id("members-none")
+        .px(space::BLOCK)
+        .py(space::BLOCK)
+        .child(design::quiet(words::CHOOSE_MEMBER, theme))
+}
+
+pub(crate) fn roster(
+    view: &Members,
+    cx: &Context<Members>,
+    drawn: impl Fn(&Members, &mut Context<Members>) -> AnyElement + 'static,
+) -> UntilRead {
+    let is_reading = view.is_reading();
+    let which = match is_reading {
+        true => "reading",
+        false => "listed",
+    };
+    let is_read = !is_reading | view.lists_nobody();
+    let place = room().id("members-listed");
+    cx.until_read(place, which, is_read, move |view, _, cx| {
+        room().child(drawn(view, cx))
+    })
 }
 
 fn list_pane(
@@ -127,6 +171,10 @@ fn list_pane(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let count = view.count().map(words::accounts).unwrap_or_default();
+    let (its_theme, its_ladder) = (*theme, *ladder);
+    let listed = roster(view, cx, move |view, cx| {
+        rows(view, docks(view, cx), cx, &its_theme, &its_ladder)
+    });
     div()
         .id("members-list-pane")
         // docked, else the list alone takes the screen
@@ -170,7 +218,7 @@ fn list_pane(
                 )
                 .child(chips(view, cx, ladder, theme)),
         )
-        .child(rows(view, docked.is_some(), cx, theme, ladder))
+        .child(listed)
 }
 
 /// All, People, Agents, Programs, each with how many the network holds.
@@ -438,33 +486,89 @@ fn pad(inner: impl IntoElement) -> Div {
 
 fn detail(
     view: &Members,
-    over: bool,
+    is_over: bool,
+    cx: &mut Context<Members>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    Some(match &view.owned {
+        Owned::Group(group) => crate::owned::group_page(view, group, cx, ladder, theme),
+        Owned::Policy(id, policy) => {
+            crate::owned::policy_page_of(view, *id, policy, cx, ladder, theme)
+        }
+        Owned::Nothing => account(view, view.member()?, is_over, cx, theme, ladder),
+    })
+}
+
+fn account(
+    view: &Members,
+    member: &Entity<Member>,
+    is_over: bool,
     cx: &mut Context<Members>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    match &view.owned {
-        Owned::Group(group) => return crate::owned::group_page(view, group, cx, ladder, theme),
-        Owned::Policy(id, policy) => {
-            return crate::owned::policy_page_of(view, *id, policy, cx, ladder, theme);
+    let read = member.get();
+    match read.stand() {
+        Stand::Is(row) => whole(view, (member, &read, row), is_over, cx, theme, ladder),
+        Stand::Coming => {
+            let reads = words::READING_ACCOUNT;
+            let reads = pad(design::waiting("members-account-reading", reads, theme));
+            match view.face(read.number) {
+                Some(face) => div()
+                    .child(head(view, (face, None), is_over, cx, theme, ladder))
+                    .child(reads)
+                    .into_any_element(),
+                None => instead_of_it(reads, is_over, cx, theme, ladder),
+            }
         }
-        Owned::Nothing => {}
+        Stand::Refused(refusal) => {
+            let refused = pad(refused(refusal, cx, ladder, theme));
+            instead_of_it(refused, is_over, cx, theme, ladder)
+        }
+        Stand::Nobody => {
+            let nobody = no_account(read.number, ladder, theme);
+            instead_of_it(nobody, is_over, cx, theme, ladder)
+        }
     }
-    let member = view.member();
-    let read = member.map(Entity::get);
-    let row = read.as_ref().and_then(|read| read.row());
-    let (Some(member), Some(read), Some(row)) = (member, &read, row) else {
-        return div()
-            .id("members-none")
+}
+
+fn instead_of_it(
+    says: impl IntoElement,
+    is_over: bool,
+    cx: &mut Context<Members>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let close = is_over.then(|| {
+        let close = close(cx, ladder, theme);
+        div()
+            .flex()
+            .justify_end()
             .px(space::BLOCK)
-            .py(space::BLOCK)
-            .child(design::quiet(words::CHOOSE_MEMBER, theme))
-            .into_any_element();
-    };
+            .pt(space::BLOCK)
+            .child(close)
+    });
+    div().children(close).child(says).into_any_element()
+}
+
+fn close(cx: &mut Context<Members>, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let close = cx.listener(|view, _: &ClickEvent, _, cx| view.close(cx));
+    design::button("members-detail-close", words::CLOSE, ladder, theme, close).into_any_element()
+}
+
+fn whole(
+    view: &Members,
+    (member, read, row): (&Entity<Member>, &Member, &Row),
+    is_over: bool,
+    cx: &mut Context<Members>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let mut detail = div()
         .flex()
         .flex_col()
-        .child(head(view, row, over, cx, theme, ladder))
+        .child(head(view, (row, Some(row)), is_over, cx, theme, ladder))
         .child(crate::status::section(view, member, cx, ladder, theme))
         .child(devices(view, row, cx, ladder, theme));
     detail = detail.children(manages(view, member, cx, theme, ladder));
@@ -502,8 +606,8 @@ fn detail(
 /// what the reader may do about it, and the two ways out of this screen.
 fn head(
     view: &Members,
-    row: &Row,
-    over: bool,
+    (face, whole): (&Face, Option<&Row>),
+    is_over: bool,
     cx: &mut Context<Members>,
     theme: &Theme,
     ladder: &Ladder,
@@ -511,14 +615,14 @@ fn head(
     let text = |text: String| div().child(text).into_any_element();
     // each part keeps its words (and the manager its link) on one line;
     // a narrow pane wraps between parts
-    let mut caption: Vec<Vec<AnyElement>> = vec![vec![text(words::account(row.number))]];
+    let mut caption: Vec<Vec<AnyElement>> = vec![vec![text(words::account(face.number))]];
     let mut its_manager = None;
-    match row.manager() {
-        None => caption.push(vec![text(row.kind_word())]),
+    match face.manager() {
+        None => caption.push(vec![text(face.kind_word())]),
         Some(manager) => {
             // what the agent is and `managed by`, then the manager's name
             // as a link that chooses the manager here
-            let what = format!("{} · {}", row.kind_word(), words::MANAGED_BY);
+            let what = format!("{} · {}", face.kind_word(), words::MANAGED_BY);
             let label = name_or_number(view.names(), manager);
             its_manager = Some(label.clone());
             let link = div()
@@ -537,16 +641,16 @@ fn head(
                 .into_any_element();
             caption.push(vec![text(what), link]);
             caption.extend(
-                standing_badge("members-standing", row, ladder, theme)
+                standing_badge("members-standing", face, ladder, theme)
                     .map(|badge| vec![badge.into_any_element()]),
             );
         }
     }
-    if row.group() != Group::Programs {
+    if let Some(row) = whole.filter(|_| face.group() != Group::Programs) {
         let devices = words::devices(row.devices.len());
         caption.push(vec![text(devices)]);
     }
-    if let Some(seat) = row.seat {
+    if let Some(seat) = whole.and_then(|row| row.seat) {
         caption.push(vec![valset_badge(seat, ladder, theme).into_any_element()]);
     }
     let last = caption.len() - 1;
@@ -570,14 +674,14 @@ fn head(
         .text_size(text::CAPTION)
         .text_color(theme.muted)
         .children(line);
-    let number = row.number;
-    let explorer = explorer_account(number);
-    let dm = view.dm_link(row);
+    let explorer = explorer_account(face.number);
+    let dm = view.dm_link(face);
+    let bio = whole.and_then(|row| row.bio.clone());
     let named = design::room(div(), WORDS)
         .flex()
         .items_start()
         .gap(space::LG)
-        .child(design::face(view.wearer(row), design::rem(32.), theme))
+        .child(design::face(view.wearer(face), design::rem(32.), theme))
         .child(
             div()
                 .flex_1()
@@ -598,23 +702,20 @@ fn head(
                                 .font_weight(FontWeight::MEDIUM)
                                 .role(Role::Heading)
                                 .aria_level(2)
-                                .child(row.name.clone()),
+                                .child(face.name.clone()),
                         )
-                        .children(crate::trust::badges(view, row, ladder, theme)),
+                        .children(crate::trust::badges(view, face, ladder, theme)),
                 )
                 .child(view.accounts.once_named(caption, its_manager.as_deref()))
-                .when_some(
-                    row.bio.clone().filter(|bio| !bio.trim().is_empty()),
-                    |who, bio| {
-                        who.child(
-                            div()
-                                .id("members-bio")
-                                .mt(space::SM)
-                                .max_w(widths::DETAIL)
-                                .child(bio),
-                        )
-                    },
-                ),
+                .when_some(bio.filter(|bio| !bio.trim().is_empty()), |who, bio| {
+                    who.child(
+                        div()
+                            .id("members-bio")
+                            .mt(space::SM)
+                            .max_w(widths::DETAIL)
+                            .child(bio),
+                    )
+                }),
         );
     let buttons = div()
         .flex()
@@ -629,7 +730,7 @@ fn head(
                 theme,
             ))
         })
-        .children(crate::trust::verbs(view, row, ladder, theme))
+        .children(crate::trust::verbs(view, face, ladder, theme))
         .child(outline_button(
             "members-explorer",
             words::EXPLORER,
@@ -637,20 +738,11 @@ fn head(
             ladder,
             theme,
         ))
-        .when(over, |buttons| {
-            let close = cx.listener(|view, _: &ClickEvent, _, cx| view.close(cx));
-            buttons.child(design::button(
-                "members-detail-close",
-                words::CLOSE,
-                ladder,
-                theme,
-                close,
-            ))
-        });
+        .children(is_over.then(|| close(cx, ladder, theme)));
     design::section(theme)
         .id("members-detail-head")
         .child(design::section_bar(named, buttons))
-        .children(crate::trust::told(view, row, ladder, theme))
+        .children(crate::trust::told(view, face, ladder, theme))
 }
 
 fn outline_button(

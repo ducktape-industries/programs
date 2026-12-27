@@ -91,7 +91,7 @@ impl PolicyPage {
         read.policy.as_ref().map(|policy| policy.name.clone())
     }
 
-    pub(crate) fn is_whole(&self) -> bool {
+    pub fn is_whole(&self) -> bool {
         match &*self.read {
             Loadable::Ready(read) | Loadable::Reloading(read, _) => {
                 let lists_items = read
@@ -298,7 +298,9 @@ pub fn render(
             let failed = unread(id, refusal, (shown, PolicyPage::reread), ladder, theme);
             return column.child(failed);
         }
-        Loadable::Idle | Loadable::Loading(_) => return column.child(quiet(READING, theme)),
+        Loadable::Idle | Loadable::Loading(_) => {
+            return column.child(reading(format!("{id}/reading"), theme));
+        }
     };
     let Some(policy) = &read.policy else {
         return column.child(quiet(GONE, theme));
@@ -334,11 +336,19 @@ fn unread(
     design::refused(&id, design::sentence(refusal), ladder, theme, retry)
 }
 
-fn quiet(text: impl Into<SharedString>, theme: &Theme) -> Div {
+fn line(words: impl IntoElement) -> Div {
     div()
         .px(design::space::BLOCK)
         .py(design::space::SM)
-        .child(design::quiet(text, theme))
+        .child(words)
+}
+
+fn quiet(text: impl Into<SharedString>, theme: &Theme) -> Div {
+    line(design::quiet(text, theme))
+}
+
+fn reading(id: String, theme: &Theme) -> Div {
+    line(design::waiting(id, READING, theme))
 }
 
 fn facts(
@@ -584,8 +594,9 @@ fn items(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
+    let is_reading = || vec![reading(format!("{id}/items/reading"), theme).into_any_element()];
     let Some(paged) = &page.items else {
-        return vec![quiet(READING, theme).into_any_element()];
+        return is_reading();
     };
     let rows = paged.rows();
     if let Some(refusal) = paged.failed() {
@@ -602,7 +613,7 @@ fn items(
         ];
     }
     if paged.is_loading() {
-        return vec![quiet(READING, theme).into_any_element()];
+        return is_reading();
     }
     if rows.is_empty() {
         let empty = design::empty_state(
