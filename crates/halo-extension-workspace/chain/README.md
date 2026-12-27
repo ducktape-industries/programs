@@ -56,7 +56,9 @@ own, answers what names them, and lets the bundle go once a block holds its answ
 answer holds what it wants of them as it hears it, in that block unless its fuel is spent:
 
 - `read` of a png, jpeg, gif or webp puts the file as files `chunk` blobs and answers `Picture`, as JSON
-  under the media type `application/x-ducktape-picture`: its media type, size and sides, and the chunks'
+  under the media type `application/x-ducktape-picture`: its media type, size and sides, whether it is a
+  JPEG any reader takes (`plain`: baseline or progressive, eight bits a sample, in grey or three colours,
+  and not cut short), so that whoever shows it need not read it first, and the chunks'
   ids in turn, from which a file is committed without reading one. Asked as a stream, whose events name
   no blob anyone holds, it is refused;
 - `screenshot` puts what it took sealed to the model nodes and answers `Screenshot`, borsh under

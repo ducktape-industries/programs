@@ -894,15 +894,18 @@ ownership: it stays, and nothing reads it.
 
 ## Pictures, and what earlier versions kept
 
-A file's picture is read once, by a member off the block path (`$reads` asking `Look`), which answers
-what to show and never the picture: its line, its media type and the file's own chunks, which harness
-holds for the conversation (`picture-shown/`) and every request names (model-wire's `Kept`), and the model
-node that answers reads them and makes the base64 its provider takes. So a picture shown as its file
-crosses no block and no request, and the network keeps the one copy files has. A copy is made only of an
-image with more pixels than the model looks at, one the copy is under half of, or one its provider refuses
-for its size: that JPEG crosses a block once, in the read's answer, is a part of its own from then on, and
-is named the same way. Where files let a chunk go between the read and the hold, nothing is kept
-and the next request has the picture read again.
+What shows a file's picture is settled once: its line, its media type and the file's own chunks, which
+harness holds for the conversation (`picture-shown/`) and every request names (model-wire's `Kept`), and the
+model node that answers reads them and makes the base64 its provider takes. So a picture shown as its file
+crosses no block and no request, and the network keeps the one copy files has. Whoever answered a call with a
+picture had its bytes, so a plain JPEG (model-wire's `plain_jpeg`) comes with its sides and chunks, and one the
+model looks at whole and its provider takes is settled from those as its request is written. Any other is read
+once, by a member off the block path (`$reads` asking `Look`), whose answer is a block later or more and never
+holds the file's bytes. A copy is made only of an image with more pixels than the model looks at, of one its
+provider refuses for its size, and of a png, gif or webp the copy is under half of: that JPEG crosses a block
+once, in the read's answer, is a part of its own from then on, and is named the same way. Where files let a
+chunk go since, nothing is kept: what was settled from its sides is read, and what was read is read again for
+the next request.
 Where that read trapped, as past the fuel one read may burn, the picture reads as words saying so and
 no member does the work again. Any other refusal of the read is about the member, which failed itself,
 or says that none read, and never about the picture: the request says it is not shown yet, and the

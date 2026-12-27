@@ -77,6 +77,31 @@ pub fn dimensions(bytes: &[u8], format: Format) -> Option<(u32, u32)> {
 }
 
 fn jpeg(bytes: &[u8]) -> Option<(u32, u32)> {
+    let frame = jpeg_frame(bytes)?;
+    Some((be16(bytes, frame + 7)?, be16(bytes, frame + 5)?))
+}
+
+/// Whether these bytes are a JPEG any reader of JPEGs takes, as far as they say it themselves: baseline or
+/// progressive, eight bits a sample, in grey or three colours, its sides said before its picture, and closed
+/// by its end marker, which a file cut short, as one still being written, is not.
+pub fn plain_jpeg(bytes: &[u8]) -> bool {
+    let frame = match format(bytes) {
+        Some(Format::Jpeg) => jpeg_frame(bytes),
+        _ => None,
+    };
+    let Some(frame) = frame else {
+        return false;
+    };
+    let said = |at: usize| bytes.get(frame + at).copied();
+    let coded = matches!(said(1), Some(0xC0 | 0xC2));
+    let sampled = said(4) == Some(8);
+    let coloured = matches!(said(9), Some(1 | 3));
+    let sized = matches!(jpeg(bytes), Some((1.., 1..)));
+    coded && sampled && coloured && sized && bytes.ends_with(&[0xFF, 0xD9])
+}
+
+// where the header of a JPEG's frame starts
+fn jpeg_frame(bytes: &[u8]) -> Option<usize> {
     let mut at = 2;
     loop {
         if *bytes.get(at)? != 0xFF {
@@ -87,7 +112,7 @@ fn jpeg(bytes: &[u8]) -> Option<(u32, u32)> {
             0xFF => at += 1,
             0x01 | 0xD0..=0xD7 => at += 2,
             0xC0..=0xCF if !matches!(marker, 0xC4 | 0xC8 | 0xCC) => {
-                return Some((be16(bytes, at + 7)?, be16(bytes, at + 5)?));
+                return Some(at);
             }
             _ => at += 2 + be16(bytes, at + 2)? as usize,
         }

@@ -40,7 +40,7 @@ fn speckled(width: u32, height: u32) -> Vec<u8> {
     encoded_png(speckled.into())
 }
 
-fn grained_jpeg(width: u32, height: u32) -> Vec<u8> {
+pub(super) fn grained_jpeg(width: u32, height: u32, quality: u8) -> Vec<u8> {
     let mut state: u32 = 1;
     let grained = ::image::RgbImage::from_fn(width, height, |x, y| {
         state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -49,12 +49,12 @@ fn grained_jpeg(width: u32, height: u32) -> Vec<u8> {
         ::image::Rgb([shade + red % 32, shade + green % 32, shade + blue % 32])
     });
     let mut bytes = Vec::new();
-    let encoder = ::image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 80);
+    let encoder = ::image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, quality);
     grained.write_with_encoder(encoder).unwrap();
     bytes
 }
 
-fn chunk_names(bytes: &[u8]) -> Vec<String> {
+pub(super) fn chunk_names(bytes: &[u8]) -> Vec<String> {
     let chunks = bytes.chunks(files::CHUNK_SIZE as usize);
     let named = |chunk: &[u8]| {
         let id = ::program::blob_id(::program::HashKind::Sha256, files::CHUNK, chunk).unwrap();
@@ -469,7 +469,7 @@ fn look_out(chain: &MockChain) -> ::program::Ticket {
     look
 }
 
-fn named_in_a_request(chain: &MockChain) -> Vec<Value> {
+pub(super) fn named_in_a_request(chain: &MockChain) -> Vec<Value> {
     let (request, _) = open_request(chain);
     let wired = body(chain, &request);
     let blocks = (wired["messages"].as_array().into_iter().flatten())
@@ -485,7 +485,7 @@ fn named_in_a_request(chain: &MockChain) -> Vec<Value> {
 fn a_picture_is_named_by_its_files_chunks_and_neither_its_read_nor_its_request_carries_its_bytes() {
     let world = world();
     let chain = &world.chain;
-    let bytes = grained_jpeg(1200, 900);
+    let bytes = grained_jpeg(1200, 900, 80);
     let shot = put(chain, SHOT, &bytes);
     mentioned(
         &world,
@@ -512,6 +512,65 @@ fn a_picture_is_named_by_its_files_chunks_and_neither_its_read_nor_its_request_c
         panic!("one image block: {content:?}");
     };
     assert_eq!(decoded(image), bytes);
+}
+
+#[test]
+fn a_jpeg_the_model_looks_at_whole_is_shown_as_it_is_however_much_smaller_another_would_be() {
+    let world = world();
+    let chain = &world.chain;
+    let bytes = grained_jpeg(400, 200, 100);
+    let again = ::image::load_from_memory(&bytes).unwrap().to_rgb8();
+    let mut smaller = Vec::new();
+    let encoder = ::image::codecs::jpeg::JpegEncoder::new(&mut smaller);
+    again.write_with_encoder(encoder).unwrap();
+    assert!(smaller.len() < bytes.len() / 2);
+    let shot = put(chain, SHOT, &bytes);
+    let sent = attached(SHOT, shot, "image/jpeg", bytes.len());
+    mentioned(&world, vec![sent]);
+    let kept = json!({ "kind": "kept", "media": "image/jpeg", "blobs": chunk_names(&bytes) });
+    assert_eq!(named_in_a_request(chain), [kept]);
+}
+
+#[test]
+fn a_plain_jpeg_whose_chunk_files_let_go_is_read_as_any_picture_is() {
+    use crate::pictures::{Picture, PictureSource};
+    use crate::state::PICTURES;
+    let world = world();
+    let chain = &world.chain;
+    let bytes = grained_jpeg(640, 480, 80);
+    let snapshot = put(chain, SHOT, &bytes);
+    let sent = attached(SHOT, snapshot, "image/jpeg", bytes.len());
+    let thread = mentioned(&world, vec![sent]);
+    let gone = ::program::blob_id(::program::HashKind::Sha256, files::CHUNK, b"let go").unwrap();
+    let plain = Picture {
+        name: "shot.jpg".to_owned(),
+        source: PictureSource::PlainJpeg {
+            path: SHOT.to_owned(),
+            snapshot,
+            width: 640,
+            height: 480,
+            size: bytes.len() as u64,
+            chunks: vec![gone],
+        },
+    };
+    {
+        let ctx = chain.host(&harness()).exec(chain.env(harness()));
+        let rows = PICTURES.scan(&ctx, PICTURES.prefix_of(&thread)).unwrap();
+        let [(key, _)] = &rows[..] else {
+            panic!("one message with a picture: {rows:?}");
+        };
+        PICTURES.put(&ctx, key, &vec![plain]);
+    }
+    let unserved = ::program::kernel::error_from(abi::role::reads::unserved());
+    chain.refuse_read(look_out(chain), unserved).unwrap();
+    assert_eq!(named_in_a_request(chain), Vec::<Value>::new());
+
+    chain.at(3, 0);
+    let said = json!([{ "type": "text", "text": "I see no picture yet." }]);
+    model_says(chain, said, "end_turn");
+    said_again(&world, "m2", 4);
+    let kept = json!({ "kind": "kept", "media": "image/jpeg", "blobs": chunk_names(&bytes) });
+    assert_eq!(named_in_a_request(chain), [kept]);
 }
 
 #[test]

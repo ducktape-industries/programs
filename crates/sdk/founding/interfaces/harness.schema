@@ -10690,6 +10690,11 @@
               3,
               "Voice",
               "PictureSource__Voice"
+            ],
+            [
+              4,
+              "PlainJpeg",
+              "PictureSource__PlainJpeg"
             ]
           ]
         }
@@ -10727,6 +10732,41 @@
               [
                 "snapshot",
                 "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PictureSource__PlainJpeg",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "BlobId"
+              ],
+              [
+                "width",
+                "u32"
+              ],
+              [
+                "height",
+                "u32"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "chunks",
+                "Vec<BlobId>"
               ]
             ]
           }

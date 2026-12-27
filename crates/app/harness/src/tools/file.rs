@@ -1610,7 +1610,7 @@ fn heard_back(
 ) -> Result<Run, Error> {
     let name = walk.tool.steps[index].bind.clone();
     let held_for_the_call = super::held_for(walk.thread, &walk.call);
-    let (content, format, side) = match answer {
+    let (content, format, side, plain) = match answer {
         Served::Said(value) => {
             bind(&mut walk.bound, name, value);
             return self::walk(ctx, walk);
@@ -1622,12 +1622,12 @@ fn heard_back(
             let format = format_of(&picture.media)?;
             let side = picture.width.zip(picture.height);
             let content = chunks_of(ctx, &held_for_the_call, &picture)?;
-            (content, format, side)
+            (content, format, side, picture.plain)
         }
         Served::Image(bytes, format) => {
             let side = pictures::dimensions(&bytes, format);
             let content = super::files::chunked(ctx, &held_for_the_call, &bytes)?;
-            (content, format, side)
+            (content, format, side, pictures::plain_jpeg(&bytes))
         }
     };
     let home = home(ctx, walk.agent)?
@@ -1639,12 +1639,15 @@ fn heard_back(
         index + 1,
         format.extension()
     );
+    let files_contract::Content::Chunks { size, chunks } = content.clone();
     let seen = Seen {
         path: format!("{home}/seen/{file}"),
         file,
         format,
-        size: size_of(&content),
+        size,
         side,
+        plain,
+        chunks,
     };
     let path = seen.path.clone();
     let program = walk.tool.steps[index].program.clone();
@@ -1814,6 +1817,8 @@ struct Seen {
     format: Format,
     size: u64,
     side: Option<(u32, u32)>,
+    plain: bool,
+    chunks: Vec<BlobId>,
 }
 
 fn held_at(
@@ -1846,12 +1851,21 @@ fn shown(
         said["width"] = json!(width);
         said["height"] = json!(height);
     }
+    let path = seen.path;
+    let source = match seen.side.filter(|_| seen.plain) {
+        Some((width, height)) => pictures::PictureSource::PlainJpeg {
+            path,
+            snapshot,
+            width,
+            height,
+            size: seen.size,
+            chunks: seen.chunks,
+        },
+        None => pictures::PictureSource::File { path, snapshot },
+    };
     let picture = Picture {
         name: seen.file,
-        source: pictures::PictureSource::File {
-            path: seen.path,
-            snapshot,
-        },
+        source,
     };
     pictures::added(ctx, walk.thread, &walk.call, picture)?;
     bind(&mut walk.bound, name, said);

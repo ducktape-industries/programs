@@ -1250,6 +1250,7 @@ fn a_picture_a_call_reads_is_put_as_files_chunks_and_named_in_its_answer_and_let
         chunks: vec![hex(first), hex(rest)],
         width: Some(32),
         height: Some(16),
+        plain: false,
     };
     assert_eq!(
         serde_json::from_slice::<Picture>(&response.body).unwrap(),

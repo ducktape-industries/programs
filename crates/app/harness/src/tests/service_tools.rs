@@ -965,7 +965,7 @@ fn screen_png(width: u32, height: u32) -> Vec<u8> {
     bytes
 }
 
-fn picture_answered(chain: &MockChain, bytes: &[u8]) -> BlobId {
+fn picture_asked(chain: &MockChain) -> workspace::Row {
     turn(
         chain,
         3,
@@ -974,13 +974,20 @@ fn picture_answered(chain: &MockChain, bytes: &[u8]) -> BlobId {
     chain.at(5, 0);
     let row = handed_row(chain);
     chain.at(6, 0);
+    row
+}
+
+fn picture_named(chain: &MockChain, row: &workspace::Row, bytes: &[u8]) -> BlobId {
     let chunk = chain.put_blob(files::CHUNK, bytes.to_vec()).unwrap();
+    let format = model_wire::picture::format(bytes).unwrap();
+    let (width, height) = model_wire::picture::dimensions(bytes, format).unwrap();
     let picture = workspace::Picture {
-        media: "image/png".to_owned(),
+        media: format.media().to_owned(),
         size: bytes.len() as u64,
         chunks: vec![abi::hex(chunk.digest())],
-        width: Some(64),
-        height: Some(40),
+        width: Some(width),
+        height: Some(height),
+        plain: model_wire::picture::plain_jpeg(bytes),
     };
     let named = serde_json::to_vec(&picture).unwrap();
     let Answer::Output(output) = raw(200, workspace::PICTURE, &named) else {
@@ -993,6 +1000,11 @@ fn picture_answered(chain: &MockChain, bytes: &[u8]) -> BlobId {
     as_workspace(chain, &answer);
     chain.end_custody_as_its_putter_does(&chunk);
     chunk
+}
+
+fn picture_answered(chain: &MockChain, bytes: &[u8]) -> BlobId {
+    let row = picture_asked(chain);
+    picture_named(chain, &row, bytes)
 }
 
 #[test]
@@ -1025,6 +1037,51 @@ fn a_picture_a_workspace_names_is_kept_as_the_file_of_its_chunks_and_shown_by_th
         "blobs": [abi::hex(chunk.digest())],
     });
     assert!(wired.contains(&kept.to_string()), "{wired}");
+}
+
+// what the model is asked of a picture a workspace names while no member reads anything
+fn asked_with_no_member_reading(chain: &MockChain, bytes: &[u8]) -> String {
+    let row = picture_asked(chain);
+    chain.serve_reads(false);
+    picture_named(chain, &row, bytes);
+    chain.at(7, 0);
+    let (asked, _) = open_request(chain);
+    body(chain, &asked).to_string()
+}
+
+#[test]
+fn a_plain_jpeg_a_workspace_names_is_shown_with_no_member_reading_it() {
+    let world = workspaced(world());
+    let chain = &world.chain;
+    world.opened("m1", "look at the shot", Some(WINDOW));
+    let bytes = super::pictures::grained_jpeg(64, 40, 80);
+    let wired = asked_with_no_member_reading(chain, &bytes);
+    let said = format!(
+        "image/jpeg, {}, 64×40 px",
+        crate::pictures::amount(bytes.len() as u64)
+    );
+    assert!(wired.contains(&said), "{wired}");
+    let blobs = super::pictures::chunk_names(&bytes);
+    let kept = json!({ "kind": "kept", "media": "image/jpeg", "blobs": blobs });
+    assert_eq!(super::pictures::named_in_a_request(chain), [kept]);
+}
+
+#[test]
+fn a_picture_a_workspace_names_is_read_where_it_is_no_plain_jpeg_the_model_looks_at_whole() {
+    let whole = super::pictures::grained_jpeg(64, 40, 80);
+    let cut_short = whole[..whole.len() - 2].to_vec();
+    let large = super::pictures::grained_jpeg(1600, 40, 80);
+    for bytes in [screen_png(64, 40), cut_short, large] {
+        let world = workspaced(world());
+        let chain = &world.chain;
+        world.opened("m1", "look at the shot", Some(WINDOW));
+        let wired = asked_with_no_member_reading(chain, &bytes);
+        assert!(wired.contains("not shown yet"), "{wired}");
+        assert_eq!(
+            super::pictures::named_in_a_request(chain),
+            Vec::<Value>::new()
+        );
+    }
 }
 
 #[test]
