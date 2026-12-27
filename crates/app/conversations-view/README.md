@@ -464,7 +464,7 @@ page at the block). Unfolded it has no caption, since the message in it says who
 and it stands whole, as tall as the message drawn in a room: a long one is cut at its Show more, which opens
 the rest in place. chat's and conversations' own links say in themselves which message they name. One of any other
 program that ends in a number may name one too, as `task/7/136` does, and only that program can tell, so the view
-asks (`LinkedAt`) and the card stands empty and folded until it hears; one that names no message is that link's own card.
+asks (`LinkedAt`) and the card stands empty and frames nothing until it hears, a press on its arrow answered there meanwhile; one that names no message is that link's own card.
 
 A notice with no subject whose link names a message is a remark, drawn as a quote the way a
 reply quotes in chat: the place's name in a quote strip over the message's own blocks as they

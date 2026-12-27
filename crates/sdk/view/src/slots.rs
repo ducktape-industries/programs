@@ -81,6 +81,8 @@ pub(crate) enum Kind {
     FrameStopped,
     /// no event: what a drawn element holds
     Drawn,
+    /// no event: what an element keeps for itself from one lowering to the next
+    Kept,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -201,6 +203,12 @@ impl Routes {
     }
 
     fn take(&mut self, kind: Kind, route: Rc<dyn Any>) -> u32 {
+        let id = self.slot_with_what_it_held(kind);
+        self.live.insert(id, route);
+        id
+    }
+
+    fn slot_with_what_it_held(&mut self, kind: Kind) -> u32 {
         let start = self.marks.last().copied().unwrap_or(0);
         let ordinal = match self.counters[start..]
             .iter_mut()
@@ -228,7 +236,7 @@ impl Routes {
             }
             _ => 0,
         };
-        let id = match self.ids.get_mut(&key) {
+        match self.ids.get_mut(&key) {
             Some(slot) => {
                 slot.taken_by = taken_by;
                 slot.id
@@ -243,9 +251,7 @@ impl Routes {
                 }
                 id
             }
-        };
-        self.live.insert(id, route);
-        id
+        }
     }
 
     fn begin_journal(&mut self) -> u64 {
@@ -397,6 +403,25 @@ pub(crate) fn let_go(context: &Context, journal: &Journal) {
 
 pub(crate) fn hold(context: &Context, held: Rc<dyn Any>) {
     context.0.borrow_mut().routes.take(Kind::Drawn, held);
+}
+
+pub(crate) fn kept_while_drawn<T: 'static>(
+    context: &Context,
+    is_still: impl FnOnce(&T) -> bool,
+    make: impl FnOnce() -> T,
+) -> Rc<T> {
+    let (slot, last) = {
+        let routes = &mut context.0.borrow_mut().routes;
+        let slot = routes.slot_with_what_it_held(Kind::Kept);
+        (slot, routes.get(slot))
+    };
+    let last = last.and_then(|last| last.downcast::<T>().ok());
+    last.filter(|last| is_still(last)).unwrap_or_else(|| {
+        let made = Rc::new(make());
+        let routes = &mut context.0.borrow_mut().routes;
+        routes.live.insert(slot, made.clone());
+        made
+    })
 }
 
 pub(crate) fn tooltip(context: &Context, build: TooltipBuilder) -> u32 {

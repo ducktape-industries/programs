@@ -164,6 +164,11 @@ fn a_message_card_unfolds_the_message_whole_and_says_it_once() {
     }
 }
 
+fn is_on_its_way(cx: &TestAppContext) -> bool {
+    let arrow = cx.node(&format!("{CARD}-unfold"));
+    arrow.interactivity().expect("a button").aria.busy
+}
+
 #[test]
 fn a_card_unfolds_once_it_is_known_whether_a_message_is_linked() {
     for (tail, names_one) in [(&["7", "9", "2"][..], true), (&["7", "9"], false)] {
@@ -183,13 +188,15 @@ fn a_card_unfolds_once_it_is_known_whether_a_message_is_linked() {
         assert!(cx.find(&naming).is_some(), "{:?}", cx.texts());
         cx.simulate_click(&format!("{CARD}-unfold"));
         cx.run_until_parked();
-        assert!(cx.find(CARD).is_none(), "nor is it unfolded");
+        assert!(cx.find(CARD).is_none(), "nor is anything framed");
+        assert!(is_on_its_way(&cx), "the arrow answers the press");
         is_known.set(true);
         cx.host()
             .answer_held::<Ask<::conversations::Conversations>>();
         cx.run_until_parked();
         assert!(cx.find(&naming).is_none(), "{:?}", cx.texts());
         assert!(cx.find(CARD).is_some(), "it is as its reader left it");
+        assert!(is_on_its_way(&cx), "until that frame opens");
         view.read(|chat| assert_eq!(chat.message_card(&link).is_some(), names_one));
     }
 }

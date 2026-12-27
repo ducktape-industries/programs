@@ -460,6 +460,14 @@ impl App {
         });
         entity
     }
+    pub(crate) fn keeps_while_drawn<T: 'static>(
+        &mut self,
+        is_still: impl FnOnce(&T) -> bool,
+        make: impl FnOnce(&mut App) -> T,
+    ) -> Rc<T> {
+        let slots = self.inner.slots.clone();
+        slots::kept_while_drawn(&slots, is_still, || make(self))
+    }
 }
 
 /// What an entity is reached through, as in gpui: the [`App`] a listener

@@ -477,19 +477,38 @@ pub fn joins(motion: Motion) -> Motion {
 
 pub fn fold_mark(unfolded: bool, size: Rems) -> Stateful<Div> {
     match unfolded {
-        true => turned_in("unfolded", "chevron-down", -0.25, size),
-        false => turned_in("folded", "chevron-right", 0.25, size),
+        true => turned_in("unfolded", super::icon("chevron-down", size), -0.25),
+        false => turned_in("folded", super::icon("chevron-right", size), 0.25),
     }
 }
 
 pub fn drop_mark(unfolded: bool, size: Rems) -> Stateful<Div> {
     match unfolded {
-        true => turned_in("unfolded", "chevron-up", -0.5, size),
-        false => turned_in("folded", "chevron-down", 0.5, size),
+        true => turned_in("unfolded", super::icon("chevron-up", size), -0.5),
+        false => turned_in("folded", super::icon("chevron-down", size), 0.5),
     }
 }
 
-fn turned_in(part: &'static str, glyph: &str, from: f32, size: Rems) -> Stateful<Div> {
+pub(super) fn fold_mark_until_it_lasts(size: Rems, mark: impl IntoElement) -> Div {
+    let arrow = div()
+        .id("until-it-lasts")
+        .opacity(0.)
+        .motion(fades_from(1., at_once(READ_UNSEEN_MS)))
+        .child(super::icon("chevron-down", size));
+    let mark = div()
+        .id("lasts")
+        .absolute()
+        .inset_0()
+        .motion(shows_if_it_lasts())
+        .child(mark);
+    div()
+        .relative()
+        .flex_none()
+        .child(turned_in("unfolded", arrow, -0.25))
+        .child(mark)
+}
+
+fn turned_in(part: &'static str, glyph: impl IntoElement, from: f32) -> Stateful<Div> {
     let turns = Motion {
         enter: Some(Enter {
             pose: Pose {
@@ -501,11 +520,7 @@ fn turned_in(part: &'static str, glyph: &str, from: f32, size: Rems) -> Stateful
         }),
         ..Default::default()
     };
-    div()
-        .id(part)
-        .flex_none()
-        .motion(joins(turns))
-        .child(super::icon(glyph, size))
+    div().id(part).flex_none().motion(joins(turns)).child(glyph)
 }
 
 pub fn unfolded(id: impl Into<ElementId>, held: Option<impl IntoElement>) -> Stateful<Div> {

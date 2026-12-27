@@ -53,6 +53,7 @@ mod curve;
 mod disc;
 mod faces;
 mod format;
+mod frame_to_come;
 mod further;
 #[cfg(test)]
 mod gallery_tests;
@@ -138,6 +139,7 @@ pub use format::{
     ago, ago_in_words, ago_spoken, clock, date, day, first_day_of_its_year, grouped, initial,
     local, plural,
 };
+use frame_to_come::CardsFrame;
 pub use further::{Further, show_earlier, show_more};
 pub use grows::{Corner, comes_after, drawn_out, drawn_out_ground, grown_ground, shuts};
 pub use heard::{Results, alerted, announced, read_as, spelled};
@@ -2445,6 +2447,7 @@ where
         filled: None,
         enabled: true,
         busy: None,
+        busy_and_pressable: false,
         toggled: None,
         opened: None,
         item: None,
@@ -2475,6 +2478,7 @@ where
     filled: Option<Woken>,
     enabled: bool,
     busy: Option<bool>,
+    busy_and_pressable: bool,
     toggled: Option<bool>,
     opened: Option<bool>,
     item: Option<bool>,
@@ -2506,6 +2510,10 @@ where
     /// unseen, and the button says it is busy and takes no press, as [`Button::busy`].
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = Some(busy);
+        self
+    }
+    pub(super) fn busy_and_pressable(mut self, busy: bool) -> Self {
+        self.busy_and_pressable = busy;
         self
     }
     /// Says it is on or off and draws nothing for it: a toggle to a
@@ -2554,7 +2562,7 @@ where
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let theme = self.theme;
         let is_busy = self.busy == Some(true);
-        let mut element = self.element.aria_busy(is_busy);
+        let mut element = self.element.aria_busy(is_busy | self.busy_and_pressable);
         let glyph = |tone| match self.busy {
             Some(busy) => turns_over(self.glyph, busy, self.ladder.icon, tone),
             None => self.glyph,
@@ -4089,6 +4097,8 @@ pub enum LinkShows {
     Framed(fn(gpui::Size<Pixels>) -> Pixels),
     /// That view as tall as what it holds.
     Whole,
+    /// Either of the two, once it is known which. Until then the card says that it is on its way.
+    ToBeKnown,
     /// What the card's own view drew of it, under its words and pressed with them, so it takes no
     /// press of its own. With nothing drawn there is nothing to unfold, and the card has no chevron.
     Drawn(Option<AnyElement>),
@@ -4108,6 +4118,8 @@ pub struct LinkMoved {
     pub tone: Hsla,
 }
 
+type LaysTheFrame = Box<dyn FnOnce(crate::Embed) -> AnyElement>;
+
 pub fn link_card(
     id: &str,
     card: LinkCard,
@@ -4121,17 +4133,6 @@ pub fn link_card(
         false => "Show it here",
     };
     let nothing_to_unfold = matches!(card.shows, LinkShows::Drawn(None));
-    let unfold = (!nothing_to_unfold).then(|| {
-        icon_button(
-            format!("{id}-unfold"),
-            fold_mark(card.unfolded, ladder.icon),
-            said,
-            ladder,
-            theme,
-            toggle,
-        )
-        .opened(card.unfolded)
-    });
     let called = card.label.or(card.caption).unwrap_or("it");
     let opens_it = format!("Open {called} separately");
     let is_named = card.label.is_some();
@@ -4181,34 +4182,32 @@ pub fn link_card(
             .font_weight(FontWeight::MEDIUM)
     });
     let stands_whole = matches!(card.shows, LinkShows::Whole);
-    let embedded = || {
-        let given = crate::Given {
-            inline: true,
-            titled: says_how_it_stands | stands_whole,
-            ..crate::Given::default()
-        };
-        crate::embed(id.to_owned(), card.link.to_owned())
-            .given(given.to_bytes())
-            .w_full()
-    };
-    let (drawn, frame) = match (card.unfolded, card.shows) {
-        (false, _) => (None, None),
+    let is_to_be_known = card.unfolded & matches!(card.shows, LinkShows::ToBeKnown);
+    let (is_slim, ladder, theme) = (card.slim, *ladder, *theme);
+    let (drawn, lays_the_frame): (_, Option<LaysTheFrame>) = match (card.unfolded, card.shows) {
+        (false, _) | (true, LinkShows::ToBeKnown) => (None, None),
         (true, LinkShows::Drawn(drawn)) => (drawn, None),
         (true, LinkShows::Framed(tallest)) => {
-            let frame = fitted(embedded(), move |size, style| style.max_h(tallest(size)));
-            (None, Some(frame.into_any_element()))
+            let lays = move |frame| {
+                let frame = fitted(frame, move |size, style| style.max_h(tallest(size)));
+                frame.into_any_element()
+            };
+            (None, Some(Box::new(lays)))
         }
         (true, LinkShows::Whole) => {
-            let under_the_words = (!card.slim & !ladder.touch).then(|| {
-                let past_the_chevron = ladder.hit - (EDGE - space::XS);
-                div().w(past_the_chevron).flex_none()
-            });
-            let frame = div()
-                .flex()
-                .gap(space::SM)
-                .children(under_the_words)
-                .child(div().flex_1().min_w_0().child(embedded().flows()));
-            (None, Some(frame.into_any_element()))
+            let lays = move |frame: crate::Embed| {
+                let under_the_words = (!is_slim & !ladder.touch).then(|| {
+                    let past_the_chevron = ladder.hit - (EDGE - space::XS);
+                    div().w(past_the_chevron).flex_none()
+                });
+                div()
+                    .flex()
+                    .gap(space::SM)
+                    .children(under_the_words)
+                    .child(div().flex_1().min_w_0().child(frame.flows()))
+                    .into_any_element()
+            };
+            (None, Some(Box::new(lays)))
         }
     };
     let named_by_what_it_says = drawn.is_some();
@@ -4249,72 +4248,101 @@ pub fn link_card(
         .hover(move |style| style.bg(raised))
         .when(ladder.narrow, beside)
         .child(words);
-    let opens = pressed(opens, ladder)
+    let opens = pressed(opens, &ladder)
         .role(Role::Link)
         .when(!named_by_what_it_says, |opens| opens.aria_label(name))
         .resource(card.link.to_owned())
         .focusable()
         .on_click(open)
         .consumes_click();
-    let head = div()
-        .relative()
-        .flex()
-        .items_center()
-        .when(card.unfolded, |head| head.items_start())
-        .gap(space::SM)
-        .py(space::XS)
-        .map(|head| wraps(head, ladder))
-        .children(washed);
-    let head = match card.slim {
-        false => {
-            let edge = match nothing_to_unfold {
-                true => EDGE,
-                false => space::XS,
+    let (id, link, unfolded) = (id.to_owned(), card.link.to_owned(), card.unfolded);
+    let card_id = id.clone();
+    let drawn = move |cx: &mut App| {
+        let frame = lays_the_frame.map(|lays| (lays, CardsFrame::kept(&link, cx)));
+        let is_to_come =
+            is_to_be_known || (frame.as_ref()).is_some_and(|(_, frame)| frame.is_to_come());
+        let unfold = (!nothing_to_unfold).then(|| {
+            let arrow = match is_to_come {
+                true => {
+                    frame_to_come::arrow_then_circle(ladder.icon, theme.muted).into_any_element()
+                }
+                false => fold_mark(unfolded, ladder.icon).into_any_element(),
             };
-            head.px(edge).children(unfold).child(opens)
-        }
-        true => {
-            let chevron = unfold.map(|unfold| {
-                let unfold = unfold.justify_end().text_color(theme.muted);
-                let over_the_words = div().absolute().top_0().right_0().child(unfold);
-                (div().relative().flex_none())
-                    .w(ladder.icon)
-                    .h(ladder.hit)
-                    .child(over_the_words)
-            });
-            head.px(space::LG)
-                .when(named_by_what_it_says, |head| head.pb(space::LG))
-                .child(opens)
-                .children(chevron)
-        }
+            let id = format!("{id}-unfold");
+            icon_button(id, arrow, said, &ladder, &theme, toggle)
+                .opened(unfolded)
+                .busy_and_pressable(is_to_come)
+        });
+        let head = div()
+            .relative()
+            .flex()
+            .items_center()
+            .when(unfolded, |head| head.items_start())
+            .gap(space::SM)
+            .py(space::XS)
+            .map(|head| wraps(head, &ladder))
+            .children(washed);
+        let head = match is_slim {
+            false => {
+                let edge = match nothing_to_unfold {
+                    true => EDGE,
+                    false => space::XS,
+                };
+                head.px(edge).children(unfold).child(opens)
+            }
+            true => {
+                let chevron = unfold.map(|unfold| {
+                    let unfold = unfold.justify_end().text_color(theme.muted);
+                    let over_the_words = div().absolute().top_0().right_0().child(unfold);
+                    (div().relative().flex_none())
+                        .w(ladder.icon)
+                        .h(ladder.hit)
+                        .child(over_the_words)
+                });
+                head.px(space::LG)
+                    .when(named_by_what_it_says, |head| head.pb(space::LG))
+                    .child(opens)
+                    .children(chevron)
+            }
+        };
+        let frame = frame.map(|(lays, frame)| {
+            let given = crate::Given {
+                inline: true,
+                titled: says_how_it_stands | stands_whole,
+                ..crate::Given::default()
+            };
+            let shown = crate::embed(id.clone(), link)
+                .given(given.to_bytes())
+                .on_stopped(frame.on_stopped())
+                .w_full();
+            let edge = match is_slim {
+                true => space::LG,
+                false => EDGE,
+            };
+            let set_in = div().id(format!("{id}-set-in")).flex().flex_col().px(edge);
+            (set_in.when(!is_to_come, |set_in| set_in.pb(edge)))
+                .child(frame.heard(&id, lays(shown)))
+        });
+        div()
+            .id(format!("{id}-card"))
+            .relative()
+            .w_full()
+            .flex()
+            .flex_col()
+            .border_1()
+            .border_color(match is_slim {
+                true => theme.border_strong,
+                false => theme.border,
+            })
+            .child(head)
+            .children(frame)
     };
-    let edge = match card.slim {
-        true => space::LG,
-        false => EDGE,
-    };
-    let frame = frame.map(|frame| {
-        let set_in = div().flex().flex_col().px(edge).pb(edge);
-        set_in.child(frame)
-    });
-    let drawn = div()
-        .id(format!("{id}-card"))
-        .relative()
-        .w_full()
-        .flex()
-        .flex_col()
-        .border_1()
-        .border_color(match card.slim {
-            true => theme.border_strong,
-            false => theme.border,
-        })
-        .child(head)
-        .children(frame);
     let unfolds = unfold::Unfolds {
         card: drawn,
-        opens_to: arriving.then(|| unfold::head_tallest(ladder)),
+        opens_to: arriving.then(|| unfold::head_tallest(&ladder)),
         line: theme.accent,
     };
-    div().id(format!("{id}-link")).w_full().child(unfolds)
+    div().id(format!("{card_id}-link")).w_full().child(unfolds)
 }
 
 #[cfg(test)]

@@ -52,15 +52,22 @@ pub(super) fn head_tallest(ladder: &Ladder) -> Rems {
 }
 
 #[derive(IntoElement)]
-pub(super) struct Unfolds {
-    pub(super) card: Stateful<Div>,
+pub(super) struct Unfolds<F>
+where
+    F: FnOnce(&mut App) -> Stateful<Div> + 'static,
+{
+    pub(super) card: F,
     pub(super) opens_to: Option<Rems>,
     pub(super) line: Hsla,
 }
 
-impl RenderOnce for Unfolds {
-    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
-        let holds = div().id("unfolds").relative().w_full().child(self.card);
+impl<F> RenderOnce for Unfolds<F>
+where
+    F: FnOnce(&mut App) -> Stateful<Div> + 'static,
+{
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let card = (self.card)(cx);
+        let holds = div().id("unfolds").relative().w_full().child(card);
         let Some(tallest) = self.opens_to else {
             return holds;
         };
