@@ -7,7 +7,7 @@ use store::{PageRequest, PageResponse};
 
 use crate::providers::Reach;
 use crate::resume::header;
-use crate::state::{ANSWERED, PICKS, PREFERRED, Pick, ROUTES};
+use crate::state::{ANSWERED, PICKS, PREFERRED, Pick, ROUTES, THREADS};
 use crate::turns::{Served, served};
 use crate::{Answerer, Route, Routed, ThreadRow};
 
@@ -18,9 +18,24 @@ pub(crate) fn route(ctx: &QueryCtx, thread: u64) -> Result<Option<Route>, Error>
 }
 
 pub(crate) fn routes(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Routed>, Error> {
-    Ok(ROUTES
-        .range(ctx, page)?
-        .map(|(thread, route)| Routed { thread, route }))
+    let scope = THREADS.before_all();
+    let after = page.open(&scope)?.map(|cursor| cursor.after);
+    let batch = THREADS.batch(ctx, after.as_deref(), page.limit())?;
+    let mut items = Vec::new();
+    for (thread, _) in batch.rows {
+        let route = ROUTES.get(ctx, &thread)?;
+        items.extend(route.map(|route| Routed { thread, route }));
+    }
+    let on = |after: Vec<u8>| store::Cursor {
+        pin: 0,
+        scope,
+        after,
+    };
+    Ok(PageResponse {
+        height: ctx.env().height,
+        items,
+        next: batch.next.map(|after| abi::encode(&on(after))),
+    })
 }
 
 pub(crate) fn answerers(

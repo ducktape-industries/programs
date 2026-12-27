@@ -6,8 +6,8 @@ use super::kept::{codes, done};
 use super::network::served;
 use super::*;
 use crate::schema::tests::listed;
-use crate::state::{CURRENT, EVERY_THREAD_SWEPT, OPEN_BY_AGENT, THREADS, TOPICS, newest_first};
-use crate::threads::{ASKING_KEPT, MOVED};
+use crate::state::{CURRENT, EVERY_THREAD_SWEPT, OPEN_BY_AGENT, TOPICS, newest_first};
+use crate::threads::{ASKING_KEPT, MOVED, STORED};
 
 pub(super) fn bind(world: &World, channel: &str) -> u64 {
     let room = chat::Op::CreateChannel {
@@ -90,12 +90,10 @@ fn from_before_the_index(chain: &MockChain, agent: AccountNumber, threads: &[u64
 }
 
 fn miscounted(chain: &MockChain, thread: u64, open_calls: u32) {
-    let host = chain.host(PROGRAM);
-    let mut host = host.borrow_mut();
-    let key = THREADS.key(&thread);
-    let mut row: ThreadRow = abi::decode(&host.state[&key]).unwrap();
-    row.open_calls = open_calls;
-    host.state.insert(key, abi::encode(&row));
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let mut row = STORED.get(&ctx, &thread).unwrap().unwrap();
+    row.thread.as_mut().unwrap().open_calls = open_calls;
+    STORED.put(&ctx, &thread, &row);
 }
 
 #[test]
@@ -248,8 +246,8 @@ fn what_an_update_cut_off_is_woken_a_page_a_block_until_none_is_left() {
     let made = |thread: u64| {
         let host = chain.host(PROGRAM);
         let ctx = host.exec(chain.env(PROGRAM));
-        let asked = crate::resume::asked_at(&ctx, thread).unwrap();
-        asked.map(|(made, _)| made)
+        let asked = crate::state::MODEL_ASKS.get(&ctx, &thread).unwrap();
+        asked.map(|ask| ask.made)
     };
     assert!(threads.iter().all(|thread| made(*thread) == Some(3)));
     let picking_up = || {

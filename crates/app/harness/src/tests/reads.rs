@@ -204,12 +204,9 @@ fn adopt_tallies_tallies_each_untallied_conversation_once_and_conversations_read
         [Some(tally(chain, forked)), Some(tally(chain, thread))],
         "a fork is tallied as it copies"
     );
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     for id in [forked, thread] {
-        chain
-            .host(PROGRAM)
-            .borrow_mut()
-            .state
-            .remove(&TALLIES.key(&id));
+        TALLIES.remove(&ctx, &id);
     }
     let untallied: Vec<Option<Tally>> = conversations(&world)
         .into_iter()
@@ -247,11 +244,7 @@ fn adopt_tallies_tallies_each_untallied_conversation_once_and_conversations_read
         summaries: 7,
         ..Tally::default()
     };
-    chain
-        .host(PROGRAM)
-        .borrow_mut()
-        .state
-        .insert(TALLIES.key(&thread), abi::encode(&marked));
+    TALLIES.put(&ctx, &thread, &marked);
     assert_eq!(adopt_tallies(chain, None, 10), None);
     let again: Vec<Option<Tally>> = conversations(&world)
         .into_iter()

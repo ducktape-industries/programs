@@ -12,7 +12,7 @@ use store::{PageRequest, PageResponse, PageRows, Set};
 
 use crate::state::{
     ASKED_IN, BY_AGENT, FINAL_ERRORS, HEARING, LOOKING, MODEL_KEPT, OPEN_BY_AGENT, OPENED, RETRIES,
-    Retry, STREAMING, TALLIES, THREADS, TOPICS, WITH_OPEN_CALLS, newest_first,
+    Retry, TALLIES, THREADS, TOPICS, newest_first,
 };
 use crate::threads::{ASKING, MOVED, asking_kept};
 
@@ -204,11 +204,10 @@ fn under_way(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<Vec<ThreadRo
     };
     let asked = among.all(ctx)?.into_iter().map(|(_, key)| u64::MAX - key);
     let mut maybe: BTreeSet<u64> = asked.collect();
-    maybe.extend(WITH_OPEN_CALLS.all(ctx)?);
+    maybe.extend(crate::apart::at_work(ctx)?);
     maybe.extend(LOOKING.all(ctx)?.into_iter().map(|(id, _)| id));
     maybe.extend(HEARING.all(ctx)?.into_iter().map(|((id, _), _)| id));
     maybe.extend(RETRIES.all(ctx)?.into_iter().map(|(id, _)| id));
-    maybe.extend(STREAMING.all(ctx)?.into_iter().map(|((id, _), _)| id));
     let mut going = Vec::new();
     for id in maybe {
         let row = named(ctx, id)?;
@@ -231,8 +230,8 @@ fn goes_on(ctx: &QueryCtx, row: &ThreadRow, retried: fn(&Retry) -> bool) -> Resu
     if asks_or_calls {
         return Ok(true);
     }
-    let streams = STREAMING.scan(ctx, STREAMING.prefix_of(&row.id).limit(1))?;
-    if !streams.is_empty() {
+    let hears_a_stream = !crate::threads::streams(ctx, row.id)?.is_empty();
+    if hears_a_stream {
         return Ok(true);
     }
     if row.rests() {

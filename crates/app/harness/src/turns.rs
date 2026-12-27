@@ -20,7 +20,7 @@ use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
-    ANSWERED, ASKED, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, MODEL_ASKS,
+    ANSWERED, ASKED, FRAMES, HELD, LANES, LIVE, Lane, Live, MODEL_ASKS,
     PAIRED_WITH_SETTLED_RECEIPTS, PASSES, RETRIES, SEALED, SEALED_PARTS, SHOWN, SPLICES_CHECKED,
     THREADS, WITHHELD,
 };
@@ -197,7 +197,6 @@ pub(crate) fn settle(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
         crate::public_activity::clear_tools(ctx, thread.id)?;
     }
     thread.asking = Asking::Idle;
-    FLIGHTS.remove(ctx, &thread.id);
     MODEL_ASKS.remove(ctx, &thread.id);
     if thread.closed {
         let_go(ctx, thread)?;
@@ -404,9 +403,9 @@ async fn call_model(
     let started = ctx.env().time;
     let answer = request(ctx, asked, head, parts, delivery).await;
     if let Some(purpose) = purpose {
-        let execution = crate::usage::model_execution(ctx, asked.thread, purpose)
+        let clock = crate::threads::clock(ctx, asked.thread, purpose)
             .map_err(|error| Failure::unreached(&error))?;
-        if let Some(execution) = execution {
+        if let Some(execution) = clock.and_then(|clock| clock.execution) {
             crate::usage::egress::called(
                 ctx,
                 asked.thread,
@@ -1604,7 +1603,7 @@ fn crowded(context: Context, window: Option<u64>, max_tokens: u32, threshold: Op
 }
 
 async fn learn(ctx: &Ctx, id: u64, asked: Asked, model: Reach) -> Result<(), Error> {
-    crate::usage::model_started(ctx, id, "metadata")?;
+    crate::threads::model_called(ctx, id, "metadata");
     let head = wire::model_head(asked.wire, &model.name);
     let answer = call_model(
         ctx,
@@ -1663,7 +1662,7 @@ async fn compact(
     through: u64,
     parts: Vec<BlobId>,
 ) -> Result<(), Error> {
-    crate::usage::model_started(ctx, id, "summary")?;
+    crate::threads::model_called(ctx, id, "summary");
     let head = wire::summary_head(asked.wire);
     let delivery = model_contract::Delivery::Events {
         deliver: streamed_as(id),
@@ -1729,7 +1728,7 @@ fn summarize(
     through: u64,
     summary: Summary,
 ) -> Result<(), Error> {
-    crate::usage::ended(ctx, thread.id, "summary");
+    crate::threads::model_call_ended(ctx, thread.id, "summary")?;
     crate::usage::summary(
         ctx,
         thread.id,
@@ -1780,7 +1779,7 @@ async fn ask(
     upto: u64,
     parts: Vec<BlobId>,
 ) -> Result<Calls, Error> {
-    crate::usage::model_started(ctx, id, "")?;
+    crate::threads::model_called(ctx, id, "");
     let head = wire::turn_head(asked.wire);
     let answer = call_model(ctx, &asked, head, parts, delivered(id), Some("")).await;
     answered_turn(ctx, id, upto, asked.config, asked.wire, answer).await
@@ -1886,7 +1885,7 @@ fn dispatched(
     id: u64,
     partial: Option<Partial>,
 ) -> Result<Option<wire::Reply>, Error> {
-    let any = !LIVE.scan(ctx, LIVE.prefix_of(&id))?.is_empty();
+    let any = LIVE.any(ctx, id)?;
     Ok(partial.filter(|_| any).map(whole_blocks))
 }
 
@@ -1975,12 +1974,12 @@ fn turned(
             }
         },
     };
-    for (key, live) in LIVE.scan(ctx, LIVE.prefix_of(&id))? {
+    for (index, live) in LIVE.of(ctx, id)? {
         if live.outcome.is_some() {
             crate::gather::forget(ctx, id, &live.call)?;
             SHOWN.remove(ctx, &(id, live.call));
         }
-        LIVE.remove(ctx, &key);
+        LIVE.remove(ctx, &(id, index));
     }
     THREADS.put(ctx, &id, &thread);
     Ok(Turned { calls, again, told })
@@ -2074,7 +2073,7 @@ fn acknowledge(
         }
         false => {
             if !input.as_ref().is_some_and(crate::tools::detached) {
-                crate::calls::WAITED.insert(ctx, &key);
+                crate::threads::note_call(ctx, thread.id, call, |open| open.waited = true);
             }
             Body::Receipt {
                 call: call.to_owned(),
@@ -2102,7 +2101,7 @@ fn record(
     thread.seen = upto;
     thread.last_stop = Some(reply.stop);
     crate::failures::cleared(ctx, thread)?;
-    crate::usage::ended(ctx, thread.id, "");
+    crate::threads::model_call_ended(ctx, thread.id, "")?;
     let usage = reply.usage;
     let summed = usage.input + usage.cache_read + usage.cache_write + usage.output;
     let tokens = PASSES.get(ctx, &thread.id)?.unwrap_or(summed);

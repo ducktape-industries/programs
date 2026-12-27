@@ -3,6 +3,7 @@
 //! through `attribution`, its model through the egress role (`wire/`, the account by `routes.rs`).
 mod agents;
 mod answering;
+mod apart;
 mod askable;
 mod asked_with;
 mod at_work;
@@ -115,7 +116,6 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use gate::{agent_key, conversation_key, kept_key, thread_key};
 pub use harness_contract::*;
 pub use program::Harness;
-pub use public_activity::TurnSoFar;
 
 pub const OWNED: [&str; 1] = [<state::Conversations as store::Kind>::KIND];
 

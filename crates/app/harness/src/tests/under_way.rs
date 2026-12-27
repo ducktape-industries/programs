@@ -316,7 +316,13 @@ fn an_end_that_comes_while_its_command_runs_asks_the_model_nothing_until_the_com
         },
     };
     crate::state::WATCHES.put(&ctx, &4, &command);
-    crate::resume::listening(&ctx, thread, 4, 3);
+    let stream = crate::threads::Streaming {
+        watch: 4,
+        call: "b1".into(),
+        does: None,
+        made: 3,
+    };
+    crate::threads::listen(&ctx, thread, stream);
     commanded(&world, thread, "Ark");
     commanded(&world, thread, "Elk");
 

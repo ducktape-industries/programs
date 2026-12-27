@@ -76,11 +76,7 @@ pub(crate) async fn run(
     let position = CALL_POSITIONS
         .get(ctx, &(id, parent.to_owned()))?
         .unwrap_or_default();
-    let index = LIVE
-        .scan(ctx, LIVE.prefix_of(&id))?
-        .into_iter()
-        .find(|(_, live)| live.call == parent)
-        .map_or(0, |((_, index), _)| index);
+    let index = LIVE.index_of(ctx, id, parent)?.unwrap_or(0);
     let mut group = Group {
         index,
         children: Vec::new(),

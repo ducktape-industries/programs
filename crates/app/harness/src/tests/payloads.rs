@@ -89,14 +89,14 @@ fn conversion_cursor_resumes_across_pending_payload_tables() {
     assert_eq!(HELD.get(&ctx, &(7, 0)).unwrap(), Some(body.clone()));
     crate::payloads::store_transcripts_page(&ctx, cursor, 1).unwrap();
     assert_eq!(
-        LIVE.get(&ctx, &(7, 0)).unwrap().unwrap().outcome,
+        LIVE.outcomes().get(&ctx, &(7, 0)).unwrap().unwrap().outcome,
         Some(body)
     );
     assert!(held.all(&ctx).unwrap().is_empty());
     assert!(live.all(&ctx).unwrap().is_empty());
     HELD.remove(&ctx, &(7, 0));
     assert_eq!(HELD.get(&ctx, &(7, 0)).unwrap(), None);
-    assert!(LIVE.get(&ctx, &(7, 0)).unwrap().is_some());
+    assert!(LIVE.outcomes().get(&ctx, &(7, 0)).unwrap().is_some());
 }
 
 #[test]

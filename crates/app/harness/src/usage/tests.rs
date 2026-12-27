@@ -337,9 +337,9 @@ fn tool_identity_named_summary_does_not_share_the_model_summary_clock() {
     env.time = 100;
     tools::started(&host.exec(env.clone()), &row(), "summary", "network_call").unwrap();
     env.time = 120;
-    model_started(&host.exec(env.clone()), 7, "summary").unwrap();
+    crate::threads::model_called(&host.exec(env.clone()), 7, "summary");
     env.time = 140;
-    model_ended(&host.exec(env.clone()), 7).unwrap();
+    crate::threads::model_call_ended(&host.exec(env.clone()), 7, "summary").unwrap();
     env.time = 180;
     let ctx = host.exec(env);
     tools::finished(&ctx, &row(), "summary", "network_call", false).unwrap();
@@ -352,10 +352,8 @@ fn tool_identity_named_summary_does_not_share_the_model_summary_clock() {
         (Some(100), Some(180))
     );
     assert_eq!(records[0].execution.as_deref(), Some("summary"));
-    assert_eq!(
-        model_execution(&ctx, 7, "summary").unwrap().as_deref(),
-        Some("model/1")
-    );
+    let clock = crate::threads::clock(&ctx, 7, "summary").unwrap().unwrap();
+    assert_eq!(clock.execution.as_deref(), Some("model/1"));
 }
 
 fn meter(ctx: &QueryCtx, hour: u64, agent: Option<u64>) -> Vec<crate::MeterRow> {

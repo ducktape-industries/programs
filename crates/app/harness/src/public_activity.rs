@@ -1,13 +1,13 @@
 //! Public chat activity is a projection of the conversation's existing lifecycle.
 use crate::state::{
-    ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_ICONS, ACTIVITY_KINDS, ACTIVITY_PLACES,
-    ACTIVITY_STREAMS, ACTIVITY_TURNS, CALL_POSITIONS, CALLS, FINAL_ERRORS, POST_PLACES, RETRIES,
-    STREAMING, THREADS,
+    ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_PLACES, ACTIVITY_TURNS, CALL_POSITIONS, CALLS,
+    FINAL_ERRORS, POST_PLACES, RETRIES, THREADS,
 };
 pub(crate) use harness_contract::{
     Activity, ActivityState, ActivityTool, Draft, DraftHeld, Mark, PostedWork, ToolKind, TurnNow,
 };
 
+use crate::threads::Turn;
 use crate::tools::Destination;
 use crate::{
     Asking, CallState, Forming, PageRequest, PageResponse, Partial, Place, Said, ThreadRow,
@@ -19,13 +19,6 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, ExecCtx, QueryCtx, corrupt};
 
 use std::collections::{BTreeMap, BTreeSet};
-
-/// How far a conversation's current turn has got: the tools it has called and what the last one does, in its own words, or its name when it says none.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct TurnSoFar {
-    pub tools: u64,
-    pub latest: String,
-}
 
 /// What one call does: its tool's words for it, the kind of act it is and the tool's icon.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -48,8 +41,7 @@ pub(crate) fn posted(
 ) -> Result<(), Error> {
     let place = Place::of(crate::rooms::address(row)?, row.thread);
     crate::state::ACTIVITY_POSTS.put(ctx, &(conversation, place.key()), &row.message_id);
-    posting(ctx, conversation, &place);
-    Ok(())
+    filed(ctx, conversation, &place)
 }
 
 pub(crate) fn clear_posts(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
@@ -99,7 +91,7 @@ pub(crate) fn input(
         None => crate::state::ACTIVITY_INPUTS.remove(ctx, &row.id),
     }
     if let Some(place) = place {
-        filed(ctx, row.id, &place);
+        filed(ctx, row.id, &place)?;
     }
     Ok(())
 }
@@ -120,11 +112,6 @@ pub(crate) fn begin(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     match origin {
         Some(place) => crate::state::ACTIVITY_ORIGINS.put(ctx, &row.id, &place),
         None => crate::state::ACTIVITY_ORIGINS.remove(ctx, &row.id),
-    }
-    for (_, room) in ACTIVITY_CHANNELS.scan(ctx, ACTIVITY_CHANNELS.prefix_of(&row.id))? {
-        if let Some(place) = ACTIVITY_PLACES.get(ctx, &(room, row.id))? {
-            filed(ctx, row.id, &place);
-        }
     }
     Ok(())
 }
@@ -160,8 +147,6 @@ pub(crate) fn clear_tools(ctx: &ExecCtx, conversation: u64) -> Result<(), Error>
 
 fn clear_turn(ctx: &ExecCtx, conversation: u64) {
     ACTIVITY_TURNS.remove(ctx, &conversation);
-    ACTIVITY_KINDS.remove(ctx, &conversation);
-    ACTIVITY_ICONS.remove(ctx, &conversation);
 }
 
 pub(crate) fn called(
@@ -178,19 +163,11 @@ pub(crate) fn called(
     let before = ACTIVITY_TURNS
         .get(ctx, &conversation)?
         .map_or(0, |turn| turn.tools);
-    let turn = TurnSoFar {
+    let turn = Turn {
         tools: before + 1,
-        latest: does.words,
+        latest: does,
     };
     ACTIVITY_TURNS.put(ctx, &conversation, &turn);
-    match does.kind {
-        Some(kind) => ACTIVITY_KINDS.put(ctx, &conversation, &kind),
-        None => ACTIVITY_KINDS.remove(ctx, &conversation),
-    }
-    match does.icon {
-        Some(icon) => ACTIVITY_ICONS.put(ctx, &conversation, &icon),
-        None => ACTIVITY_ICONS.remove(ctx, &conversation),
-    }
     Ok(())
 }
 
@@ -202,30 +179,25 @@ pub(crate) fn turns_now(
     let mut turns = Vec::new();
     for conversation in asked {
         let turn = match ACTIVITY_TURNS.get(ctx, &conversation)? {
-            Some(turn) => Some(TurnNow {
-                conversation,
-                tools: turn.tools,
-                latest: turn.latest,
-                kind: ACTIVITY_KINDS.get(ctx, &conversation)?,
-                icon: Later(ACTIVITY_ICONS.get(ctx, &conversation)?),
-            }),
-            None => streaming(ctx, conversation)?.map(|does| TurnNow {
-                conversation,
-                tools: 0,
-                latest: does.words,
-                kind: does.kind,
-                icon: Later(does.icon),
-            }),
+            Some(turn) => Some((turn.tools, turn.latest)),
+            None => streaming(ctx, conversation)?.map(|does| (0, does)),
         };
+        let turn = turn.map(|(tools, latest)| TurnNow {
+            conversation,
+            tools,
+            latest: latest.words,
+            kind: latest.kind,
+            icon: Later(latest.icon),
+        });
         turns.extend(turn.as_ref().map(Open::of));
     }
     Ok(turns)
 }
 
 fn streaming(ctx: &QueryCtx, conversation: u64) -> Result<Option<Does>, Error> {
-    let streams = ACTIVITY_STREAMS.scan(ctx, ACTIVITY_STREAMS.prefix_of(&conversation))?;
-    let newest = streams.into_iter().next_back();
-    Ok(newest.map(|(_, does)| does))
+    let streams = crate::threads::streams(ctx, conversation)?.into_iter();
+    let newest = streams.max_by_key(|stream| stream.watch);
+    Ok(newest.and_then(|stream| stream.does))
 }
 
 pub(crate) fn wrote(
@@ -255,7 +227,7 @@ pub(crate) fn wrote(
             Destination::Unsaid | Destination::Nowhere => POST_PLACES.put(ctx, &key, &None),
             Destination::At(place) => {
                 POST_PLACES.put(ctx, &key, &Some(place.clone()));
-                filed(ctx, conversation, &place);
+                filed(ctx, conversation, &place)?;
             }
         }
     }
@@ -274,10 +246,6 @@ fn forget_posts(ctx: &ExecCtx, conversation: u64, all: bool) -> Result<(), Error
         }
     }
     Ok(())
-}
-
-pub(crate) fn posting(ctx: &ExecCtx, conversation: u64, place: &Place) {
-    filed(ctx, conversation, place);
 }
 
 pub(crate) fn held(ctx: &ExecCtx, conversation: u64, place: &Place) -> Result<(), Error> {
@@ -399,12 +367,18 @@ fn held_part_rows(
     }
 }
 
-fn filed(ctx: &ExecCtx, conversation: u64, place: &Place) {
+fn filed(ctx: &ExecCtx, conversation: u64, place: &Place) -> Result<(), Error> {
+    let key = (place.room(), conversation);
+    let stands_there = ACTIVITY_PLACES.get(ctx, &key)?.as_ref() == Some(place);
+    if stands_there {
+        return Ok(());
+    }
     ACTIVITY_CHANNELS.insert(ctx, &(conversation, place.room()));
-    ACTIVITY_PLACES.put(ctx, &(place.room(), conversation), place);
+    ACTIVITY_PLACES.put(ctx, &key, place);
     if let Some(whole) = part_of(place) {
         crate::state::ACTIVITY_PARTS.insert(ctx, &(whole, place.room(), conversation));
     }
+    Ok(())
 }
 
 fn part_of(place: &Place) -> Option<String> {
@@ -422,10 +396,7 @@ fn waiting(ctx: &QueryCtx, conversation: u64) -> Result<bool, Error> {
         .range_of(ctx, &conversation, &first)?
         .items
         .is_empty();
-    let on_a_stream = !STREAMING
-        .range_of(ctx, &conversation, &first)?
-        .items
-        .is_empty();
+    let on_a_stream = !crate::threads::streams(ctx, conversation)?.is_empty();
     Ok(on_work_under_way || on_a_stream)
 }
 

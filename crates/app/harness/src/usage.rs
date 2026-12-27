@@ -18,8 +18,6 @@ use store::{Item, Map};
 pub(crate) const RECORDS: Map<(u64, u64, u64, u64), UsageRecord> =
     Map::packed("usage/", "usages/").brought_by("usage in packs");
 pub(crate) const COMPLETE: Item<bool> = Item::new("usage-complete");
-pub(crate) const ENDS: Map<(u64, String), u64> = Map::new("usage-end/");
-pub(crate) const STARTS: Map<(u64, String), u64> = Map::new("usage-start/");
 
 fn kind(ctx: &QueryCtx, row: &ThreadRow, frame: &Frame) -> Result<Option<UsageKind>, Error> {
     Ok(Some(match &frame.body {
@@ -82,11 +80,6 @@ fn kind(ctx: &QueryCtx, row: &ThreadRow, frame: &Frame) -> Result<Option<UsageKi
     }))
 }
 
-pub(crate) fn started(ctx: &ExecCtx, thread: u64, call: &str) {
-    STARTS.put(ctx, &(thread, call.to_owned()), &ctx.env().time);
-    ENDS.remove(ctx, &(thread, call.to_owned()));
-}
-
 fn clock(kind: &UsageKind) -> &str {
     match kind {
         UsageKind::Model { .. } | UsageKind::Retry { .. } | UsageKind::ModelFailure { .. } => "",
@@ -111,25 +104,20 @@ fn save(
     }
     let call = match &kind {
         UsageKind::Retry { .. } | UsageKind::ModelFailure { .. } => {
-            PURPOSE.get(ctx, &row.id)?.unwrap_or_default()
+            crate::threads::last_purpose(ctx, row.id)?.unwrap_or_default()
         }
         _ => clock(&kind).to_owned(),
     };
     let timed = live && !matches!(kind, UsageKind::Tool { .. } | UsageKind::ToolRefusal { .. });
-    let started = if timed {
-        STARTS.get(ctx, &(row.id, call.clone()))?
-    } else {
-        None
+    let clock = match timed {
+        true => crate::threads::clock(ctx, row.id, &call)?,
+        false => None,
     };
-    let finished = if timed {
-        ENDS.get(ctx, &(row.id, call.clone()))?
-    } else {
-        None
-    };
+    let started = clock.as_ref().and_then(|clock| clock.started);
+    let finished = clock.as_ref().and_then(|clock| clock.ended);
     let execution = match &kind {
         UsageKind::Tool { id, .. } => Some(id.clone()),
-        _ if timed => model_execution(ctx, row.id, &call)?,
-        _ => None,
+        _ => clock.and_then(|clock| clock.execution),
     };
     let record = UsageRecord {
         agent: row.agent,
@@ -253,35 +241,6 @@ pub(crate) fn windows_let_go(ctx: &ExecCtx, after: Option<Vec<u8>>, limit: u64) 
     moves::clear_range(ctx, named, after, limit)
 }
 
-pub(crate) fn ended(ctx: &ExecCtx, thread: u64, call: &str) {
-    ENDS.put(ctx, &(thread, call.to_owned()), &ctx.env().time);
-}
-
-pub(crate) const ATTEMPTS: Map<u64, u64> = Map::new("usage-attempt/");
-pub(crate) const EXECUTIONS: Map<(u64, String), String> = Map::new("usage-execution/");
-pub(crate) const PURPOSE: Map<u64, String> = Map::new("usage-purpose/");
-
-pub(crate) fn model_started(ctx: &ExecCtx, thread: u64, purpose: &str) -> Result<(), Error> {
-    let attempt = ATTEMPTS.get(ctx, &thread)?.unwrap_or_default() + 1;
-    ATTEMPTS.put(ctx, &thread, &attempt);
-    EXECUTIONS.put(
-        ctx,
-        &(thread, purpose.to_owned()),
-        &format!("model/{attempt}"),
-    );
-    PURPOSE.put(ctx, &thread, &purpose.to_owned());
-    started(ctx, thread, purpose);
-    Ok(())
-}
-
-pub(crate) fn model_execution(
-    ctx: &QueryCtx,
-    thread: u64,
-    purpose: &str,
-) -> Result<Option<String>, Error> {
-    EXECUTIONS.get(ctx, &(thread, purpose.to_owned()))
-}
-
 pub(crate) fn model_failed(ctx: &ExecCtx, row: &ThreadRow, reason: &str) -> Result<(), Error> {
     model_outcome(
         ctx,
@@ -306,7 +265,9 @@ fn model_outcome(ctx: &ExecCtx, row: &ThreadRow, kind: UsageKind) -> Result<(), 
     let frame = crate::state::FRAMES
         .get(ctx, &(row.id, row.frames))?
         .ok_or_else(|| program::invalid("model outcome has no transcript frame"))?;
-    model_ended(ctx, row.id)?;
+    if let Some(purpose) = crate::threads::last_purpose(ctx, row.id)? {
+        crate::threads::model_call_ended(ctx, row.id, &purpose)?;
+    }
     save(ctx, row, &frame, kind, true)
 }
 
@@ -325,13 +286,6 @@ pub(crate) fn insert(ctx: &ExecCtx, mut record: UsageRecord) -> Result<UsageKey,
     hours::saved(ctx, &record)?;
     stats::saved(ctx, &record)?;
     Ok(key)
-}
-
-pub(crate) fn model_ended(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
-    if let Some(purpose) = PURPOSE.get(ctx, &thread)? {
-        ended(ctx, thread, &purpose);
-    }
-    Ok(())
 }
 
 #[cfg(test)]

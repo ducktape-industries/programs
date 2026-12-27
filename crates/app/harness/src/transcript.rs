@@ -284,7 +284,7 @@ pub(crate) fn gather_page(
     limit: u64,
 ) -> Result<Option<Vec<u8>>, Error> {
     let batch = THREADS.batch(ctx, after.as_deref(), limit)?;
-    let mut done = after.unwrap_or_else(|| THREADS.prefix().into());
+    let mut done = after.unwrap_or_else(|| THREADS.before_all());
     let mut left = limit;
     for (id, row) in batch.rows {
         loop {

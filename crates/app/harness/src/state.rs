@@ -11,7 +11,7 @@ use notifications_contract::Source;
 use store::{Counted, Item, Map, Set, Shrunk};
 
 use crate::pictures::{Hidden, Picture, PictureWords, ShownPicture};
-use crate::threads::Threads;
+use crate::threads::{Lives, ModelAsk, Part, Threads, Turn};
 
 use crate::{
     Body, Booking, CallRow, Extension, FinalError, Gateway, ModelPrice, Partial, Place,
@@ -23,20 +23,14 @@ pub(crate) const POST_TURNS: Map<(u64, String), crate::post_facts::PostTurn> =
     Map::packed("post-turn/", "post-turns/").brought_by("turns of posts in packs");
 pub(crate) const POST_THINKING: Map<(u64, String), crate::Thinking> =
     Map::packed("post-thinking/", "posts-thinking/").brought_by("thinking of posts in packs");
-pub(crate) const ASKED_THINKING: Map<u64, crate::Thinking> = Map::new("asked-thinking/");
+pub(crate) const ASKED_THINKING: Part<crate::Thinking> = Part::new(|stored| &mut stored.thinking);
 
 pub(crate) const ACTIVITY_POSTS: Map<(u64, String), String> = Map::new("activity-post/");
-pub(crate) const ACTIVITY_INPUTS: Map<u64, (u64, Place)> = Map::new("activity-input/");
-pub(crate) const ACTIVITY_ORIGINS: Map<u64, Place> = Map::new("activity-origin/");
+pub(crate) const ACTIVITY_INPUTS: Part<(u64, Place)> = Part::new(|stored| &mut stored.input);
+pub(crate) const ACTIVITY_ORIGINS: Part<Place> = Part::new(|stored| &mut stored.origin);
 pub(crate) const ACTIVITY_PLACES: Map<(String, u64), Place> = Map::new("activity-place/");
 pub(crate) const ACTIVITY_CALLS: Set<(u64, String)> = Set::new("activity-call/");
-pub(crate) const ACTIVITY_TURNS: Map<u64, crate::public_activity::TurnSoFar> =
-    Map::new("activity-turn/");
-pub(crate) const ACTIVITY_KINDS: Map<u64, crate::ToolKind> = Map::new("activity-kind/");
-pub(crate) const ACTIVITY_ICONS: Map<u64, String> = Map::new("activity-icon/");
-// what each call that streams does, by its conversation and watch, for as long as it streams
-pub(crate) const ACTIVITY_STREAMS: Map<(u64, u64), crate::public_activity::Does> =
-    Map::new("activity-stream/");
+pub(crate) const ACTIVITY_TURNS: Part<Turn> = Part::new(|stored| &mut stored.turn);
 pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-channel/");
 pub(crate) const ACTIVITY_PARTS: Set<(String, String, u64)> = Set::new("activity-part/");
 pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-window/");
@@ -47,7 +41,7 @@ pub const EXTENSIONS: Item<Vec<Extension>> = Item::new("extensions");
 pub const OWNERS: Item<ownership_contract::GroupId> = Item::new("owners");
 pub const SEALED_ANSWERS: Map<u64, SealedAnswer> = Map::new("sealed-answer/");
 pub const LAST: Map<AccountNumber, (Source, u64)> = Map::new("last/");
-pub const THREADS: Threads = Threads::new("thread/");
+pub const THREADS: Threads = Threads;
 pub const BY_AGENT: Set<(AccountNumber, u64)> = Set::new("by-agent/");
 pub const OPEN_BY_AGENT: Counted<AccountNumber, u64> =
     Counted::new("open-by-agent/", "open-count/");
@@ -73,13 +67,13 @@ pub const SEALED: Map<(u64, u64), Sealed> = Map::new("sealed/");
 pub const SEALED_PARTS: Map<(u64, u64), Vec<BlobId>> = Map::new("sealed-parts/");
 pub const LANES: Map<(u64, u64), Lane> =
     Map::packed("lane/", "lanes/").brought_by("lanes in packs");
-pub const ASKED: Map<u64, Lane> = Map::new("asked-lane/");
+pub const ASKED: Part<Lane> = Part::new(|stored| &mut stored.lane);
 pub(crate) const CALL_POSITIONS: Map<(u64, String), (u64, u64)> =
     Map::packed("call-position/", "call-positions/").brought_by("places of calls in packs");
 // the frame that says how each call ended, which may come long after the one that made it
 pub(crate) const CALL_ENDS: Map<(u64, String), u64> = Map::packed("call-end/", "call-ends/");
 pub(crate) const POST_PLACES: Map<(u64, String), Option<Place>> = Map::new("post-place/");
-pub(crate) const REPLIES: Map<u64, u64> = Map::new("reply-number/");
+pub(crate) const REPLIES: Part<u64> = Part::new(|stored| &mut stored.replies);
 pub const CALLS: Map<(u64, String), CallRow> =
     Map::packed("call/", "calls/").brought_by("calls in packs");
 pub const WITHHELD: Set<(u64, u64)> = Set::new("withheld/");
@@ -87,8 +81,7 @@ pub const PARTIALS: Map<u64, Partial> = Map::new("partial/");
 pub const PASSES: Map<u64, u64> = Map::new("last-pass/");
 pub(crate) const COMPACTION_NOTED: Set<u64> = Set::new("compaction-noted/");
 pub const PIECES: Map<(u64, u64, u64), String> = Map::new("piece/");
-pub(crate) const LIVE: crate::payloads::Payloads<(u64, u64), Live> =
-    crate::payloads::Payloads::new("live-blob/", "live/");
+pub(crate) const LIVE: Lives = Lives::new("live-blob/", "live/");
 pub const SHOWN: Map<(u64, String), String> = Map::new("shown/");
 // the pictures each frame came with (`pictures.rs`), where files holds each; a held input's
 // until it is appended, a tool call's until its result is; and how far the model refused them
@@ -103,8 +96,8 @@ pub const HIDDEN: Map<u64, Hidden> = Map::new("hidden/");
 /// a thread's topic: the one line its agent last set with `thread_topic`
 pub const TOPICS: Map<u64, String> = Map::new("topic/");
 pub(crate) const ASKED_IN: Map<u64, crate::AskedIn> = Map::new("asked-in/");
-pub const LAST_TURNS: Map<u64, u64> = Map::new("last-turn/");
-pub const TALLIES: Map<u64, Tally> = Map::new("tally/");
+pub const LAST_TURNS: Part<u64> = Part::new(|stored| &mut stored.last_turn);
+pub const TALLIES: Part<Tally> = Part::new(|stored| &mut stored.tally);
 pub const BOOKINGS: Map<u64, Booking> = Map::new("booking/");
 pub const BOOKED: Set<(AccountNumber, u64)> = Set::new("booked/");
 pub const AHEAD: Set<(AccountNumber, u64)> = Set::new("booked-ahead/");
@@ -113,8 +106,7 @@ pub const BOOKED_FOR: Map<u64, u64> = Map::new("booked-for/");
 pub(crate) const UNDER_WAY: Set<u64> = Set::new("booked-under-way/");
 pub const WAIT_WAKES: Map<u64, u64> = Map::new("wait-wake/");
 pub const WAKE_WAITS: Map<u64, u64> = Map::new("wake-wait/");
-pub const FLIGHTS: Map<u64, Flight> = Map::new("flight/");
-pub const MODEL_ASKS: Map<u64, ModelAsk> = Map::new("model_ask/");
+pub const MODEL_ASKS: Part<ModelAsk> = Part::new(|stored| &mut stored.ask);
 pub const RETRIES: Map<u64, Retry> = Map::new("retry/");
 pub const MODEL_FAILURES: Map<u64, u32> = Map::new("model-failures/");
 pub(crate) const COMPACTION_GAVE_UP: Set<u64> = Set::new("compaction-gave-up/");
@@ -139,21 +131,18 @@ pub const WAIT_COUNT: Item<u64> = Item::new("wait-count");
 // each agent's open message waits, by channel
 pub const MESSAGE_WAITS: Set<(AccountNumber, (String, u64))> = Set::new("wait-message/");
 pub const MESSAGE_WAITS_AT: Set<(String, AccountNumber, u64)> = Set::new("wait-message-at/");
-// each tool call whose write awaits its answer, and each stream a watch listens to, by thread:
-// what tells a later run that the frame awaiting it is gone
+// each tool call whose write awaits its answer: what tells a later run that the frame awaiting it is
+// gone
 pub const AWAITED: Map<(u64, String), Awaited> = Map::new("awaited/");
-pub const STREAMING: Map<(u64, u64), Flight> = Map::new("streaming/");
 // the harness code that runs, and the block harness first ran it at (`resume::switched`)
 pub const RUNNING: Item<(BlobId, u64)> = Item::new("running");
 pub const EVERY_THREAD_SWEPT: Item<bool> = Item::new("every-thread-swept");
-pub const WITH_OPEN_CALLS: Set<u64> = Set::new("with-open-calls/");
-pub const RELAYING: Map<u64, Vec<String>> = Map::new("relaying/");
-pub const ROUTES: Map<u64, crate::Route> = Map::new("route/");
+pub const ROUTES: Part<crate::Route> = Part::new(|stored| &mut stored.route);
 // the account each thread's latest model call went to, and who answered it
-pub const PICKS: Map<u64, Pick> = Map::new("picked/");
+pub const PICKS: Part<Pick> = Part::new(|stored| &mut stored.pick);
 // the services a thread's failed calls passed over, until it is answered (`routes::pass_over`)
 // the service and account that last answered each thread: its next call there names it first
-pub const PREFERRED: Map<u64, (String, String)> = Map::new("preferred-account/");
+pub const PREFERRED: Part<(String, String)> = Part::new(|stored| &mut stored.preferred);
 pub const ANSWERED: Map<(u64, u64), crate::Answerer> =
     Map::packed("answered/", "answerers/").brought_by("answerers in packs");
 // the rooms harness seeded from an agent's `listen` (`listening::seed`): chat's choice stands after
@@ -189,21 +178,6 @@ pub struct Live {
 pub struct Binding {
     pub thread: u64,
     pub place: Place,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Flight {
-    pub made: u64,
-    pub moved: u64,
-    pub wait: u64,
-    pub config: Option<BlobId>,
-    pub watch: Option<EntryId>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ModelAsk {
-    pub made: u64,
-    pub config: BlobId,
 }
 
 // a tool call's write awaiting its answer since block `height`: harness's code then, as a code
@@ -319,16 +293,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     POST_TURNS.packs_table(),
     POST_THINKING.table(),
     POST_THINKING.packs_table(),
-    ASKED_THINKING.table(),
     ACTIVITY_POSTS.table(),
-    ACTIVITY_INPUTS.table(),
-    ACTIVITY_ORIGINS.table(),
     ACTIVITY_PLACES.table(),
     ACTIVITY_PARTS.table(),
-    ACTIVITY_TURNS.table(),
-    ACTIVITY_KINDS.table(),
-    ACTIVITY_ICONS.table(),
-    ACTIVITY_STREAMS.table(),
     CONVERSATIONS.table(),
     PROVIDER_WINDOWS.table(),
     PROVIDER_MODELS.table(),
@@ -338,7 +305,34 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     EXTENSIONS.table(),
     SEALED_ANSWERS.table(),
     LAST.table(),
-    THREADS.table(),
+    crate::threads::STORED.table(),
+    crate::apart::TABLES[0],
+    crate::apart::TABLES[1],
+    crate::apart::TABLES[2],
+    crate::apart::TABLES[3],
+    crate::apart::TABLES[4],
+    crate::apart::TABLES[5],
+    crate::apart::TABLES[6],
+    crate::apart::TABLES[7],
+    crate::apart::TABLES[8],
+    crate::apart::TABLES[9],
+    crate::apart::TABLES[10],
+    crate::apart::TABLES[11],
+    crate::apart::TABLES[12],
+    crate::apart::TABLES[13],
+    crate::apart::TABLES[14],
+    crate::apart::TABLES[15],
+    crate::apart::TABLES[16],
+    crate::apart::TABLES[17],
+    crate::apart::TABLES[18],
+    crate::apart::TABLES[19],
+    crate::apart::TABLES[20],
+    crate::apart::TABLES[21],
+    crate::apart::TABLES[22],
+    crate::apart::TABLES[23],
+    crate::apart::TABLES[24],
+    crate::apart::TABLES[25],
+    crate::apart::TABLES[26],
     crate::threads::ASKING.table(),
     crate::threads::ASKING_KEPT.table(),
     crate::threads::MOVED.table(),
@@ -369,7 +363,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::uploads::UPLOADS.table(),
     LANES.table(),
     LANES.packs_table(),
-    ASKED.table(),
     CALL_POSITIONS.table(),
     CALL_POSITIONS.packs_table(),
     CALL_ENDS.table(),
@@ -378,16 +371,14 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::moments::MOMENTS.packs_table(),
     crate::moments::STEPS.table(),
     crate::moments::STEPS.packs_table(),
-    crate::moments::NOTED.table(),
     POST_PLACES.table(),
     CALLS.table(),
     CALLS.packs_table(),
     PARTIALS.table(),
     PASSES.table(),
     PIECES.table(),
-    REPLIES.table(),
-    LIVE.blob_ids_table(),
-    LIVE.inline_table(),
+    LIVE.tables()[0],
+    LIVE.tables()[1],
     SHOWN.table(),
     PICTURES.table(),
     HELD_PICTURES.table(),
@@ -405,13 +396,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     HIDDEN.table(),
     TOPICS.table(),
     ASKED_IN.table(),
-    LAST_TURNS.table(),
-    TALLIES.table(),
     BOOKINGS.table(),
     WAIT_WAKES.table(),
     WAKE_WAITS.table(),
-    FLIGHTS.table(),
-    MODEL_ASKS.table(),
     RETRIES.table(),
     MODEL_FAILURES.table(),
     COMPACTION_GAVE_UP.table(),
@@ -434,13 +421,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::let_go::RUN_ASKS.table(),
     crate::under_way::SENT.table(),
     crate::under_way::UNDER_WAY.table(),
-    STREAMING.table(),
     RUNNING.table(),
     EVERY_THREAD_SWEPT.table(),
     crate::cut_off::PICKING_UP.table(),
-    ROUTES.table(),
-    PICKS.table(),
-    PREFERRED.table(),
     ANSWERED.table(),
     ANSWERED.packs_table(),
     RULES_TOLD.table(),
@@ -483,14 +466,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::usage::RECORDS.table(),
     crate::usage::RECORDS.packs_table(),
     crate::usage::COMPLETE.table(),
-    crate::usage::ENDS.table(),
-    crate::usage::STARTS.table(),
     crate::usage::CURSOR.table(),
-    crate::usage::ATTEMPTS.table(),
     crate::refusals::STOP_DETAILS.table(),
     crate::refusals::FRESH_STARTS.table(),
-    crate::usage::EXECUTIONS.table(),
-    crate::usage::PURPOSE.table(),
     crate::usage::FRAME_KEYS.table(),
     crate::usage::FRAME_KEYS.packs_table(),
     crate::usage::EVENTS.table(),
@@ -536,7 +514,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::promises::PROMISING.table(),
     crate::promises::ASKING.table(),
     crate::calls::QUIET.table(),
-    crate::calls::WAITED.table(),
     crate::calls::STARTED.table(),
     crate::channels::OPEN_ROOMS.table(),
     crate::refusals::REFUSED_ONCE.table(),
@@ -548,8 +525,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SPLICES_CHECKED.table(),
     MESSAGE_WAITS.table(),
     MESSAGE_WAITS_AT.table(),
-    WITH_OPEN_CALLS.table(),
-    RELAYING.table(),
     SEEDED.table(),
     WATCHED.table(),
     crate::under_way::UNDER_WAY_IN.table(),

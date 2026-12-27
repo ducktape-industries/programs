@@ -896,6 +896,25 @@
       }
     ],
     [
+      "AskKept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "config",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "AskableAgent",
       {
         "struct": {
@@ -2539,6 +2558,33 @@
               [
                 "failed",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Clock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "purpose",
+                "String"
+              ],
+              [
+                "execution",
+                "Option<String>"
+              ],
+              [
+                "started",
+                "Option<u64>"
+              ],
+              [
+                "ended",
+                "Option<u64>"
               ]
             ]
           }
@@ -5640,6 +5686,29 @@
       }
     ],
     [
+      "LiveCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "index",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "ended",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Malformed",
       {
         "enum": {
@@ -5927,7 +5996,7 @@
               ],
               [
                 "config",
-                "BlobId"
+                "Option<BlobId>"
               ]
             ]
           }
@@ -7802,6 +7871,29 @@
       }
     ],
     [
+      "OpenCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "relays",
+                "bool"
+              ],
+              [
+                "waited",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Option<(BlobId, u64)>",
       {
         "enum": {
@@ -7816,6 +7908,46 @@
               1,
               "Some",
               "(BlobId, u64)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<(String, String)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(String, String)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<(u64, Place)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, Place)"
             ]
           ]
         }
@@ -8102,6 +8234,26 @@
       }
     ],
     [
+      "Option<Does>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Does"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Ended>",
       {
         "enum": {
@@ -8202,6 +8354,46 @@
       }
     ],
     [
+      "Option<Lane>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Lane"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<ModelAsk>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "ModelAsk"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<ModelChange>",
       {
         "enum": {
@@ -8276,6 +8468,26 @@
               1,
               "Some",
               "NotTaken"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Noted>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Noted"
             ]
           ]
         }
@@ -8376,6 +8588,26 @@
               1,
               "Some",
               "PartialDelta"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Pick>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Pick"
             ]
           ]
         }
@@ -8776,6 +9008,26 @@
               1,
               "Some",
               "ToolKind"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Turn>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Turn"
             ]
           ]
         }
@@ -17418,6 +17670,124 @@
       }
     ],
     [
+      "Stored",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "Option<ThreadRow>"
+              ],
+              [
+                "ask",
+                "Option<ModelAsk>"
+              ],
+              [
+                "calls",
+                "Vec<OpenCall>"
+              ],
+              [
+                "live",
+                "Vec<LiveCall>"
+              ],
+              [
+                "streams",
+                "Vec<Streaming>"
+              ],
+              [
+                "lane",
+                "Option<Lane>"
+              ],
+              [
+                "thinking",
+                "Option<Thinking>"
+              ],
+              [
+                "pick",
+                "Option<Pick>"
+              ],
+              [
+                "preferred",
+                "Option<(String, String)>"
+              ],
+              [
+                "route",
+                "Option<Route>"
+              ],
+              [
+                "tally",
+                "Option<Tally>"
+              ],
+              [
+                "noted",
+                "Option<Noted>"
+              ],
+              [
+                "last_turn",
+                "Option<u64>"
+              ],
+              [
+                "replies",
+                "Option<u64>"
+              ],
+              [
+                "model_calls",
+                "u64"
+              ],
+              [
+                "purpose",
+                "Option<String>"
+              ],
+              [
+                "clocks",
+                "Vec<Clock>"
+              ],
+              [
+                "turn",
+                "Option<Turn>"
+              ],
+              [
+                "input",
+                "Option<(u64, Place)>"
+              ],
+              [
+                "origin",
+                "Option<Place>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Streaming",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "watch",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "does",
+                "Option<Does>"
+              ],
+              [
+                "made",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Stretch",
       {
         "struct": {
@@ -17638,20 +18008,8 @@
                 "Packed<Thinking>"
               ],
               [
-                "asked-thinking/",
-                "Thinking"
-              ],
-              [
                 "activity-post/",
                 "String"
-              ],
-              [
-                "activity-input/",
-                "(u64, Place)"
-              ],
-              [
-                "activity-origin/",
-                "Place"
               ],
               [
                 "activity-place/",
@@ -17660,22 +18018,6 @@
               [
                 "activity-part/",
                 "()"
-              ],
-              [
-                "activity-turn/",
-                "TurnSoFar"
-              ],
-              [
-                "activity-kind/",
-                "ToolKind"
-              ],
-              [
-                "activity-icon/",
-                "String"
-              ],
-              [
-                "activity-stream/",
-                "Does"
               ],
               [
                 "conversations/",
@@ -17714,8 +18056,116 @@
                 "(Source, u64)"
               ],
               [
+                "conversation/",
+                "Stored"
+              ],
+              [
                 "thread/",
                 "ThreadRow"
+              ],
+              [
+                "model_ask/",
+                "AskKept"
+              ],
+              [
+                "flight/",
+                "Flight"
+              ],
+              [
+                "streaming/",
+                "Flight"
+              ],
+              [
+                "activity-stream/",
+                "Does"
+              ],
+              [
+                "with-open-calls/",
+                "()"
+              ],
+              [
+                "relaying/",
+                "Vec<String>"
+              ],
+              [
+                "call-waited/",
+                "()"
+              ],
+              [
+                "asked-lane/",
+                "Lane"
+              ],
+              [
+                "asked-thinking/",
+                "Thinking"
+              ],
+              [
+                "picked/",
+                "Pick"
+              ],
+              [
+                "preferred-account/",
+                "(String, String)"
+              ],
+              [
+                "route/",
+                "Route"
+              ],
+              [
+                "tally/",
+                "Tally"
+              ],
+              [
+                "noted/",
+                "Noted"
+              ],
+              [
+                "last-turn/",
+                "u64"
+              ],
+              [
+                "reply-number/",
+                "u64"
+              ],
+              [
+                "usage-attempt/",
+                "u64"
+              ],
+              [
+                "usage-purpose/",
+                "String"
+              ],
+              [
+                "usage-execution/",
+                "String"
+              ],
+              [
+                "usage-start/",
+                "u64"
+              ],
+              [
+                "usage-end/",
+                "u64"
+              ],
+              [
+                "activity-turn/",
+                "TurnSoFar"
+              ],
+              [
+                "activity-kind/",
+                "ToolKind"
+              ],
+              [
+                "activity-icon/",
+                "String"
+              ],
+              [
+                "activity-input/",
+                "(u64, Place)"
+              ],
+              [
+                "activity-origin/",
+                "Place"
               ],
               [
                 "asking-by-agent/",
@@ -17838,10 +18288,6 @@
                 "Packed<Lane>"
               ],
               [
-                "asked-lane/",
-                "Lane"
-              ],
-              [
                 "call-position/",
                 "(u64, u64)"
               ],
@@ -17874,10 +18320,6 @@
                 "Packed<StepsBy>"
               ],
               [
-                "noted/",
-                "Noted"
-              ],
-              [
                 "post-place/",
                 "Option<Place>"
               ],
@@ -17900,10 +18342,6 @@
               [
                 "piece/",
                 "String"
-              ],
-              [
-                "reply-number/",
-                "u64"
               ],
               [
                 "live-blob/",
@@ -17982,14 +18420,6 @@
                 "AskedIn"
               ],
               [
-                "last-turn/",
-                "u64"
-              ],
-              [
-                "tally/",
-                "Tally"
-              ],
-              [
                 "booking/",
                 "Booking"
               ],
@@ -18000,14 +18430,6 @@
               [
                 "wake-wait/",
                 "u64"
-              ],
-              [
-                "flight/",
-                "Flight"
-              ],
-              [
-                "model_ask/",
-                "ModelAsk"
               ],
               [
                 "retry/",
@@ -18098,10 +18520,6 @@
                 "UnderWay"
               ],
               [
-                "streaming/",
-                "Flight"
-              ],
-              [
                 "running",
                 "(BlobId, u64)"
               ],
@@ -18112,18 +18530,6 @@
               [
                 "picking-up",
                 "PickingUp"
-              ],
-              [
-                "route/",
-                "Route"
-              ],
-              [
-                "picked/",
-                "Pick"
-              ],
-              [
-                "preferred-account/",
-                "(String, String)"
               ],
               [
                 "answered/",
@@ -18294,20 +18700,8 @@
                 "bool"
               ],
               [
-                "usage-end/",
-                "u64"
-              ],
-              [
-                "usage-start/",
-                "u64"
-              ],
-              [
                 "usage-cursor",
                 "Vec<u8>"
-              ],
-              [
-                "usage-attempt/",
-                "u64"
               ],
               [
                 "stop-details/",
@@ -18316,14 +18710,6 @@
               [
                 "fresh-start/",
                 "FreshStart"
-              ],
-              [
-                "usage-execution/",
-                "String"
-              ],
-              [
-                "usage-purpose/",
-                "String"
               ],
               [
                 "usage-frame/",
@@ -18506,10 +18892,6 @@
                 "()"
               ],
               [
-                "call-waited/",
-                "()"
-              ],
-              [
                 "call-started/",
                 "()"
               ],
@@ -18552,14 +18934,6 @@
               [
                 "wait-message-at/",
                 "()"
-              ],
-              [
-                "with-open-calls/",
-                "()"
-              ],
-              [
-                "relaying/",
-                "Vec<String>"
               ],
               [
                 "seeded/",
@@ -19862,6 +20236,25 @@
               [
                 "content",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Turn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tools",
+                "u64"
+              ],
+              [
+                "latest",
+                "Does"
               ]
             ]
           }
@@ -21368,6 +21761,19 @@
       }
     ],
     [
+      "Vec<Clock>",
+      {
+        "sequence": {
+          "elements": "Clock",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<ContextPiece>",
       {
         "sequence": {
@@ -21528,6 +21934,19 @@
       {
         "sequence": {
           "elements": "HeardInput",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LiveCall>",
+      {
+        "sequence": {
+          "elements": "LiveCall",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -21710,6 +22129,19 @@
       {
         "sequence": {
           "elements": "Open<WorkNow>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<OpenCall>",
+      {
+        "sequence": {
+          "elements": "OpenCall",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -21970,6 +22402,19 @@
       {
         "sequence": {
           "elements": "Spoken",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Streaming>",
+      {
+        "sequence": {
+          "elements": "Streaming",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -22995,6 +23440,10 @@
             "named_fields": [
               [
                 "waits cleared",
+                "()"
+              ],
+              [
+                "conversations in one row",
                 "()"
               ],
               [

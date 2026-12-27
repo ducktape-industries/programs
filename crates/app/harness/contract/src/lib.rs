@@ -1593,7 +1593,7 @@ pub enum Query {
     #[tool_query(description = "The service and account a conversation's model calls go to, or null.", example = examples::route)]
     Route { thread: u64 } = 27,
     #[ask(Reply::Routes(PageResponse<Routed>))]
-    #[tool_query(description = "Every conversation's route.", example = examples::routes)]
+    #[tool_query(description = "Every conversation's route, some conversations a page: one with no route is passed over, so a page may hold few or none and still have next.", example = examples::routes)]
     Routes { page: PageRequest },
     #[ask(Reply::Answerers(PageResponse<Answerer>))]
     #[tool_query(description = "Which service and account answered each turn and summary of a conversation, newest first, and whether it moved there.", example = examples::answerers)]

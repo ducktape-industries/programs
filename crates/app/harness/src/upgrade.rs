@@ -4,32 +4,33 @@ use ::program::schema::Table;
 use ::program::{Error, ExecCtx};
 use moves::Move;
 
-use crate::moments::{MOMENTS, NOTED, STEPS};
+use crate::moments::{MOMENTS, STEPS};
 use crate::respelled::{RESPELLING, Respelling};
 use crate::resumed_lines::{WITHDRAW_DONE, WITHDRAWN};
 use crate::state::{
     ANSWERED, CALL_POSITIONS, CALLS, CARRIED, FRAMES, HELD, LANES, LIVE, POST_THINKING, POST_TURNS,
-    TALLIES,
 };
-use crate::{Op, channels, usage};
+use crate::threads::STORED;
+use crate::{Op, apart, channels, usage};
 
 pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE, ::subscriptions_contract::ROLE];
 
-const IN_BLOBS: &[Table] = &[
-    FRAMES.tables()[0],
-    HELD.blob_ids_table(),
-    LIVE.blob_ids_table(),
-];
+const IN_BLOBS: &[Table] = &[FRAMES.tables()[0], HELD.blob_ids_table(), LIVE.tables()[0]];
 const IN_RUNS: &[Table] = &[FRAMES.tables()[2]];
 const COPIED: &[&str] = &["inherited-tally/", "inherited-tally-at"];
 const PLACES_PASSED: &[&str] = &["relined/next", "taken-over"];
-const NOTED_AS_KEPT: &[Table] = &[MOMENTS.packs_table(), STEPS.packs_table(), NOTED.table()];
+const NOTED_AS_KEPT: &[Table] = &[MOMENTS.packs_table(), STEPS.packs_table()];
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("waits cleared", |ctx, after| {
         crate::waits::cleared_page(ctx, moves::row(after), 64)
     })
     .out_of(crate::waits::TABLES),
+    Move::new("conversations in one row", |ctx, after| {
+        apart::joined_page(ctx, moves::row(after), 8)
+    })
+    .into(&[STORED.table()])
+    .out_of(apart::PREFIXES),
     Move::new("every agent that handed a turn", |ctx, after| {
         crate::posted::handers_page(ctx, after, 64)
     })
@@ -83,8 +84,7 @@ pub(crate) const MOVES: &[Move] = &[
     ]),
     Move::new("tallies", |ctx, after| {
         crate::tallies::adopt_page(ctx, after, 100)
-    })
-    .refilling(&[TALLIES.table()]),
+    }),
     Move::new("usage windows by provider let go", |ctx, after| {
         Ok(usage::windows_let_go(ctx, after, 64))
     }),

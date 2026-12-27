@@ -2,13 +2,14 @@
 //! noted as each frame is kept. What a moment says stays in its frame, told as `Gists` tells it.
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, QueryCtx, Range, invalid};
+use ::program::{Error, ExecCtx, Order, QueryCtx, Range, invalid};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Map, Set};
 
 use crate::gists::Toolbox;
 use crate::state::{CALL_ENDS, FRAMES, THREADS};
+use crate::threads::Part;
 use crate::{
     Frame, GistTold, Moment, MomentKind, PageRequest, PageRows, StepsBy, ThreadRow, WhenNoted,
 };
@@ -17,10 +18,12 @@ pub(crate) const WALK: &str = "moments and steps noted";
 
 pub(crate) const MOMENTS: Set<(u64, u8, u64, u64)> = Set::packed("moment/", "moments/");
 pub(crate) const STEPS: Map<(u64, u64), StepsBy> = Map::packed("steps-by/", "steps-bys/");
-pub(crate) const NOTED: Map<u64, Noted> = Map::new("noted/");
+pub(crate) const NOTED: Part<Noted> = Part::new(|stored| &mut stored.noted);
 
 /// The last frame of a conversation whose moments and steps are noted, and its steps up to it.
-#[derive(Clone, Copy, Debug, Default, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
 pub(crate) struct Noted {
     through: u64,
     steps: u64,
@@ -104,10 +107,8 @@ pub(crate) fn note_page(
     after: Option<Vec<u8>>,
     limit: u64,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let every = Range::prefix(THREADS.prefix());
-    let mut noted_from = after.or(every.end);
-    let older = Range::new(every.start, noted_from.clone()).reverse();
-    let threads = THREADS.scan(ctx, older.limit(limit))?;
+    let mut noted_from = after.unwrap_or_else(|| THREADS.before_all());
+    let threads = THREADS.page(ctx, Some(&noted_from), Order::Descending, limit)?;
     let has_more = threads.len() as u64 == limit;
     let mut left = limit;
     for (id, row) in threads {
@@ -120,11 +121,11 @@ pub(crate) fn note_page(
         }
         left -= frames.len() as u64;
         if left == 0 {
-            return Ok(noted_from);
+            return Ok(Some(noted_from));
         }
-        noted_from = Some(THREADS.key(&id));
+        noted_from = THREADS.key(&id);
     }
-    Ok(noted_from.filter(|_| has_more))
+    Ok(has_more.then_some(noted_from))
 }
 
 pub(crate) fn when_noted<T>(

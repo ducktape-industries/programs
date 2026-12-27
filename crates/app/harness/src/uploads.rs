@@ -6,7 +6,6 @@ use blob::contract::{Bundle, Op as Blobs, Query, Reply};
 use store::Map;
 
 use crate::Asking;
-use crate::state::STREAMING;
 
 pub(crate) const UPLOADS: Map<(u64, u64), AccountNumber> = Map::new("uploads/");
 pub(crate) const ROWS_AN_UPLOAD: u64 = 8;
@@ -45,7 +44,7 @@ pub(crate) fn leave_with_a_closed(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 }
 
 fn goes_on(ctx: &QueryCtx, thread: u64, agent: AccountNumber) -> Result<bool, Error> {
-    let streams = STREAMING.scan(ctx, STREAMING.prefix_of(&thread).limit(1))?;
+    let streams = crate::threads::streams(ctx, thread)?;
     Ok(!streams.is_empty() || crate::bookings::any_ahead_of(ctx, agent, thread)?)
 }
 

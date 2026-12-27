@@ -1,58 +1,448 @@
-//! A conversation's row, and beside it what a reader asks of all its agent's: which ask their model
-//! now (`ASKING`) and when any last moved (`MOVED`), written as the row is.
-use std::ops::Deref;
-
+//! A conversation's one row (`Stored`): what its readers are told of it (`ThreadRow`) and, beside
+//! that, whatever a step of it writes each time, so a step writes this row once. Each part is read
+//! and written by itself, through the name it has in `state.rs`: whoever holds a `ThreadRow` over
+//! other writes puts back that part alone. Beside the row stand the conversations at work
+//! (`ASKING`) and when each agent's last moved (`MOVED`).
 use ::program::schema::Table;
-use ::program::{ExecCtx, QueryCtx};
+use ::program::{BlobId, Error, ExecCtx, Order, QueryCtx, Range};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
-use store::{Item, Map, Set};
+use store::{Batch, Item, Map, Set};
 
-use crate::state::newest_first;
-use crate::{Asking, ThreadRow};
+use crate::moments::Noted;
+use crate::payloads::Payloads;
+use crate::public_activity::Does;
+use crate::state::{Lane, Live, Pick, newest_first};
+use crate::{Asking, Place, Route, Tally, Thinking, ThreadRow, apart};
 
+/// Every conversation that asks its model, has a tool call open or hears a stream. One that asks no
+/// model is listed too, so who asks reads its row.
 pub const ASKING: Set<(AccountNumber, u64)> = Set::new("asking-by-agent/");
 pub const ASKING_KEPT: Item<bool> = Item::new("asking-kept");
 pub const MOVED: Map<AccountNumber, u64> = Map::new("moved-by-agent/");
 
-pub struct Threads(Map<u64, ThreadRow>);
+pub(crate) const STORED: Map<u64, Stored> = Map::new("conversation/");
+
+#[derive(Clone, Debug, Default, PartialEq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Stored {
+    pub thread: Option<ThreadRow>,
+    pub ask: Option<ModelAsk>,
+    pub calls: Vec<OpenCall>,
+    pub live: Vec<LiveCall>,
+    pub streams: Vec<Streaming>,
+    pub lane: Option<Lane>,
+    pub thinking: Option<Thinking>,
+    pub pick: Option<Pick>,
+    pub preferred: Option<(String, String)>,
+    pub route: Option<Route>,
+    pub tally: Option<Tally>,
+    pub noted: Option<Noted>,
+    pub last_turn: Option<u64>,
+    pub replies: Option<u64>,
+    pub model_calls: u64,
+    pub purpose: Option<String>,
+    pub clocks: Vec<Clock>,
+    pub turn: Option<Turn>,
+    /// The newest frame somebody said, and where.
+    pub input: Option<(u64, Place)>,
+    /// Where what the turn answers was said.
+    pub origin: Option<Place>,
+}
+
+/// The model call a conversation waits on, made at block `made` with the configuration `config`.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct ModelAsk {
+    pub made: u64,
+    pub config: Option<BlobId>,
+}
+
+/// A tool call that did not end yet, as long as one of these is so of it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct OpenCall {
+    pub call: String,
+    /// It has done nothing yet that stays: it is to run, or it reads.
+    pub relays: bool,
+    /// The conversation goes on once it ended.
+    pub waited: bool,
+}
+
+/// A call made as the reply that makes it still streams, by its place in the reply. How it ended
+/// waits beside the row (`Lives`) until the reply is a frame.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct LiveCall {
+    pub index: u64,
+    pub call: String,
+    pub ended: bool,
+}
+
+/// A stream a tool call opened at block `made`, by its number in `watched/`, and what the call does.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Streaming {
+    pub watch: u64,
+    pub call: String,
+    pub does: Option<Does>,
+    pub made: u64,
+}
+
+/// How many tools a turn has called so far, and what the last one does.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Turn {
+    pub tools: u64,
+    pub latest: Does,
+}
+
+/// When the last model call of one purpose went out and ended, and its name in the usage records.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Clock {
+    pub purpose: String,
+    pub execution: Option<String>,
+    pub started: Option<u64>,
+    pub ended: Option<u64>,
+}
+
+impl Stored {
+    fn at_work(&self) -> Option<&ThreadRow> {
+        let row = self.thread.as_ref()?;
+        let works = row.asking != Asking::Idle || row.open_calls > 0 || !self.streams.is_empty();
+        works.then_some(row)
+    }
+}
+
+fn stored(ctx: &QueryCtx, id: u64) -> Result<Stored, Error> {
+    match STORED.get(ctx, &id)? {
+        Some(stored) => Ok(stored),
+        None => Ok(apart::gathered(ctx, id)?.unwrap_or_default()),
+    }
+}
+
+// as the store's own tables, a row that does not read traps whoever writes over it
+fn change<T>(ctx: &ExecCtx, id: u64, change: impl FnOnce(&mut Stored) -> T) -> T {
+    let before = match stored(ctx, id) {
+        Ok(stored) => stored,
+        Err(fault) => panic!("{fault}"),
+    };
+    let mut after = before.clone();
+    let answer = change(&mut after);
+    if after != before {
+        keep(ctx, id, &after);
+    }
+    answer
+}
+
+pub(crate) fn keep(ctx: &ExecCtx, id: u64, stored: &Stored) {
+    if !STORED.has(ctx, &id) {
+        apart::let_go(ctx, id);
+    }
+    if let Some(row) = &stored.thread {
+        let key = (row.agent, newest_first(row.id));
+        match (ASKING.has(ctx, &key), stored.at_work().is_some()) {
+            (false, true) => ASKING.insert(ctx, &key),
+            (true, false) => ASKING.remove(ctx, &key),
+            (true, true) | (false, false) => {}
+        }
+    }
+    STORED.put(ctx, &id, stored);
+}
+
+pub struct Threads;
 
 impl Threads {
-    pub const fn new(prefix: &'static str) -> Threads {
-        Threads(Map::new(prefix))
-    }
-
-    pub const fn table(&self) -> Table {
-        self.0.table()
+    pub fn get(&self, ctx: &QueryCtx, id: &u64) -> Result<Option<ThreadRow>, Error> {
+        Ok(stored(ctx, *id)?.thread)
     }
 
     pub fn put(&self, ctx: &ExecCtx, id: &u64, row: &ThreadRow) {
-        note(ctx, row);
         let moved = row.last_time == ctx.env().time;
         if moved {
             MOVED.put(ctx, &row.agent, &row.last_time);
         }
-        self.0.put(ctx, id, row);
+        change(ctx, *id, |stored| stored.thread = Some(row.clone()));
+    }
+
+    /// The key a walk over every conversation goes on after.
+    pub fn key(&self, id: &u64) -> Vec<u8> {
+        STORED.key(id)
+    }
+
+    /// The key such a walk goes on after that has been at none yet.
+    pub fn before_all(&self) -> Vec<u8> {
+        STORED.prefix().into()
+    }
+
+    pub fn batch(
+        &self,
+        ctx: &QueryCtx,
+        after: Option<&[u8]>,
+        limit: u64,
+    ) -> Result<Batch<u64, ThreadRow>, Error> {
+        let ids = apart::ids(ctx, after.and_then(walked_to), Order::Ascending, limit)?;
+        let full = limit > 0 && ids.len() as u64 == limit;
+        let next = ids.last().filter(|_| full).map(|id| self.key(id));
+        let rows = rows_of(ctx, ids)?;
+        Ok(Batch { rows, next })
+    }
+
+    /// At most `limit` conversations in the order of their numbers, or against it, past the key one of
+    /// them has here or had in the table before this one.
+    pub fn page(
+        &self,
+        ctx: &QueryCtx,
+        after: Option<&[u8]>,
+        order: Order,
+        limit: u64,
+    ) -> Result<Vec<(u64, ThreadRow)>, Error> {
+        rows_of(
+            ctx,
+            apart::ids(ctx, after.and_then(walked_to), order, limit)?,
+        )
     }
 }
 
-impl Deref for Threads {
-    type Target = Map<u64, ThreadRow>;
+fn rows_of(ctx: &QueryCtx, ids: Vec<u64>) -> Result<Vec<(u64, ThreadRow)>, Error> {
+    let one = |id: u64| match stored(ctx, id) {
+        Ok(stored) => stored.thread.map(|row| Ok((id, row))),
+        Err(fault) => Some(Err(fault)),
+    };
+    ids.into_iter().filter_map(one).collect()
+}
 
-    fn deref(&self) -> &Map<u64, ThreadRow> {
+// none for the key of a walk that has been at no conversation yet, here or in the table before
+fn walked_to(key: &[u8]) -> Option<u64> {
+    let read = apart::THREAD.key_of(key).or_else(|_| STORED.key_of(key));
+    read.ok()
+}
+
+pub(crate) fn past(range: Range, id: Option<u64>, key: impl Fn(&u64) -> Vec<u8>) -> Range {
+    match (id, range.order) {
+        (Some(id), Order::Ascending) => range.after(key(&id)),
+        (Some(id), Order::Descending) => Range {
+            end: Some(key(&id)),
+            ..range
+        },
+        (None, _) => range,
+    }
+}
+
+/// One value of a conversation's row, read and written as a table by the conversation's number is.
+pub struct Part<V: 'static> {
+    of: fn(&mut Stored) -> &mut Option<V>,
+}
+
+impl<V: Clone + 'static> Part<V> {
+    pub(crate) const fn new(of: fn(&mut Stored) -> &mut Option<V>) -> Part<V> {
+        Part { of }
+    }
+
+    pub fn get(&self, ctx: &QueryCtx, id: &u64) -> Result<Option<V>, Error> {
+        let mut stored = stored(ctx, *id)?;
+        Ok((self.of)(&mut stored).take())
+    }
+
+    pub fn has(&self, ctx: &QueryCtx, id: &u64) -> bool {
+        self.get(ctx, id).is_ok_and(|value| value.is_some())
+    }
+
+    pub fn put(&self, ctx: &ExecCtx, id: &u64, value: &V) {
+        change(ctx, *id, |stored| {
+            *(self.of)(stored) = Some(value.clone());
+        });
+    }
+
+    pub fn remove(&self, ctx: &ExecCtx, id: &u64) {
+        change(ctx, *id, |stored| *(self.of)(stored) = None);
+    }
+}
+
+pub(crate) fn open_calls(ctx: &QueryCtx, id: u64) -> Result<Vec<OpenCall>, Error> {
+    Ok(stored(ctx, id)?.calls)
+}
+
+/// Notes what is so of an open call, and lets the call out of the row once nothing is.
+pub(crate) fn note_call<T>(
+    ctx: &ExecCtx,
+    id: u64,
+    call: &str,
+    note: impl FnOnce(&mut OpenCall) -> T,
+) -> T {
+    change(ctx, id, |stored| {
+        let at = stored.calls.iter().position(|open| open.call == call);
+        let at = at.unwrap_or_else(|| {
+            stored.calls.push(OpenCall {
+                call: call.to_owned(),
+                relays: false,
+                waited: false,
+            });
+            stored.calls.len() - 1
+        });
+        let open = &mut stored.calls[at];
+        let noted = note(open);
+        let stands = open.relays || open.waited;
+        if !stands {
+            stored.calls.remove(at);
+        }
+        noted
+    })
+}
+
+pub(crate) fn streams(ctx: &QueryCtx, id: u64) -> Result<Vec<Streaming>, Error> {
+    Ok(stored(ctx, id)?.streams)
+}
+
+pub(crate) fn listen(ctx: &ExecCtx, id: u64, stream: Streaming) {
+    change(ctx, id, |stored| {
+        stored.streams.retain(|open| open.watch != stream.watch);
+        stored.streams.push(stream);
+    });
+}
+
+/// The call that hears a stream is made in this block, the one before it cut off or not made yet.
+pub(crate) fn called_again(ctx: &ExecCtx, id: u64, watch: u64) {
+    change(ctx, id, |stored| {
+        let mut streams = stored.streams.iter_mut();
+        if let Some(stream) = streams.find(|open| open.watch == watch) {
+            stream.made = ctx.env().height;
+        }
+    });
+}
+
+pub(crate) fn unlisten(ctx: &ExecCtx, id: u64, watch: u64) {
+    change(ctx, id, |stored| {
+        stored.streams.retain(|open| open.watch != watch);
+    });
+}
+
+pub(crate) fn clock(ctx: &QueryCtx, id: u64, purpose: &str) -> Result<Option<Clock>, Error> {
+    let mut clocks = stored(ctx, id)?.clocks.into_iter();
+    Ok(clocks.find(|clock| clock.purpose == purpose))
+}
+
+fn set_clock(ctx: &ExecCtx, id: u64, clock: Clock) {
+    change(ctx, id, |stored| {
+        stored.clocks.retain(|kept| kept.purpose != clock.purpose);
+        stored.clocks.push(clock);
+    });
+}
+
+/// Notes that a model call goes out, and names it for the usage records.
+pub(crate) fn model_called(ctx: &ExecCtx, id: u64, purpose: &str) {
+    let calls = change(ctx, id, |stored| {
+        stored.model_calls += 1;
+        stored.purpose = Some(purpose.to_owned());
+        stored.model_calls
+    });
+    let clock = Clock {
+        purpose: purpose.to_owned(),
+        execution: Some(format!("model/{calls}")),
+        started: Some(ctx.env().time),
+        ended: None,
+    };
+    set_clock(ctx, id, clock);
+}
+
+/// What the last model call that went out was for.
+pub(crate) fn last_purpose(ctx: &QueryCtx, id: u64) -> Result<Option<String>, Error> {
+    Ok(stored(ctx, id)?.purpose)
+}
+
+pub(crate) fn model_call_ended(ctx: &ExecCtx, id: u64, purpose: &str) -> Result<(), Error> {
+    let clock = clock(ctx, id, purpose)?.unwrap_or_else(|| Clock {
+        purpose: purpose.to_owned(),
+        execution: None,
+        started: None,
+        ended: None,
+    });
+    let ended = Some(ctx.env().time);
+    set_clock(ctx, id, Clock { ended, ..clock });
+    Ok(())
+}
+
+/// The calls a streaming reply made, in its conversation's row, and how each that ended did, in
+/// rows of their own as such an answer may be long.
+pub(crate) struct Lives(Payloads<(u64, u64), Live>);
+
+impl Lives {
+    pub(crate) const fn new(prefix: &'static str, inline: &'static str) -> Lives {
+        Lives(Payloads::new(prefix, inline))
+    }
+
+    pub(crate) const fn outcomes(&self) -> &Payloads<(u64, u64), Live> {
         &self.0
     }
-}
 
-pub(crate) fn note(ctx: &ExecCtx, row: &ThreadRow) {
-    let key = (row.agent, newest_first(row.id));
-    let asks = row.asking != Asking::Idle;
-    match (ASKING.has(ctx, &key), asks) {
-        (false, true) => ASKING.insert(ctx, &key),
-        (true, false) => ASKING.remove(ctx, &key),
-        _ => {}
+    pub(crate) const fn tables(&self) -> [Table; 2] {
+        [self.0.blob_ids_table(), self.0.inline_table()]
+    }
+
+    pub(crate) fn any(&self, ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+        Ok(!stored(ctx, id)?.live.is_empty())
+    }
+
+    pub(crate) fn index_of(
+        &self,
+        ctx: &QueryCtx,
+        id: u64,
+        call: &str,
+    ) -> Result<Option<u64>, Error> {
+        let mut live = stored(ctx, id)?.live.into_iter();
+        Ok(live.find(|live| live.call == call).map(|live| live.index))
+    }
+
+    fn whole(&self, ctx: &QueryCtx, id: u64, call: LiveCall) -> Result<Live, Error> {
+        let kept = match call.ended {
+            true => self.0.get(ctx, &(id, call.index))?,
+            false => None,
+        };
+        Ok(kept.unwrap_or(Live {
+            call: call.call,
+            outcome: None,
+        }))
+    }
+
+    pub(crate) fn of(&self, ctx: &QueryCtx, id: u64) -> Result<Vec<(u64, Live)>, Error> {
+        let mut calls = stored(ctx, id)?.live;
+        calls.sort_by_key(|call| call.index);
+        let whole = |call: LiveCall| Ok((call.index, self.whole(ctx, id, call)?));
+        calls.into_iter().map(whole).collect()
+    }
+
+    pub(crate) fn get(&self, ctx: &QueryCtx, key: &(u64, u64)) -> Result<Option<Live>, Error> {
+        let (id, index) = *key;
+        let mut calls = stored(ctx, id)?.live.into_iter();
+        let call = calls.find(|call| call.index == index);
+        call.map(|call| self.whole(ctx, id, call)).transpose()
+    }
+
+    pub(crate) fn put(&self, ctx: &ExecCtx, key: &(u64, u64), live: &Live) -> Result<(), Error> {
+        let (id, index) = *key;
+        self.remove(ctx, key);
+        let ended = live.outcome.is_some();
+        if ended {
+            self.0.put(ctx, key, live)?;
+        }
+        let call = live.call.clone();
+        change(ctx, id, |stored| {
+            stored.live.retain(|call| call.index != index);
+            stored.live.push(LiveCall { index, call, ended });
+        });
+        Ok(())
+    }
+
+    pub(crate) fn remove(&self, ctx: &ExecCtx, key: &(u64, u64)) {
+        let (id, index) = *key;
+        let ended = change(ctx, id, |stored| {
+            let ended = stored
+                .live
+                .iter()
+                .any(|call| call.index == index && call.ended);
+            stored.live.retain(|call| call.index != index);
+            ended
+        });
+        if ended {
+            self.0.remove(ctx, key);
+        }
     }
 }
 
-pub(crate) fn asking_kept(ctx: &QueryCtx) -> Result<bool, ::program::Error> {
+pub(crate) fn asking_kept(ctx: &QueryCtx) -> Result<bool, Error> {
     Ok(ASKING_KEPT.get(ctx)?.unwrap_or(false))
 }

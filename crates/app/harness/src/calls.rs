@@ -12,9 +12,8 @@ use crate::agents::{running, thread};
 use crate::let_go::{self, Holder, OWN, Waiter};
 use crate::owed::Answering;
 use crate::public_activity::Does;
-use crate::state::{
-    AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, RELAYING, SHOWN, THREADS, WITH_OPEN_CALLS,
-};
+use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS};
+use crate::threads::{note_call, open_calls};
 use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
 use crate::turns::{append, converse, say_with};
 use crate::watches;
@@ -37,7 +36,6 @@ pub(crate) fn told_which_is_it(agent: AccountNumber, refused: String) -> String 
 }
 
 pub(crate) const QUIET: store::Set<(u64, String)> = store::Set::new("call-quiet/");
-pub(crate) const WAITED: store::Set<(u64, String)> = store::Set::new("call-waited/");
 pub(crate) const STARTED: store::Set<(u64, String)> = store::Set::new("call-started/");
 const STOPPED: &str = "the agent stopped running here before the call ran: its script no longer calls harness, or it is not active";
 
@@ -151,7 +149,7 @@ pub(crate) fn place(
                         failed: true,
                     },
                 },
-            )?;
+            );
         }
         return Ok(Placed::Refused { problem });
     }
@@ -163,7 +161,7 @@ pub(crate) fn place(
             ..row
         },
         None => {
-            one_more_open(ctx, thread);
+            thread.open_calls += 1;
             CallRow {
                 thread: thread.id,
                 id: call.to_owned(),
@@ -174,34 +172,20 @@ pub(crate) fn place(
             }
         }
     };
-    keep(ctx, &key, &row)?;
+    keep(ctx, &key, &row);
     Ok(Placed::Relaying)
 }
 
-fn keep(ctx: &ExecCtx, key: &(u64, String), row: &CallRow) -> Result<(), Error> {
-    let mut calls = relaying(ctx, key.0)?;
-    let waits = row.state == CallState::Relaying;
-    if calls.contains(&key.1) != waits {
-        match waits {
-            true => calls.push(key.1.clone()),
-            false => calls.retain(|call| *call != key.1),
-        }
-        RELAYING.put(ctx, &key.0, &calls);
-    }
+fn keep(ctx: &ExecCtx, key: &(u64, String), row: &CallRow) {
+    note_call(ctx, key.0, &key.1, |open| {
+        open.relays = row.state == CallState::Relaying;
+    });
     CALLS.put(ctx, key, row);
-    Ok(())
 }
 
 fn relaying(ctx: &QueryCtx, id: u64) -> Result<Vec<String>, Error> {
-    if let Some(calls) = RELAYING.get(ctx, &id)? {
-        return Ok(calls);
-    }
-    if !WITH_OPEN_CALLS.has(ctx, &id) {
-        return Ok(Vec::new());
-    }
-    let calls = CALLS.scan(ctx, CALLS.prefix_of(&id))?.into_iter();
-    let calls = calls.filter(|(_, row)| row.state == CallState::Relaying);
-    Ok(calls.map(|((_, call), _)| call).collect())
+    let relaying = open_calls(ctx, id)?.into_iter().filter(|open| open.relays);
+    Ok(relaying.map(|open| open.call).collect())
 }
 
 fn mark(ctx: &ExecCtx, id: u64, call: &str, state: CallState) -> Result<(), Error> {
@@ -211,7 +195,7 @@ fn mark(ctx: &ExecCtx, id: u64, call: &str, state: CallState) -> Result<(), Erro
             ran(&mut row);
         }
         row.state = state;
-        keep(ctx, &key, &row)?;
+        keep(ctx, &key, &row);
     }
     Ok(())
 }
@@ -422,7 +406,7 @@ async fn taken_back(ctx: &Ctx, id: u64, call: &str, why: &str) -> Result<(), Err
 fn voided(ctx: &ExecCtx, id: u64, call: &str) -> Result<(), Error> {
     let key = (id, call.to_owned());
     QUIET.remove(ctx, &key);
-    WAITED.remove(ctx, &key);
+    note_call(ctx, id, call, |open| open.waited = false);
     STARTED.remove(ctx, &key);
     crate::pictures::dropped(ctx, id, call)?;
     let height = ctx.env().height;
@@ -432,37 +416,23 @@ fn voided(ctx: &ExecCtx, id: u64, call: &str) -> Result<(), Error> {
 
 pub(crate) fn release(ctx: &ExecCtx, id: u64) -> Result<Settled, Error> {
     let mut owner = thread(ctx, id)?;
-    one_fewer_open(ctx, &mut owner);
+    owner.open_calls = owner.open_calls.saturating_sub(1);
     THREADS.put(ctx, &id, &owner);
     Ok(Settled::default())
 }
 
-fn one_more_open(ctx: &ExecCtx, owner: &mut ThreadRow) {
-    owner.open_calls += 1;
-    if owner.open_calls == 1 {
-        WITH_OPEN_CALLS.insert(ctx, &owner.id);
-        RELAYING.put(ctx, &owner.id, &Vec::new());
-    }
-}
-
-fn one_fewer_open(ctx: &ExecCtx, owner: &mut ThreadRow) {
-    owner.open_calls = owner.open_calls.saturating_sub(1);
-    if owner.open_calls == 0 {
-        WITH_OPEN_CALLS.remove(ctx, &owner.id);
-        RELAYING.remove(ctx, &owner.id);
-    }
-}
-
 pub(crate) fn waited_open(ctx: &ExecCtx, id: u64) -> Result<bool, Error> {
-    for (_, call) in WAITED.scan(ctx, WAITED.prefix_of(&id))? {
-        let key = (id, call);
-        let open = CALLS.get(ctx, &key)?.is_some_and(|row| {
-            !matches!(row.state, CallState::Done { .. } | CallState::Voided { .. })
-        });
-        if open {
+    let waited = open_calls(ctx, id)?.into_iter().filter(|open| open.waited);
+    for open in waited {
+        let runs = CALLS
+            .get(ctx, &(id, open.call.clone()))?
+            .is_some_and(|row| {
+                !matches!(row.state, CallState::Done { .. } | CallState::Voided { .. })
+            });
+        if runs {
             return Ok(true);
         }
-        WAITED.remove(ctx, &key);
+        note_call(ctx, id, &open.call, |open| open.waited = false);
     }
     Ok(false)
 }
@@ -500,11 +470,7 @@ pub(crate) fn unrelayed(
 }
 
 fn live_index(ctx: &ExecCtx, id: u64, call: &str) -> Result<u64, Error> {
-    Ok(LIVE
-        .scan(ctx, LIVE.prefix_of(&id))?
-        .into_iter()
-        .find(|(_, live)| live.call == call)
-        .map_or(0, |((_, index), _)| index))
+    Ok(LIVE.index_of(ctx, id, call)?.unwrap_or(0))
 }
 
 fn arrived(
@@ -525,7 +491,7 @@ fn arrived(
 pub(crate) async fn void_reply(ctx: &Ctx, id: u64) -> Result<Settled, Error> {
     let why = "the model's reply started over";
     let mut settled = Settled::default();
-    for ((_, index), live) in LIVE.scan(ctx, LIVE.prefix_of(&id))? {
+    for (index, live) in LIVE.of(ctx, id)? {
         LIVE.remove(ctx, &(id, index));
         let Some(row) = CALLS.get(ctx, &(id, live.call.clone()))? else {
             continue;
@@ -574,7 +540,7 @@ async fn undo_ran(ctx: &Ctx, id: u64, row: &CallRow, why: &str, result: &str) ->
 pub(crate) async fn take_back_showing(ctx: &Ctx, id: u64) -> Result<Settled, Error> {
     let why = "the model's reply ended before its input was whole";
     let mut settled = Settled::default();
-    for ((_, index), live) in LIVE.scan(ctx, LIVE.prefix_of(&id))? {
+    for (index, live) in LIVE.of(ctx, id)? {
         let showing = CALLS
             .get(ctx, &(id, live.call.clone()))?
             .is_some_and(|row| row.state == CallState::Showing);
@@ -682,7 +648,7 @@ fn opened_showing(
 ) -> Result<(), Error> {
     let mut owner = thread(ctx, id)?;
     crate::usage::tools::started(ctx, &owner, call, tool.name)?;
-    one_more_open(ctx, &mut owner);
+    owner.open_calls += 1;
     THREADS.put(ctx, &id, &owner);
     let row = CallRow {
         thread: id,
@@ -692,7 +658,7 @@ fn opened_showing(
         made: ctx.env().height,
         state: CallState::Showing,
     };
-    keep(ctx, &(id, call.to_owned()), &row)?;
+    keep(ctx, &(id, call.to_owned()), &row);
     CALL_POSITIONS.put(ctx, &(id, call.to_owned()), &(owner.frames + 1, index));
     crate::public_activity::called(ctx, id, call, tool.does())?;
     let live = Live {
@@ -1545,10 +1511,10 @@ async fn finished(
         failed,
     };
     ran(&mut row);
-    keep(ctx, &key, &row)?;
+    keep(ctx, &key, &row);
     let mut owner = thread(ctx, id)?;
     crate::usage::tools::finished(ctx, &owner, call, &row.tool, failed)?;
-    one_fewer_open(ctx, &mut owner);
+    owner.open_calls = owner.open_calls.saturating_sub(1);
     THREADS.put(ctx, &id, &owner);
     let quiet = QUIET.has(ctx, &key);
     QUIET.remove(ctx, &key);
@@ -1583,8 +1549,7 @@ async fn finished(
 }
 
 pub(crate) fn rests(ctx: &ExecCtx, key: &(u64, String)) -> bool {
-    let detached = !WAITED.has(ctx, key);
-    WAITED.remove(ctx, key);
+    let detached = !note_call(ctx, key.0, &key.1, |open| std::mem::take(&mut open.waited));
     if detached {
         STARTED.remove(ctx, key);
     }

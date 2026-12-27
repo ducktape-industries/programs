@@ -12,11 +12,10 @@ use store::{Batch, Item, LISTED};
 use crate::agents::thread;
 use crate::schema::code_of;
 use crate::state::{
-    CALLS, EVERY_THREAD_SWEPT, HEARING, LOOKING, MODEL_ASKS, OPEN_BY_AGENT, RUNNING, STREAMING,
-    THREADS, WITH_OPEN_CALLS,
+    CALLS, EVERY_THREAD_SWEPT, HEARING, LOOKING, MODEL_ASKS, OPEN_BY_AGENT, RUNNING, THREADS,
 };
-use crate::threads::{ASKING, ASKING_KEPT, asking_kept};
-use crate::{Asking, CallState, OwnRun, ThreadRow, own_runs};
+use crate::threads::{ASKING, ASKING_KEPT, asking_kept, note_call, streams};
+use crate::{Asking, CallState, OwnRun, ThreadRow, apart, own_runs};
 
 pub const PICKING_UP: Item<PickingUp> = Item::new("picking-up");
 
@@ -201,9 +200,12 @@ fn candidates(
     let after = at.after.as_deref();
     let numbered = |(_, newest): (u64, u64)| u64::MAX - newest;
     Ok(match at.among {
-        Among::Asked => ids(MODEL_ASKS.batch(ctx, after, limit)?, |id| id),
-        Among::Streaming => ids(STREAMING.batch(ctx, after, limit)?, |(id, _)| id),
-        Among::Calling => ids(WITH_OPEN_CALLS.batch(ctx, after, limit)?, |id| id),
+        Among::Asked => ids(apart::ASKS.batch(ctx, after, limit)?, |id| id),
+        Among::Streaming => ids(apart::STREAMS.batch(ctx, after, limit)?, |(id, _)| id),
+        Among::Calling => {
+            let calling = apart::WITH_OPEN_CALLS.batch(ctx, after, limit)?;
+            ids(calling, |id| id)
+        }
         Among::Looking => ids(LOOKING.batch(ctx, after, limit)?, |id| id),
         Among::Hearing => ids(HEARING.batch(ctx, after, limit)?, |(id, _)| id),
         Among::Asking => match (asking_kept(ctx)?, swept(ctx)?) {
@@ -224,7 +226,7 @@ fn cut_off(ctx: &ExecCtx, at: &PickingUp, id: u64) -> Result<bool, Error> {
     let mut row = thread(ctx, id)?;
     let noted_first = at.among == Among::Asking && !asking_kept(ctx)?;
     if noted_first {
-        crate::threads::note(ctx, &row);
+        apart::join(ctx, id)?;
     }
     if crate::external::is_external(ctx, id) {
         return Ok(false);
@@ -234,11 +236,11 @@ fn cut_off(ctx: &ExecCtx, at: &PickingUp, id: u64) -> Result<bool, Error> {
         recounted(ctx, &mut row)?;
         crate::sessions::listed(ctx, &row)?;
     }
-    let before = crate::resume::asked_at(ctx, id)?.is_none_or(|(made, _)| made < at.since);
+    let before = MODEL_ASKS
+        .get(ctx, &id)?
+        .is_none_or(|asked| asked.made < at.since);
     let asked_before = row.asking != Asking::Idle && before;
-    let listened = !STREAMING
-        .scan(ctx, STREAMING.prefix_of(&id).limit(1))?
-        .is_empty();
+    let listened = !streams(ctx, id)?.is_empty();
     let unfinished = row.open_calls > 0;
     let looking = LOOKING.has(ctx, &id);
     let hearing = !HEARING
@@ -248,18 +250,18 @@ fn cut_off(ctx: &ExecCtx, at: &PickingUp, id: u64) -> Result<bool, Error> {
 }
 
 fn recounted(ctx: &ExecCtx, row: &mut ThreadRow) -> Result<(), Error> {
-    let calls = CALLS.scan(ctx, CALLS.prefix_of(&row.id))?.into_iter();
-    let open = calls.filter(|(_, call)| {
-        matches!(
-            call.state,
+    let mut open = 0;
+    for ((_, call), kept) in CALLS.scan(ctx, CALLS.prefix_of(&row.id))? {
+        let runs = matches!(
+            kept.state,
             CallState::Showing | CallState::Relaying | CallState::Writing
-        )
-    });
-    row.open_calls = open.count().try_into().unwrap_or(u32::MAX);
-    match row.open_calls {
-        0 => WITH_OPEN_CALLS.remove(ctx, &row.id),
-        _ => WITH_OPEN_CALLS.insert(ctx, &row.id),
+        );
+        open += u32::from(runs);
+        if kept.state == CallState::Relaying {
+            note_call(ctx, row.id, &call, |open| open.relays = true);
+        }
     }
+    row.open_calls = open;
     THREADS.put(ctx, &row.id, row);
     Ok(())
 }

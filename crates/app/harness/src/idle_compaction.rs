@@ -6,9 +6,8 @@ use scheduler_contract::When;
 use store::{Map, Set};
 
 use crate::agents::thread;
-use crate::state::{ASKED, CURRENT, STREAMING};
+use crate::state::{ASKED, CURRENT};
 use crate::under_way::UNDER_WAY_IN;
-use crate::usage::STARTS;
 use crate::{Asking, Context, OwnRun, ThreadRow};
 
 const ANTHROPIC_CACHE_LIFETIME_MS: u64 = 60 * 60 * 1000;
@@ -99,9 +98,11 @@ async fn book(ctx: &Ctx, id: u64, time: u64) {
 }
 
 fn last_model_call(ctx: &QueryCtx, id: u64) -> Result<Option<u64>, Error> {
-    let turn = STARTS.get(ctx, &(id, String::new()))?;
-    let summary = STARTS.get(ctx, &(id, "summary".to_owned()))?;
-    Ok(turn.max(summary))
+    let started = |purpose| -> Result<Option<u64>, Error> {
+        let clock = crate::threads::clock(ctx, id, purpose)?;
+        Ok(clock.and_then(|clock| clock.started))
+    };
+    Ok(started("")?.max(started("summary")?))
 }
 
 fn cache_lifetime(provider: &str) -> Option<u64> {
@@ -126,9 +127,7 @@ fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
     let work_is_under_way = !UNDER_WAY_IN
         .scan(ctx, UNDER_WAY_IN.prefix_of(&row.id).limit(1))?
         .is_empty();
-    let a_stream_is_watched = !STREAMING
-        .scan(ctx, STREAMING.prefix_of(&row.id))?
-        .is_empty();
+    let a_stream_is_watched = !crate::threads::streams(ctx, row.id)?.is_empty();
     let bound_to_a_place = !row.place.is_empty();
     let the_agents_current = CURRENT.get(ctx, &row.agent)? == Some(row.id);
     let changing_model = crate::model_change::active(ctx, row.id)?;

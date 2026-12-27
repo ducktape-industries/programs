@@ -32,8 +32,7 @@ fn still_written_past_a_call(ctx: &QueryCtx, thread: u64) -> Result<bool, Error>
     let partial = PARTIALS.get(ctx, &thread)?;
     let still_written =
         partial.is_some_and(|partial| partial.flow == Flow::Open && partial.stop.is_none());
-    let called = !LIVE.scan(ctx, LIVE.prefix_of(&thread).limit(1))?.is_empty();
-    Ok(still_written && called)
+    Ok(still_written && LIVE.any(ctx, thread)?)
 }
 
 fn a_person_waits(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {

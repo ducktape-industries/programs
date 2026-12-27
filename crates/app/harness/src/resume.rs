@@ -14,10 +14,10 @@ use crate::conversations::conversation;
 use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
-    ACTIVITY_STREAMS, ASKED, AWAITED, Awaited, CURRENT, CUT_WATCHES, DROPPED, FLIGHTS, Flight,
-    MODEL_ASKS, MODEL_FAILURES, ModelAsk, PARTIALS, REPORTING, REPORTS, RETRIES, Retry, STREAMING,
-    Streamed, THREADS, WATCHES,
+    ASKED, AWAITED, Awaited, CURRENT, CUT_WATCHES, DROPPED, MODEL_ASKS, MODEL_FAILURES, PARTIALS,
+    REPORTING, REPORTS, RETRIES, Retry, Streamed, THREADS, WATCHES,
 };
+use crate::threads::{ModelAsk, Streaming, streams, unlisten};
 use crate::turns::{append, conclude, converse, give_up, say, settle};
 use crate::under_way::Standing;
 use crate::wire;
@@ -155,18 +155,11 @@ pub(crate) fn header<'a>(response: &'a http::Response, name: &str) -> Option<&'a
 }
 
 pub(crate) fn asking(ctx: &ExecCtx, id: u64, config: BlobId) {
-    FLIGHTS.remove(ctx, &id);
-    let made = ctx.env().height;
-    MODEL_ASKS.put(ctx, &id, &ModelAsk { made, config });
-}
-
-pub(crate) fn asked_at(ctx: &QueryCtx, id: u64) -> Result<Option<(u64, Option<BlobId>)>, Error> {
-    if let Some(asked) = MODEL_ASKS.get(ctx, &id)? {
-        return Ok(Some((asked.made, Some(asked.config))));
-    }
-    Ok(FLIGHTS
-        .get(ctx, &id)?
-        .map(|flight| (flight.made, flight.config)))
+    let ask = ModelAsk {
+        made: ctx.env().height,
+        config: Some(config),
+    };
+    MODEL_ASKS.put(ctx, &id, &ask);
 }
 
 pub(crate) fn awaiting(ctx: &ExecCtx, id: u64, call: &str) {
@@ -239,26 +232,14 @@ async fn lost_writes(ctx: &Ctx, id: u64) -> Result<(), Error> {
     tell(ctx, &row, line).await
 }
 
-pub(crate) fn listening(ctx: &ExecCtx, id: u64, watch: u64, made: u64) {
-    let flight = Flight {
-        made,
-        moved: made,
-        wait: 0,
-        config: None,
-        watch: None,
-    };
-    STREAMING.put(ctx, &(id, watch), &flight);
-}
-
 pub(crate) fn unlistened(ctx: &ExecCtx, id: u64, watch: u64) -> Result<(), Error> {
-    STREAMING.remove(ctx, &(id, watch));
-    ACTIVITY_STREAMS.remove(ctx, &(id, watch));
+    unlisten(ctx, id, watch);
     crate::uploads::leave_with_a_closed(ctx, id)
 }
 
 async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<Vec<Rejoin>, Error> {
     let mut rejoins = Vec::new();
-    for ((_, watch), flight) in STREAMING.scan(ctx, STREAMING.prefix_of(&id))? {
+    for Streaming { watch, made, .. } in streams(ctx, id)? {
         let Some(row) = WATCHES.get(ctx, &watch)? else {
             unlistened(ctx, id, watch)?;
             if let Some(head) = CUT_WATCHES.get(ctx, &watch)? {
@@ -274,7 +255,7 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<Vec<Rejo
             }
             continue;
         };
-        let cut = since.is_some_and(|since| flight.made < since);
+        let cut = since.is_some_and(|since| made < since);
         let runs_on_compute = matches!(row.request, Streamed::Compute { .. });
         if cut && !runs_on_compute {
             rejoins.push(Rejoin::Watch { watch });
@@ -549,12 +530,8 @@ pub(crate) enum Rejoin {
     },
 }
 
-fn asked_config(
-    ctx: &QueryCtx,
-    asked: Option<(u64, Option<BlobId>)>,
-    row: &ThreadRow,
-) -> Result<BlobId, Error> {
-    match asked.and_then(|(_, config)| config) {
+fn asked_config(ctx: &QueryCtx, asked: Option<ModelAsk>, row: &ThreadRow) -> Result<BlobId, Error> {
+    match asked.and_then(|asked| asked.config) {
         Some(config) => Ok(config),
         None => configured_now(ctx, row),
     }
@@ -576,8 +553,8 @@ pub(crate) async fn recover(
     if row.asking == Asking::Idle {
         return Ok((calls, rejoins));
     }
-    let asked = asked_at(ctx, id)?;
-    let made = asked.map(|(made, _)| made);
+    let asked = MODEL_ASKS.get(ctx, &id)?;
+    let made = asked.as_ref().map(|asked| asked.made);
     let Some(since) = since.filter(|since| made.is_none_or(|made| made < *since)) else {
         return Ok((calls, rejoins));
     };

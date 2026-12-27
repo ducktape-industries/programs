@@ -763,6 +763,14 @@ Light inputs are retired: an input either wakes the agent or is not delivered. `
 `#[deprecated]`: harness writes no light frame, and one a network stored before still reads as it
 was written.
 
+A conversation is one row (`conversation/<n>`, `src/threads.rs`): its `ThreadRow` and every small thing a
+step of it writes beside that, such as the model call it waits for, the tool calls it has open, the
+streams it hears, its lane, tally and clocks, and what its turn does now. A step so writes one row where
+each of those was once a row of its own. Code reads and writes each of them alone (`Part`), since a run
+may hold a copy of one while it writes another. A network that ran harness before has them in the tables
+they were kept in (`src/apart.rs`): such a conversation reads the same, moves into its row at its first
+write, and an upgrade's walk (`conversations in one row`) moves the rest.
+
 ## An agent and its model
 
 Agents run by consensus, with nothing outside it driving. An agent is a program account of
@@ -861,16 +869,15 @@ keeps the open ones apart (`open-by-agent/`, written as one opens, dropped as it
 page of open ones never reads the closed history. harness-view draws an agent's conversations from
 `SessionRows`, which pages the same rows. What a reader asks of all an agent's conversations
 at once is kept as one moves and never counted from their rows (`sessions.rs`, `threads.rs`):
-how many it has (`opened-by-agent/`) and has open (`open-count/`), which ask the model
-(`asking-by-agent/`) and when any last moved (`moved-by-agent/`).
+how many it has (`opened-by-agent/`) and has open (`open-count/`), which ask the model, have a call open
+or hear a stream (`asking-by-agent/`) and when any last moved (`moved-by-agent/`).
 
 ## After an upgrade
 
 New harness code, at its first run, wakes each conversation whose turn, tool call or stream the
-code before it left under way (`cut_off.rs`): it goes through the model asks, the open streams, the
-conversations holding an open call (`with-open-calls/`), being shown a picture or waiting for a voice
-(`hearing/`), and those asking,
-twenty a run. What one run does not reach is noted in `picking-up` and goes on a page a block
+code before it left under way (`cut_off.rs`): it goes through the conversations that ask their model, have
+a call open or hear a stream (`asking-by-agent/`), those being shown a picture or waiting for a voice
+(`hearing/`), and those the tables before the row still name, twenty a run. What one run does not reach is noted in `picking-up` and goes on a page a block
 (`Op::PickUp`, harness's own scheduled run), so however many are under way no run grows with them.
 The last run hears what the code before left unheard (`unheard/`, above).
 A page that is refused is read again one conversation at a time, and one that cannot be woken even so
@@ -2096,7 +2103,7 @@ this turn, in conversation order, how many tools it has called and what the last
 tool's `DOING`, which every one must say, a tool file's `doing`), or, when a tool file gives none, what
 its workspace or compute step does, else its name as words, so a network's own tools read as well as harness's and no reader holds a table of them; a
 `network_query` or `network_call` says which program it reads or changes. harness
-writes them where a call is first made (`activity-turn/`) and clears them with the turn's calls,
+writes them in the conversation's row where a call is first made and clears them with the turn's calls,
 so a reader shows the running tool and the count without reading the turn's tools. One
 conversation's link by its number is `<agent>/~<conversation>` (`conversation_path`,
 `conversation_of`), beside the place links `<agent>/<place>`; `LinkPreviews` labels it as it
@@ -2114,15 +2121,15 @@ says for itself, by its Lucide 1.x file name: a built-in tool's `ICON`, which ev
 say, or a tool file's `icon`, and none for a file that says none, so most calls, which only read, do not
 all look alike; a reader draws the kind where there is no icon. Nothing checks the name, and one Lucide
 does not have draws nothing. Both are kept
-beside the count (`activity-kind/`, `activity-icon/`) and go with it. A turn that ends while a call it made still streams (a command, a
+beside the count and go with it. A turn that ends while a call it made still streams (a command, a
 build) leaves its conversation doing that call, so the call's words, kind and icon are kept by its watch for as
-long as it streams (`activity-stream/`), and `TurnsNow` answers those of the newest, with `tools` 0, where
+long as it streams, in the conversation's row, and `TurnsNow` answers those of the newest, with `tools` 0, where
 the turn itself says nothing.
 
 `AtWork { page }` answers who works now, of every agent, by agent and newest first: each open conversation
 in the middle of a turn, by the one rule every reader here asks (`ThreadRow::rests`), and each whose turn is
-over while a call it made still streams (`streaming/`). A turn goes on while its model is asked
-(`asking-by-agent/`), while a call it made runs and the model is asked nothing (`with-open-calls/`), while a
+over while a call it made still streams. A turn goes on while its model is asked, while a call it made
+runs and the model is asked nothing (`asking-by-agent/` lists all three), while a
 picture is shown to it (`looking/`) or a voice it was asked with is written down (`hearing/`) and where a busy model is asked again in the next block (`retry/`), so
 no step between two asks says that the work has ended. Each comes with the place it is bound to, its topic and the message that last asked
 its agent for something (`asked-in/`, kept as a conversation hears one: who wrote it, where it stands and its
@@ -2200,10 +2207,10 @@ harness keeps only which frames hold a moment, by kind and time (`moment/`), and
 (`steps-by/`), as each frame is kept (`Transcript::append`), where it also keeps which frame says how a call
 ended. The words are read from the frame by the code that answers `Gists`, so neither can say other than
 the other; a post is told once its call is known not to have been refused, whenever that was said, and a
-forked conversation answers as the one it was copied from. `noted/` keeps how far each conversation is
+forked conversation answers as the one it was copied from. Its row keeps how far each conversation is
 noted: a frame kept before harness noted them is left, with all after it, to a walk (`moments and steps
 noted`), which takes the conversation opened last first, since those are the ones people open. A
-conversation whose `noted/` is behind its frames answers `WhenNoted::NotYet` to `Moments`, to `StepsAt`
+conversation noted less far than its frames go answers `WhenNoted::NotYet` to `Moments`, to `StepsAt`
 and of a call's end it does not know, never a part of them, so a reader says that it is still to come and
 keeps nothing from it. A forked conversation is noted whole as it is copied.
 
