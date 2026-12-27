@@ -2238,7 +2238,7 @@ so one agent's hours read as one range, and filled back to the first record.
 
 ## Usage stats
 
-Every saved usage record is also added to usage stats (`usage-stat/`), per agent, per UTC hour and
+Every saved usage record is also counted in usage stats (`usage-stat/`), per agent, per UTC hour and
 per UTC day, once overall and once under each facet it belongs to: its model (responses, or
 summaries apart), its tool, its egress service and method, each failure or retry reason with where
 it happened, and its conversation. A stat counts responses with their tokens and the tool calls they
@@ -2246,8 +2246,25 @@ asked, summaries (those without a token count apart), tool runs with failed and 
 refusals, retries, model failures and egress requests with their outcomes and statuses, and times
 responses, tool runs and requests as a count, a total and a spread of duration slots (exact under
 16 ms, then eight slots each doubling) from which percentiles read. An unattributed record counts
-only overall, as unattributed. A tool record that finishes or attaches its outcome later moves its
-counts: the old record is taken out and the new one added, once the record is counted.
+only overall, as unattributed.
+
+An agent that works saves a few records a second, each in six sums or more, so no record writes its
+sums as it is saved. An agent's newest records wait (`usage-unsummed/`, `src/usage/unsummed.rs`):
+one small row per agent and hour says which record is the first that no sum holds and how many wait
+from there on. They are added together, each sum written once, when 128 of them wait
+(`SUMMED_AT_ONCE`) or when a later hour of that agent begins. Every read of the sums adds the
+waiting records of its hours from the records themselves, at most 127 for an hour, so it says at
+once what was saved, and a read of hours that are over reads no row that a newer record writes. A
+record saved with a time before the first waiting one, and an agent's very first, which puts the
+agent in the listing `UsageByAgent` walks, are added at once.
+
+A tool record that finishes or attaches its outcome while it waits moves no sum. Once it is counted,
+the old record is taken out and the new one added in the same write.
+
+Code older than this adds each record as it saves it and knows of none that wait. A network that
+goes back to such code and takes this one again has those left behind added by the walk `usage left
+unsummed`.
+
 `UsageStats { agent, from, to, facets, step, spreads, page }` answers the stats of the hours that meet
 `[from, to)`: without `step`, one row per facet over the range (whole days read from the day rows,
 the edges from the hour rows), the most tokens then the most calls first; with `step` (a whole

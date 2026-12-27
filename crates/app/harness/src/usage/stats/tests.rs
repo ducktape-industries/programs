@@ -3,7 +3,13 @@ use crate::usage::insert;
 use crate::{Timing, Usage, UsageCause, UsageKind};
 use program::{MockHost, Work};
 
-fn model(agent: u64, conversation: u64, time: u64, input: u64, took: Option<u64>) -> UsageRecord {
+pub(in crate::usage) fn model(
+    agent: u64,
+    conversation: u64,
+    time: u64,
+    input: u64,
+    took: Option<u64>,
+) -> UsageRecord {
     UsageRecord {
         agent,
         conversation,
@@ -26,7 +32,11 @@ fn model(agent: u64, conversation: u64, time: u64, input: u64, took: Option<u64>
     }
 }
 
-fn tool(time: u64, failed: Option<bool>, finished: Option<u64>) -> UsageRecord {
+pub(in crate::usage) fn tool(
+    time: u64,
+    failed: Option<bool>,
+    finished: Option<u64>,
+) -> UsageRecord {
     UsageRecord {
         started: Some(time),
         finished,
@@ -107,6 +117,7 @@ fn a_sum_of_all_an_agent_did_reads_a_day_of_hours_in_as_many_scans_as_two() {
     for hour in 1..24 {
         insert(&ctx, model(21, 7, DAY + hour * HOUR, 10, None)).unwrap();
     }
+    insert(&ctx, model(21, 7, 2 * DAY, 10, None)).unwrap();
     let summed = |hours: u64| {
         let asked = UsageSum {
             agent: 21,

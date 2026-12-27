@@ -102,16 +102,26 @@ pub(crate) const MOVES: &[Move] = &[
         usage::hours::BY_MODEL.table(),
         usage::hours::BY_THREAD.table(),
     ]),
+    Move::new("usage left unsummed", |ctx, after| {
+        usage::unsummed::sum_page(ctx, moves::row(after), 8)
+    })
+    .into(&[usage::unsummed::UNSUMMED.table()]),
     Move::new("usage stats", |ctx, _| {
         Ok(moves::more(usage::stats::fill_page(ctx, 64)?))
     })
     .whole_at(usage::stats::FILL_DONE.table(), |ctx| {
         usage::stats::FILL_DONE.put(ctx, &true)
     })
-    .refilling(&[
+    .into(&[
         usage::stats::FILLED.table(),
         usage::stats::SINCE.table(),
         usage::stats::STATS.table(),
+    ])
+    .clearing(&[
+        usage::stats::FILLED.table(),
+        usage::stats::SINCE.table(),
+        usage::stats::STATS.table(),
+        usage::unsummed::UNSUMMED.table(),
     ]),
     Move::new("promises retired", |ctx, after| {
         let next = crate::promises::retire_page(ctx, moves::cursor(after)?, 20)?;

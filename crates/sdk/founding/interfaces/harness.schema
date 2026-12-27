@@ -17763,6 +17763,10 @@
                 "bool"
               ],
               [
+                "usage-unsummed/",
+                "Unsummed"
+              ],
+              [
                 "by-channel-indexed",
                 "Vec<u8>"
               ],
@@ -19492,6 +19496,33 @@
             "named_fields": [
               [
                 "thread",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unsummed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "event",
+                "u64"
+              ],
+              [
+                "records",
                 "u64"
               ]
             ]
@@ -22412,6 +22443,10 @@
               ],
               [
                 "usage by hour",
+                "()"
+              ],
+              [
+                "usage left unsummed",
                 "()"
               ],
               [

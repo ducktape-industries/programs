@@ -365,6 +365,7 @@ fn usage_no_build_summed_yet(ctx: &::program::ExecCtx) {
         "usage-hours-",
         "usage-stat/",
         "usage-stats-",
+        "usage-unsummed/",
     ];
     for prefix in summed_or_reached {
         let named = ::program::Range::prefix(prefix);

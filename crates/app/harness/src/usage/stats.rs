@@ -1,6 +1,7 @@
 //! Usage summed per agent and UTC hour and day, overall and by model, tool, egress service,
-//! failure reason and conversation, kept as each record is saved or changes, read for a range.
-use super::{COMPLETE, EVENTS, RECORDS, UsageRecord};
+//! failure reason and conversation, read for a range. A saved record waits (`unsummed`) to be added
+//! with those after it, and a read adds the ones that wait.
+use super::{COMPLETE, EVENTS, RECORDS, UsageRecord, unsummed};
 pub(crate) use harness_contract::{
     AgentUsageStat, FacetName, UsageByAgent, UsageCause, UsageFacet, UsageFacets, UsageNames,
     UsageStat, UsageStatRow, UsageStats, UsageSum, cause_code, facets, named,
@@ -59,22 +60,42 @@ fn facet_of(family: u8, (id, first, second): FacetName) -> Result<UsageFacet, Er
     })
 }
 
-fn apply(ctx: &ExecCtx, record: &UsageRecord, plus: bool) -> Result<(), Error> {
-    for facet in facets(record) {
-        let (family, name) = named(&facet);
-        for (span, width) in [(HOURLY, HOUR), (DAILY, DAY)] {
-            let start = record.time / width * width;
-            let key = (record.agent, (span, family.family()), start, name.clone());
-            let mut stat = STATS.get(ctx, &key)?.unwrap_or_default();
-            stat.fold(record, plus);
-            if stat.holds_nothing() {
-                STATS.remove(ctx, &key);
-            } else {
-                STATS.put(ctx, &key, &stat);
+fn apply<'r>(
+    ctx: &ExecCtx,
+    moves: impl IntoIterator<Item = (&'r UsageRecord, bool)>,
+) -> Result<(), Error> {
+    let mut moves_of_each_row = BTreeMap::<StatKey, Vec<(&UsageRecord, bool)>>::new();
+    for (record, plus) in moves {
+        for facet in facets(record) {
+            let (family, name) = named(&facet);
+            for (span, width) in [(HOURLY, HOUR), (DAILY, DAY)] {
+                let start = record.time / width * width;
+                let key = (record.agent, (span, family.family()), start, name.clone());
+                let row = moves_of_each_row.entry(key).or_default();
+                row.push((record, plus));
             }
         }
     }
+    for (key, moves) in moves_of_each_row {
+        let stood = STATS.get(ctx, &key)?.unwrap_or_default();
+        let mut stat = stood.clone();
+        for (record, plus) in moves {
+            stat.fold(record, plus);
+        }
+        if stat == stood {
+            continue;
+        }
+        if stat.holds_nothing() {
+            STATS.remove(ctx, &key);
+        } else {
+            STATS.put(ctx, &key, &stat);
+        }
+    }
     Ok(())
+}
+
+pub(crate) fn add(ctx: &ExecCtx, records: &[UsageRecord]) -> Result<(), Error> {
+    apply(ctx, records.iter().map(|record| (record, true)))
 }
 
 fn since(ctx: &ExecCtx, first_counted: u64) -> Result<u64, Error> {
@@ -87,7 +108,7 @@ fn since(ctx: &ExecCtx, first_counted: u64) -> Result<u64, Error> {
 
 pub(crate) fn saved(ctx: &ExecCtx, record: &UsageRecord) -> Result<(), Error> {
     since(ctx, record.event)?;
-    apply(ctx, record, true)
+    unsummed::saved(ctx, record)
 }
 
 fn counted(ctx: &ExecCtx, record: &UsageRecord) -> Result<bool, Error> {
@@ -105,14 +126,13 @@ fn counted(ctx: &ExecCtx, record: &UsageRecord) -> Result<bool, Error> {
 }
 
 pub(crate) fn changed(ctx: &ExecCtx, old: &UsageRecord, new: &UsageRecord) -> Result<(), Error> {
-    if old == new {
+    if unsummed::holds(ctx, old)? {
         return Ok(());
     }
     if !counted(ctx, old)? {
         return Ok(());
     }
-    apply(ctx, old, false)?;
-    apply(ctx, new, true)
+    apply(ctx, [(old, false), (new, true)])
 }
 
 pub(crate) fn fill_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
@@ -131,11 +151,9 @@ pub(crate) fn fill_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
         range = range.after(filled);
     }
     let batch = RECORDS.scan(ctx, range.limit(limit))?;
-    for (_, record) in &batch {
-        if record.event < since {
-            apply(ctx, record, true)?;
-        }
-    }
+    let records = batch.iter().map(|(_, record)| record);
+    let older = records.filter(|record| record.event < since);
+    apply(ctx, older.map(|record| (record, true)))?;
     let walked_a_whole_page = batch.len() as u64 == limit;
     match batch.last() {
         Some((key, _)) if walked_a_whole_page => {
@@ -215,6 +233,11 @@ fn sum(ctx: &QueryCtx, sum: &UsageSum) -> Result<UsageStat, Error> {
             at = if start > at { start } else { at + width };
         }
     }
+    for record in unsummed::between(ctx, sum.agent, first, end)? {
+        if facets(&record).contains(&sum.facet) {
+            summed.add(&record);
+        }
+    }
     Ok(summed)
 }
 
@@ -268,6 +291,14 @@ fn summed(
         budget.spend(FUEL_OF_A_ROW * rows.len() as u64);
         for (_, facet, stat) in rows {
             sums.entry(facet).or_default().merge(&stat);
+        }
+    }
+    let unsummed = unsummed::between(ctx, agent, from, to)?;
+    budget.spend(FUEL_OF_A_ROW * unsummed.len() as u64);
+    for record in &unsummed {
+        let of_the_family = |facet: &UsageFacet| named(facet).0.family() == family;
+        for facet in facets(record).into_iter().filter(of_the_family) {
+            sums.entry(facet).or_default().add(record);
         }
     }
     Ok(sums)
@@ -378,7 +409,7 @@ fn complete(ctx: &QueryCtx) -> Result<bool, Error> {
     Ok(FILL_DONE.get(ctx)?.unwrap_or(false) && COMPLETE.get(ctx)?.unwrap_or(false))
 }
 
-fn agent_from(ctx: &QueryCtx, first: u64) -> Result<Option<u64>, Error> {
+pub(crate) fn agent_from(ctx: &QueryCtx, first: u64) -> Result<Option<u64>, Error> {
     let mut range = Range::prefix(STATS.key(&()));
     range.start = STATS.key(&first);
     let found = STATS.scan(ctx, range.limit(1))?;
@@ -474,4 +505,4 @@ pub(crate) fn calls(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
