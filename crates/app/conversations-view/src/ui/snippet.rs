@@ -108,7 +108,8 @@ pub(crate) fn view(
         };
         let button = design::button(format!("{id}/toggle"), said, ladder, theme, click)
             .kind(design::Kind::Quiet)
-            .small();
+            .small()
+            .shows_more(open);
         div().flex().child(button)
     });
     div()

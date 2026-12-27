@@ -1842,8 +1842,8 @@ where
     click: F,
 }
 
-/// Whether what a [`Button`] opens is open, and the mark that says it.
-type Opens = (bool, fn(bool, Rems) -> Stateful<Div>);
+/// Whether what a [`Button`] opens is open, and the mark that says it, where its label does not.
+type Opens = (bool, Option<fn(bool, Rems) -> Stateful<Div>>);
 
 pub fn button<F>(
     id: impl Into<ElementId>,
@@ -1964,12 +1964,18 @@ where
     /// The button shows and puts away what stands under it: after its label the chevron that
     /// turns, and `aria_expanded`.
     pub fn folds(mut self, open: bool) -> Self {
-        self.opens = Some((open, fold_mark));
+        self.opens = Some((open, Some(fold_mark)));
+        self
+    }
+    /// The button shows more of what it stands under, and less again, and its label says which:
+    /// `aria_expanded` alone.
+    pub fn shows_more(mut self, open: bool) -> Self {
+        self.opens = Some((open, None));
         self
     }
     /// The button drops a panel or a menu over the page: [`Self::folds`]'s sign, pointing down.
     pub fn drops(mut self, open: bool) -> Self {
-        self.opens = Some((open, drop_mark));
+        self.opens = Some((open, Some(drop_mark)));
         self
     }
     /// What a press opens, by its `duck://` address, for a person to carry it from the button as well.
@@ -2202,7 +2208,7 @@ where
             .when_some(self.opens, |element, (open, mark)| {
                 element
                     .aria_expanded(open)
-                    .child(mark(open, self.ladder.icon_row))
+                    .children(mark.map(|mark| mark(open, self.ladder.icon_row)))
             })
             .children(waits);
         if let Some(on) = toggled {
@@ -2329,7 +2335,7 @@ where
             .children(check)
             .child(says)
             .children(as_much_room)
-            .children(opens.map(|(open, mark)| mark(open, ladder.icon_row)))
+            .children(opens.and_then(|(open, mark)| Some(mark?(open, ladder.icon_row))))
             .children(waits)
             .when(lit, |face| ring_edge(face, ring).px(ringed));
         let press = ButtonPress {

@@ -310,12 +310,14 @@ fn clip(
         .into_any_element()
 }
 
+/// What the button under a long message says, and whether the message is open.
 pub(crate) fn toggle(
     chat: &Conversation,
     pane: Pane,
     message: &ChatMessage,
-) -> Option<&'static str> {
-    chat.fold_of(pane, message).said()
+) -> Option<(&'static str, bool)> {
+    let fold = chat.fold_of(pane, message);
+    Some((fold.said()?, fold.open))
 }
 
 #[cfg(test)]

@@ -593,13 +593,14 @@ fn body(
     };
     let under =
         crate::ui::accessory::pressed(chat, message, Slot::Under, pane, cx, (theme, ladder));
-    let fold = crate::folds::toggle(chat, pane, message).map(|said| {
+    let fold = crate::folds::toggle(chat, pane, message).map(|(said, is_open)| {
         let control = crate::Control::Fold(message.id.clone());
         let click = crate::ui::message::acts(pane, message.seq, control, cx);
         let id = format!("chat-message-{}-fold-toggle", message.id);
         let button = design::button(id, said, ladder, theme, click)
             .kind(design::Kind::Quiet)
-            .small();
+            .small()
+            .shows_more(is_open);
         div().flex().child(button).into_any_element()
     });
     let quiet = |words: String| {

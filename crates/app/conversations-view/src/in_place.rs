@@ -4,6 +4,10 @@
 //! So does the field a message is edited in, which takes its height from the list over it: over one
 //! that let go of its end it stands at its full height at once, since a list still at its end as the
 //! field begins to open would go on to that end with it.
+//! An app that keeps AX-140 (app docs/ax.md) does it by itself for every control that says
+//! `aria_expanded`, in either half: what stands here for those is for the apps before, and goes with
+//! the last of them. It stays for what says none: the line under a story's cards, which goes as it is
+//! pressed, and that field.
 use view::prelude::*;
 
 use crate::{Conversation, Pane, Spot};

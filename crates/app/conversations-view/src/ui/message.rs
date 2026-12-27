@@ -918,7 +918,7 @@ fn fold_control(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let said = crate::folds::toggle(chat, pane, message)?;
+    let (said, is_open) = crate::folds::toggle(chat, pane, message)?;
     let id = format!("chat-message-{}-fold-toggle", message.id);
     let control = Control::Fold(message.id.clone());
     let active = cells.on(&control);
@@ -926,6 +926,7 @@ fn fold_control(
     let button = design::button(id.clone(), said, ladder, theme, click)
         .kind(design::Kind::Quiet)
         .small()
+        .shows_more(is_open)
         .item(active);
     Some(
         div()
