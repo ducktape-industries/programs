@@ -10,6 +10,7 @@ use std::rc::Rc;
 use view::accounts::Names;
 use view::design::Ladder;
 use view::prelude::*;
+use view::{Div, Stateful};
 
 use crate::Conversation;
 use crate::message::{ChatMessage, Origin};
@@ -161,7 +162,7 @@ fn room_label(
     Some(title.unwrap_or_else(|| words::UNNAMED_ROOM.to_owned()))
 }
 
-pub(crate) fn draw(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+pub(crate) fn draw(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Option<Stateful<Div>> {
     let origin = message.origin.as_ref()?;
     let label = origin.label.clone()?;
     let about: Vec<SharedString> = origin.about.iter().cloned().map(Into::into).collect();
@@ -185,8 +186,7 @@ pub(crate) fn draw(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Opt
                     theme: tip,
                 })
                 .into()
-            })
-            .into_any_element(),
+            }),
     )
 }
 

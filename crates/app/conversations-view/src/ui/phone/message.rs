@@ -30,6 +30,13 @@ const CHIP_PLUS: Rems = design::rem(14.);
 const THREAD_BUTTON: Rems = design::rem(32.);
 const THREAD_ICON: Rems = design::rem(16.);
 const ACTIONS: i32 = 1;
+const BADGE: Rems = design::rem(20.);
+/// The least a badge and a status are cut to: "Agent" is still read whole.
+const CUT_TO: Rems = design::rem(56.);
+/// A row shares what it lacks by these, a name's being 1, so the badge is at its least before the
+/// words after a name lose a hair of their width, and they are gone before the name does.
+const BADGE_YIELDS: f32 = 1e10;
+const ORIGIN_YIELDS: f32 = 1e5;
 
 pub(super) fn row(
     chat: &Conversation,
@@ -371,6 +378,7 @@ pub(super) fn beside_the_name(
     let saved = (chat.is_saved(message.seq))
         .then(|| crate::saved::saved_mark(&message.id, theme, ladder).into_any_element());
     let status = crate::statuses::draw(chat, message, pane, cx, theme, ladder);
+    let status = status.map(|status| div().flex_1().min_w(CUT_TO).flex().child(status));
     let status = status.map(IntoElement::into_any_element);
     let accessory = crate::ui::accessory::pressed(chat, message, Slot::Byline, pane, cx, look);
     let lock = lock(chat, message, pane, cx, theme, ladder);
@@ -502,6 +510,13 @@ fn badge(
         theme.agent,
         theme.agent_soft,
     );
+    let badge = match ladder.narrow {
+        true => badge,
+        false => (badge.block().flex_shrink(BADGE_YIELDS).min_w(CUT_TO))
+            .truncate()
+            .line_height(BADGE)
+            .text_center(),
+    };
     Some(badge.into_any_element())
 }
 
@@ -513,42 +528,35 @@ fn byline(
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
 ) -> Stateful<Div> {
+    let name = div()
+        .id(format!("chat-message-{}-author", message.id))
+        .flex_shrink_1()
+        .min_w(px(0.))
+        .truncate()
+        .text_type(ladder.body)
+        .font_weight(FontWeight::MEDIUM)
+        .child(message.author.clone());
+    let name = profile(design::dense(name), message, pane, cx, theme, ladder);
+    let time = message.time.map(|time| {
+        div()
+            .id(format!("chat-message-{}-time", message.id))
+            .text_type(ladder.caption)
+            .map(|said| design::on_baseline(said, ladder.caption.size, ladder.body.size))
+            .text_color(theme.muted)
+            .whitespace_nowrap()
+            .child(design::clock(time))
+    });
+    let origin = crate::origins::draw(message, theme, ladder);
     div()
         .id(format!("chat-message-{}-header", message.id))
         .flex()
-        .flex_wrap()
+        .when(badge.is_none() | ladder.narrow, Styled::flex_wrap)
         .items_center()
         .gap(design::space::SM)
-        .child(profile(
-            design::dense(
-                div()
-                    .id(format!("chat-message-{}-author", message.id))
-                    .flex_shrink_1()
-                    .min_w(px(0.))
-                    .flex()
-                    .items_center()
-                    .truncate()
-                    .text_type(ladder.body)
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(message.author.clone()),
-            ),
-            message,
-            pane,
-            cx,
-            theme,
-            ladder,
-        ))
-        .children(crate::origins::draw(message, theme, ladder))
+        .child(name)
+        .children(origin.map(|origin| origin.flex_shrink(ORIGIN_YIELDS)))
         .children(badge)
-        .children(message.time.map(|time| {
-            div()
-                .id(format!("chat-message-{}-time", message.id))
-                .text_type(ladder.caption)
-                .map(|said| design::on_baseline(said, ladder.caption.size, ladder.body.size))
-                .text_color(theme.muted)
-                .whitespace_nowrap()
-                .child(design::clock(time))
-        }))
+        .children(time)
         .children(beside)
 }
 

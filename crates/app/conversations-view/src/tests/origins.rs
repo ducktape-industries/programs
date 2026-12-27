@@ -2,6 +2,8 @@
 //! address its conversation is kept under, on a wide window and on a phone.
 use super::*;
 use harness::{PostDetails, PostFacts};
+use view::testing::drawn_px;
+use view::wire::gpui::{Display, FlexWrap};
 
 const ROOM: &str = "chat/channel-18df5a416a71b5fa-1792250406982472";
 const ROOMS_THREAD: &str = "chat/channel-18df5a416a71b5fa-1792250406982472/12";
@@ -22,7 +24,7 @@ fn written_from(place: &str) -> PostDetails {
     }
 }
 
-fn texts_under(place: &'static str, room: Option<&'static str>, phone: bool) -> Vec<String> {
+fn opened_under(place: &'static str, room: Option<&'static str>, phone: bool) -> TestAppContext {
     let talk = Talk::new();
     let answering = talk.clone();
     let (mut cx, _view, _) = open_on(talk, move |cx| {
@@ -54,7 +56,34 @@ fn texts_under(place: &'static str, room: Option<&'static str>, phone: bool) -> 
         cx.run_until_parked();
     }
     assert!(cx.find("chat-message-m2-conversation").is_some());
-    cx.texts()
+    cx
+}
+
+#[test]
+fn on_a_phone_an_agents_line_is_one_and_its_badge_then_its_place_give_way_to_its_name() {
+    let mut cx = opened_under(TASK, None, true);
+    let part = |cx: &TestAppContext, part: &str| {
+        let style = cx.style(&format!("chat-message-m2-{part}"));
+        style.clone()
+    };
+    assert_eq!(part(&cx, "header").flex_wrap, None);
+    let cut = ["author", "conversation", "badge"].map(|name| part(&cx, name));
+    let yields = cut.each_ref().map(|part| part.flex_shrink);
+    assert!(yields[0] < yields[1] && yields[1] < yields[2], "{yields:?}");
+    for part in &cut {
+        assert!(part.text.text_overflow.is_some(), "it ends in an ellipsis");
+        assert_ne!(
+            part.display,
+            Some(Display::Flex),
+            "words are cut in a block"
+        );
+    }
+    assert!(drawn_px(cut[2].min_size.width) > Some(0.), "Agent is read");
+    assert_eq!(part(&cx, "time").min_size.width, None, "as wide as it is");
+
+    cx.simulate_resize(125., 270.);
+    cx.run_until_parked();
+    assert_eq!(part(&cx, "header").flex_wrap, Some(FlexWrap::Wrap));
 }
 
 #[test]
@@ -68,7 +97,7 @@ fn an_agents_name_is_followed_by_its_place_as_a_person_knows_it() {
         (ROOM, None, "· a room"),
     ] {
         for phone in [false, true] {
-            let texts = texts_under(place, room, phone);
+            let texts = opened_under(place, room, phone).texts();
             assert!(texts.iter().any(|text| text == words), "{words}: {texts:?}");
             for address in ["ducktape-industries/", "channel-18df", "1796724416"] {
                 let kept_out = texts.iter().all(|text| !text.contains(address));

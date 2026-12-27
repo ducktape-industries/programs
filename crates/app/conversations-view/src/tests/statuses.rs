@@ -60,6 +60,9 @@ fn a_status_stands_beside_its_accounts_name_and_nowhere_else() {
         let header = cx.find("chat-message-m2-header").expect("ada's heading");
         let last = header.children().last().expect("what stands in it");
         assert_eq!(words_in(last), ["🍚 Lunch"], "after her name and the time");
+        let room = last.style().and_then(|at| cx.styles()[at].min_size.width);
+        let is_kept = view::testing::drawn_px(room) > Some(0.);
+        assert_eq!(is_kept, touch, "a phone's line cuts it no shorter");
         assert!(
             !plays(&cx, SAID),
             "it stood there before the list was drawn"

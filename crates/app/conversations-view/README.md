@@ -706,6 +706,14 @@ words, and one that has none for this reader is `a room`. A pointer over the wor
 resource's title, the conversation's topic and its number, a line each. The place's key and harness's
 `Place::words`, which agents read, are never drawn.
 
+On a phone an agent's name, these words, its badge and the time stand on one line
+(`ui/phone/message.rs`, `byline`), so a post is as tall before who manages the agent is read as after.
+What does not fit is cut in this order: the badge, never past "Agent", then these words, then the
+name. The time, `Saved` and what the embedder draws there (`Byline`) keep their width, and an author's
+status is cut to what is left but keeps as much as the badge does. A line with no badge
+goes on to a second one, since a post of the reader's own may say there that it was not sent, with two
+buttons, and so does an agent's in the largest letters.
+
 ## Words at their whole width
 
 `Given::full_width` turns this on for one frame, and off each message stands beside its face. The
