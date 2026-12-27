@@ -14,6 +14,8 @@ pub mod fonts {
     /// 한글, so every Korean run falls back, and the fallback is named
     /// rather than searched (`app/src/shell.rs`'s chains).
     pub const FAMILY_UI_HANGUL: &str = "Pretendard";
+    pub const UI_HANGUL_REGULAR: &[u8] = include_bytes!("../assets/fonts/Pretendard-Regular.otf");
+    pub const UI_HANGUL_BOLD: &[u8] = include_bytes!("../assets/fonts/Pretendard-Bold.otf");
     /// The Hangul face behind [`FAMILY_MONO`]. A code face exists for its
     /// column grid, and [`FAMILY_UI_HANGUL`] is proportional — Korean in a
     /// terminal or a diff has to land on a monospaced Hangul face.

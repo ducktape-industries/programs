@@ -1,0 +1,13 @@
+[package]
+name = "mash-program"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+program = { path = "../../../sdk/program" }
+mash = { path = ".." }
