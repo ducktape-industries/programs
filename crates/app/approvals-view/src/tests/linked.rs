@@ -43,9 +43,10 @@ fn book() -> Book {
 
 fn drawn_in(framing: Option<Framing>, n: u64, width: f32) -> TestAppContext {
     let mut cx = hosting(&book());
+    let says_what_frames_it = cx.host().stream::<FramingGiven>();
     cx.open::<Requests>();
     if let Some(framing) = framing {
-        cx.host().stream::<FramingGiven>().send(framing);
+        says_what_frames_it.send(framing);
     }
     cx.host().stream::<HostRoute>().send(n.to_string());
     cx.simulate_resize(width, 700.);
@@ -129,8 +130,6 @@ fn a_tab_the_reader_picks_before_it_is_read_stays_picked() {
     cx.open::<Requests>();
     cx.simulate_resize(WIDE, 700.);
     sign_in(&cx, ORTHORY);
-    let framing = Framing::default();
-    cx.host().stream::<FramingGiven>().send(framing);
     cx.run_until_parked();
     cx.host().never::<Asks<approvals::Approvals>>();
     cx.host().stream::<HostRoute>().send("7".into());
@@ -197,14 +196,21 @@ fn drawn_in_another_view_it_is_its_card_alone_and_reads_no_list() {
         hears: false,
         layout: FrameLayout::Flow,
     };
-    for framing in [Some(in_a_message), None] {
-        let cx = drawn_in(framing, 7, WIDE);
-        assert!(shows(&cx, "approval-verb-0"), "{:?}", cx.texts());
-        assert!(!shows(&cx, "approval-page"));
-        assert!(!shows(&cx, "approval-tabs"));
-        assert!(!reads_a_list(&cx));
-        assert_eq!(cx.back_handler(), None);
-    }
+    let cx = drawn_in(Some(in_a_message), 7, WIDE);
+    assert!(shows(&cx, "approval-verb-0"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "approval-page"));
+    assert!(!shows(&cx, "approval-tabs"));
+    assert!(!reads_a_list(&cx));
+    assert_eq!(cx.back_handler(), None);
+    assert!(cx.style("approvals").size.height.is_none());
+}
+
+#[test]
+fn nothing_is_drawn_until_the_host_says_what_frames_it() {
+    let cx = drawn_in(None, 7, WIDE);
+    assert!(cx.root().children().is_empty(), "{:?}", cx.texts());
+    assert!(cx.style("approvals-unframed").size.height.is_none());
+    assert!(!reads_a_list(&cx));
 }
 
 #[test]

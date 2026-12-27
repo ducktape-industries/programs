@@ -16,8 +16,8 @@ use approvals::{
 };
 use view::methods::{
     BlobSection, BulkStep, Bulked, Call, ChainFacts, ClipboardWrite, Description, Facts, FactsPage,
-    Field, Haptic, HostHaptic, HostRoute, HostSession, NamedSubmit, OpBulk, ProgramDescribe,
-    Sectioned, Session, Submitted, Value,
+    Field, FrameLayout, Framing, FramingGiven, Haptic, HostHaptic, HostRoute, HostSession,
+    NamedSubmit, OpBulk, ProgramDescribe, Sectioned, Session, Submitted, Value,
 };
 use view::prelude::Query as Asks;
 use view::testing::TestAppContext;
@@ -430,7 +430,6 @@ fn account(number: u64) -> Option<identity::Account> {
 
 fn hosting(book: &Book) -> TestAppContext {
     let cx = TestAppContext::new();
-    let _ = cx.host().stream::<view::methods::FramingGiven>();
     let read = book.clone();
     cx.host()
         .handle::<Asks<approvals::Approvals>>(move |query| read.answer(query));
@@ -494,6 +493,15 @@ fn hosting(book: &Book) -> TestAppContext {
     cx
 }
 
+fn in_another_view(book: &Book) -> TestAppContext {
+    let cx = hosting(book);
+    cx.host().stream::<FramingGiven>().hold(Framing {
+        layout: FrameLayout::Flow,
+        ..Framing::default()
+    });
+    cx
+}
+
 fn sign_in(cx: &TestAppContext, account: u64) {
     cx.host().stream::<HostSession>().send(Session {
         account: Some(account),
@@ -509,7 +517,7 @@ fn opened(book: &Book, n: u64) -> TestAppContext {
 }
 
 fn opening(book: &Book, n: u64) -> TestAppContext {
-    let mut cx = hosting(book);
+    let mut cx = in_another_view(book);
     cx.open::<Requests>();
     sign_in(&cx, ORTHORY);
     cx.host().stream::<HostRoute>().send(n.to_string());
@@ -572,7 +580,7 @@ fn a_signer_sees_the_op_in_its_programs_words_and_the_verbs_approvals_offers() {
 
 #[test]
 fn a_request_waits_for_whom_it_asks_and_not_for_its_asker() {
-    let mut cx = hosting(&builds());
+    let mut cx = in_another_view(&builds());
     cx.open::<Requests>();
     sign_in(&cx, TECH);
     cx.host().stream::<HostRoute>().send("3".to_owned());
@@ -776,7 +784,7 @@ fn an_op_that_ran_without_its_record_is_told_so_and_only_the_record_goes_again()
 #[test]
 fn what_is_signed_is_on_the_screen_whole_with_the_program_it_runs_on() {
     let book = builds();
-    let mut cx = hosting(&book);
+    let mut cx = in_another_view(&book);
     cx.host().handle::<ProgramDescribe>(|_| {
         Ok(Some(Description {
             title: "Claim a node".into(),
@@ -821,7 +829,7 @@ fn what_is_signed_is_on_the_screen_whole_with_the_program_it_runs_on() {
 #[test]
 fn an_op_nothing_reads_shows_its_program_and_its_bytes() {
     let book = builds();
-    let mut cx = hosting(&book);
+    let mut cx = in_another_view(&book);
     cx.host().handle::<ProgramDescribe>(|_| Ok(None));
     cx.host().handle::<BlobSection>(|_| Ok(None));
     cx.open::<Requests>();
@@ -909,7 +917,7 @@ fn an_answered_request_wears_its_badge_and_offers_nothing() {
 #[test]
 fn a_refused_read_of_the_verbs_shows_the_refusal_not_an_empty_card() {
     let book = builds();
-    let mut cx = hosting(&book);
+    let mut cx = in_another_view(&book);
     let unavailable = "approvals is not answering";
     cx.host()
         .handle::<Asks<approvals::Approvals>>(move |query| match query {

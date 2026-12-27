@@ -92,8 +92,10 @@ The view names the request it shows to the app and names nothing on its lists
 request. It tells the app that no request is an item of its lists (`AnswerItem` with nothing), so one
 that was opened is no row on the Desk.
 
-Whether another view draws it, the host says as the view opens (`host.framing`). Until then the card
-stands alone, so an embed never draws the lists. They are read when a draw that stands on them finds
+Whether another view draws it, the host says as the view opens (`host.framing`). Until then nothing is
+drawn, so an embed never draws the lists. A card alone is as tall as what it shows: a frame gives a
+view that fills its body all the height the frame may have, blank below a short card and before it is
+read. In a pane the view fills it. The lists are read when a draw that stands on them finds
 none (`Requests::listed`), never for a card alone. A view opens before it is told which request it
 shows, so that its lists were drawn once says nothing: what counts is a draw that lacks them once the
 reader is known.

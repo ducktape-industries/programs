@@ -392,7 +392,7 @@ impl Requests {
         (self.opens).settle(linked, |view: &mut Self| Some(&mut view.opens), cx);
     }
 
-    pub(crate) fn in_its_card(&self, shown: AnyElement) -> AnyElement {
+    fn in_its_card(&self, shown: AnyElement) -> AnyElement {
         match self.titled {
             true => self.opens.shows("approvals-card-to-come", shown),
             false => shown,
@@ -507,28 +507,32 @@ impl Requests {
 
 impl Render for Requests {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(framed) = self.framed else {
+            return div().id("approvals-unframed").w_full().into_any_element();
+        };
         let theme = *cx.global::<Theme>();
         let ladder = &window.ladder();
-        let linked = matches!(self.screen, Screen::Linked(_));
-        let card_alone = linked && self.framed != Some(false);
+        let card_alone = framed & matches!(self.screen, Screen::Linked(_));
         let pops = !card_alone && self.visits.pops(1) && self.screen != Screen::Lists;
         let back = cx.listener(|view: &mut Requests, _: &BackEvent, _, cx| view.back(cx));
         let body = match card_alone {
-            true => ui::showing(self, ladder, &theme, cx),
+            true => self.in_its_card(ui::showing(self, ladder, &theme, cx)),
             false => ui::screen(self, ladder, &theme, cx),
         };
         let (place, said) = self.tells();
-        div()
-            .id("approvals")
+        let root = match card_alone {
+            true => div().w_full(),
+            false => div().size_full().bg(theme.background),
+        };
+        root.id("approvals")
             .relative()
-            .size_full()
             .flex()
             .flex_col()
-            .when(!card_alone, |root| root.bg(theme.background))
             .text_color(theme.foreground)
             .text_size(design::text::BODY)
             .when(pops, |root| root.on_back(back))
             .child(body)
             .child(self.told.tells(place, said, cx))
+            .into_any_element()
     }
 }

@@ -440,6 +440,10 @@ impl TestAppContext {
         let mut answers = std::collections::VecDeque::new();
         let mut opened: Option<(usize, Vec<String>)> = None;
         loop {
+            assert!(
+                !self.fills_its_body(),
+                "a root as tall as its body takes all the height a card may have, whatever it shows"
+            );
             let drawn = (super::shapes(self.root()), self.texts());
             match &opened {
                 Some(opened) => assert_eq!(&drawn, opened, "what stands below it moved again"),
@@ -458,6 +462,11 @@ impl TestAppContext {
             is_busy = self.tick(lands.into_iter().collect()).busy;
         }
         assert!(opened.is_some(), "it opens: {:?}", self.texts());
+    }
+    fn fills_its_body(&self) -> bool {
+        let style = self.root().style().and_then(|id| self.styles.get(id));
+        let whole: gpui::Length = gpui::relative(1.).into();
+        style.is_some_and(|style| style.size.height == Some(whole))
     }
     fn run(&mut self, mut events: Vec<Event>) {
         self.reports.clear();

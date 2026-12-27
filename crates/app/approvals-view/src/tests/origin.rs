@@ -7,7 +7,10 @@ use view::prelude::{Query as Asks, Role};
 use view::testing::TestAppContext;
 
 use super::titled::titled;
-use super::{Book, ORTHORY, archive, asked, hosting, one, opened, page, press, shows, sign_in};
+use super::{
+    Book, ORTHORY, archive, asked, hosting, in_another_view, one, opened, page, press, shows,
+    sign_in,
+};
 use crate::{Requests, words};
 
 const LAUNCH: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/launch/42";
@@ -64,7 +67,7 @@ fn a_request_says_where_it_came_from_and_one_press_opens_it() {
 #[test]
 fn a_request_for_a_vote_says_how_many_agreed_beside_where_it_came_from() {
     let book = Book::of(vec![archiving(3, "builds", WHY)]).came_from(3, VOTE);
-    let mut cx = hosting(&book);
+    let mut cx = in_another_view(&book);
     cx.host().handle::<BlobSection>(|_| {
         let schema = ::program::schema::interface::<::valset::Valset>();
         Ok(Some(Sectioned {
@@ -136,7 +139,7 @@ impl ::program::Program for NamesNothing {
 #[test]
 fn an_origin_its_own_program_names_nothing_of_keeps_its_owner_before_a_signer() {
     let book = Book::of(vec![archiving(3, "builds", WHY)]).came_from(3, OF_ANOTHER_OWNER);
-    let mut cx = hosting(&book);
+    let mut cx = in_another_view(&book);
     cx.host().handle::<BlobSection>(|_| {
         let schema = ::program::schema::interface::<NamesNothing>();
         Ok(Some(Sectioned {

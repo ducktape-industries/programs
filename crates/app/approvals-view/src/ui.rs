@@ -165,8 +165,7 @@ pub(crate) fn showing(
     let Some(card) = view.card.as_ref().map(Entity::get) else {
         return design::waiting("approvals-reading", words::READING, theme).into_any_element();
     };
-    let shown = as_it_was_read(view, &card, ladder, theme, cx);
-    view.in_its_card(shown)
+    as_it_was_read(view, &card, ladder, theme, cx)
 }
 
 fn as_it_was_read(

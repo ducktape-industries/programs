@@ -2432,7 +2432,8 @@ protocol before `Version::Bulk`, and answers the words a view says of that. `spe
 host refuse the next op as it does one whose press is spent. `answer_held::<Method>()` answers
 the asks `never` held, with the handler given since: a host slow to answer. `cx.opens_in_one_move(is_last_first)`
 lets every answer land by itself, the first asked first or the last, and fails where the view was drawn anew
-after it first said something: the test of a view in a link's card. A subscription nothing feeds
+after it first said something, or its root ever took the height of its body, which is all a card may have: the
+test of a view in a link's card. A subscription nothing feeds
 stays open; `stream::<Method>()` is its feed, and a feed nobody hears
 fails the test. What frames the view is the one a host says to every view that asks, so a view hears that it
 stands in a pane (`Framing::default()`) unless its test took that feed before it opened, to say something else
