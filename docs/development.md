@@ -250,18 +250,18 @@ rots unrun:
 | Workflow | When | What |
 |---|---|---|
 | `lint` | each head of a change, and the merge line | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), every word of a crate that speaks two languages in both (`tools/check-tongues.py`), the tests' runner (`tools/beside-test.py`), no test that names a hosted network's node, the `Cargo.lock` of `examples` and `fuzz` up to date, clippy over every crate, as its tests build it and as it ships, and view-wire's golden samples, so a variant appended with none is red here |
-| `gates`, `interfaces` | the merge line, once on each change's squash | every crate's tests, eight test programs at once (`tools/beside.py`); every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`); the self-improvement guide's own commands in an empty folder (`make guide-check`); every program's interface as committed |
+| `gates` | the merge line, once on each change's squash | every crate's tests, eight test programs at once (`tools/beside.py`), every program's interface as committed and view-wire's samples as main's build wrote them among them; every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`); the self-improvement guide's own commands in an empty folder (`make guide-check`) |
 | `vendored` | a push to main, one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
 | `reproducible` | a push to main, one run at a time, then the newest that waited | every artifact built twice to the same bytes (`make wasm-reproducible`) |
 
 A new check goes in one of them. One that takes seconds is a step of a job that builds, before the build, and
 no job of its own: a job asks for a place, and a check of seconds that asks for one waits behind builds of
-twenty minutes. A new job's `runs-on` is `["check"]`: all it leaves is pass or fail, so every
+twenty minutes. One that builds what another job builds already is a step of that job. A new job's `runs-on` is `["check"]`: all it leaves is pass or fail, so every
 build computer takes it, one with faulty memory included. A job a push to main starts, as those of `vendored`
 and `reproducible`, asks for `["after-landing"]` in its place: nobody waits for it, while every change in line
 waits for the `merge` machines below, so it goes to the others. A job whose output ships or is committed asks for
 `["pods"]` instead, and that computer never takes it. A job the merge line runs for minutes asks for
-`["merge"]` in place of `check`, as `gates` and `interfaces` do: every change behind a landing waits for its
+`["merge"]` in place of `check`, as those of `gates` do: every change behind a landing waits for its
 slowest job, and compute hands a run to the machine with the most places free, however fast that machine is. A
 network that hosts this repository rules the label `check` on the terms of the compute slots that take its
 checks (halo `terms`), `merge` on the slots of its fastest machines alone, and `after-landing` on slots that

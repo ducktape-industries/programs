@@ -40,8 +40,7 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   with `gates.toml` (every crate's tests; every program and view built and packed as the founding does,
   but with the fast profile, `make WASM_PROFILE=fast wasm-founding`; release bytes are built once where
   they ship, by a deploy's `make wasm-program`, which builds the programs it names and no other, and by each
-  release's pack) and `interfaces.toml#schema`,
-  each a required status, before it lands. That squash is the commit `main` then
+  release's pack), each a required status, before it lands. That squash is the commit `main` then
   holds, so a commit of `main` has passed them all. A push to `main` runs `vendored.toml` and
   `reproducible.toml`, one run of each at a time, which goes on to its end even when a newer push lands.
   Every job that builds runs cargo as `target-used cargo` and ends with `target-used sweep`, so its cache

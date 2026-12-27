@@ -1,7 +1,7 @@
 //! The wire's samples: every `Node`, style, `Event`, `WidgetCommand` and unit variant (`frame.bin`)
 //! and a request and reply through every method (`bodies.bin`, and `methods.bin` as a view built
 //! before `BODIES_LEVEL` reads them), written under `WIRE_GOLDEN_OUT` and
-//! held to main's under `WIRE_GOLDEN_BASE` (`interfaces.toml#schema`); `golden/schema.rs`: the shape.
+//! held to main's under `WIRE_GOLDEN_BASE` (`gates.toml#tests`); `golden/schema.rs`: the shape.
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::PathBuf;
