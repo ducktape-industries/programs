@@ -59,9 +59,10 @@ pub struct Town {
 impl View for Town {
     const NAME: &'static str = "Town";
     const GROUP: &'static str = "More";
-    const DESCRIPTION: &'static str = "A shared field. Walk with arrows or WASD.";
+    const DESCRIPTION: &'static str = "A shared field to walk in together.";
     const ICON: &'static str = "icons/map.svg";
     const TINT: Tint = Tint::Lime;
+    const SHORTCUTS: &'static [view::Shortcut] = phaser::SHORTCUTS;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Web,
@@ -95,7 +96,7 @@ impl Town {
         self.frames(window, cx);
         self.refresh_proximity(cx);
         self.offer();
-        self.present();
+        self.present(cx);
     }
     fn bump(epoch: &mut u64) {
         *epoch = epoch.checked_add(1).expect("Town generation exhausted");
@@ -226,7 +227,7 @@ impl Town {
         match result {
             Ok(send) => {
                 if c.ready() {
-                    self.runtime.status = "Arrow keys or WASD · click the field to walk".into();
+                    self.runtime.status = "Click the field to walk".into();
                 }
                 if let Some(send) = send {
                     self.dispatch(send, cx);

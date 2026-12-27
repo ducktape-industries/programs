@@ -16,10 +16,11 @@ impl Interactivity {
 
 impl Interactions {
     fn into_wire(
-        self: Box<Self>,
+        mut self: Box<Self>,
         identified: bool,
         lowering: &mut Lowering<'_>,
     ) -> Box<wire::Interactivity> {
+        let consumes_keys_at_rest = self.hears_its_shortcuts(lowering);
         if let Some(handle) = &self.scroll_handle
             && identified
         {
@@ -177,6 +178,7 @@ impl Interactions {
             ),
             consumes_keys: self.consumes_keys,
             consumes_own_keys: self.consumes_own_keys,
+            consumes_keys_at_rest,
             on_hover: self
                 .on_hover
                 .map(|listener| lowering.route(Kind::Hover, listener)),
@@ -201,6 +203,27 @@ impl Interactions {
                 .motion
                 .map(|motion| Box::new(motion.into_wire(lowering))),
         })
+    }
+}
+
+impl Interactions {
+    fn hears_its_shortcuts(&mut self, lowering: &Lowering<'_>) -> Vec<SharedString> {
+        let mut at_rest = Vec::new();
+        for heard in std::mem::take(&mut self.shortcuts) {
+            let keys = heard.shortcut.written(lowering.app_state());
+            let consumed = match (heard.hears, heard.shortcut.is_for_rest()) {
+                (Hears::Itself, _) => &mut self.consumes_own_keys,
+                (_, true) => &mut at_rest,
+                (_, false) => &mut self.consumes_keys,
+            };
+            consumed.extend(keys);
+            let listeners = match heard.hears {
+                Hears::First => &mut self.capture_key_down,
+                Hears::Within | Hears::Itself => &mut self.key_down,
+            };
+            listeners.push(heard.listener());
+        }
+        at_rest
     }
 }
 

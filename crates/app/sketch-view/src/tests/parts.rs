@@ -190,11 +190,13 @@ fn the_keys_the_zoom_buttons_name_zoom_the_paper() {
     cx.simulate_bounds("paper-bounds", (0., 0.), (800., 600.));
     cx.run_until_parked();
     cx.simulate_focus("paper");
+    cx.simulate_shortcut(crate::shortcuts::ZOOM_IN, &["i"]);
+    cx.simulate_shortcut(crate::shortcuts::ZOOM_OUT, &["ctrl-u"]);
     for (key, scale) in [
-        ("ctrl-=", "200%"),
-        ("ctrl--", "100%"),
-        ("ctrl--", "50%"),
-        ("shift-1", "100%"),
+        ("i", "200%"),
+        ("ctrl-u", "100%"),
+        ("ctrl-u", "50%"),
+        ("!", "100%"),
     ] {
         cx.simulate_key_down("paper", key);
         cx.run_until_parked();

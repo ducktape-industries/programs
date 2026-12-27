@@ -1,5 +1,6 @@
 //! The board fills the view and its controls float over it where tldraw keeps them. The same paper
 //! is framed in Pages and in a window; only the explicit inline editor takes input.
+use crate::shortcuts::{DUPLICATE, WHOLE, ZOOM_IN, ZOOM_OUT};
 use crate::{drawing::ink, gesture::TOOLS, *};
 use design::{Further, Nav, WidthClass, space, widths};
 use sketch_contract::Color;
@@ -55,7 +56,7 @@ impl Kit {
     fn switch(
         &self,
         id: &'static str,
-        name: &'static str,
+        name: &str,
         on: bool,
         cx: Cx,
         turn: impl Fn(&mut Sketches, Cx) + 'static,
@@ -63,7 +64,7 @@ impl Kit {
         let tap = cx.listener(move |v: &mut Sketches, pressed: &ClickEvent, w, cx| {
             v.presses(pressed, w, cx, &turn)
         });
-        design::button(id, name, &self.l, &self.t, tap)
+        design::button(id, name.to_owned(), &self.l, &self.t, tap)
             .checked(on)
             .small()
             .into_any_element()
@@ -157,7 +158,7 @@ impl Kit {
         if more {
             strip = strip.flex_wrap();
         }
-        for &(tool, icon, name, key) in TOOLS {
+        for &(tool, icon, shortcut) in TOOLS {
             let primary = matches!(
                 tool,
                 Tool::Select | Tool::Erase | Tool::Draw(Kind::Stroke | Kind::Arrow | Kind::Text)
@@ -172,11 +173,7 @@ impl Kit {
                 w.focus("paper");
                 cx.notify();
             });
-            let name = if key.is_empty() {
-                name.to_owned()
-            } else {
-                format!("{name} ({})", key.to_uppercase())
-            };
+            let name = shortcut.tip(shortcut.called(), cx);
             let button = design::icon_button(
                 format!("tool-{icon}"),
                 design::icon(icon, self.l.icon),
@@ -431,23 +428,26 @@ impl Sketches {
             .gap(space::XXS)
             .child(k.icon(
                 "undo-2",
-                "Undo (⌘Z)",
+                &cx.tip("Undo", "secondary-z"),
                 e.can_reverse(false),
                 cx,
                 |v, cx| v.reverse(false, cx),
             ))
             .child(k.icon(
                 "redo-2",
-                "Redo (⌘⇧Z)",
+                &cx.tip("Redo", "secondary-shift-z"),
                 e.can_reverse(true),
                 cx,
                 |v, cx| v.reverse(true, cx),
             ))
             .child(k.icon("trash", "Delete", has, cx, |v, cx| v.erase(cx)))
-            .child(k.icon("copy", "Duplicate (⌘D)", has, cx, |v, cx| {
-                v.copy();
-                v.paste(cx);
-            }))
+            .child(k.icon(
+                "copy",
+                &DUPLICATE.tip("Duplicate", cx),
+                has,
+                cx,
+                Self::duplicate,
+            ))
             .child(k.icon("ellipsis", "More", true, cx, |v, _| {
                 v.editor.panel = Panel::More
             }))
@@ -566,9 +566,13 @@ impl Sketches {
         }
         let zoom = k
             .island()
-            .child(k.icon("zoom-out", "Zoom out (⌘-)", true, cx, |v, _| {
-                v.editor.lens.zoom(0.5)
-            }))
+            .child(k.icon(
+                "zoom-out",
+                &ZOOM_OUT.tip("Zoom out", cx),
+                true,
+                cx,
+                |v, _| v.editor.lens.zoom(0.5),
+            ))
             .child(k.button(
                 "scale",
                 format!("{:.0}%", e.lens.camera.scale * 100.),
@@ -576,12 +580,18 @@ impl Sketches {
                 cx,
                 |v, _| v.editor.lens.zoom(v.editor.lens.camera.scale.recip()),
             ))
-            .child(k.icon("zoom-in", "Zoom in (⌘+)", true, cx, |v, _| {
-                v.editor.lens.zoom(2.)
-            }))
-            .child(k.icon("maximize", "Zoom to fit (⇧1)", true, cx, |v, _| {
-                v.editor.fit_to(None)
-            }));
+            .child(
+                k.icon("zoom-in", &ZOOM_IN.tip("Zoom in", cx), true, cx, |v, _| {
+                    v.editor.lens.zoom(2.)
+                }),
+            )
+            .child(k.icon(
+                "maximize",
+                &WHOLE.tip("Zoom to fit", cx),
+                true,
+                cx,
+                |v, _| v.editor.fit_to(None),
+            ));
         dock.child(
             div()
                 .relative()

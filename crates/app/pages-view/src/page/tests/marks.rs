@@ -73,7 +73,7 @@ fn a_mark_on_chosen_words_is_saved_with_nothing_typed_after_it() {
     assert_eq!(marks(&net), [(4, 7, Style::Strong)]);
     ada.clicks("pages-format-bold");
     assert_eq!(marks(&net), []);
-    ada.presses(LINE, "cmd-i");
+    ada.presses(LINE, "ctrl-i");
     assert_eq!(marks(&net), [(4, 7, Style::Emphasis)]);
 }
 
@@ -122,7 +122,7 @@ fn a_mark_is_lit_on_either_bar_while_all_the_words_chosen_have_it() {
         ada.chooses(LINE, 4..7);
         let is_on = |ada: &Desk| ada.cx.interactivity(bold).aria.toggled == Some(Toggled::True);
         assert!(!is_on(&ada), "{bold}");
-        ada.presses(LINE, "cmd-b");
+        ada.presses(LINE, "ctrl-b");
         assert!(is_on(&ada), "{bold}");
         ada.chooses(LINE, 4..10);
         assert!(!is_on(&ada), "{bold}: only some of them have it");
@@ -202,13 +202,13 @@ fn link_asks_where_the_words_lead_and_the_chip_over_one_changes_it_and_takes_it_
 fn escape_leaves_the_words_as_they_were_and_an_address_links_itself() {
     let (net, mut ada) = at_a_line("see https://a.b/c");
     ada.chooses(LINE, 0..3);
-    ada.presses(LINE, "cmd-k");
+    ada.presses(LINE, "ctrl-k");
     ada.addresses("vans.example");
     ada.keys_on_the_address("escape");
     assert!(ada.cx.find(FIELD).is_none());
     assert_eq!(marks(&net), []);
     ada.chooses(LINE, 4..17);
-    ada.presses(LINE, "cmd-k");
+    ada.presses(LINE, "ctrl-k");
     assert!(ada.cx.find(FIELD).is_none());
     assert_eq!(
         marks(&net),

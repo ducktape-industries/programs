@@ -5,6 +5,7 @@
 use super::code;
 use super::draft::{Draft, MentionChoice, matching_choices};
 use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place, pictured};
+use crate::shortcuts::MARKS;
 use crate::words;
 use conversations_contract::message::Attachment;
 use std::collections::BTreeMap;
@@ -390,11 +391,17 @@ pub(crate) fn editor<V: 'static>(
             }),
         );
     if editable {
+        let marks = MARKS.iter().flat_map(|(mark, _)| mark.claims(cx));
         area = area
-            .claims(draft.claims(choices, touch))
+            .claims(draft.claims(choices, touch).into_iter().chain(marks))
             .on_key(cx.listener(move |view, key: &KeyDownEvent, window, cx| {
                 let state = wire::keyboard::KeyState::from(&key.keystroke);
-                keyed(view, Event::Key(state, key.is_held), window, cx);
+                let mark = MARKS.iter().find(|(mark, _)| mark.is_claimed(&state, cx));
+                let event = match mark {
+                    Some((_, tag)) => Event::Action((*tag).to_owned()),
+                    None => Event::Key(state, key.is_held),
+                };
+                keyed(view, event, window, cx);
             }));
     }
     area.w_full().whitespace_normal()

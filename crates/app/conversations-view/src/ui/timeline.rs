@@ -9,7 +9,7 @@ use view::prelude::*;
 use crate::heard;
 use crate::listing::{Listing, Stands, day_opened, row_of};
 use crate::message::ChatMessage;
-use crate::shortcuts::{COPIES, TAKES_MORE, takes_to};
+use crate::shortcuts::{COPIES, DELETE, EDIT, TAKES_MORE, takes_to};
 use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
 use crate::ui::dropped::keeps_the_pointer;
@@ -325,20 +325,25 @@ pub(super) fn grid(
             cx.notify();
             return;
         }
-        let own = chat.own_message_under_keys(pane, active);
-        let shortcut = own.and_then(|own| Some((own.seq, own.mode_for(&event.keystroke)?)));
-        let menu = asked
-            .filter(|_| design::asks_for_menu(&event.keystroke))
-            .map(|seq| (seq, Mode::More));
-        let Some((seq, mode)) = shortcut.or(menu) else {
+        let Some(seq) = asked.filter(|_| design::asks_for_menu(&event.keystroke)) else {
             return;
         };
-        chat.open_menu(pane, seq, mode, Spot::Keys, window, cx);
+        chat.open_menu(pane, seq, Mode::More, Spot::Keys, window, cx);
         cx.notify();
     });
-    let shortcuts = chat.editing().is_none();
-    let grid = grid.when(shortcuts, |grid| {
-        grid.consumes_own_keys(crate::shortcuts::OwnMessage::every_key())
+    let own = |mode: Mode| {
+        cx.listener(move |chat, _: &KeyDownEvent, window, cx| {
+            let own = chat.own_message_under_keys(pane, active);
+            let Some(own) = own.filter(|own| own.offers(mode)) else {
+                return;
+            };
+            chat.open_menu(pane, own.seq, mode, Spot::Keys, window, cx);
+            cx.notify();
+        })
+    };
+    let grid = grid.when(chat.editing().is_none(), |grid| {
+        grid.on_own_shortcut(EDIT, own(Mode::Editing))
+            .on_own_shortcut(DELETE, own(Mode::Delete))
     });
     let copies = chat.takes(pane).then_some(COPIES);
     let grid = grid.consumes_own_keys(TAKES_MORE.into_iter().chain(copies));

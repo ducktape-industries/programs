@@ -1,12 +1,39 @@
 //! The keys a block's field or a table's cell hears instead of the engine, and what each asks of the
 //! page: Enter splits or goes a row down, Backspace at the start and Delete at the end join, Tab and
-//! Shift+Tab move a list's line in and out, ↑ ↓ at the first and last row go on, the chords mark,
-//! link, save, paste and copy, and the menu's own keys.
-use view::Modifiers;
+//! Shift+Tab move a list's line in and out, ↑ ↓ at the first and last row go on, paste and copy, and
+//! the menu's own keys. What marks, links, saves and comments is a shortcut, on the keys the person gave it.
 use view::wire::keyboard::{Key, KeyState, Named};
 use view::wire::{Edge, KeyClaim, Mark};
+use view::{App, Modifiers, Shortcut, Words};
 
 use crate::block::{Kind, Shape};
+
+pub(crate) const SHORTCUTS: &[Shortcut] = &[
+    Shortcut::FIND,
+    Shortcut::BOLD,
+    Shortcut::ITALIC,
+    Shortcut::CODE,
+    LINK,
+    COMMENT,
+    SAVE,
+];
+const LINK: Shortcut =
+    Shortcut::new("write/link", Words::new("Link", "링크"), &["secondary-k"]).while_typing();
+pub(crate) const COMMENT: Shortcut = Shortcut::new(
+    "comment",
+    Words::new("Comment", "댓글"),
+    &["secondary-shift-m"],
+);
+const SAVE: Shortcut =
+    Shortcut::new("write/save", Words::new("Save", "저장"), &["secondary-s"]).while_typing();
+const OF_THE_WORDS: [(Shortcut, Act); 6] = [
+    (Shortcut::BOLD, Act::Mark(Mark::Strong)),
+    (Shortcut::ITALIC, Act::Mark(Mark::Emphasis)),
+    (Shortcut::CODE, Act::Mark(Mark::Code)),
+    (LINK, Act::Link),
+    (COMMENT, Act::Comment),
+    (SAVE, Act::Save),
+];
 
 /// What a block's open menu takes of its keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,18 +94,16 @@ fn chord(key: &str) -> KeyClaim {
     }
 }
 
-fn comment() -> KeyClaim {
-    KeyClaim {
-        key: Key::Character("m".into()),
-        modifiers: Modifiers {
-            shift: true,
-            ..Modifiers::default()
-        },
-        command: true,
-    }
+pub(crate) fn shortcuts(cx: &App) -> Vec<KeyClaim> {
+    let claims = |(shortcut, _): (Shortcut, Act)| shortcut.claims(cx);
+    OF_THE_WORDS.into_iter().flat_map(claims).collect()
 }
 
-const OF_THE_BLOCK: [fn() -> KeyClaim; 2] = [comment, || bare(Named::Escape)];
+pub(crate) fn asked_by(key: &KeyState, cx: &App) -> Option<Act> {
+    let mut asked = OF_THE_WORDS.into_iter();
+    let asked = asked.find(|(shortcut, _)| shortcut.is_claimed(key, cx));
+    asked.map(|(_, act)| act)
+}
 
 fn past_the_words() -> [(Edge, KeyClaim); 2] {
     [
@@ -87,22 +112,21 @@ fn past_the_words() -> [(Edge, KeyClaim); 2] {
     ]
 }
 
-pub(crate) fn cell_claims() -> ([KeyClaim; 3], [(Edge, KeyClaim); 3]) {
-    let [comment, escape] = OF_THE_BLOCK.map(|claim| claim());
+pub(crate) fn cell_claims() -> ([KeyClaim; 2], [(Edge, KeyClaim); 3]) {
     let [above, below] = past_the_words();
     let back = (Edge::Start, bare(Named::Backspace));
-    ([comment, escape, bare(Named::Enter)], [above, below, back])
+    (
+        [bare(Named::Escape), bare(Named::Enter)],
+        [above, below, back],
+    )
 }
-
-const CHORDS: [&str; 7] = ["b", "i", "e", "k", "s", "v", "c"];
 
 pub(crate) fn claims(
     kind: &Kind,
     menu: MenuKeys,
     host_gives_up_tab: bool,
 ) -> (Vec<KeyClaim>, Vec<(Edge, KeyClaim)>) {
-    let mut anywhere: Vec<KeyClaim> = CHORDS.iter().map(|key| chord(key)).collect();
-    anywhere.extend(OF_THE_BLOCK.map(|claim| claim()));
+    let mut anywhere = vec![chord("v"), chord("c"), bare(Named::Escape)];
     let code = matches!(kind, Kind::Code { .. } | Kind::Raw);
     if !code {
         anywhere.push(bare(Named::Enter));
@@ -137,14 +161,8 @@ pub(crate) fn act(key: &KeyState, menu: MenuKeys) -> Option<Act> {
             return None;
         };
         return match character.to_ascii_lowercase().as_str() {
-            "b" => Some(Act::Mark(Mark::Strong)),
-            "i" => Some(Act::Mark(Mark::Emphasis)),
-            "e" => Some(Act::Mark(Mark::Code)),
-            "k" => Some(Act::Link),
-            "s" => Some(Act::Save),
             "v" => Some(Act::Paste),
             "c" => Some(Act::Copy),
-            "m" if key.modifiers.shift => Some(Act::Comment),
             _ => None,
         };
     }
@@ -215,7 +233,6 @@ mod tests {
         assert_eq!(act(&state("down"), Choosing), Some(Act::MenuDown));
         assert_eq!(act(&state("escape"), Choosing), Some(Act::MenuClose));
         assert_eq!(act(&state("escape"), Shut), Some(Act::Escape));
-        assert_eq!(act(&state("cmd-b"), Shut), Some(Act::Mark(Mark::Strong)));
         assert_eq!(act(&state("shift-enter"), Shut), None);
         assert_eq!(act(&state("tab"), Shut), Some(Act::Indent));
         assert_eq!(act(&state("shift-tab"), Shut), Some(Act::Outdent));

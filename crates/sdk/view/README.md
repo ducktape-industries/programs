@@ -1502,6 +1502,41 @@ key store), and another network starts the view from `new`. So what must outlive
 fold, a way picked, a size set) goes in the store, read in `attach` and written as it changes
 (Keeping things on the device).
 
+### The person's shortcuts
+
+A key that does something of the view's own is a `Shortcut`, a const named once and listed in
+`View::SHORTCUTS`. The app's page of shortcuts then shows it under the view's name, and the person gives it
+another key or none there, with no word of the view in the app:
+
+```rust
+const PEN: Shortcut = Shortcut::new("tool/pen", Words::new("Pen", "펜"), &["d"]).while_not_typing();
+impl View for Board {
+    const SHORTCUTS: &'static [Shortcut] = &[Shortcut::BOLD, PEN];
+}
+```
+
+- `Shortcut::BOLD`, `ITALIC`, `CODE` and `FIND` are what every view does alike: one choice holds in all of
+  them, and their words and keys are the wire's.
+- Its name is a `Words`: the app says it in its reader's language, also for a view that speaks English
+  alone. Its id is kept for good: the person's choice is filed under it.
+- A key that types (a bare letter, or one with Shift alone) needs `while_not_typing()`, or the build fails;
+  `while_typing()` is for what acts on the words being written. Two that are never heard together, as one
+  in a picture's viewer and one in a list, say so with `in_part(..)`, and may then have one key.
+  `on_a_mac(..)` gives it other keys on a Mac.
+- A symbol is written as it is typed, with no Shift (`"!"`, `"secondary-("`): that is how each platform hands
+  it on.
+- `.on_shortcut(PEN, listener)` hears it anywhere in the element, `.on_own_shortcut(..)` while the element
+  holds the keyboard itself, and `.capture_shortcut(..)` ahead of all that is inside it, as a find is. Each
+  takes the keys in force and stops them there, so never write a key in `consumes_keys` or compare one by
+  hand. A field claims `PEN.claims(cx)` and asks `is_claimed`; a listener of your own asks `is_pressed`, and
+  what a key held down does ends by `is_let_go`.
+- What the view says of a key is read from it too: `PEN.tip("Pen", cx)` is "Pen (D)", or "Pen" while it has
+  none, and `PEN.said(cx)` the key alone. `cx.tip("Undo", "secondary-z")` writes a key that stays as it is.
+- Moving, opening and leaving (the arrows, Enter, Space, Escape, Tab, Home, End), and copying, pasting and
+  undoing, are the same everywhere and are no shortcuts of the view's: hear them by `on_key_down`.
+- An app before level 112 lists none of it and tells no keys, and each shortcut is heard by the keys it
+  came with. A test gives one another key with `cx.simulate_shortcut(PEN, &["p"])`.
+
 ### What a person wrote
 
 An edit the chain has not answered belongs to what it edits, never to what is on screen. Another
@@ -1608,7 +1643,7 @@ again whole, with nothing `cx.memo` or a child kept.
 - **A sentence cannot lose its Korean unseen.** Whatever takes words takes a bare string, so no type refuses one.
   `tools/check-tongues.py` does, on every change (`lint`): in a crate that speaks both languages, a string of
   words outside a pair is red, by file and line. It passes over what no reader sees: a test, a panic, a log (`log_..`,
-  `.._logged`) and the manifest. It takes a lone small word for an id, and does not read a crate that pairs nothing yet; the view's own test finds those on a frame: `cx.simulate_locale(&["ko-KR"])`, then
+  `.._logged`) and the manifest. It takes a lone small word for an id, and does not read a view whose `SPEAKS` says English alone (its shortcuts are named in both all the same, for the app's own page), nor a crate without a view that pairs nothing yet; the view's own test finds those on a frame: `cx.simulate_locale(&["ko-KR"])`, then
   `cx.left_in_english(&[..])` is every text and name the frame still says in Latin letters beside those given,
   the test's own names, and it is empty (`crates/app/sidebar-view/src/tests/korean.rs`).
 
@@ -2086,7 +2121,8 @@ before its own Notifications and Settings, hands the picked place's route to the
 `host.route`, and lights the cell whose route the view's `host.showing` names; a view naming none
 leaves the dock the app's own. The validators' program's view names one whose route is `settings`: the
 network's settings, which a press in the app's own Settings opens there; route and icon with no space or comma, the label one line with no
-comma, or the build fails); the line list is
+comma, or the build fails); then `SHORTCUTS`, one JSON list or empty for none
+(`manifest::shortcuts`, since level 112: "The person's shortcuts" above); the line list is
 `manifest::LINES`, part of `schema.txt`).
 
 `export_view!(View, dress)` exports a view that several crates draw differently: `dress` is a

@@ -70,6 +70,7 @@ impl View for Forge {
     const ICON: &'static str = "icons/hammer.svg";
     const TINT: Tint = Tint::Orange;
     const TAKES: &'static [&'static str] = &["ducktape-industries/forge/change"];
+    const SHORTCUTS: &'static [view::Shortcut] = editor::SHORTCUTS;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Op,

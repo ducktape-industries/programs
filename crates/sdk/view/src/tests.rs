@@ -699,6 +699,8 @@ mod until_read;
 #[test]
 fn the_manifest_bytes_are_what_the_view_trait_says() {
     use wire::methods::Capability;
+    const PEN: crate::Shortcut =
+        crate::Shortcut::new("pen", crate::Words::new("Pen", "펜"), &["d"]).while_not_typing();
     #[derive(Default, Serialize, Deserialize)]
     struct App;
     impl View for App {
@@ -721,6 +723,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
             icon: "icons/house.svg",
             name: "Desk",
         }];
+        const SHORTCUTS: &'static [crate::Shortcut] = &[crate::Shortcut::BOLD, PEN];
         fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
             App
         }
@@ -734,8 +737,9 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\ndesk icons/house.svg Desk,\n",
-            wire::WIRE_LEVEL
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\ndesk icons/house.svg Desk,\n{}\n",
+            wire::WIRE_LEVEL,
+            r#"[{"act":"bold"},{"id":"pen","name":[["en","Pen"],["ko","펜"]],"keys":["d"],"typing":false}]"#
         )
     );
     let manifest = wire::manifest::Manifest::parse(std::str::from_utf8(&bytes).unwrap()).unwrap();
@@ -822,6 +826,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         takes: &[],
         doorless: false,
         places: &[],
+        shortcuts: &[],
     }
 }
 

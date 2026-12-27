@@ -1,9 +1,10 @@
 //! A gesture has one owner until release or cancellation; commits carry its starting revision.
 use crate::scene::{Camera, Scene, Selection, between, minus};
+use crate::shortcuts;
 use borsh::{BorshDeserialize, BorshSerialize};
 use sketch_contract::{Action, Area, End, Field, Guard, Kind, Point, Value};
 use std::collections::BTreeMap;
-use view::CursorStyle;
+use view::{CursorStyle, Shortcut};
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
@@ -14,18 +15,18 @@ pub enum Tool {
     Erase,
 }
 
-pub const TOOLS: &[(Tool, &str, &str, &str)] = &[
-    (Tool::Select, "mouse-pointer-2", "Select", "v"),
-    (Tool::Hand, "hand", "Hand", "h"),
-    (Tool::Draw(Kind::Stroke), "pencil", "Draw", "d"),
-    (Tool::Erase, "eraser", "Eraser", "e"),
-    (Tool::Draw(Kind::Arrow), "arrow-up-right", "Arrow", "a"),
-    (Tool::Draw(Kind::Text), "type", "Text", "t"),
-    (Tool::Draw(Kind::Note), "sticky-note", "Note", "n"),
-    (Tool::Draw(Kind::Rectangle), "square", "Rectangle", "r"),
-    (Tool::Draw(Kind::Ellipse), "circle", "Ellipse", "o"),
-    (Tool::Draw(Kind::Diamond), "diamond", "Diamond", ""),
-    (Tool::Draw(Kind::Line), "minus", "Line", "l"),
+pub const TOOLS: &[(Tool, &str, Shortcut)] = &[
+    (Tool::Select, "mouse-pointer-2", shortcuts::SELECT),
+    (Tool::Hand, "hand", shortcuts::HAND),
+    (Tool::Draw(Kind::Stroke), "pencil", shortcuts::DRAW),
+    (Tool::Erase, "eraser", shortcuts::ERASER),
+    (Tool::Draw(Kind::Arrow), "arrow-up-right", shortcuts::ARROW),
+    (Tool::Draw(Kind::Text), "type", shortcuts::TEXT),
+    (Tool::Draw(Kind::Note), "sticky-note", shortcuts::NOTE),
+    (Tool::Draw(Kind::Rectangle), "square", shortcuts::RECTANGLE),
+    (Tool::Draw(Kind::Ellipse), "circle", shortcuts::ELLIPSE),
+    (Tool::Draw(Kind::Diamond), "diamond", shortcuts::DIAMOND),
+    (Tool::Draw(Kind::Line), "minus", shortcuts::LINE),
 ];
 
 pub fn turned(area: Area, from: i32, start: Point, at: Point) -> i32 {

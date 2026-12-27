@@ -154,7 +154,8 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(act) = crate::keys::act(key, self.menu_keys(id)) else {
+        let asked = crate::keys::asked_by(key, cx);
+        let Some(act) = asked.or_else(|| crate::keys::act(key, self.menu_keys(id))) else {
             return;
         };
         self.act(id, act, window, cx);
@@ -293,7 +294,8 @@ impl Pages {
         cx: &mut Context<Self>,
     ) {
         use crate::keys::{Act, MenuKeys};
-        match crate::keys::act(key, MenuKeys::Shut) {
+        let asked = crate::keys::asked_by(key, cx);
+        match asked.or_else(|| crate::keys::act(key, MenuKeys::Shut)) {
             Some(act @ (Act::Up | Act::Down)) => {
                 self.step_words(cell, act == Act::Down, window, cx)
             }

@@ -249,7 +249,7 @@ fn keys_look_closer_and_the_picture_follows_your_pointer() {
         line.cx.simulate_key_down(LAYER, key);
         line.cx.run_until_parked();
     };
-    press(&mut line, "shift-=");
+    press(&mut line, "=");
     assert_eq!(times(&line), 2.);
     assert!(super::heard::is_told(&line, "Zoom 200%"));
     press(&mut line, "ctrl-=");

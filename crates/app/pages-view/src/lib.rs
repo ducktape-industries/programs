@@ -303,6 +303,7 @@ impl View for Pages {
     const ICON: &'static str = "icons/file-text.svg";
     const TINT: Tint = Tint::Amber;
     const CREATES: &'static [&'static str] = &[PAGE];
+    const SHORTCUTS: &'static [view::Shortcut] = keys::SHORTCUTS;
     const TAKES: &'static [&'static str] = &["ducktape-industries/pages/page"];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,

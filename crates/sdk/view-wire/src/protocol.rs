@@ -292,9 +292,13 @@ pub enum Event {
         handler: u32,
         url: String,
     },
-    /// The host's keyboard reads `secondary` as ⌘ (`command`, a Mac's) or as Ctrl: a device fact like `Pointer`, told ahead of the first tick, so a view reads a key as the host reads its `consumes_keys`.
+    /// The host's keyboard reads `secondary` as ⌘ (`command`, a Mac's) or as Ctrl: a device fact like `Pointer`, told ahead of the first tick, so a view reads a key as the host reads its `consumes_keys`. `mac` where people read its keys as a Mac's, which a browser on one is though it hands ⌘ on as Ctrl. `shortcuts` are the keys in force of every shortcut its manifest says, told again as they change.
     Keys {
         command: bool,
+        #[serde(default)]
+        shortcuts: Vec<crate::shortcuts::Keyed>,
+        #[serde(default)]
+        mac: bool,
     },
     /// The view drawn in the [`Node::Embed`] whose `on_ask` is `handler` asked `kind` with `body`: an ask (`host.frame_ask`) the embedder answers by `ask` with `host.frame_answer`, or a notice (`host.frame_tell`, no `ask`) it answers nothing.
     FrameAsked {

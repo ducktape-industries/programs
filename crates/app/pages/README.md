@@ -114,7 +114,7 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   would go into its name, which nobody sees (`Doc::picture_beside`).
 - **Escape chooses the block** the words are in. ↑ and ↓ then choose any block, those with no words
   among them (a picture, a divider, an embed), Shift takes more, Ctrl or ⌘ with Shift moves what is
-  chosen, Delete takes it off, Ctrl or ⌘ with C copies it, with Shift and M comments on it, and Enter
+  chosen, Delete takes it off, Ctrl or ⌘ with C copies it, the comment shortcut comments on it, and Enter
   writes in it again, or opens what an embed shows. Each of several says how many are chosen. An open
   embed's grip does the same for a hand alone, so it is no stop, and says it is dragged.
 - **A drag chooses the same stretch** (`Doc::stretch`), as does a press with Shift: every block drawn

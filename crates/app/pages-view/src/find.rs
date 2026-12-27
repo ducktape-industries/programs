@@ -2,8 +2,7 @@
 //! and cells are, laid in page order and seen again as the doc's edits move them, and where landing
 //! on one scrolls and closing focuses.
 use view::Window;
-use view::find::{Find, Found, Step, asks_to_find};
-use view::prelude::*;
+use view::find::{Find, Found, Step};
 use view::wire::TextRange;
 
 use crate::block::Shape;
@@ -64,13 +63,6 @@ fn lay(find: &mut PageFind, doc: &Doc) {
 }
 
 impl Pages {
-    pub(crate) fn find_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: Cx) {
-        let opens = asks_to_find(window, &event.keystroke) & self.doc.is_some();
-        if opens {
-            self.find_open(window, cx);
-        }
-    }
-
     pub(crate) fn find_open(&mut self, window: &mut Window, cx: Cx) {
         self.open_page.find.get_or_insert_with(PageFind::default);
         self.focus_off(FIELD, window);

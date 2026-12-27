@@ -12,9 +12,9 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-# Reads the manifest custom section out of a built view: host-only, so the
-# views skip `wasmparser` entirely.
-manifest = ["dep:wasmparser"]
+# Reads the manifest custom section out of a built view, and its shortcuts'
+# line, which is JSON: host-only, so the views skip both parsers entirely.
+manifest = ["dep:wasmparser", "dep:serde_json"]
 # Derives borsh's schema on every method type, for the golden's
 # `schema.txt`: the tests turn it on, nothing built for a view does.
 schema = ["borsh/unstable__schema", "error/schema", "describe/schema"]

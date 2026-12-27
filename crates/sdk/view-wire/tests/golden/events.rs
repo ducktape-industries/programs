@@ -1,5 +1,6 @@
 //! Every `Event` variant at least once, and the `Frame` around the tree.
 use super::*;
+use view_wire::shortcuts::{Act, Keyed, Which};
 
 pub fn every_event() -> Vec<Event> {
     let modifiers = gpui::Modifiers::default();
@@ -149,6 +150,7 @@ pub fn every_event() -> Vec<Event> {
                 prefer_character_input: false,
                 at_micros: 1_000,
                 inside: true,
+                typing: true,
             },
         },
         Event::KeyUp {
@@ -464,7 +466,20 @@ pub fn every_event() -> Vec<Event> {
             handler: 23,
             url: "https://example.org/new".into(),
         },
-        Event::Keys { command: true },
+        Event::Keys {
+            command: true,
+            shortcuts: vec![
+                Keyed {
+                    which: Which::Act(Act::Find),
+                    keys: vec!["cmd-f".into()],
+                },
+                Keyed {
+                    which: Which::Own("tool/pen".into()),
+                    keys: Vec::new(),
+                },
+            ],
+            mac: true,
+        },
         Event::FrameAsked {
             handler: 24,
             ask: Some(5),

@@ -4,6 +4,8 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
 use crate::methods::Capability;
+#[cfg(feature = "manifest")]
+use crate::shortcuts::{Act, Declared};
 
 pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 
@@ -11,7 +13,7 @@ pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved shows there like any other shape. `targets`, `hosts`, `stills` and `acts`
 /// are places nothing is written in or read from any more: views built earlier wrote there.
-pub const LINES: [&str; 22] = [
+pub const LINES: [&str; 23] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -34,6 +36,7 @@ pub const LINES: [&str; 22] = [
     "acts",
     "doorless",
     "places",
+    "shortcuts",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -229,6 +232,59 @@ const fn is_place_word(word: &str) -> bool {
     !bytes.is_empty() && !has_control(word)
 }
 
+#[cfg(feature = "manifest")]
+pub fn shortcuts(text: &str) -> Vec<Declared> {
+    let line = text.split('\n').nth(22).unwrap_or_default();
+    let said: Vec<serde_json::Value> = serde_json::from_str(line).unwrap_or_default();
+    let mut read: Vec<Declared> = Vec::with_capacity(said.len());
+    for shortcut in said {
+        let shortcut = serde_json::from_value(shortcut).ok().and_then(declared);
+        let new = shortcut.filter(|new| read.iter().all(|one| one.which != new.which));
+        read.extend(new);
+    }
+    read
+}
+
+#[cfg(feature = "manifest")]
+#[derive(Deserialize)]
+struct Said {
+    act: Option<String>,
+    id: Option<String>,
+    #[serde(default)]
+    name: Vec<(String, String)>,
+    part: Option<String>,
+    #[serde(default)]
+    keys: Vec<String>,
+    mac: Option<Vec<String>>,
+    typing: Option<bool>,
+}
+
+#[cfg(feature = "manifest")]
+fn declared(said: Said) -> Option<Declared> {
+    use crate::shortcuts::{Which, is_held_with_another, is_id, is_one_line, read};
+    if let Some(act) = said.act {
+        return Act::parse(&act).map(Declared::of_act);
+    }
+    let id = said.id.filter(|id| is_id(id))?;
+    let is_heard_at_rest = said.typing == Some(false);
+    let is_key = |key: &String| {
+        let types = !is_held_with_another(key);
+        read(key, false).is_some() & (is_heard_at_rest | !types)
+    };
+    let mut every_key = said.keys.iter().chain(said.mac.iter().flatten());
+    let mut names = said.name.iter();
+    let is_named = !said.name.is_empty() & names.all(|(_, name)| is_one_line(name));
+    let is_read = is_named & every_key.all(is_key);
+    is_read.then_some(Declared {
+        which: Which::Own(id),
+        names: said.name,
+        part: said.part,
+        keys: said.keys,
+        mac: said.mac,
+        typing: said.typing,
+    })
+}
+
 pub fn creates(text: &str) -> Vec<String> {
     let listed = text
         .split('\n')
@@ -358,7 +414,7 @@ pub const fn is_icon(icon: &str) -> bool {
     icon.is_empty() || (crate::safe_asset_path(icon) && !has_control(icon))
 }
 
-const fn has_control(text: &str) -> bool {
+pub(crate) const fn has_control(text: &str) -> bool {
     let bytes = text.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -436,6 +492,13 @@ pub fn read_doorless(bytes: &[u8]) -> bool {
 #[cfg(feature = "manifest")]
 pub fn read_places(bytes: &[u8]) -> Vec<Place> {
     manifest_section_text(bytes).map(places).unwrap_or_default()
+}
+
+#[cfg(feature = "manifest")]
+pub fn read_shortcuts(bytes: &[u8]) -> Vec<Declared> {
+    manifest_section_text(bytes)
+        .map(shortcuts)
+        .unwrap_or_default()
 }
 
 #[cfg(feature = "manifest")]
@@ -623,6 +686,41 @@ mod tests {
         ]
         .concat();
         assert!(read_manifest(&alone).is_none());
+    }
+
+    #[cfg(feature = "manifest")]
+    #[test]
+    fn a_shortcut_that_does_not_read_is_left_out_alone() {
+        use crate::shortcuts::Which;
+        let read = |line: &str| shortcuts(&format!("{}{line}\n", "\n".repeat(22)));
+        let every = read(concat!(
+            r#"[{"act":"bold"},{"act":"dance"},7,"#,
+            r#"{"id":"pen","name":[["en","Pen, \"fine\""],["ko","펜"]],"part":"paper","keys":["d",","],"typing":false,"later":1},"#,
+            r#"{"id":"pen","name":[["en","Again"]],"keys":["secondary-p"]},"#,
+            r#"{"id":"Loud","name":[["en","Loud"]]},{"id":"nameless","keys":["secondary-p"]},"#,
+            r#"{"id":"types","name":[["en","Types"]],"keys":["t"]},"#,
+            r#"{"id":"lines","name":[["en","Two\nlines"]],"keys":["secondary-l"]},"#,
+            r#"{"id":"close","name":[["en","Close"]],"mac":["secondary-["]}]"#,
+        ));
+        let which: Vec<Which> = every.iter().map(|one| one.which.clone()).collect();
+        let own = |id: &str| Which::Own(id.to_owned());
+        assert_eq!(which, [Which::Act(Act::Bold), own("pen"), own("close")]);
+        assert_eq!(every[0], Declared::of_act(Act::Bold));
+        let pen = &every[1];
+        assert_eq!(
+            (pen.name(&[]), &*pen.keys),
+            ("Pen, \"fine\"", &["d".to_owned(), ",".to_owned()][..])
+        );
+        assert_eq!(
+            (pen.part.as_deref(), pen.typing),
+            (Some("paper"), Some(false))
+        );
+        assert_eq!(every[2].comes_with(false), []);
+        assert_eq!(every[2].comes_with(true).len(), 1);
+        for none in ["", "[", "{}", "null"] {
+            assert_eq!(read(none), [], "{none:?}");
+        }
+        assert_eq!(shortcuts("ducktape.view.manifest\nSized\n"), []);
     }
 
     #[test]

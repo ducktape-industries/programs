@@ -16,6 +16,7 @@ use super::*;
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Units {
+    act: Vec<view_wire::shortcuts::Act>,
     action: Vec<Action>,
     align_content: Vec<gpui::AlignContent>,
     align_items: Vec<gpui::AlignItems>,

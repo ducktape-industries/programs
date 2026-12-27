@@ -164,12 +164,9 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
             cx.notify();
         }
     });
-    let find = cx.listener(|chat, event: &KeyDownEvent, window, cx| {
-        let opens = view::find::asks_to_find(window, &event.keystroke) && chat.room.is_some();
-        if opens {
-            chat.find_open(window);
-            cx.notify();
-        }
+    let find = cx.listener(|chat, _: &KeyDownEvent, window, cx| {
+        chat.find_open(window);
+        cx.notify();
     });
     let press = cx.listener(|chat, event: &MouseDownEvent, _window, cx| {
         let presses_elsewhere = !event.modifiers.shift && !chat.pointer_on_chosen();
@@ -192,7 +189,9 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
         .role(Role::Group)
         .aria_label(words::CHAT)
         .on_key_down(escape)
-        .capture_key_down(find)
+        .when(chat.room.is_some(), |screen| {
+            screen.capture_shortcut(view::Shortcut::FIND, find)
+        })
         .when(chat.holds(), |screen| screen.consumes_keys(["escape"]))
         .on_any_mouse_down(press)
         // until the host hands a session, the panes draw their placeholders

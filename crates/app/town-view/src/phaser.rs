@@ -4,6 +4,52 @@ use crate::{Town, navigation::Talk, village::Key, village_ui::Resident};
 use serde::{Deserialize, Serialize};
 use town_contract::Facing;
 use view::prelude::*;
+use view::{Keystroke, Shortcut, Words};
+
+pub(crate) const SHORTCUTS: &[Shortcut] =
+    &[HEARD[0].1, HEARD[1].1, HEARD[2].1, HEARD[3].1, HEARD[4].1];
+const HEARD: [(&str, Shortcut); 5] = [
+    (
+        "up",
+        walk("walk/up", Words::new("Walk up", "위로 걷기"), &["w", "up"]),
+    ),
+    (
+        "left",
+        walk(
+            "walk/left",
+            Words::new("Walk left", "왼쪽으로 걷기"),
+            &["a", "left"],
+        ),
+    ),
+    (
+        "down",
+        walk(
+            "walk/down",
+            Words::new("Walk down", "아래로 걷기"),
+            &["s", "down"],
+        ),
+    ),
+    (
+        "right",
+        walk(
+            "walk/right",
+            Words::new("Walk right", "오른쪽으로 걷기"),
+            &["d", "right"],
+        ),
+    ),
+    (
+        "talk",
+        walk(
+            "talk",
+            Words::new("Talk to the agent here", "앞의 에이전트와 이야기하기"),
+            &["e"],
+        ),
+    ),
+];
+
+const fn walk(id: &'static str, name: Words, keys: &'static [&'static str]) -> Shortcut {
+    Shortcut::new(id, name, keys).while_not_typing()
+}
 
 pub(crate) const SOCKET: &str = "wss://town.ducktape.invalid/presentation/v1";
 // Before wire 26 a socket event decodes with Some(0), not a usable input clock.
@@ -56,10 +102,7 @@ fn parse(text: &str) -> Option<Input> {
         .flatten()
 }
 fn walk_key(key: &str) -> bool {
-    matches!(
-        key,
-        "up" | "down" | "left" | "right" | "w" | "a" | "s" | "d"
-    )
+    matches!(key, "up" | "down" | "left" | "right")
 }
 
 #[derive(Serialize)]
@@ -90,6 +133,32 @@ struct Dialogue {
     choices: Vec<Choice>,
 }
 #[derive(Serialize)]
+struct Heard {
+    does: &'static str,
+    keys: Vec<Press>,
+}
+#[derive(Serialize)]
+struct Press {
+    key: String,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+    meta: bool,
+    said: String,
+}
+impl Press {
+    fn of(pressed: Keystroke, cx: &App) -> Self {
+        Self {
+            said: cx.key_said(&pressed),
+            key: pressed.key,
+            ctrl: pressed.modifiers.control,
+            alt: pressed.modifiers.alt,
+            shift: pressed.modifiers.shift,
+            meta: pressed.modifiers.platform,
+        }
+    }
+}
+#[derive(Serialize)]
 struct Scene {
     kind: &'static str,
     version: u8,
@@ -103,6 +172,7 @@ struct Scene {
     players: Vec<Actor>,
     residents: Vec<Figure>,
     dialogue: Option<Dialogue>,
+    keys: Vec<Heard>,
 }
 
 impl Town {
@@ -184,7 +254,7 @@ impl Town {
     }
 
     // Opens the page where it is held, and tells an open one the scene once it reads otherwise.
-    pub(crate) fn present(&mut self) {
+    pub(crate) fn present(&mut self, cx: &App) {
         let url = (self.runtime.stay.page).url(&self.runtime.session.chain_id);
         let bridge = &mut self.runtime.phaser;
         if let Ok(url) = url
@@ -201,7 +271,7 @@ impl Town {
         let Some(socket) = bridge.socket.filter(|_| bridge.ready) else {
             return;
         };
-        let text = serde_json::to_string(&self.phaser_scene()).expect("finite model positions");
+        let text = serde_json::to_string(&self.phaser_scene(cx)).expect("finite model positions");
         let bridge = &mut self.runtime.phaser;
         if text != bridge.sent {
             bridge.handle.send(socket, text.clone());
@@ -209,7 +279,7 @@ impl Town {
         }
     }
 
-    fn phaser_scene(&self) -> Scene {
+    fn phaser_scene(&self, cx: &App) -> Scene {
         let residents = self.painted().map(|r| Figure {
             id: match &r.key {
                 Key::Agent(a) => a.to_string(),
@@ -235,6 +305,12 @@ impl Town {
                     })
                     .collect(),
             }
+        });
+        let heard = HEARD.iter().map(|(does, shortcut)| Heard {
+            does,
+            keys: (shortcut.keys(cx).into_iter())
+                .map(|key| Press::of(key, cx))
+                .collect(),
         });
         Scene {
             kind: "scene",
@@ -273,6 +349,7 @@ impl Town {
                 .collect(),
             residents: residents.collect(),
             dialogue,
+            keys: heard.collect(),
         }
     }
     fn phaser_socket(&mut self, message: &PageSocket, window: &mut Window, cx: &mut Context<Self>) {
@@ -461,8 +538,8 @@ pub(crate) mod tests {
     fn proximity_not_roster_order_picks_who_answers_and_a_stale_choice_dies() {
         let (mut cx, town) = joined(26);
         crate::tests::residents_at(&mut cx, &town, &[(21, 960, 900), (42, 960, 700)]);
-        cx.update(&town, |town, _, _| {
-            let scene = town.phaser_scene();
+        cx.update(&town, |town, _, cx| {
+            let scene = town.phaser_scene(cx);
             let ids: Vec<_> = scene.residents.iter().map(|r| r.id.as_str()).collect();
             assert_eq!(ids, ["21", "42"], "every resident is painted");
             assert_eq!(scene.dialogue.unwrap().name, "agent · #42");
@@ -545,8 +622,8 @@ pub(crate) mod tests {
         cx.run_until_parked();
         assert!(cx.find("town-title").is_some());
         crate::tests::residents_at(&mut cx, &town, &[(17, 960, 700)]);
-        cx.update(&town, |town, _, _| {
-            let scene = town.phaser_scene();
+        cx.update(&town, |town, _, cx| {
+            let scene = town.phaser_scene(cx);
             assert!(scene.ready && scene.touch);
             assert!(scene.dialogue.is_some());
         });
@@ -593,8 +670,8 @@ pub(crate) mod tests {
             0,
         );
         assert_eq!(cx.host().requests::<SessionSendInput>(), before);
-        cx.update(&town, |town, _, _| {
-            let scene = town.phaser_scene();
+        cx.update(&town, |town, _, cx| {
+            let scene = town.phaser_scene(cx);
             assert!(!scene.ready);
             assert!(scene.status.contains("wire 26 required"));
         });
@@ -669,11 +746,32 @@ pub(crate) mod tests {
     }
     #[test]
     fn projection_does_not_make_up_players_or_residents() {
-        let town = Town::default();
-        let scene = town.phaser_scene();
-        assert!(!scene.ready);
-        assert!(scene.players.is_empty());
-        assert!(scene.residents.is_empty());
-        assert!(scene.dialogue.is_none());
+        let mut cx = TestAppContext::new();
+        let town = cx.open::<Town>();
+        cx.update(&town, |town, _, cx| {
+            let scene = town.phaser_scene(cx);
+            assert!(!scene.ready);
+            assert!(scene.players.is_empty());
+            assert!(scene.residents.is_empty());
+            assert!(scene.dialogue.is_none());
+        });
+    }
+
+    #[test]
+    fn the_page_is_told_the_keys_the_person_gave() {
+        let (mut cx, town) = joined(26);
+        cx.simulate_shortcut(SHORTCUTS[0], &["i", "ctrl-shift-u"]);
+        cx.simulate_shortcut(SHORTCUTS[4], &[]);
+        cx.update(&town, |town, _, cx| {
+            let keys = serde_json::to_value(town.phaser_scene(cx).keys).unwrap();
+            let press = |key: &str, held: bool, said: &str| {
+                serde_json::json!({
+                    "key": key, "ctrl": held, "alt": false, "shift": held, "meta": false, "said": said
+                })
+            };
+            let up = [press("i", false, "I"), press("u", true, "Ctrl Shift U")];
+            assert_eq!(keys[0], serde_json::json!({"does": "up", "keys": up}));
+            assert_eq!(keys[4], serde_json::json!({"does": "talk", "keys": []}));
+        });
     }
 }

@@ -250,6 +250,8 @@ const TREE: &[Trace] = &[
     trace::<view_wire::list::UniformListSizing>,
     trace::<view_wire::mouse::Cursor>,
     trace::<view_wire::mouse::ScrollDelta>,
+    trace::<view_wire::shortcuts::Act>,
+    trace::<view_wire::shortcuts::Which>,
     trace::<accesskit::Action>,
     trace::<accesskit::AriaCurrent>,
     trace::<accesskit::HasPopup>,

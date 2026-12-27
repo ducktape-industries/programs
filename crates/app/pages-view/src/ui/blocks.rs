@@ -24,6 +24,7 @@ use crate::doc::{Doc, Row};
 use crate::edit::Choice;
 use crate::find::Place;
 use crate::hand::field_id;
+use crate::keys::COMMENT;
 use crate::page_lines::{Drawn, Laid, Line};
 use crate::pictures::{To, Upload};
 use crate::sight::{Owed, Sight};
@@ -128,6 +129,8 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let keys = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
         selection_key(view, event, window, cx)
     });
+    let comments =
+        cx.listener(|view: &mut Pages, _: &KeyDownEvent, _, cx| view.comment_selected(cx));
     let pressed = cx.listener(|view: &mut Pages, _: &MouseDownEvent, _, _| view.page_pressed());
     let released = cx.listener(|view: &mut Pages, _: &MouseUpEvent, _, cx| view.page_released(cx));
     let dropped = takes_files(Line::End, cx);
@@ -149,6 +152,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .size_full()
         .on_key_down(keys)
         .consumes_keys(crate::undo::keys())
+        .on_own_shortcut(COMMENT, comments)
         .capture_any_mouse_down(pressed)
         .capture_any_mouse_up(released)
         .on_file_drop(dropped)
@@ -430,7 +434,6 @@ fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx
         ("backspace" | "delete", false, _) => view.delete_selected(window, cx),
         ("up", true, true) => view.move_selected(false, cx),
         ("down", true, true) => view.move_selected(true, cx),
-        ("m", true, true) => view.comment_selected(cx),
         ("up", false, true) => view.select_more(false, window, cx),
         ("down", false, true) => view.select_more(true, window, cx),
         ("escape", _, _) => {
@@ -1363,6 +1366,7 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
         .walks(MENU)
         .placeholder(placeholder)
         .claims(anywhere)
+        .claims(crate::keys::shortcuts(cx))
         .on_change(changed)
         .on_key(keyed)
         .found(view.found_at(Place::Block(id)))
@@ -1662,6 +1666,7 @@ fn table_line(
             .quiet()
             .caret_only()
             .claims(anywhere)
+            .claims(COMMENT.claims(cx))
             .on_change(changed)
             .on_key(keyed)
             .found(view.found_at(at));

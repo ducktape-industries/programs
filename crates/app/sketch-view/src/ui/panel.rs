@@ -330,7 +330,7 @@ impl Sketches {
             .child(k.button("history", "Changes", true, cx, |v, cx| v.history(cx)))
             .child(k.switch(
                 "lock",
-                "Release tool after drawing (Q)",
+                &shortcuts::KEEP.tip("Release tool after drawing", cx),
                 !e.hand.locked,
                 cx,
                 |v, _| v.editor.hand.locked = !v.editor.hand.locked,

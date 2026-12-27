@@ -51,6 +51,7 @@ impl View for Files {
         "The network's files: your home, what is shared, and every snapshot.";
     const ICON: &'static str = "icons/folder.svg";
     const TINT: Tint = Tint::Amber;
+    const SHORTCUTS: &'static [view::Shortcut] = keys::SHORTCUTS;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Chain,

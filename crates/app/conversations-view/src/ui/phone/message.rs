@@ -10,6 +10,7 @@ use super::parts::HAIRLINE;
 use super::{full, lifted, rich};
 use crate::markup::Part;
 use crate::message::{ChatMessage, SystemLine};
+use crate::shortcuts::{DELETE, EDIT};
 use crate::state::Spot;
 use crate::ui::columns::Head;
 use crate::ui::message::{RowDeps, Seen, Shared, taken};
@@ -60,18 +61,21 @@ pub(super) fn row(
         let from = chat.layout.press_at(event.position());
         chat.show_menu(pane, seq, Mode::Lifted, from, cx);
     });
-    let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
-        let own = {
-            let messages = chat.messages(pane);
-            let message = messages.iter().find(|message| message.seq == seq);
-            message.and_then(|message| chat.own_message(pane, message))
-        };
-        let Some(mode) = own.and_then(|own| own.mode_for(&event.keystroke)) else {
-            return;
-        };
-        cx.notify();
-        super::actions::open(chat, pane, seq, mode, window, cx);
-    });
+    let own = |mode: Mode| {
+        cx.listener(move |chat, _: &KeyDownEvent, window, cx| {
+            let own = {
+                let messages = chat.messages(pane);
+                let message = messages.iter().find(|message| message.seq == seq);
+                message.and_then(|message| chat.own_message(pane, message))
+            };
+            if own.is_none_or(|own| !own.offers(mode)) {
+                return;
+            }
+            cx.notify();
+            super::actions::open(chat, pane, seq, mode, window, cx);
+        })
+    };
+    let (edits, deletes) = (own(Mode::Editing), own(Mode::Delete));
     let is_lifted = chat.is_lifted((pane, seq));
     let is_chosen = chat.has_the_menu((pane, seq)) || chat.marked_as_linked(pane, seq);
     let is_lit = is_chosen && !is_lifted;
@@ -102,7 +106,8 @@ pub(super) fn row(
         })
         .on_click(actions)
         .when(chat.opens_over(), |row| row.on_aux_click(held))
-        .on_key_down(keys);
+        .on_shortcut(EDIT, edits)
+        .on_shortcut(DELETE, deletes);
     let on_the_row = theme.on_any_ground();
     let look = (&on_the_row, ladder);
     let row = match chat.full_width {

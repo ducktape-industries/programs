@@ -59,6 +59,12 @@ passes("a test's file", BARE.replace("/*HERE*/", ""), "app/rooms-view/src/tests/
 code, said = checked({"app/forge-view/src/lib.rs": 'const A: &str = "Open changes";\n'})
 assert code == 0, f"a view in English alone: {said}"
 paired = 'const A: Words = Words::new("Live", "진행 중");\n'
+in_english = 'impl View for Forge {}\nconst B: &str = "Open changes";\n'
+code, said = checked({"app/forge-view/src/lib.rs": in_english, "app/forge-view/src/keys.rs": paired})
+assert code == 0, f"a view in English alone whose shortcuts have a name in both: {said}"
 code, said = checked({"sdk/newest-view/src/lib.rs": paired + 'const B: &str = "Waits for you";\n'})
 assert code == 1, f"a crate that views draw with, once it pairs one: {said}"
+its_test = '#[cfg(test)]\nmod tests {\n    impl View for Shown {}\n}\n'
+code, said = checked({"sdk/newest-view/src/lib.rs": paired + 'const B: &str = "Waits for you";\n' + its_test})
+assert code == 1, f"a crate that views draw with, where a view of its own test draws it: {said}"
 print("a word in one language is named by its line, and nothing else is")

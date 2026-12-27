@@ -74,6 +74,13 @@ impl Words {
         Self::new(text, text)
     }
 
+    pub(crate) const fn each(self) -> [(Tongue, &'static str); 2] {
+        [
+            (Tongue::English, self.english),
+            (Tongue::Korean, self.korean),
+        ]
+    }
+
     pub fn said(self) -> &'static str {
         says!(self.english, self.korean)
     }

@@ -9,15 +9,11 @@ use crate::design::{self, Ladder, space};
 use crate::prelude::*;
 use crate::wire::keyboard::{Key, Named};
 use crate::wire::{self, TextRange};
-use crate::{App, Div, ElementId, Keystroke, Modifiers, Stateful, TextField, Window};
+use crate::{App, Div, ElementId, Modifiers, Stateful, TextField, Window};
 
 const PREVIOUS: Words = Words::new("Previous match (Shift+Enter)", "이전 결과(Shift+Enter)");
 const NEXT: Words = Words::new("Next match (Enter)", "다음 결과(Enter)");
 const CLOSE: Words = Words::new("Close find (Esc)", "찾기 닫기(Esc)");
-
-pub fn asks_to_find(window: &Window, keystroke: &Keystroke) -> bool {
-    window.is_key(keystroke, "secondary-f")
-}
 
 pub fn spans(text: &str, terms: &[String]) -> Vec<Range<usize>> {
     let folded = ::words::fold(text);

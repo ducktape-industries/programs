@@ -514,24 +514,11 @@ impl Draft {
         Some((matches, selected))
     }
 
-    /// The keys the composer hears instead of the engine: Enter to send (a
-    /// finger's Return is the keyboard's newline) or to pick a mention, the
-    /// command key's Enter to send from inside code, where Enter alone breaks
-    /// the line, the arrows and Escape while the menu is open, and the
-    /// formatting chords.
     pub(super) fn claims(&self, choices: &[MentionChoice], touch: bool) -> Vec<wire::KeyClaim> {
         let bare = |key| wire::KeyClaim {
             key: Key::Named(key),
             modifiers: Modifiers::default(),
             command: false,
-        };
-        let chord = |key: &str, shift| wire::KeyClaim {
-            key: Key::Character(key.into()),
-            modifiers: Modifiers {
-                shift,
-                ..Modifiers::default()
-            },
-            command: true,
         };
         let menu_open = self.menu_open(choices);
         let mut claims = Vec::new();
@@ -547,18 +534,11 @@ impl Draft {
                 ..bare(Named::Enter)
             });
         }
-        claims.extend(
-            [
-                ("b", false),
-                ("i", false),
-                ("e", false),
-                ("k", true),
-                ("c", true),
-                ("9", true),
-                ("v", false),
-            ]
-            .map(|(k, s)| chord(k, s)),
-        );
+        claims.push(wire::KeyClaim {
+            key: Key::Character("v".into()),
+            modifiers: Modifiers::default(),
+            command: true,
+        });
         claims
     }
 
@@ -591,13 +571,7 @@ impl Draft {
     ) -> Option<String> {
         if key.modifiers.control || key.modifiers.platform {
             return match (&key.key, key.modifiers.shift) {
-                (Key::Character(key), false) if key == "b" => Some("bold".into()),
-                (Key::Character(key), false) if key == "i" => Some("italic".into()),
-                (Key::Character(key), false) if key == "e" => Some("code".into()),
-                (Key::Character(key), true) if key == "k" => Some("link".into()),
                 (Key::Character(key), false) if key == "v" => Some("paste".into()),
-                (Key::Character(key), true) if key == "c" => Some("code-block".into()),
-                (Key::Character(key), true) if key == "9" => Some("quote".into()),
                 (Key::Named(Named::Enter), false) => Some("send".into()),
                 _ => None,
             };

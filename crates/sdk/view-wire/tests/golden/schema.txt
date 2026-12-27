@@ -709,6 +709,11 @@ u64 = Primitive(8)
 u8 = Primitive(1)
 
 # tree: MessagePack by position (a struct its fields in this order, a variant its index), every container by name
+Act enum
+  0 Bold: Unit
+  1 Italic: Unit
+  2 Code: Unit
+  3 Find: Unit
 Action enum
   0 click: Unit
   1 focus: Unit
@@ -1121,6 +1126,8 @@ Event enum
     url: Str
   42 Keys struct
     command: Bool
+    shortcuts: Seq(TypeName("Keyed"))
+    mac: Bool
   43 FrameAsked struct
     handler: U32
     ask: Option(U64)
@@ -1281,6 +1288,7 @@ Interactivity struct
   on_focus_within: Option(U32)
   resource: Option(Str)
   scrolls: Option(TypeName("WireRepr"))
+  consumes_keys_at_rest: Seq(Str)
 Invalid enum
   0 true: Unit
   1 grammar: Unit
@@ -1299,6 +1307,7 @@ KeyDown struct
   prefer_character_input: Bool
   at_micros: U64
   inside: Bool
+  typing: Bool
 KeyState struct
   key: TypeName("Key")
   modified_key: TypeName("Key")
@@ -1311,6 +1320,9 @@ KeyUp struct
 KeyboardButton enum
   0 Enter: Unit
   1 Space: Unit
+Keyed struct
+  which: TypeName("Which")
+  keys: Seq(Str)
 Leg struct
   pose: TypeName("Pose")
   timing: TypeName("Timing")
@@ -2240,6 +2252,9 @@ WebState struct
   can_go_forward: Bool
   icon: Bytes
   found: Option(TypeName("Found"))
+Which enum
+  0 Act: NewType(TypeName("Act"))
+  1 Own: NewType(Str)
 WidgetCommand enum
   0 Replace struct
     target: Seq(TypeName("WireRepr"))
@@ -2540,6 +2555,7 @@ takes
 acts
 doorless
 places
+shortcuts
 
 # refusals: every code a host refuses a method with
 unknown_request

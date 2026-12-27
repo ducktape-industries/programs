@@ -210,6 +210,7 @@ fn full_interactivity() -> Interactivity {
         on_focus_within: Some(27),
         resource: Some("duck://net-0a1b2c3d/music/song/7".into()),
         scrolls: Some(ElementIdWire::Name("rows".into())),
+        consumes_keys_at_rest: vec!["d".into()],
     }
 }
 

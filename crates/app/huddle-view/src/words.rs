@@ -421,7 +421,24 @@ pub(crate) fn camera_now(off: bool) -> &'static str {
     }
 }
 
-pub(crate) const ROOM_KEYS: &str = "M mutes you, V turns your camera on and off";
+pub(crate) fn room_keys(microphone: Option<String>, camera: Option<String>) -> String {
+    each_key([
+        (microphone, "mutes you"),
+        (camera, "turns your camera on and off"),
+    ])
+}
+
+fn each_key<const N: usize>(does: [(Option<String>, &str); N]) -> String {
+    let keyed = does.into_iter().filter_map(|(key, does)| {
+        let key = match key?.as_str() {
+            "+" => "Plus".to_owned(),
+            "-" => "Minus".to_owned(),
+            key => key.to_owned(),
+        };
+        Some(format!("{key} {does}"))
+    });
+    keyed.collect::<Vec<_>>().join(", ")
+}
 
 pub(crate) const CANNOT_SHARE: &str = "This device can't share its screen yet";
 pub(crate) const SHARING_YOURS: &str = "You're sharing your screen";
@@ -440,7 +457,18 @@ pub(crate) fn point_at(name: &str, touch: bool) -> String {
     }
 }
 
-pub(crate) const POINTING_KEYS: &str = "Arrow keys move your pointer, Space draws, Escape takes it away. Plus and Minus look closer and further, 0 shows it whole";
+pub(crate) fn pointing_keys(
+    closer: Option<String>,
+    further: Option<String>,
+    whole: Option<String>,
+) -> String {
+    let looks = each_key([
+        (closer, "looks closer"),
+        (further, "looks further"),
+        (whole, "shows it whole"),
+    ]);
+    format!("Arrow keys move your pointer, Space draws, Escape takes it away. {looks}")
+}
 pub(crate) const DRAWING: &str = "Drawing";
 pub(crate) const DRAWN: &str = "Line drawn";
 

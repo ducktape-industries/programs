@@ -1,6 +1,6 @@
 //! What the host says of the window a view stands in: its theme, its size, a finger or a pointer, the
-//! reader's hours and languages. All that a tick says of it is taken in before `root`, the view, is
-//! told, once; what else the tick says is handed back.
+//! keys its shortcuts are heard by, the reader's hours and languages. All that a tick says of it is taken
+//! in before `root`, the view, is told, once; what else the tick says is handed back.
 use crate::{App, Theme, px, wire};
 
 pub(super) fn hear(app: &mut App, root: u64, events: Vec<wire::Event>) -> Vec<wire::Event> {
@@ -54,6 +54,19 @@ fn learn(app: &mut App, event: wire::Event, others: &mut Vec<wire::Event>) -> bo
             app.inner.forget_kept();
         }
         wire::Event::Locale { tags } => app.inner.is_read_in(tags),
+        wire::Event::Keys {
+            command,
+            shortcuts,
+            mac,
+        } => {
+            let is_as_it_was = (app.inner.command_keys.replace(Some(command)) == Some(command))
+                & (app.inner.mac_signs.replace(mac) == mac)
+                & (app.inner.shortcuts.replace(shortcuts.clone()) == shortcuts);
+            if is_as_it_was {
+                return false;
+            }
+            app.inner.forget_kept();
+        }
         other => {
             others.push(other);
             return false;

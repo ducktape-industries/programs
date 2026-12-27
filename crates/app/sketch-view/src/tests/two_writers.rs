@@ -326,7 +326,7 @@ fn a_deletion_someone_made_first_ends_with_no_word_and_its_undo_with_it() {
     let (mut cx, editor) = opened(&held);
     key(&mut cx, "ctrl-a");
     key(&mut cx, "delete");
-    cx.simulate_click("Undo (⌘Z)");
+    cx.simulate_click("Undo (Ctrl Z)");
     cx.run_until_parked();
     let mut theirs = commit(THEIRS, "theirs", 2);
     theirs.objects = held.borrow().packets[0].objects.clone();

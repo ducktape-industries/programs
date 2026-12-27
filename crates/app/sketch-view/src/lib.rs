@@ -13,6 +13,7 @@ mod read;
 mod records;
 mod said;
 mod scene;
+mod shortcuts;
 #[cfg(test)]
 mod tests;
 mod ui;
@@ -199,6 +200,7 @@ impl View for Sketches {
     const DESCRIPTION: &'static str =
         "Draw together on one board, ask an agent to edit a selection, or embed it in Pages.";
     const ICON: &'static str = "icons/pencil.svg";
+    const SHORTCUTS: &'static [view::Shortcut] = shortcuts::SHORTCUTS;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,

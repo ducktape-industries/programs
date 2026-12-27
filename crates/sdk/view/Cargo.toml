@@ -51,6 +51,8 @@ words = { path = "../../lib/words" }
 taffy = { version = "0.15.0", default-features = false, features = ["std", "taffy_tree", "flexbox", "block_layout", "content_size"], optional = true }
 
 [dev-dependencies]
+# the manifest's line of shortcuts, read back as the app reads it
+view-wire = { path = "../view-wire", features = ["manifest"] }
 
 [[example]]
 name = "exported_view"

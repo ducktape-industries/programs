@@ -32,7 +32,8 @@ pub(super) fn sanitize_interactivity(
     let mut keys = interactivity
         .consumes_keys
         .iter()
-        .chain(&interactivity.consumes_own_keys);
+        .chain(&interactivity.consumes_own_keys)
+        .chain(&interactivity.consumes_keys_at_rest);
     let os = gpui::OperatingSystem::Unknown;
     if keys.any(|key| gpui::Keystroke::parse_with_os(key, os).is_err()) {
         return Err("a consumed key gpui cannot read");

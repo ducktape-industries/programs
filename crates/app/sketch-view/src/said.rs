@@ -70,7 +70,7 @@ pub fn kind(kind: Kind) -> &'static str {
     let named = TOOLS.iter().find(|(tool, ..)| *tool == Tool::Draw(kind));
     match (kind, named) {
         (Kind::Stroke, _) => "Freehand",
-        (_, Some((_, _, name, _))) => name,
+        (_, Some((_, _, shortcut))) => shortcut.called(),
         (_, None) => "Object",
     }
 }
@@ -115,14 +115,14 @@ impl Paper {
 
 impl Editor {
     fn held(&self) -> Option<String> {
-        let (tool, _, name, _) = TOOLS.iter().find(|(tool, ..)| *tool == self.hand.tool)?;
+        let (tool, _, shortcut) = TOOLS.iter().find(|(tool, ..)| *tool == self.hand.tool)?;
         let does = match tool {
             Tool::Select => return None,
             Tool::Hand | Tool::Erase | Tool::Draw(Kind::Stroke) => "",
             Tool::Draw(kind) if kind.connector() => CONNECTS,
             Tool::Draw(_) => PLACES,
         };
-        Some(design::heard([(*name).to_owned(), does.to_owned()]))
+        Some(design::heard([shortcut.called(), does].map(str::to_owned)))
     }
 
     pub fn stands_said(&self) -> String {

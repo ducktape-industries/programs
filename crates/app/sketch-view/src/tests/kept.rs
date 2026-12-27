@@ -387,12 +387,12 @@ fn an_undo_overlapped_by_later_work_says_so_and_the_next_press_undoes_the_one_be
         node.cursor.undo = Some(4);
     }
     let mut cx = on_board(&held);
-    cx.simulate_click("Undo (⌘Z)");
+    cx.simulate_click("Undo (Ctrl Z)");
     cx.run_until_parked();
     refuse(&mut cx, "stale", "action 4 overlaps later work on object 4");
     assert!(cx.has_text(writes::CANNOT_UNDO), "{:?}", cx.texts());
     cx.host().never::<Submit<sketch::Sketch>>();
-    cx.simulate_click("Undo (⌘Z)");
+    cx.simulate_click("Undo (Ctrl Z)");
     cx.run_until_parked();
     assert_eq!(
         reversals(&cx),
@@ -410,7 +410,7 @@ fn an_undo_whose_history_moved_goes_again_at_the_newest() {
     held.borrow_mut().packets = vec![own(1, Reason::Edit)];
     held.borrow_mut().cursor.undo = Some(1);
     let mut cx = on_board(&held);
-    cx.simulate_click("Undo (⌘Z)");
+    cx.simulate_click("Undo (Ctrl Z)");
     cx.run_until_parked();
     held.borrow_mut().packets.push(own(2, Reason::Edit));
     held.borrow_mut().cursor.undo = Some(2);
@@ -440,7 +440,7 @@ fn a_second_undo_waits_for_the_first_and_then_takes_the_newest() {
     held.borrow_mut().cursor.undo = Some(2);
     let mut cx = on_board(&held);
     for _ in 0..2 {
-        cx.simulate_click("Undo (⌘Z)");
+        cx.simulate_click("Undo (Ctrl Z)");
         cx.run_until_parked();
     }
     draw(&mut cx);

@@ -208,7 +208,9 @@ comment anchors remain separate from the document body.
   signature and doc line; Cmd+click opens it, or a menu when several match.
   `resolve.rs` finds them by the `symbols` crate's token scan, no compiler: the
   file's own items, then the files its `use` paths and module tree name, read
-  at the browsed commit. Find in file (Cmd+F), Cmd+W, Ctrl+Tab, Cmd+[ and ].
+  at the browsed commit. Finding in the file, the trail back and forward, closing a file and going to the
+  next or the previous one are shortcuts of the person's (`editor.rs`). Those that close and step through
+  files come with no key, since the app takes Cmd+W and Ctrl+Tab for its own.
   A Cmd-held name is a word of the row outside strings, comments and keywords
   (`symbols::names`, kept beside the file's items); one that names no item goes
   nowhere.

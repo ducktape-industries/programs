@@ -137,14 +137,15 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
     let close =
         cx.listener(|view: &mut Pages, _: &(), window, cx| view.close_page_menu(window, cx));
     let main = modal_overlay(more::OVERLAY, words::PAGE_ACTIONS, main, menu).on_dismiss(close);
-    let find_key = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
-        view.find_key(event, window, cx)
-    });
+    let find =
+        cx.listener(|view: &mut Pages, _: &KeyDownEvent, window, cx| view.find_open(window, cx));
     div()
         .id("pages")
         .role(Role::Group)
         .aria_label(words::PAGES)
-        .capture_key_down(find_key)
+        .when(view.doc.is_some(), |pages| {
+            pages.capture_shortcut(view::Shortcut::FIND, find)
+        })
         .size_full()
         .flex()
         .bg(k.theme.background)

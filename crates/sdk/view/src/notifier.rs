@@ -248,7 +248,7 @@ mod tests {
         assert!(manifest.targets.is_empty());
         assert_eq!(manifest.level(), crate::wire::WIRE_LEVEL);
         assert!(
-            text.ends_with("\nnone\n\n\n13\n\n\n\n\n\n\n\n\n\n\n"),
+            text.ends_with("\nnone\n\n\n13\n\n\n\n\n\n\n\n\n\n\n\n"),
             "{text:?}"
         );
         assert!(crate::wire::manifest::creates(text).is_empty());

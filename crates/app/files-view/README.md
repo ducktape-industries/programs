@@ -221,7 +221,7 @@ names, the names links go by) is settled once by `Files::settle`, after the upda
 
 - **A folder's entries and the history are one Tab stop each** (`keys.rs`, on `design::options`). The
   arrows, Home and End walk them, Enter opens the one they are at, the Menu key or Shift+F10 opens
-  its menu, and Backspace goes up a folder. A row added as a Tab stop of its own would put a hundred
+  its menu, and a shortcut (Backspace, unless the person gave it another key) goes up a folder. A row added as a Tab stop of its own would put a hundred
   stops before what follows it.
 - **The list stands where the person was.** `Files::stands_in_the_folder` takes it to the file just
   opened, or to the folder just left, and a page a key opened hands the keys to its list

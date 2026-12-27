@@ -13,6 +13,7 @@ use crate::look::{
 };
 use crate::people::{self, PEOPLE};
 use crate::sharing;
+use crate::shortcuts::{CAMERA, MICROPHONE};
 use crate::words::{self, Device};
 use crate::{Huddle, Kind, Menu, RECORD_SECONDS, Row, Screen, Which, trouble};
 
@@ -1089,24 +1090,18 @@ fn room(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div>
         .size_full()
         .flex()
         .flex_col()
-        // M mutes, V turns the camera off: from anywhere in the room
         .role(Role::Group)
         .aria_label(words::HUDDLE)
-        .aria_description(words::ROOM_KEYS)
+        .aria_description(words::room_keys(MICROPHONE.said(cx), CAMERA.said(cx)))
         .focusable()
         .focus_visible(|style| style)
-        .consumes_keys(["m", "v"])
-        .on_key_down(
-            cx.listener(|view: &mut Huddle, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.modifiers.modified() {
-                    return;
-                }
-                match event.keystroke.key.as_str() {
-                    "m" => view.toggle_mute(cx),
-                    "v" => view.toggle_camera(cx),
-                    _ => {}
-                }
-            }),
+        .on_shortcut(
+            MICROPHONE,
+            cx.listener(|view: &mut Huddle, _: &KeyDownEvent, _, cx| view.toggle_mute(cx)),
+        )
+        .on_shortcut(
+            CAMERA,
+            cx.listener(|view: &mut Huddle, _: &KeyDownEvent, _, cx| view.toggle_camera(cx)),
         )
         .children(people::voices(view, cx))
         .children(people::agents(view, compact, cx, theme))
@@ -1776,7 +1771,7 @@ fn float_strip(
                 &theme_,
                 cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx)),
             )
-            .aria_keyshortcuts("M")
+            .when_some(MICROPHONE.said(cx), |mic, key| mic.aria_keyshortcuts(key))
             .aria_toggled((!mic_off).into()),
         )
         .child(
@@ -1791,7 +1786,7 @@ fn float_strip(
                 &theme_,
                 cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx)),
             )
-            .aria_keyshortcuts("V")
+            .when_some(CAMERA.said(cx), |camera, key| camera.aria_keyshortcuts(key))
             .aria_toggled((!camera_off).into()),
         )
         .children(view.screen_hosted.then(|| {
@@ -1986,11 +1981,11 @@ fn no_keep_on_top_line(cx: &mut Context<Huddle>) -> Stateful<Div> {
 fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
     let theme = *theme;
     let off = view.is_off(device);
-    let (id, name, key, which, caret_id, caret_name) = match device {
+    let (id, name, shortcut, which, caret_id, caret_name) = match device {
         Device::Microphone => (
             "huddle-mic",
             words::MICROPHONE,
-            "M",
+            MICROPHONE,
             Which::Sound,
             "huddle-mic-menu",
             "Choose microphone and speaker",
@@ -1998,7 +1993,7 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
         Device::Camera => (
             "huddle-camera",
             words::CAMERA,
-            "V",
+            CAMERA,
             Which::Kind(Kind::Camera),
             "huddle-camera-menu",
             "Choose camera",
@@ -2071,7 +2066,7 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
                 .role(Role::Button)
                 .aria_label(name)
                 .when_some(trouble, |main, trouble| main.aria_description(trouble))
-                .aria_keyshortcuts(key)
+                .when_some(shortcut.said(cx), |main, key| main.aria_keyshortcuts(key))
                 .aria_toggled((!off).into())
                 .focusable()
                 .on_click(cx.listener(

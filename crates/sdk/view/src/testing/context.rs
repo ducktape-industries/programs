@@ -106,6 +106,7 @@ pub struct TestAppContext {
     focused_within: Vec<Vec<wire::ElementIdWire>>,
     undrawn: bool,
     command_keys: bool,
+    shortcuts: Vec<wire::shortcuts::Keyed>,
     keys_unsaid: bool,
     input_clock: std::time::Duration,
     pub(super) fits: Option<(f32, crate::design::Ladder)>,
@@ -287,9 +288,7 @@ impl TestAppContext {
             facts.push(Event::Drawn { drawn: false });
         }
         if !self.keys_unsaid {
-            facts.push(Event::Keys {
-                command: self.command_keys,
-            });
+            facts.push(self.keys_in_force());
         }
         self.run(facts);
     }
@@ -792,6 +791,7 @@ impl TestAppContext {
             is_held: false,
             prefer_character_input: false,
         };
+        let typing = matches!(self.focused(), Some(Node::Field { .. }));
         let own = (self.focused().and_then(Node::interactivity))
             .map(|focused| [focused.capture_key_down, focused.on_key_down]);
         let events = self.along_focus(
@@ -804,6 +804,7 @@ impl TestAppContext {
                 event: wire::interactivity::KeyDown {
                     at_micros,
                     inside: !own.is_some_and(|own| own.contains(&Some(handler))),
+                    typing,
                     ..(&event).into()
                 },
             },
@@ -1530,7 +1531,20 @@ impl TestAppContext {
     }
     pub fn simulate_command_keys(&mut self, command: bool) {
         self.command_keys = command;
-        self.run(vec![Event::Keys { command }]);
+        self.run(vec![self.keys_in_force()]);
+    }
+    pub fn simulate_shortcut(&mut self, shortcut: crate::Shortcut, keys: &[&str]) {
+        let keyed = shortcut.keyed(keys);
+        self.shortcuts.retain(|kept| kept.which != keyed.which);
+        self.shortcuts.push(keyed);
+        self.run(vec![self.keys_in_force()]);
+    }
+    fn keys_in_force(&self) -> Event {
+        Event::Keys {
+            command: self.command_keys,
+            shortcuts: self.shortcuts.clone(),
+            mac: self.command_keys,
+        }
     }
     pub fn simulate_locale(&mut self, tags: &[&str]) {
         let tags = tags.iter().map(|tag| tag.to_string()).collect();
@@ -1574,6 +1588,7 @@ impl TestAppContext {
                 prefer_character_input: false,
                 at_micros: micros(self.input_clock),
                 inside: false,
+                typing: true,
             },
         };
         self.run(vec![event]);
@@ -1851,10 +1866,16 @@ fn consumed_at(
             true => interactivity.consumes_own_keys.as_slice(),
             false => &[],
         };
+        let is_typed = matches!(chain.last(), Some(Node::Field { .. }));
+        let at_rest = match is_typed {
+            true => &[],
+            false => interactivity.consumes_keys_at_rest.as_slice(),
+        };
         let consumes = interactivity
             .consumes_keys
             .iter()
             .chain(own_keys)
+            .chain(at_rest)
             .any(|consumed| {
                 gpui::Keystroke::parse_with_os(consumed, key_os).is_ok_and(|consumed| {
                     consumed.key == keystroke.key && consumed.modifiers == keystroke.modifiers

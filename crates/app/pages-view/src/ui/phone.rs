@@ -50,14 +50,15 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
     };
     let pops = !view.shows_the_list() && view.visits.pops(1);
     let back = pops.then(|| cx.listener(|view: &mut Pages, _: &BackEvent, _, cx| view.close(cx)));
-    let find_key = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
-        view.find_key(event, window, cx)
-    });
+    let find =
+        cx.listener(|view: &mut Pages, _: &KeyDownEvent, window, cx| view.find_open(window, cx));
     div()
         .id("pages")
         .role(Role::Group)
         .aria_label(words::PAGES)
-        .capture_key_down(find_key)
+        .when(view.doc.is_some(), |pages| {
+            pages.capture_shortcut(view::Shortcut::FIND, find)
+        })
         .size_full()
         .flex()
         .flex_col()

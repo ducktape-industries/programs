@@ -4,6 +4,7 @@ use view::Role;
 use view::design;
 
 use super::*;
+use crate::shortcuts::{CAMERA, MICROPHONE};
 
 fn told(line: &Line) -> Vec<String> {
     let mut said = Vec::new();
@@ -51,6 +52,36 @@ fn a_key_that_switches_a_device_says_what_it_did() {
         line.cx.run_until_parked();
         assert!(is_told(&line, said), "{key}: {:?}", told(&line));
     }
+}
+
+#[test]
+fn a_device_is_switched_by_the_key_the_person_gave_it_and_says_so() {
+    let mut line = alone(false);
+    let keys = |line: &Line| {
+        let [room, mic] = ["huddle-room", "huddle-mic"].map(|id| &line.cx.interactivity(id).aria);
+        (room.description.clone(), mic.keyshortcuts.clone())
+    };
+    let (room, mic) = keys(&line);
+    assert_eq!(
+        room.as_deref(),
+        Some("M mutes you, V turns your camera on and off")
+    );
+    assert_eq!(mic.as_deref(), Some("M"));
+    line.cx.simulate_shortcut(MICROPHONE, &["ctrl-shift-u"]);
+    line.cx.simulate_shortcut(CAMERA, &[]);
+    line.cx.run_until_parked();
+    let (room, mic) = keys(&line);
+    assert_eq!(room.as_deref(), Some("Ctrl Shift U mutes you"));
+    assert_eq!(mic.as_deref(), Some("Ctrl Shift U"));
+    line.cx.simulate_focus("huddle-room");
+    for key in ["m", "v"] {
+        line.cx.simulate_key_down("huddle-room", key);
+    }
+    line.cx.run_until_parked();
+    assert!(!is_told(&line, "Muted") & !is_told(&line, "Camera off"));
+    line.cx.simulate_key_down("huddle-room", "ctrl-shift-u");
+    line.cx.run_until_parked();
+    assert!(is_told(&line, "Muted"));
 }
 
 #[test]

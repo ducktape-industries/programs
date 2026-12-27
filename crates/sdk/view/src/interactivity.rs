@@ -1,8 +1,9 @@
 //! GPUI-shaped interaction recipes lowered into driver-owned frame routes.
 
+use crate::shortcuts::{Heard, Hears};
 use crate::{
-    AnyElement, AnyView, App, Div, Element, IntoElement, Lowering, ParentElement, Window, slots,
-    wire,
+    AnyElement, AnyView, App, Div, Element, IntoElement, Lowering, ParentElement, Shortcut, Window,
+    slots, wire,
 };
 use gpui::{
     ClickEvent, ElementId, FileDropEvent, MouseButton, SharedString, StyleRefinement, Styled,
@@ -93,6 +94,7 @@ pub(crate) struct Interactions {
     modifiers_changed: Vec<EventListener<gpui::ModifiersChangedEvent>>,
     consumes_keys: Vec<SharedString>,
     consumes_own_keys: Vec<SharedString>,
+    shortcuts: Vec<Heard>,
     on_hover: Option<EventListener<bool>>,
     on_focus_within: Option<EventListener<bool>>,
     pub(crate) on_back: Option<EventListener<BackEvent>>,
@@ -387,6 +389,48 @@ pub trait InteractiveElement: Sized {
             .interactions()
             .capture_key_down
             .push(Box::new(listener));
+        self
+    }
+
+    fn on_shortcut(
+        mut self,
+        shortcut: Shortcut,
+        listener: impl Fn(&gpui::KeyDownEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let interactions = self.interactivity().interactions();
+        interactions.shortcuts.push(Heard {
+            shortcut,
+            hears: Hears::Within,
+            listener: Box::new(listener),
+        });
+        self
+    }
+
+    fn capture_shortcut(
+        mut self,
+        shortcut: Shortcut,
+        listener: impl Fn(&gpui::KeyDownEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let interactions = self.interactivity().interactions();
+        interactions.shortcuts.push(Heard {
+            shortcut,
+            hears: Hears::First,
+            listener: Box::new(listener),
+        });
+        self
+    }
+
+    fn on_own_shortcut(
+        mut self,
+        shortcut: Shortcut,
+        listener: impl Fn(&gpui::KeyDownEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let interactions = self.interactivity().interactions();
+        interactions.shortcuts.push(Heard {
+            shortcut,
+            hears: Hears::Itself,
+            listener: Box::new(listener),
+        });
         self
     }
 

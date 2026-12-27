@@ -14,7 +14,9 @@ TOKEN = re.compile(
       |(?P<mark>.)""",
     re.S | re.X,
 )
-SPEAKS = re.compile(r"\bSPEAKS\b[^;]*Tongue::Korean|\bsays!|\bWords::new\b")
+A_VIEW = re.compile(r"^impl\s+(\w+::)*View\s+for\b", re.M)
+SPEAKS = re.compile(r"\bSPEAKS\b[^;]*Tongue::Korean")
+PAIRS = re.compile(r"\bsays!|\bWords::new\b")
 HANGUL = re.compile("[가-힣]")
 PAIRED = {"says!", "Words::new"}
 UNREAD = {
@@ -140,11 +142,14 @@ def is_a_test(within):
 
 
 def spoken_in(crate):
-    """What `crate` is written in where it speaks both languages, by path: none where it speaks one."""
+    """What `crate` is written in where it speaks both languages, by path: none where it speaks one. A view says so
+    in its `SPEAKS`, and may pair a word before it does: the app reads what its shortcuts are called in every language."""
     source = crate / "src"
     written = {path: path.read_text() for path in sorted(source.rglob("*.rs"))}
     written = {path: text for path, text in written.items() if not is_a_test(str(path.relative_to(source)))}
-    speaks = [path for path, text in written.items() if SPEAKS.search(text)]
+    is_a_view = any(A_VIEW.search(text) for text in written.values())
+    how = SPEAKS if is_a_view and crate.name != "view" else PAIRS
+    speaks = [path for path, text in written.items() if how.search(text)]
     if crate.name == "view":
         drawn = [path for path in written if str(path.relative_to(source)).startswith("design")]
         speaks = {*speaks, *drawn} - {source / "tongue.rs"}

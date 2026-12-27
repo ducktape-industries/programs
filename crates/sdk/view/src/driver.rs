@@ -124,6 +124,7 @@ impl<V: View> Driver<V> {
         let hears_the_app = V::CAPABILITIES.contains(&crate::methods::Capability::Host);
         app.inner.host.hears_the_app(hears_the_app);
         app.inner.least_width.set(V::MIN_WINDOW_WIDTH);
+        app.inner.declares.set(Some(V::SHORTCUTS));
         app.inner.speaks.set(V::SPEAKS);
         app.inner.tongue.get().speak();
         app.update_unheard(|app| {
@@ -266,8 +267,10 @@ impl<V: View> Driver<V> {
                 let at = std::time::Duration::from_micros(event.at_micros);
                 self.app.inner.event_at.set(Some(at));
                 self.app.inner.key_from_inside.set(event.inside);
+                self.app.inner.typing.set(event.typing);
                 let callback = self.route(handler, &event.into_gpui());
                 self.app.inner.key_from_inside.set(false);
+                self.app.inner.typing.set(false);
                 self.app.inner.event_at.set(None);
                 callback
             }
@@ -394,10 +397,6 @@ impl<V: View> Driver<V> {
             wire::Event::FrameStopped { handler, fault } => {
                 self.route(handler, &crate::FrameStopped { fault })
             }
-            wire::Event::Keys { command } => {
-                self.app.inner.command_keys.set(Some(command));
-                None
-            }
             wire::Event::Drawn { drawn } => {
                 self.pane = match (drawn, self.pane) {
                     (false, _) => Pane::Rests,
@@ -430,6 +429,7 @@ impl<V: View> Driver<V> {
             | wire::Event::Viewport { .. }
             | wire::Event::Offset { .. }
             | wire::Event::Locale { .. }
+            | wire::Event::Keys { .. }
             | wire::Event::Unknown { .. } => None,
         }
     }

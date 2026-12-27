@@ -57,6 +57,27 @@ fn sanitize_refuses_an_own_consumed_key_gpui_cannot_read() {
 }
 
 #[test]
+fn sanitize_refuses_a_key_consumed_at_rest_gpui_cannot_read() {
+    let frame = |keys: Vec<&'static str>| Frame {
+        root: Some(Node::Container(ContainerNode {
+            id: None,
+            style: PLAIN,
+            interactivity: Some(Box::new(Interactivity {
+                consumes_keys_at_rest: keys.into_iter().map(Into::into).collect(),
+                ..Default::default()
+            })),
+            children: Vec::new(),
+        })),
+        ..Frame::default()
+    };
+    assert!(sanitize(&mut frame(vec!["d", "!"])).unwrap().is_empty());
+    assert_eq!(
+        sanitize(&mut frame(vec!["d", "esc-ape"])),
+        Err(Refused::Invalid("a consumed key gpui cannot read"))
+    );
+}
+
+#[test]
 fn sanitize_refuses_a_consumed_click_with_no_click() {
     let frame = |on_click| Frame {
         root: Some(Node::Container(ContainerNode {

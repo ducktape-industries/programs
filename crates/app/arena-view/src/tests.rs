@@ -42,7 +42,7 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
     assert_eq!(aim.role, Some(Role::Group));
     assert_eq!(
         aim.aria.label.as_deref(),
-        Some("Court. Hold a point or an arrow key to fire. Release after five shots to dash.")
+        Some("Court. Hold a point or a key that aims to fire. Release after five shots to dash.")
     );
     let mut game = Game::default();
     game.join(23);
@@ -94,7 +94,7 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
         assert!(play.picture.rush.captures.is_empty());
         assert_eq!(play.picture.relays.twin, None);
         assert!(play.controls.is_empty());
-        v.key("escape", true, w, cx);
+        v.key("escape", w, cx);
         assert!(matches!(v.ui.stage, Stage::Lobby));
     });
     assert_eq!(cx.host().requests::<SessionSendInput>().len(), 1);
@@ -159,9 +159,9 @@ fn practice_runs_in_the_view_with_no_court_and_no_seat() {
     let pulse = cx.open::<Pulse>();
     cx.run_until_parked();
     cx.update(&pulse, |v, w, cx| {
-        v.key("p", true, w, cx);
+        v.practice(w, cx);
         assert_eq!(v.ui.stage.cue().as_deref(), Some("Move or fire to start"));
-        v.key("d", true, w, cx);
+        v.holds((controls::MOVE, 2), true, w, cx);
         let Stage::Practice(solo) = &mut v.ui.stage else {
             panic!("practice did not start");
         };
@@ -171,7 +171,7 @@ fn practice_runs_in_the_view_with_no_court_and_no_seat() {
         solo.sample(start + 500_000);
         assert_eq!(solo.practice.round.game.step, 50);
         assert_eq!(v.ui.stage.standing().unwrap().0.game.pilots.len(), 4);
-        v.key("escape", true, w, cx);
+        v.key("escape", w, cx);
         assert!(matches!(v.ui.stage, Stage::Lobby));
     });
     assert!(cx.host().requests::<SessionWatch>().is_empty());
@@ -193,7 +193,7 @@ fn solo_win_has_a_keyboard_rematch_without_opening_the_public_room() {
         ship.score = GOAL - VALUE;
         ship.pos = race.rush.core;
         race.rush.armor = 0;
-        v.key("w", true, w, cx);
+        v.holds((controls::MOVE, 1), true, w, cx);
         let Stage::Practice(solo) = &mut v.ui.stage else {
             panic!()
         };
@@ -204,12 +204,12 @@ fn solo_win_has_a_keyboard_rematch_without_opening_the_public_room() {
     });
     cx.run_until_parked();
     cx.update(&pulse, |v, w, cx| {
-        v.key("enter", true, w, cx);
+        v.key("enter", w, cx);
         assert!(v.ui.stage.result().is_none());
         let (round, me) = v.ui.stage.standing().unwrap();
         assert_eq!(round.game.pilots[&me].score, 0);
         assert!(round.rush.captures.is_empty());
-        v.key("escape", true, w, cx);
+        v.key("escape", w, cx);
     });
     assert!(cx.host().requests::<SessionWatch>().is_empty());
     assert!(cx.host().requests::<SessionSendInput>().is_empty());
@@ -545,4 +545,36 @@ fn the_windows_back_leads_from_a_round_to_the_lobby() {
     cx.simulate_click("leave");
     cx.run_until_parked();
     assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
+}
+
+#[test]
+fn a_ship_goes_on_the_key_the_person_gave_it_until_that_key_comes_up() {
+    let mut cx = TestAppContext::new();
+    let pulse = cx.open::<Pulse>();
+    cx.run_until_parked();
+    cx.simulate_shortcut(controls::SHORTCUTS[3], &["l"]);
+    let helps = |cx: &TestAppContext, help: &str| {
+        let texts = cx.texts();
+        assert!(texts.iter().any(|text| text.starts_with(help)), "{texts:?}");
+    };
+    helps(&cx, "P solo · Enter public · ");
+    cx.simulate_focus("arena");
+    cx.simulate_key_down("arena", "p");
+    helps(&cx, "W A S L move · Hold mouse or ↑ ← ↓ → · ");
+    let goes = |cx: &mut TestAppContext| {
+        cx.update(&pulse, |v, _, _| {
+            let (round, me) = v.ui.stage.standing().unwrap();
+            round.game.pilots[&me].control.horizontal
+        })
+    };
+    cx.simulate_key_down("arena", "d");
+    assert_eq!(goes(&mut cx), 0, "D is no key of the ship's now");
+    cx.simulate_key_down("arena", "l");
+    assert_eq!(goes(&mut cx), 1);
+    cx.simulate_key_up("arena", "shift-l");
+    assert_eq!(goes(&mut cx), 0);
+    for shortcut in controls::SHORTCUTS {
+        cx.simulate_shortcut(*shortcut, &[]);
+    }
+    helps(&cx, "Hold mouse · Release after ");
 }

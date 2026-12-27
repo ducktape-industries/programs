@@ -159,6 +159,8 @@ pub struct Interactivity {
     /// before it, and one around the container after it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scrolls: Option<crate::ElementIdWire>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub consumes_keys_at_rest: Vec<SharedString>,
 }
 
 /// An [`Overlay`](crate::Node::Overlay)'s modal that is the whole screen; `dark` where its top is.

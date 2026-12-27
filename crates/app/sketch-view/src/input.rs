@@ -1,9 +1,5 @@
 //! Input ownership starts at the drawing, never its paper-coloured surroundings.
-use crate::{
-    gesture::{self, TOOLS},
-    scene::between,
-    *,
-};
+use crate::{gesture, scene::between, *};
 use design::{spacing, width};
 use view::wire::gpui::KeyboardButton;
 use view::{CursorStyle, Div, Stateful};
@@ -331,22 +327,11 @@ impl Sketches {
                 "z" => self.reverse(m.shift, cx),
                 "c" => self.copy(),
                 "v" => self.paste(cx),
-                "d" => {
-                    self.copy();
-                    self.paste(cx)
-                }
                 "a" => e.selected = e.paper.scene.objects.keys().copied().collect(),
-                "-" => e.lens.zoom(0.5),
-                "=" | "+" => e.lens.zoom(2.),
                 _ => return,
             }
-        } else if m.shift && matches!(key, "1" | "!") {
-            e.fit_to(None);
-        } else if let Some((tool, ..)) = TOOLS.iter().find(|(_, _, _, k)| *k == key) {
-            e.select_tool(*tool);
         } else {
             match key {
-                "q" => e.hand.locked = !e.hand.locked,
                 "space" => e.hand.space = true,
                 "backspace" | "delete" => self.erase(cx),
                 "left" | "right" | "up" | "down" => self.arrow(key, m, cx),
@@ -364,7 +349,8 @@ impl Sketches {
         if !self.editable() {
             return paper;
         }
-        let mut paper = paper
+        let mut paper = self
+            .hears_shortcuts(paper, cx)
             .consumes_click()
             .focusable()
             .tab_index(0)

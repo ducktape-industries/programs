@@ -4,6 +4,7 @@ use super::ground;
 use crate::attach::Place;
 use crate::attach::gallery::{Action, Direction, Draw, Gallery, Step, opens_in_place};
 use crate::composer::attachments::is_on_its_way;
+use crate::shortcuts::{FIT, ZOOM_IN, ZOOM_OUT};
 use crate::{Conversation, words};
 use conversations_contract::message::Attachment;
 use view::accesskit::{Action as Asked, ActionData};
@@ -375,18 +376,10 @@ fn stage(
 
 fn keys(event: &KeyDownEvent) -> Option<Action> {
     let key = &event.keystroke;
-    let mut modifiers = key.modifiers;
-    let shift = modifiers.shift;
-    modifiers.shift = false;
-    if modifiers.modified() {
+    if key.modifiers.modified() {
         return None;
     }
     match key.key.as_str() {
-        "+" => Some(Action::Grow),
-        "=" if shift => Some(Action::Grow),
-        _ if shift => None,
-        "-" => Some(Action::Shrink),
-        "0" => Some(Action::Fit),
         "left" => Some(Action::Arrow(Direction::Left, event.is_held)),
         "right" => Some(Action::Arrow(Direction::Right, event.is_held)),
         "up" => Some(Action::Arrow(Direction::Up, event.is_held)),
@@ -539,6 +532,9 @@ pub(crate) fn whole(
             chat.picture_action(action, cx);
         }
     });
+    let looks = |action: Action| {
+        cx.listener(move |chat, _: &KeyDownEvent, _, cx| chat.picture_action(action, cx))
+    };
     let whole = div()
         .id("chat-gallery")
         .role(Role::Group)
@@ -549,9 +545,10 @@ pub(crate) fn whole(
         .flex_col()
         .focusable()
         .on_key_down(key)
-        .consumes_keys([
-            "left", "right", "up", "down", "+", "shift-+", "shift-=", "-", "0",
-        ])
+        .consumes_keys(["left", "right", "up", "down"])
+        .on_shortcut(ZOOM_IN, looks(Action::Grow))
+        .on_shortcut(ZOOM_OUT, looks(Action::Shrink))
+        .on_shortcut(FIT, looks(Action::Fit))
         .when(soaks, |whole| {
             whole
                 .full_bleed(FullBleed { dark: true })

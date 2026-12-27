@@ -16,8 +16,9 @@ use view::{Div, FontWeight, Keystroke, Point, Stateful, StyleRefinement, relativ
 
 use crate::Huddle;
 use crate::call::Call;
-use crate::closer::twice;
+use crate::closer::{Look, twice};
 use crate::look::white;
+use crate::shortcuts::{FIT, ZOOM_IN, ZOOM_OUT};
 use crate::words;
 
 const INKS: [u32; 5] = [0xD2450F, 0x3679B8, 0x7A4FD0, 0x2E7D32, 0xB5327C];
@@ -44,7 +45,7 @@ const ARROW_EDGE: f32 = 1.4;
 
 const STEP: f32 = 0.02;
 const STRIDE: f32 = 0.1;
-const KEYS: [&str; 16] = [
+const KEYS: [&str; 10] = [
     "left",
     "right",
     "up",
@@ -55,12 +56,6 @@ const KEYS: [&str; 16] = [
     "shift-down",
     "space",
     "escape",
-    "+",
-    "shift-+",
-    "=",
-    "shift-=",
-    "-",
-    "0",
 ];
 
 #[derive(Default)]
@@ -379,8 +374,6 @@ impl Huddle {
             true => STRIDE / times,
             false => STEP / times,
         };
-        let held = key.modifiers;
-        let for_the_app = held.control | held.platform | held.alt;
         let (across, down) = match key.key.as_str() {
             "left" => (-step, 0.),
             "right" => (step, 0.),
@@ -388,9 +381,6 @@ impl Huddle {
             "down" => (0., step),
             "space" => return self.draws_by_keys(screen, cx),
             "escape" | "tab" => return self.puts_away(cx),
-            zoom @ ("+" | "=" | "-" | "0") if !for_the_app => {
-                return self.zooms_by_key(screen, zoom, cx);
-            }
             _ => return,
         };
         let Some((x, y)) = self.points_from(screen) else {
@@ -675,8 +665,17 @@ fn takes_your_hand(
             );
     }
     let theme = *cx.global::<Theme>();
+    let looks = |look: Look| {
+        cx.listener(move |view: &mut Huddle, _: &KeyDownEvent, _, cx| {
+            view.looks_by_key(screen, look, cx)
+        })
+    };
+    let [closer, further, whole] = [ZOOM_IN, ZOOM_OUT, FIT].map(|shortcut| shortcut.said(cx));
     design::focus_shown(picture.focusable(), &theme, |style| style)
-        .aria_description(words::POINTING_KEYS)
+        .aria_description(words::pointing_keys(closer, further, whole))
+        .on_own_shortcut(ZOOM_IN, looks(Look::Closer))
+        .on_own_shortcut(ZOOM_OUT, looks(Look::Further))
+        .on_own_shortcut(FIT, looks(Look::Whole))
         .consumes_own_keys(KEYS)
         .on_key_down(
             cx.listener(move |view: &mut Huddle, event: &KeyDownEvent, _, cx| {

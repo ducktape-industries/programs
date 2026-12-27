@@ -139,6 +139,8 @@ pub mod preview;
 pub mod ranges;
 pub mod schema;
 pub mod scroll;
+mod shortcuts;
+pub use shortcuts::Shortcut;
 pub mod stamped;
 pub mod store;
 pub mod testing;
@@ -206,6 +208,7 @@ pub struct Manifested {
     pub takes: &'static [&'static str],
     pub doorless: bool,
     pub places: &'static [Place],
+    pub shortcuts: &'static [Shortcut],
 }
 
 /// A place inside a view the app offers by itself: the route the shell hands as `host.route` when it
@@ -237,6 +240,7 @@ impl Manifested {
             takes: V::TAKES,
             doorless: V::DOORLESS,
             places: V::PLACES,
+            shortcuts: V::SHORTCUTS,
         }
     }
 
@@ -257,6 +261,7 @@ impl Manifested {
             takes: &[],
             doorless: false,
             places: &[],
+            shortcuts: &[],
         }
     }
 
@@ -343,16 +348,10 @@ impl Manifested {
             i += 1;
         }
         len += 1;
-        len
+        let line = shortcuts::Line { out: None, at: len };
+        line.write(self.shortcuts) + 1
     }
 
-    // The manifest text (`view_wire::manifest`: header, name, description,
-    // capabilities, min width, [`wire::WIRE_LEVEL`], an empty line 7, icon,
-    // tint, width, an empty line, root, group, opens, height, order, an empty line, creates, takes,
-    // an empty line, doorless, places), at compile time: a window
-    // width under the min width, a window height under 1 px, an icon that is not an asset path
-    // ([`wire::manifest::is_icon`]) or a group on more than one line fails
-    // the build.
     pub const fn bytes<const N: usize>(&self) -> [u8; N] {
         let min_width = px_at_root(self.min_width);
         assert!(
@@ -476,6 +475,12 @@ impl Manifested {
             i += 1;
         }
         at = put(&mut out, at, b"\n");
+        let line = shortcuts::Line {
+            out: Some(&mut out),
+            at,
+        };
+        at = line.write(self.shortcuts);
+        at = put(&mut out, at, b"\n");
         assert!(at == N);
         out
     }
@@ -486,14 +491,8 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 22);
+const _: () = assert!(wire::manifest::LINES.len() == 23);
 
-// The manifest text of a view ([`Manifested::bytes`]), from what its
-// [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],
-// [`View::CAPABILITIES`], [`View::MIN_WINDOW_WIDTH`],
-// [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`],
-// [`View::GROUP`], [`View::OPENS`], [`View::WINDOW_HEIGHT`], [`View::ORDER`],
-// [`View::CREATES`], [`View::TAKES`], [`View::DOORLESS`], [`View::PLACES`].
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()
 }

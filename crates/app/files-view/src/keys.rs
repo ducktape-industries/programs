@@ -3,7 +3,7 @@
 use files_contract::{DiffEntry, DiffKind, EntryRow, SnapshotRow};
 use view::design::{self, Presses, Rows, Stand};
 use view::prelude::*;
-use view::{Div, Keystroke, Paged, Stateful};
+use view::{Div, Keystroke, Paged, Shortcut, Stateful, Words};
 
 use crate::menu::On;
 use crate::state::{ROOT, Route, name_of, parent_of};
@@ -12,6 +12,14 @@ use crate::{Cx, Files, words};
 pub(crate) const ENTRIES: &str = "files-entries";
 const SNAPSHOTS: &str = "files-snapshots";
 const CHANGES: &str = "files-changes";
+
+pub(crate) const SHORTCUTS: &[Shortcut] = &[GO_UP];
+const GO_UP: Shortcut = Shortcut::new(
+    "folder/up",
+    Words::new("Go up a folder", "상위 폴더로"),
+    &["backspace"],
+)
+.while_not_typing();
 
 #[derive(Default)]
 pub(crate) struct Keys {
@@ -119,12 +127,18 @@ impl Files {
             Some(at) => On::Entry(entries[at].path.clone()),
             None => On::Folder(folder.to_owned()),
         };
-        let folder = folder.to_owned();
         let keys = cx.listener(move |view: &mut Files, event: &KeyDownEvent, window, cx| {
-            let here = (folder.as_str(), on.clone());
-            view.key_in_the_folder(here, &event.keystroke, window, cx)
+            view.key_in_the_folder(on.clone(), &event.keystroke, window, cx)
         });
-        (list.on_key_down(keys), made)
+        let has_a_way_up = (folder != ROOT) & !self.in_a_card;
+        let above = Route::Folder(parent_of(folder).to_owned());
+        let goes_up = cx.listener(move |view: &mut Files, _: &KeyDownEvent, _, cx| {
+            view.open_from_places(above.clone(), cx)
+        });
+        let list = list
+            .on_key_down(keys)
+            .when(has_a_way_up, |list| list.on_shortcut(GO_UP, goes_up));
+        (list, made)
     }
 
     pub(crate) fn snapshots_list(
@@ -176,24 +190,14 @@ impl Files {
 
     fn key_in_the_folder(
         &mut self,
-        (folder, on): (&str, On),
+        on: On,
         pressed: &Keystroke,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.in_a_card {
-            return;
-        }
-        if design::asks_for_menu(pressed) {
-            if !window.touch() {
-                self.open_menu(on, None, window, cx);
-            }
-            return;
-        }
-        let is_backspace = pressed.key == "backspace" && !pressed.modifiers.modified();
-        let goes_up = is_backspace && folder != ROOT;
-        if goes_up {
-            self.open_from_places(Route::Folder(parent_of(folder).to_owned()), cx);
+        let opens = design::asks_for_menu(pressed) & !window.touch() & !self.in_a_card;
+        if opens {
+            self.open_menu(on, None, window, cx);
         }
     }
 }

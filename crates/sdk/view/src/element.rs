@@ -363,6 +363,9 @@ impl<'a> Lowering<'a> {
         &self.app.inner.slots
     }
 
+    pub(crate) fn app_state(&self) -> &crate::context::AppState {
+        &self.app.inner
+    }
     pub(crate) fn touch(&self) -> bool {
         self.app.touch()
     }

@@ -184,6 +184,7 @@ impl View for Pulse {
         "Shoot the core, dash in and steal it. Race to ten solo or on the public court.";
     const ICON: &'static str = "icons/crosshair.svg";
     const TINT: Tint = Tint::Lime;
+    const SHORTCUTS: &'static [view::Shortcut] = controls::SHORTCUTS;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Host,

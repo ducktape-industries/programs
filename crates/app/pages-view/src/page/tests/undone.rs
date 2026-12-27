@@ -383,7 +383,7 @@ fn a_mark_is_taken_off_before_the_words_typed_ahead_of_it() {
     ada.writes_in(5);
     ada.types(5, "the van");
     ada.chooses(5, 4..7);
-    ada.presses(5, "cmd-b");
+    ada.presses(5, "ctrl-b");
     let styles = |net: &Net| page_of(net)[0].4.clone();
     assert_eq!(styles(&net), [Style::Strong]);
     ada.undoes();
@@ -621,7 +621,7 @@ fn an_undo_in_an_address_or_a_comment_leaves_the_page_as_it_is() {
     ada.deletes(6, 0);
     ada.writes_in(5);
     ada.chooses(5, 0..3);
-    ada.presses(5, "cmd-k");
+    ada.presses(5, "ctrl-k");
     ada.cx.simulate_focus(FIELD);
     ada.undoes();
     assert_eq!(net.words(), ["one"]);

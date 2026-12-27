@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
-use view::{Entity, EventEmitter};
+use view::{Div, Entity, EventEmitter, Shortcut, Stateful, Words};
 
 use crate::Forge;
 use crate::blob::Lines;
@@ -15,6 +15,27 @@ use crate::commit::Sent;
 use crate::state::{RepoTab, Scope};
 use crate::words;
 use symbols::{Item, Kind, Lookup};
+
+pub(crate) const SHORTCUTS: &[Shortcut] = &[Shortcut::FIND, BACK, FORWARD, CLOSE, NEXT, PREVIOUS];
+const BACK: Shortcut = Shortcut::new(
+    "code/back",
+    Words::new("Back to where you read", "읽던 곳으로"),
+    &["secondary-["],
+)
+.on_a_mac(&[]);
+const FORWARD: Shortcut = Shortcut::new(
+    "code/forward",
+    Words::new("Forward again", "다시 앞으로"),
+    &["secondary-]"],
+)
+.on_a_mac(&[]);
+const CLOSE: Shortcut = Shortcut::new("code/close", Words::new("Close the file", "파일 닫기"), &[]);
+const NEXT: Shortcut = Shortcut::new("code/next", Words::new("Next file", "다음 파일"), &[]);
+const PREVIOUS: Shortcut = Shortcut::new(
+    "code/previous",
+    Words::new("Previous file", "이전 파일"),
+    &[],
+);
 
 /// A file open in a tab; a tab never pinned is the preview the next file replaces.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -749,31 +770,41 @@ impl Forge {
         self.pick_tab(next, cx);
     }
 
-    pub(crate) fn editor_key(
-        &mut self,
-        event: &KeyDownEvent,
-        window: &mut Window,
+    pub(crate) fn hears_its_keys(
+        &self,
+        file: Stateful<Div>,
         cx: &mut Context<Self>,
-    ) {
-        let modifiers = event.keystroke.modifiers;
-        match (
-            event.keystroke.key.as_str(),
-            modifiers.control || modifiers.platform,
-        ) {
-            ("f", true) => {
-                self.find_in_file(window, cx);
+    ) -> Stateful<Div> {
+        let escape = cx.listener(|forge: &mut Self, event: &KeyDownEvent, _, cx| {
+            if event.keystroke.key.as_str() == "escape" {
+                forge.in_editor(cx, Editor::dismiss_layer);
             }
-            ("w", true) => {
-                if let Some(index) = self.showing_tab() {
-                    self.close_tab(index, cx);
-                }
+        });
+        let find = cx.listener(|forge: &mut Self, _: &KeyDownEvent, window, cx| {
+            forge.find_in_file(window, cx);
+        });
+        let close = cx.listener(|forge: &mut Self, _: &KeyDownEvent, _, cx| {
+            if let Some(index) = forge.showing_tab() {
+                forge.close_tab(index, cx);
             }
-            ("[", true) => self.step_trail(true, cx),
-            ("]", true) => self.step_trail(false, cx),
-            ("tab", _) if modifiers.control => self.cycle_tab(!modifiers.shift, cx),
-            ("escape", _) => self.in_editor(cx, Editor::dismiss_layer),
-            _ => {}
-        }
+        });
+        let trail = |is_back| {
+            cx.listener(move |forge: &mut Self, _: &KeyDownEvent, _, cx| {
+                forge.step_trail(is_back, cx)
+            })
+        };
+        let tab = |is_next| {
+            cx.listener(move |forge: &mut Self, _: &KeyDownEvent, _, cx| {
+                forge.cycle_tab(is_next, cx)
+            })
+        };
+        file.on_key_down(escape)
+            .on_shortcut(Shortcut::FIND, find)
+            .on_shortcut(BACK, trail(true))
+            .on_shortcut(FORWARD, trail(false))
+            .on_shortcut(CLOSE, close)
+            .on_shortcut(NEXT, tab(true))
+            .on_shortcut(PREVIOUS, tab(false))
     }
 
     pub(crate) fn jump(&mut self, path: Vec<u8>, oid: String, line: usize, cx: &mut Context<Self>) {

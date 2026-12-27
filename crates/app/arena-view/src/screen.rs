@@ -140,8 +140,9 @@ impl Stage {
     }
 }
 
-const NAMED: &str = "Pulse Arena, a shooter played by eye. The score and who won are said as they \
-                     come. P for solo. Enter for public play or a solo rematch. Escape to leave.";
+const NAMED: &str =
+    "Pulse Arena, a shooter played by eye. The score and who won are said as they come.";
+const ENTERS: &str = "Enter for public play or a solo rematch. Escape to leave.";
 
 const STAGE: view::Rems = design::rem(200.);
 
@@ -224,12 +225,15 @@ impl Pulse {
             true => ladder.narrow,
             false => is_compact,
         };
+        let solo = controls::PRACTICE.said(cx);
+        let solo = solo.map(|key| format!(" {key} for solo."));
+        let named = format!("{NAMED}{} {ENTERS}", solo.unwrap_or_default());
         let mut body = div()
             .id("arena")
             .focusable()
             .tab_index(0)
             .role(Role::Group)
-            .aria_label(NAMED)
+            .aria_label(named)
             .relative()
             .size_full()
             .flex()
@@ -243,12 +247,7 @@ impl Pulse {
             .bg(t.background)
             .text_color(t.foreground)
             .text_size(text::BODY)
-            .on_key_down(cx.listener(|v, e: &KeyDownEvent, w, cx| {
-                v.key(e.keystroke.key.as_str(), true, w, cx);
-            }))
-            .on_key_up(cx.listener(|v, e: &KeyUpEvent, w, cx| {
-                v.key(e.keystroke.key.as_str(), false, w, cx);
-            }));
+            .map(|body| self.hears_keys(body, cx));
         let named = (!ladder.touch).then(|| {
             div()
                 .id("arena-name")
@@ -405,15 +404,7 @@ impl Pulse {
                 body = body.child(self.pad(cx));
             }
         } else {
-            let help = if joined {
-                format!(
-                    "WASD move · Hold mouse or arrows · Release after {SALVOS} shots to dash · Core +2 · KO +1 · Esc leave"
-                )
-            } else {
-                format!(
-                    "P solo · Enter public · Hold to fire · Release after {SALVOS} shots to dash"
-                )
-            };
+            let help = controls::help(joined, cx);
             body = body.child(design::quiet(help, t));
         }
         body

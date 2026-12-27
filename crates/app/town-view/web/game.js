@@ -15,10 +15,42 @@
   const STEP = 64;
   let socket, state = null, scene = null, menuKey = '';
   let hostReady = false;
-  const controls = new Map([
+  const NAMED = new Map([
     ['ArrowUp', 'up'], ['ArrowDown', 'down'], ['ArrowLeft', 'left'], ['ArrowRight', 'right'],
-    ['KeyW', 'w'], ['KeyA', 'a'], ['KeyS', 's'], ['KeyD', 'd'],
+    [' ', 'space'], ['Enter', 'enter'], ['Backspace', 'backspace'], ['Delete', 'delete'],
+    ['Home', 'home'], ['End', 'end'], ['PageUp', 'pageup'], ['PageDown', 'pagedown'],
   ]);
+  // The key as the view names it: what it writes, or its place where the layout writes no Latin.
+  function named(event) {
+    const writes = /^[!-~]$/.test(event.key) ? event.key : event.code.replace(/^(Key|Digit)/, '');
+    return NAMED.get(event.key) ?? writes.toLowerCase();
+  }
+  // What the view hears by this press: a way to walk, or 'talk'.
+  function asked(event) {
+    const key = named(event);
+    const shift = event.shiftKey && !/^[^a-z]$/.test(key);
+    const isIt = press => press.key === key && press.shift === shift && press.ctrl === event.ctrlKey
+      && press.alt === event.altKey && press.meta === event.metaKey;
+    return state?.keys.find(heard => heard.keys.some(isIt))?.does;
+  }
+  function said(does) {
+    return state.keys.find(heard => heard.does === does)?.keys.map(press => press.said) ?? [];
+  }
+  // 'W A S D / ↑ ← ↓ →': the first key of each way, then the second.
+  function walks() {
+    const ways = ['up', 'left', 'down', 'right'].map(said);
+    const sets = Math.max(...ways.map(way => way.length));
+    return Array.from({length: sets}, (_, set) => ways.flatMap(way => way[set] ?? []).join(' ')).join(' / ');
+  }
+  function helps() {
+    if (state.touch) return 'Hold a direction · tap Talk near an agent';
+    const [talk] = said('talk');
+    return [walks(), talk && `${talk} talk`, 'Esc dismiss'].filter(Boolean).join(' · ');
+  }
+  function invites() {
+    const ways = state.touch ? 'Hold a direction' : walks();
+    return ways ? `${ways} to walk · approach an agent` : 'Approach an agent';
+  }
   function send(message) {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   }
@@ -76,7 +108,8 @@
       try { next = JSON.parse(event.data); } catch { return; }
       if (next.kind !== 'scene' || next.version !== 1 || typeof next.scope !== 'string'
           || !Array.isArray(next.players) || next.players.length > 256
-          || !Array.isArray(next.residents) || next.residents.length > 256) return;
+          || !Array.isArray(next.residents) || next.residents.length > 256
+          || !Array.isArray(next.keys)) return;
       if (state?.scope !== next.scope || !next.ready) clearHeld();
       state = next;
       hostReady = true;
@@ -84,8 +117,8 @@
       document.body.classList.toggle('touch-controls', Boolean(state.touch));
       reconnect.hidden = state.ready || !state.retry;
       reconnect.textContent = 'Reconnect to Town';
-      document.querySelector('#controls-help').textContent = state.touch ? 'Hold a direction · tap Talk near an agent' : 'WASD / arrows · E talk · Esc dismiss';
-      status.textContent = state.ready ? (state.touch ? 'Hold a direction to walk · approach an agent' : 'WASD / arrows to walk · approach an agent') : state.status;
+      document.querySelector('#controls-help').textContent = helps();
+      status.textContent = state.ready ? invites() : state.status;
       scene?.project(state);
       drawDialogue();
       tell();
@@ -102,7 +135,8 @@
     const walker = players.find(pose => pose.id === me);
     if (!ready || !walker || walker.moving) return null;
     if (here) {
-      const talks = here.choices.length && !touch ? ' Press E to talk.' : '';
+      const [talk] = said('talk');
+      const talks = here.choices.length && !touch && talk ? ` Press ${talk} to talk.` : '';
       return `${here.name} is here. ${here.text}${talks}`;
     }
     let near = null;
@@ -125,7 +159,8 @@
   }
   function drawDialogue() {
     const d = state?.ready ? state.dialogue : null;
-    const key = JSON.stringify(d);
+    const [talks] = d ? said('talk') : [];
+    const key = JSON.stringify([d, talks]);
     dialogue.hidden = !d;
     if (key === menuKey) return;
     menuKey = key;
@@ -136,31 +171,32 @@
     document.querySelector('#portrait').style.backgroundImage = `url(${art.resident})`;
     for (const [index, choice] of d.choices.entries()) {
       const button = document.createElement('button');
-      button.textContent = index === 0 ? `${choice.label}  [E]` : choice.label;
+      button.textContent = index === 0 && talks ? `${choice.label}  [${talks}]` : choice.label;
       button.addEventListener('click', () => talk(choice));
       choices.append(button);
     }
   }
   document.addEventListener('keydown', event => {
-    if (event.ctrlKey || event.metaKey || event.altKey) { release(); return; }
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
     if (event.code === 'Escape') {
       event.preventDefault(); release(); scoped('dismiss'); return;
     }
-    if (event.code === 'KeyE' && !event.repeat && state?.ready && state.dialogue?.choices[0]) {
-      event.preventDefault(); talk(state.dialogue.choices[0]); return;
+    const does = asked(event);
+    if (!does) {
+      if (event.ctrlKey || event.metaKey || event.altKey) release();
+      return;
     }
-    const key = controls.get(event.code);
-    if (!key) return;
     event.preventDefault();
     if (event.repeat) return;
-    press('keyboard:' + event.code, key);
+    if (does !== 'talk') { press('keyboard:' + event.code, does); return; }
+    const choice = state.ready && state.dialogue?.choices[0];
+    if (choice) talk(choice);
   });
   document.addEventListener('keyup', event => {
-    const key = controls.get(event.code);
-    if (!key) return;
+    const source = 'keyboard:' + event.code;
+    if (!sources.has(source)) return;
     event.preventDefault();
-    lift('keyboard:' + event.code);
+    lift(source);
   });
   for (const button of padButtons) {
     button.addEventListener('pointerdown', event => {

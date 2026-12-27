@@ -21,6 +21,13 @@ const IN_SIGHT: f32 = 0.1;
 
 const CARRYING: [MouseButton; 2] = [MouseButton::Right, MouseButton::Middle];
 
+#[derive(Clone, Copy)]
+pub(crate) enum Look {
+    Closer,
+    Further,
+    Whole,
+}
+
 /// A screen someone shares: what its piece told, and how close you look at it.
 #[derive(Default)]
 pub(crate) struct Watched {
@@ -147,11 +154,11 @@ impl Huddle {
         }
     }
 
-    pub(crate) fn zooms_by_key(&mut self, screen: u64, key: &str, cx: &mut Context<Self>) {
-        match (key, self.looks_at(screen)) {
-            ("0", _) => self.holds(screen, None, cx),
-            ("-", Some(at)) => self.zooms(screen, 1. / A_KEY, at, cx),
-            (_, Some(at)) => self.zooms(screen, A_KEY, at, cx),
+    pub(crate) fn looks_by_key(&mut self, screen: u64, look: Look, cx: &mut Context<Self>) {
+        match (look, self.looks_at(screen)) {
+            (Look::Whole, _) => self.holds(screen, None, cx),
+            (Look::Further, Some(at)) => self.zooms(screen, 1. / A_KEY, at, cx),
+            (Look::Closer, Some(at)) => self.zooms(screen, A_KEY, at, cx),
             (_, None) => return,
         }
         let Some(call) = &self.call else { return };

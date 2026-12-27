@@ -932,6 +932,13 @@ node inside they go on up. The view SDK's composite holds the keyboard itself
 and acts only on keys whose `inside` is false, so a field drawn inside one of
 its items types its own keys.
 
+`KeyDown.typing` and `Interactivity.consumes_keys_at_rest` (wire level 112) say whether the person
+types. `typing` is true while a text field of the view holds the keyboard, as the host knows it at the
+press itself: a view that watched its own focus would hear of it a tick late and could eat a letter.
+`consumes_keys_at_rest` stops its keys as `consumes_keys` does, save while the person types, when they
+go to the field: what a shortcut that is a bare letter, a pen's D, is written in. A host below 112
+sends no `typing`, which reads false, and skips the keys, so their listeners hear them as ever.
+
 ### Presses, drags and scrolling
 
 `Interactivity.resource` (wire level 106) is the `duck://` address of what a node stands for: a row of
@@ -1108,6 +1115,16 @@ host judges it by who holds them now. The fact is not `host.visible`, which says
 the view before them and is `false` for a pane painted in a window behind. A view never told is
 drawn, and a view before this level is never sent it and draws always.
 
+At wire level 27 the host tells a view how it reads the keyboard, `Event::Keys`, ahead of the first
+tick: whether `secondary` is ⌘ (`command`) or Ctrl. From wire level 112 it carries two facts more. `mac`
+says that people read the keys as a Mac's, which a browser on a Mac is though it hands ⌘ on as Ctrl;
+`shortcuts::Signs` is the one place either side writes a key for people. `shortcuts` holds, for every
+shortcut the view's manifest says, the keys in force: those the person gave it on the app's page of
+shortcuts or those it came with, and an empty list where another took its key or the person left it
+none. The host settles them alone, since only it sees all that could meet, and tells the view again as
+they change. What it leaves out, as every host before 112 leaves out all of them, is heard by the keys
+the view declares.
+
 ## What a view declares
 
 At wire level 90 a view can say it has no door of its own: its manifest's `doorless` line is `1`
@@ -1125,6 +1142,20 @@ before its own Notifications and Settings. A pressed cell hands its route to the
 `host.route`, and the cell whose route the view names on `host.showing` is lit, so which place
 shows is the view's alone. A manifest without the line, or with one that does not read, names no
 place, and the phone keeps its own dock; a host before level 96 reads the line past.
+
+At wire level 112 a view says the shortcuts it hears for itself, so the app's page of shortcuts lists
+them and a person gives them other keys, with no view named in the app: its manifest's `shortcuts`
+line (`manifest::shortcuts`) is one JSON list, since a name is free text in several languages and a
+comma is a key. An entry is an act every view shares, `{"act":"bold"}`, whose words, keys and time are
+this crate's (`shortcuts::Act`), so one choice holds in every view that has it; or the view's own:
+`{"id":"tool/pen","name":[["en","Pen"],["ko","펜"]],"keys":["d"],"typing":false}`, with `mac` for the
+keys it comes with on a Mac where they are others and `part` where only a part of the view hears it.
+`typing` says it is heard only while the person types, or only while they do not; a key that types (a
+bare one, or one with Shift alone) is only for the latter. An `id` is lowercase letters, digits, `-` and
+`/`, and is kept for good: the person's choice is filed under it. Two shortcuts of a view meet, so that
+no key is both, unless they are heard at different times or in different parts. An entry that does not
+read is left out alone, of two with one `id` the first is read, and a host before level 112 reads the
+line past.
 
 ## The tree a host holds
 

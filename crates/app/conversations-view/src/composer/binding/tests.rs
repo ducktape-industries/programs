@@ -21,6 +21,7 @@ impl View for ComposerView {
     // the composer moves focus back to its editor and asks it for edits
     // (`host.widget`)
     const CAPABILITIES: &'static [Capability] = &[Capability::Host];
+    const SHORTCUTS: &'static [view::Shortcut] = crate::shortcuts::SHORTCUTS;
     fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
         Self {
             draft: Draft::from_body("hello", &[]),
@@ -451,22 +452,35 @@ fn no_claim_is_on_a_key_the_engine_owns() {
 
 #[test]
 fn a_link_is_the_shifted_k_and_the_plain_k_stays_the_apps_search() {
-    let draft = caret("hello", 5);
-    let tag = |stroke| draft.key_tag(&key(stroke), false, &roster(), false);
-    assert_eq!(tag("cmd-shift-k").as_deref(), Some("link"));
-    assert_eq!(tag("ctrl-shift-k").as_deref(), Some("link"));
-    assert_eq!(tag("cmd-k"), None);
-    let chord = |shift| wire::KeyClaim {
-        key: Key::Character("k".into()),
-        modifiers: Modifiers {
-            shift,
-            ..Modifiers::default()
-        },
-        command: true,
+    let mut cx = TestAppContext::new();
+    let view = cx.open::<ComposerView>();
+    assert!(claims_a_press(&cx, "ctrl-shift-k"));
+    assert!(!claims_a_press(&cx, "ctrl-k"));
+    cx.simulate_focus("c/editor");
+    cx.simulate_field_key("c/editor", "ctrl-shift-k");
+    view.read(|view| assert_eq!(view.events[0], "action:link"));
+}
+
+#[test]
+fn a_mark_is_made_by_the_key_the_person_gave_it() {
+    let mut cx = TestAppContext::new();
+    let view = cx.open::<ComposerView>();
+    cx.simulate_shortcut(view::Shortcut::BOLD, &["alt-b"]);
+    assert!(claims_a_press(&cx, "alt-b"));
+    assert!(!claims_a_press(&cx, "ctrl-b"), "the engine's again");
+    cx.simulate_focus("c/editor");
+    cx.simulate_field_key("c/editor", "alt-b");
+    view.read(|view| assert_eq!(view.events[0], "action:bold"));
+}
+
+fn claims_a_press(cx: &TestAppContext, keystroke: &'static str) -> bool {
+    let wire::Node::Field { claims, .. } = cx.node("c/editor") else {
+        unreachable!()
     };
-    let claims = claimed(&draft);
-    assert!(claims.contains(&chord(true)), "{claims:?}");
-    assert!(!claims.contains(&chord(false)), "{claims:?}");
+    let is_a_mac = false;
+    claims
+        .iter()
+        .any(|claim| claim.matches(&key(keystroke), is_a_mac))
 }
 
 fn key(keystroke: &'static str) -> wire::keyboard::KeyState {
@@ -684,6 +698,7 @@ struct LazyDraft {
 impl View for LazyDraft {
     const NAME: &'static str = "LazyDraft";
     const CAPABILITIES: &'static [Capability] = &[Capability::Host];
+    const SHORTCUTS: &'static [view::Shortcut] = crate::shortcuts::SHORTCUTS;
 }
 
 impl Render for LazyDraft {
