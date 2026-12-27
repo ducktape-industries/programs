@@ -78,6 +78,7 @@ fn whom_a_thing_waits_on_is_whole_beside_a_title_cut_short() {
 fn what_an_agent_does_and_a_programs_word_are_whole_beside_a_title_cut_short() {
     let working = Stands::Working {
         agent: 21,
+        conversation: 41,
         doing: "reading code".into(),
     };
     let merged = Stands::Said {

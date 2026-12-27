@@ -12,8 +12,12 @@ use crate::{Doing, Turns, Waits};
 /// How a thing stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stands {
-    /// This agent is at work there, doing this.
-    Working { agent: u64, doing: String },
+    /// This agent is at work there, in this conversation of its own, doing this.
+    Working {
+        agent: u64,
+        conversation: u64,
+        doing: String,
+    },
     /// It is held until this moves.
     Held(Hold),
     /// It is begun, nobody is at work there, and nothing says what holds it.
@@ -176,6 +180,7 @@ impl Stood {
             return Some(Stood {
                 stands: Stands::Working {
                     agent: row.agent,
+                    conversation: row.conversation,
                     doing: doing(row, turns),
                 },
                 since: row.last_time,
@@ -292,7 +297,7 @@ impl Line {
         since: Option<u64>,
     ) -> Line {
         let (lead, spans) = match &stood.stands {
-            Stands::Working { agent, doing } => {
+            Stands::Working { agent, doing, .. } => {
                 let name = (names.account)(*agent);
                 let said = Span::Agent(format!("{name} · {doing}"));
                 (Lead::Face(face(*agent)), vec![said])

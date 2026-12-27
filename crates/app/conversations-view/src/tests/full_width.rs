@@ -7,7 +7,7 @@ use super::*;
 use ::store::standings::{On, Stage};
 use conversations::frame::{Given, Piece, Row, Rows};
 use conversations::{Block, Mark, Span};
-use harness::{ActivityState, Asking, PostDetails, PostFacts, TurnNow};
+use harness::{ActivityState, Asking, PostDetails, PostFacts, TurnNow, WorkNow};
 use view::design::Type;
 use view::methods::{
     BlobGet, ChainHeads, Framing, FramingGiven, Head, LinkPlace, LinkVisit, LiveAnnounce, LiveMode,
@@ -338,6 +338,139 @@ fn one_line_over_the_field_says_who_does_what_and_a_press_opens_that_work() {
     }
 }
 
+fn asked(by: u64, seq: u64, thread: Option<u64>) -> Option<harness::AskedIn> {
+    Some(harness::AskedIn {
+        by: Principal::Account(by),
+        at: Address::of(a_page()),
+        seq,
+        thread,
+    })
+}
+
+fn on(place: conversations::Resource, topic: &str) -> WorkNow {
+    WorkNow {
+        conversation: 52,
+        agent: 8,
+        place: Some(harness::Place::of(Address::of(place), None)),
+        topic: Some(topic.into()),
+        asked: asked(7, 12, Some(2)),
+    }
+}
+
+/// `ada` at work in the thread under m2, which `eddy` answered four minutes ago.
+fn asked_in_a_thread(work: WorkNow) -> (Works, Talk) {
+    let works = at_work();
+    works.works.replace(vec![work]);
+    works.previews.set(true);
+    let talk = Talk::new();
+    talk.replies.replace(vec![MsgRow {
+        thread: Some(2),
+        time: NOW - 4 * 60_000,
+        ..row(12, 7, "On the phone too?\nIt is cut there.")
+    }]);
+    (works, talk)
+}
+
+#[test]
+fn a_row_says_the_work_by_the_words_that_gave_it_and_never_by_those_its_pane_opens_with() {
+    for at in [Address::of(a_page()), at()] {
+        let (works, talk) = asked_in_a_thread(WorkNow {
+            asked: asked(7, 12, Some(2)).map(|asked| harness::AskedIn {
+                at: at.clone(),
+                ..asked
+            }),
+            ..on(a_page(), "Reading the thread")
+        });
+        talk.rows.borrow_mut()[1] = row(2, 9, "hi there");
+        talk.stands_at.replace(Some(at.clone()));
+        let answering = |root, state| harness::Mark {
+            place: harness::Place::of(at.clone(), Some(root)),
+            ..work(52, state)
+        };
+        let running = answering(2, ActivityState::Tools);
+        let held = answering(3, ActivityState::Held);
+        works.marks.replace(vec![running.clone(), held]);
+        let route = conversations::link::path(&at, None).join("/");
+        let (mut cx, _view) = drawn(true, route, talk, |cx| works.serve(cx));
+        assert_eq!(says(&cx, IN_THE_ROOM), ["ada", "hi there", "+1"], "{at:?}");
+        cx.simulate_click(&format!("{IN_THE_ROOM}-fold"));
+        cx.run_until_parked();
+        let said = says(&cx, IN_THE_ROOM);
+        let rows = [
+            "hi there",
+            "ada · searching code · asked 4m ago",
+            "a third",
+            "ada · received, waiting its turn",
+        ];
+        assert_eq!(said[1..], rows, "{at:?} {said:?}");
+        let running = working_view::mark_key(&running);
+        let row = cx.interactivity(&format!("chat-working-{running}"));
+        let heard = row.aria.label.as_deref().unwrap_or_default();
+        let open = "Open hi there, ada · searching code, asked 4 minutes ago";
+        assert_eq!(heard, open);
+    }
+
+    // where `ada` itself opened the thread, what it was asked there comes first in the room too
+    for (route, strip) in [
+        (page_wide(), IN_THE_ROOM),
+        (a_whole_page_thread(2), IN_THE_THREAD),
+    ] {
+        let (works, talk) = asked_in_a_thread(on(a_page(), "Reading the thread"));
+        let (cx, _view) = drawn(true, route, talk, |cx| works.serve(cx));
+        let words = "On the phone too? It is cut there.";
+        assert_eq!(says(&cx, strip), ["ada", words, "searching code"]);
+    }
+}
+
+#[test]
+fn work_is_called_by_its_topic_where_its_pane_says_the_rest_and_by_its_agent_where_nothing_does() {
+    let elsewhere = harness::AskedIn {
+        at: Address::of(conversations::Resource::new(
+            "ducktape-industries/chat",
+            "room",
+            "ops",
+        )),
+        ..asked(7, 12, Some(2)).expect("an ask")
+    };
+    for said_last in [asked(7, 2, None), Some(elsewhere), None] {
+        for (topic, line) in [
+            (
+                "Relinking the card",
+                &["ada", "Relinking the card", "searching code"][..],
+            ),
+            (" ", &["ada", "searching code"]),
+        ] {
+            let (works, talk) = asked_in_a_thread(WorkNow {
+                asked: said_last.clone(),
+                ..on(a_page(), topic)
+            });
+            let (cx, _view) = drawn(true, a_whole_page_thread(2), talk, |cx| works.serve(cx));
+            assert_eq!(says(&cx, IN_THE_THREAD), line);
+        }
+    }
+}
+
+#[test]
+fn work_bound_to_a_thing_is_called_as_that_thing_wherever_it_answers() {
+    let task = conversations::Resource::new(super::linked::TASK, "task", "7");
+    for (route, strip) in [
+        (page_wide(), IN_THE_ROOM),
+        (a_whole_page_thread(2), IN_THE_THREAD),
+    ] {
+        let (works, talk) = asked_in_a_thread(on(task.clone(), "Relinking the card"));
+        let (cx, _view) = drawn(true, route, talk, |cx| works.serve(cx));
+        assert_eq!(says(&cx, strip), ["ada", "Task 7", "searching code"]);
+    }
+}
+
+#[test]
+fn a_harness_that_says_no_work_leaves_who_does_what() {
+    let (works, talk) = asked_in_a_thread(on(a_page(), "Reading the thread"));
+    works.harness_refuses.set(true);
+    let (cx, _view) = drawn(true, page_wide(), talk, |cx| works.serve(cx));
+    assert_eq!(says(&cx, IN_THE_ROOM), ["ada", "searching code"]);
+}
+
 #[test]
 fn with_nothing_under_way_no_line_stands_over_the_field() {
     let works = Works::default();
@@ -434,6 +567,67 @@ fn a_threads_line_unfolds_to_its_unfinished_work_and_a_press_opens_one() {
     assert!(heard.ends_with(", 1 hour ago"), "{heard}");
     let opened = pressed(&mut cx, &format!("{IN_THE_THREAD}-0"));
     assert_eq!(opened, [task(7)]);
+}
+
+#[test]
+fn who_a_linked_tasks_row_names_is_said_there_alone_and_whoever_it_does_not_name_beside_it() {
+    let works = at_work();
+    works
+        .standings
+        .replace(vec![(6, standing(Stage::UnderWay, 1))]);
+    let task_6 = conversations::Resource::new(super::linked::TASK, "task", "6");
+    let at_task_6 = |conversation| WorkNow {
+        conversation,
+        ..on(task_6.clone(), "Relinking the card")
+    };
+    works.works.replace([41, 43].map(at_task_6).to_vec());
+    works.there.replace(vec![(6, bound(Asking::Running, None))]);
+    works.marks.replace(vec![work(41, ActivityState::Tools)]);
+    let talk = Talk::new();
+    let reply = MsgRow {
+        thread: Some(2),
+        ..row(10, 8, "")
+    };
+    talk.replies.replace(vec![linking(reply, &task(6))]);
+    let (mut cx, _view) = drawn(true, a_whole_page_thread(2), talk, |cx| works.serve(cx));
+    assert_eq!(says(&cx, IN_THE_THREAD), ["ada", "Task 6"]);
+
+    let ada = |asking| bound(asking, None);
+    let bo = harness::BoundConversation {
+        conversation: 43,
+        agent: 9,
+        last_time: 0,
+        ..ada(Asking::Running)
+    };
+    let bos = harness::Mark {
+        agent: 9,
+        ..work(43, ActivityState::Tools)
+    };
+    let running = work(41, ActivityState::Tools);
+    for (there, marks, line) in [
+        (
+            vec![ada(Asking::Running), bo],
+            vec![running.clone(), bos],
+            ["bo", "Task 6", "+1"],
+        ),
+        (
+            vec![ada(Asking::Idle)],
+            vec![running],
+            ["ada", "Task 6", "+1"],
+        ),
+        (
+            vec![ada(Asking::Running)],
+            vec![work(41, ActivityState::Held)],
+            ["ada", "received, waiting its turn", "+1"],
+        ),
+    ] {
+        let there = there.into_iter().map(|bound| (6, bound));
+        works.there.replace(there.collect());
+        works.marks.replace(marks);
+        cx.host().stand::<harness::Harness>().moved();
+        cx.run_until_parked();
+        assert_eq!(says(&cx, IN_THE_THREAD), line);
+    }
 }
 
 fn screen() -> Block {

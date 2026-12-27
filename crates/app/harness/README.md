@@ -2103,7 +2103,9 @@ thread; a notice asks for nothing). A topic is an agent's note to itself, so
 a reader names work that is bound to no named thing by the words that gave it. One that only waits for an
 event, or for a time at which its model is asked again, is not at work. It names no step of a turn, so it moves only as work begins, ends, is
 asked for or is named anew; `TurnsNow` for the conversations it names says what each is doing. A reader that shows who
-works follows these two, and asks no agent one by one.
+works follows these two, and asks no agent one by one. `WorkOf { conversations, page }` answers the same rows for the
+conversations it names, in the order named and at work or not, for a reader that shows only those of one place
+(`Marks`): it moves by them alone, and not as every other agent of the network begins or ends.
 
 An agent whose settings file sets `keep_at_work` hears when it has room for more work
 (`src/at_work.rs`). As one of its conversations comes to rest (`Rested`, above) and fewer than that

@@ -141,17 +141,40 @@ pub(crate) fn at_work(
     let listing = page.listing(ctx, PageRequest::scope_of(&"at-work"))?;
     let mut rows = BTreeMap::new();
     for row in under_way(ctx, |retry| retry.until.is_none())? {
-        let work = WorkNow {
-            conversation: row.id,
-            agent: row.agent,
-            place: crate::conversations::binding(ctx, &row)?,
-            topic: TOPICS.get(ctx, &row.id)?,
-            asked: ASKED_IN.get(ctx, &row.id)?,
-        };
         let key = ASKING.key(&(row.agent, newest_first(row.id)));
-        rows.insert(key, Open::of(&work));
+        rows.insert(key, Open::of(&works_on(ctx, &row)?));
     }
     Ok(listing.reply(rows).into())
+}
+
+pub(crate) fn work_of(
+    ctx: &QueryCtx,
+    conversations: Vec<u64>,
+    page: &PageRequest,
+) -> Result<PageRows<Open<WorkNow>>, Error> {
+    let listing = page.listing(ctx, PageRequest::scope_of(&conversations))?;
+    let selected = listing.slice(&conversations)?;
+    let mut items = Vec::new();
+    for conversation in selected.items {
+        let row = THREADS.get(ctx, &conversation)?;
+        if let Some(row) = row.filter(|row| !row.closed) {
+            items.push(Open::of(&works_on(ctx, &row)?));
+        }
+    }
+    Ok(PageRows {
+        items,
+        next: selected.next,
+    })
+}
+
+fn works_on(ctx: &QueryCtx, row: &ThreadRow) -> Result<WorkNow, Error> {
+    Ok(WorkNow {
+        conversation: row.id,
+        agent: row.agent,
+        place: crate::conversations::binding(ctx, row)?,
+        topic: TOPICS.get(ctx, &row.id)?,
+        asked: ASKED_IN.get(ctx, &row.id)?,
+    })
 }
 
 /// How many agents are at work, as `AtWork` names them, in the few words beside harness's own name.

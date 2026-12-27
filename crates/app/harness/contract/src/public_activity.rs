@@ -74,7 +74,7 @@ pub struct TurnNow {
     pub icon: Later<Option<String>>,
 }
 
-/// One conversation at work now, as `AtWork` answers it: whose it is, the place it is bound to, the
+/// What one conversation works on, as `AtWork` and `WorkOf` answer it: whose it is, the place it is bound to, the
 /// topic its agent set and the message that last asked it for something.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct WorkNow {

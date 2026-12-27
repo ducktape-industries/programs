@@ -10,6 +10,7 @@ use view::Entity;
 use view::testing::TestAppContext;
 
 use identity::Identity;
+use program::preview::{Preview, PreviewBody};
 use view::methods::Query as Ask;
 use view::methods::{HostRoute, HostSession, HostVisible, Session, Submit};
 
@@ -148,6 +149,8 @@ struct Talk {
     voices: Rc<RefCell<Vec<conversations::Voice>>>,
     web_pages: Rc<RefCell<Vec<conversations::LinkedPage>>>,
     emojis: Rc<RefCell<Vec<conversations::Emoji>>>,
+    // the one place its messages stand at, for a test that tells a resource's places apart
+    stands_at: Rc<RefCell<Option<Address>>>,
 }
 
 fn whole_rows(answered: &conversations::Reply) -> Vec<u64> {
@@ -185,6 +188,7 @@ impl Talk {
             voices: Rc::default(),
             web_pages: Rc::default(),
             emojis: Rc::default(),
+            stands_at: Rc::default(),
         }
     }
 
@@ -287,6 +291,12 @@ impl Talk {
         }
     }
 
+    fn message(&self, seq: u64) -> Option<MsgRow> {
+        let replies = self.replies.borrow().clone();
+        let mut rows = self.roots().into_iter().chain(replies);
+        rows.find(|row| row.seq == seq)
+    }
+
     fn answer(&self, query: conversations::Query) -> conversations::Reply {
         use conversations::{Query, Reply};
         match query {
@@ -316,7 +326,25 @@ impl Talk {
                     ..page(rows)
                 })
             }
-            Query::MessagesAroundAt { .. } => Reply::Messages(self.roots()),
+            Query::MessagesAroundAt { at, seq, page, .. } => {
+                let stands_at = self.stands_at.borrow();
+                if stands_at.as_ref().is_some_and(|stands_at| *stands_at != at) {
+                    return Reply::Messages(Vec::new());
+                }
+                Reply::Messages(match page.limit {
+                    Some(1) => self.message(seq).into_iter().collect(),
+                    _ => self.roots(),
+                })
+            }
+            Query::LinkPreview { path, .. } => {
+                let seq = path.last().and_then(|seq| seq.parse().ok());
+                let message = seq.and_then(|seq| self.message(seq));
+                Reply::LinkPreview(message.map(|message| Preview {
+                    title: String::new(),
+                    caption: String::new(),
+                    body: PreviewBody::Words(message.text),
+                }))
+            }
             Query::Thread { root_seq, .. } => Reply::Thread {
                 root: self.root(root_seq),
                 replies: page(self.replies_under(root_seq)),
@@ -496,6 +524,12 @@ fn a_whole_page_thread(root: u64) -> String {
 }
 
 fn place_label(at: &Address) -> Option<conversations::Label> {
+    if at.resource.kind == "task" {
+        return Some(conversations::Label {
+            title: format!("Task {}", at.resource.id),
+            path: vec![at.resource.id.clone()],
+        });
+    }
     let names_block_nine = at.timeline().to_vec() == vec![conversations::Part::new("block", "9")];
     let on_the_page = at.resource == a_page();
     let named = names_block_nine & on_the_page;

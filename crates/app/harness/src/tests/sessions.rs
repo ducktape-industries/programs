@@ -627,3 +627,59 @@ fn who_works_now_is_each_open_conversation_whose_model_is_asked_with_what_names_
     close(&world, bound);
     assert_eq!(works(chain), both[..1]);
 }
+
+fn work_of(chain: &MockChain, conversations: &[u64], page: PageRequest) -> PageRows<Open<WorkNow>> {
+    let asked = Query::WorkOf {
+        conversations: conversations.to_vec(),
+        page,
+    };
+    let Reply::WorkOf(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("what named conversations work on answers as a page")
+    };
+    page
+}
+
+fn topics(rows: &PageRows<Open<WorkNow>>) -> Vec<(u64, Option<String>)> {
+    let rows = rows.items.iter().filter_map(Open::<WorkNow>::read);
+    rows.map(|row| (row.conversation, row.topic)).collect()
+}
+
+#[test]
+fn what_named_conversations_work_on_is_told_as_who_works_now_tells_it_and_moves_by_them_alone() {
+    let world = world();
+    let chain = &world.chain;
+    let (resting, bound) = (bind(&world, "a"), bind(&world, "b"));
+    let ask = format!("<@{}> and here", world.agent);
+    world.post_owing(ADA, "b", "m1", &ask);
+    let every = |named: &[u64]| work_of(chain, named, PageRequest::every());
+    let told = every(&[bound]);
+    assert_eq!(told, at_work(chain, PageRequest::every()));
+    assert_eq!(
+        works(chain)[0].asked.as_ref().map(|asked| asked.seq),
+        Some(1)
+    );
+
+    let named = [bound, resting, u64::MAX];
+    let both = [(bound, None), (resting, None)];
+    assert_eq!(
+        topics(&every(&named)),
+        both,
+        "in the order named, at rest too"
+    );
+    let first = work_of(chain, &named, PageRequest::first(1));
+    let rest = work_of(chain, &named, PageRequest::resume(first.next.clone(), 2));
+    let read = [topics(&first), topics(&rest)].concat();
+    assert_eq!((read.as_slice(), rest.next), (&both[..], None));
+
+    let ask = format!("<@{}> and this", world.agent);
+    world.post_owing(ADA, "a", "m2", &ask);
+    assert_eq!(works(chain).len(), 2);
+    assert_eq!(
+        every(&[bound]),
+        told,
+        "work begun elsewhere moves none of it"
+    );
+
+    close(&world, bound);
+    assert_eq!(topics(&every(&named)), both[1..]);
+}

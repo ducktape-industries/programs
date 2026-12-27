@@ -788,10 +788,16 @@ as they were:
 - What is under way stands once, over the field (`ui/strip.rs`), in place of the marks under
   messages, the end row and a thread's foot: who is at work in the conversation the pane shows, one
   that moves before one that waits, then in a thread the unfinished work its messages link in the
-  foot's order. One thing is one line and a press opens it. More are the first with the rest counted,
-  and a press unfolds them. Marks are read a page at a time for the whole conversation, so where more
-  follow, the count says so (`3+`, or `more` past one) and Show more ends the rows, or stands alone
-  where none of those read is the pane's.
+  foot's order. A row says the work first (working-view's `Given`, read for the marks of this
+  conversation alone): the thing the agent's conversation is bound to, else the words that opened
+  the thread it answers, else the words that asked it, else its topic, passing over what the pane
+  says itself, so the rows of one thread are told apart by what was asked in it. Under that stand
+  who does it, what it does now and when it was asked. Work nothing names, as with a harness that
+  has no `WorkOf`, is called by who does it. The agent the row of a linked thing names is said by
+  that row alone. One thing is one line, with what is being done after it, and a press opens it.
+  More are the first with the rest counted, and a press unfolds them. Marks are read a page at a
+  time for the whole conversation, so where more follow, the count says so (`3+`, or `more` past
+  one) and Show more ends the rows, or stands alone where none of those read is the pane's.
 - The field is one line on a soft ground, a plus at its left and the microphone or Send at its right
   (`ui/phone/field.rs`). It grows with its words. A thread's offers its share to the channel once it
   holds the keyboard or something to send.

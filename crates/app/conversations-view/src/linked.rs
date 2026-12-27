@@ -107,7 +107,8 @@ impl ThreadLinks {
 pub(crate) struct Unfinished {
     pub(crate) link: String,
     pub(crate) line: Line,
-    pub(crate) agent: Option<u64>,
+    /// The agent its line names, and the conversation that agent is at work in.
+    pub(crate) at_work: Option<(u64, u64)>,
 }
 
 impl Linked {
@@ -266,8 +267,12 @@ impl Linked {
             .map(|(_, stood, link)| Unfinished {
                 line: self.said(&stood, faces),
                 link: link.clone(),
-                agent: match stood.stands {
-                    Stands::Working { agent, .. } => Some(agent),
+                at_work: match stood.stands {
+                    Stands::Working {
+                        agent,
+                        conversation,
+                        ..
+                    } => Some((agent, conversation)),
                     Stands::Held(_) | Stands::Stopped | Stands::Said { .. } => None,
                 },
             })

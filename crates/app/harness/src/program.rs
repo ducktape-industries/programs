@@ -270,6 +270,14 @@ impl Program for Harness {
             Query::Settings { agent } => {
                 Ok(Reply::Settings(crate::agents::settings_of(ctx, agent)?))
             }
+            Query::WorkOf {
+                conversations,
+                page,
+            } => Ok(Reply::WorkOf(crate::sessions::work_of(
+                ctx,
+                conversations,
+                &page,
+            )?)),
             Query::KeptAtWork { agent } => {
                 let kept = crate::at_work::kept(ctx, agent)?;
                 Ok(Reply::KeptAtWork(kept.as_ref().map(abi::open::Open::of)))

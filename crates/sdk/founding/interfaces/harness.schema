@@ -11872,6 +11872,11 @@
               131,
               "ToolKinds",
               "Query__ToolKinds"
+            ],
+            [
+              132,
+              "WorkOf",
+              "Query__WorkOf"
             ]
           ]
         }
@@ -13741,6 +13746,25 @@
       }
     ],
     [
+      "Query__WorkOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversations",
+                "Vec<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Quieting",
       {
         "struct": {
@@ -14481,6 +14505,11 @@
               112,
               "ToolKinds",
               "Reply__ToolKinds"
+            ],
+            [
+              113,
+              "WorkOf",
+              "Reply__WorkOf"
             ]
           ]
         }
@@ -15525,6 +15554,18 @@
           "fields": {
             "unnamed_fields": [
               "PageRows<Wake>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WorkOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<WorkNow>>"
             ]
           }
         }

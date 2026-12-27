@@ -35,6 +35,14 @@ What an agent is doing in a conversation, and beside which message: what every c
   read of it, or a copy kept in the entity that draws, draws the whole screen at each step any agent takes. Such a
   view declares `Program`, `Blob` and `Store`: a message is read by its program's
   own interface, which the SDK keeps on the device (`crates/sdk/view/README.md`).
+- `GivenHere` and `follow_given` (`src/given.rs`): what gave each mark of one place its work, for a view whose
+  rows say the work before who does it: harness's `WorkOf` for exactly the conversations the view's `Marks` hold,
+  one question that stands and that no step of a turn moves, and the first words of the messages it names.
+  `Given::called` is the thing the conversation is bound to, unless that is this place, else the words that opened
+  the thread the mark answers, else those that asked for it there, the agent's own last, else its topic, as
+  `AtWork` names it. It is asked for the pane, since a pane that shows one thread opens with that thread's first
+  message, which says nothing apart there. What was asked for in another place names nothing here. A message held
+  while the turn runs elsewhere is called by its own words. `since` is when it was asked for.
 - `lists` (`src/lists.rs`): what a list of what agents do is drawn with, whichever view keeps it: its
   `Sizes` under a finger, in a pane beside another and across a window (`is_wide`), which under a pointer are
   the ladder's as any other list's are, so a wide window holds more rows and no larger ones; the head of a

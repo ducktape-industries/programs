@@ -8,7 +8,7 @@ use harness_contract::{ActivityState, Mark, PageRequest, PageResponse, PartialDe
 use std::collections::{BTreeMap, BTreeSet};
 use view::design::Ladder;
 use view::prelude::*;
-use working_view::{Doing, Shown, Spot, Turns};
+use working_view::{Doing, Given, GivenHere, Shown, Spot, Turns};
 
 /// The first marks of the conversation, and whether more follow them.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,8 +17,9 @@ struct Work {
     more: bool,
 }
 
-/// Who is at work in the open conversation: its first marks, as many as the reader asked to see, and
-/// what each one's turn does. It moves at every step an agent takes, so a part that draws some of it
+/// Who is at work in the open conversation: its first marks, as many as the reader asked to see,
+/// what each one's turn does and, where a row says the work first (`names_on`, the network it is
+/// read on), what gave it. It moves at every step an agent takes, so a part that draws some of it
 /// asks for just that (`Entity::tells`) and is drawn again when that alone moved.
 #[derive(Default)]
 pub(crate) struct Working {
@@ -26,13 +27,16 @@ pub(crate) struct Working {
     limit: u64,
     marks: Reread<Work>,
     turns: Turns,
+    names_on: Option<String>,
+    given: GivenHere,
 }
 
-/// One mark, and what its turn is doing.
+/// One mark, what its turn is doing and what gave it, where that is read.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct AtWork {
     pub(crate) mark: Mark,
     pub(crate) doing: Doing,
+    pub(crate) given: Option<Given>,
 }
 
 /// The answers being written here, each followed only while its reader feels it grow.
@@ -57,13 +61,18 @@ impl From<PageResponse<Mark>> for Work {
 }
 
 impl Working {
-    fn follow(&mut self, room: &str, rows: u64, cx: &mut Context<Self>) {
+    fn follow(&mut self, room: &str, rows: u64, names_on: Option<&str>, cx: &mut Context<Self>) {
         if self.room != room {
             *self = Working {
                 room: room.to_owned(),
                 limit: rows,
                 ..Working::default()
             };
+            cx.notify();
+        }
+        if self.names_on.as_deref() != names_on {
+            self.names_on = names_on.map(str::to_owned);
+            self.follow_given(cx);
             cx.notify();
         }
         self.ask(cx);
@@ -79,7 +88,10 @@ impl Working {
             |work| &mut work.marks,
             asked,
             Work::from,
-            Self::follow_turns,
+            |work, cx| {
+                work.follow_turns(cx);
+                work.follow_given(cx);
+            },
         );
     }
 
@@ -89,6 +101,14 @@ impl Working {
             .collect();
         let of: fn(&mut Self) -> &mut Turns = |work| &mut work.turns;
         working_view::follow(self, of, Self::doings, working, cx);
+    }
+
+    fn follow_given(&mut self, cx: &mut Context<Self>) {
+        let (chain, marks) = match &self.names_on {
+            Some(chain) => (chain.clone(), self.marks().to_vec()),
+            None => Default::default(),
+        };
+        working_view::follow_given(self, |work| &mut work.given, &chain, &marks, cx);
     }
 
     fn rest(&mut self, cx: &mut Context<Self>) {
@@ -119,6 +139,7 @@ impl Working {
         let at_work = those.map(|mark| AtWork {
             mark: mark.clone(),
             doing: self.doing(mark),
+            given: self.given.of(mark).cloned(),
         });
         at_work.collect()
     }
@@ -163,8 +184,9 @@ impl Conversation {
     pub(crate) fn follow_working(&mut self, cx: &mut Context<Self>) {
         let rows = self.working_rows(cx);
         let work = self.work().clone();
+        let names_on = crate::ui::strip::stands(self).then_some(self.session.chain_id.as_str());
         match &self.room {
-            Some(room) => work.update(cx, |work, cx| work.follow(&room.id, rows, cx)),
+            Some(room) => work.update(cx, |work, cx| work.follow(&room.id, rows, names_on, cx)),
             None => work.update(cx, Working::rest),
         }
     }
@@ -262,7 +284,7 @@ fn more(chat: &Conversation) -> bool {
 }
 
 fn shown(chat: &Conversation, at_work: &AtWork, cx: &App) -> Shown {
-    let AtWork { mark, doing } = at_work;
+    let AtWork { mark, doing, .. } = at_work;
     Shown::saying(mark, doing.clone(), name(chat, mark), &chat.work_said, cx)
 }
 

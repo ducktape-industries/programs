@@ -201,7 +201,7 @@ async fn named(host: &Host, chain: &str, row: &WorkNow) -> Work {
     }
 }
 
-fn is_in_chat(place: &Place) -> bool {
+pub(crate) fn is_in_chat(place: &Place) -> bool {
     matches!(place, Place::Channel { .. } | Place::Thread { .. })
 }
 
@@ -225,7 +225,7 @@ async fn work_on(host: &Host, chain: &str, row: &WorkNow) -> Option<Named> {
     called(host, chain, room?).await
 }
 
-async fn called(host: &Host, chain: &str, place: &Place) -> Option<Named> {
+pub(crate) async fn called(host: &Host, chain: &str, place: &Place) -> Option<Named> {
     let at = place.whole().address();
     let program = at.resource.program.clone();
     let label = host.query(conversations_contract::ask::PlaceLabel { at });
@@ -235,35 +235,42 @@ async fn called(host: &Host, chain: &str, place: &Place) -> Option<Named> {
     Some((On::Thing(label.title), link))
 }
 
-struct Said {
-    at: Address,
-    seq: u64,
-    by: Option<u64>,
+pub(crate) struct Said {
+    pub(crate) at: Address,
+    pub(crate) seq: u64,
+    pub(crate) by: Option<u64>,
+}
+
+impl Said {
+    /// Its first words, and the link that opens it.
+    pub(crate) async fn words(&self, host: &Host, chain: &str) -> Option<(String, String)> {
+        let path = conversations_contract::link::path(&self.at, Some(self.seq));
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        let link = ducklink::mint(chain, conversations_contract::PROGRAM, &path)?;
+        let message = ducklink::Link::parse(&link).ok()?;
+        let words = view::preview::words(host, &message, LINES).await;
+        words.filter(|words| !words.is_empty()).zip(Some(link))
+    }
 }
 
 async fn what_gave_it(host: &Host, chain: &str, row: &WorkNow) -> Option<Named> {
-    for Said { at, seq, by } in asks(host, row).await {
-        let place = Place::of(at.clone(), None);
+    for said in asks(host, row).await {
+        let place = Place::of(said.at.clone(), None);
         if !is_in_chat(&place) {
             match called(host, chain, &place).await {
                 Some(named) => return Some(named),
                 None => continue,
             }
         }
-        let path = conversations_contract::link::path(&at, Some(seq));
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        let link = ducklink::mint(chain, conversations_contract::PROGRAM, &path)?;
-        let message = ducklink::Link::parse(&link).ok()?;
-        let words = view::preview::words(host, &message, LINES).await;
-        let Some(words) = words.filter(|words| !words.is_empty()) else {
+        let Some((words, link)) = said.words(host, chain).await else {
             continue;
         };
-        let resource = at.resource;
+        let resource = said.at.resource;
         let room = host.query(conversations_contract::ask::Label { resource });
         let room = room.await.ok().flatten();
         let on = On::Words {
             words,
-            by: by.filter(|by| *by != row.agent),
+            by: said.by.filter(|by| *by != row.agent),
             room: room.map(|room| room.title),
         };
         return Some((on, Some(link)));

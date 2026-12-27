@@ -9,9 +9,11 @@ use super::full;
 use crate::linked::Unfinished;
 use crate::working::AtWork;
 use crate::{Conversation, Pane, words};
+use working_view::Doing;
 
 const LINE: Rems = design::rem(28.);
 const NAME_KEEPS: f32 = 0.5;
+const DOING_KEEPS: f32 = 0.4;
 
 /// What a press on one thing opens.
 #[derive(Clone, PartialEq)]
@@ -20,18 +22,43 @@ enum Opens {
     Work(String),
 }
 
-/// One thing under way: who and what on the folded line, a title over a caption unfolded, which says
-/// how long ago it moved where that is known.
+/// One thing under way: who and on what on the folded line, with what is being done where it stands
+/// alone; unfolded, what it is on over a caption of who does what and since when, as far as that is
+/// known. Work nothing names is called by who does it.
 #[derive(Clone, PartialEq)]
 struct Item {
     id: String,
     who: String,
     what: String,
+    does: Option<String>,
     title: String,
     caption: String,
-    since: Option<u64>,
+    since: Option<Since>,
     moves: bool,
     opens: Opens,
+}
+
+/// The time (ms) a row counts from, and what happened then.
+#[derive(Clone, Copy, PartialEq)]
+enum Since {
+    Asked(u64),
+    Moved(u64),
+}
+
+impl Since {
+    fn shown(self, now: u64) -> String {
+        match self {
+            Since::Asked(at) => words::asked_ago(&design::ago(now, at)),
+            Since::Moved(at) => design::ago(now, at),
+        }
+    }
+
+    fn heard(self, now: u64) -> String {
+        match self {
+            Since::Asked(at) => words::asked(&design::ago_in_words(now, at)),
+            Since::Moved(at) => design::ago_in_words(now, at),
+        }
+    }
 }
 
 pub(crate) fn stands(chat: &Conversation) -> bool {
@@ -70,10 +97,14 @@ fn drawn(
 ) -> Stateful<Div> {
     let (answers, more) = crate::working::under_way(chat, pane);
     let linked = pane.root().map(|root| chat.unfinished(root));
-    let linked = linked.into_iter().flatten().enumerate();
-    let items: Vec<Item> = (answers.into_iter().map(answer))
-        .chain(linked.map(|(at, work)| work_item(chat, pane, at, work)))
-        .collect();
+    let linked = linked.unwrap_or_default();
+    let answers = answers.into_iter();
+    let answers = answers.filter(|(_, one)| !is_said_by_a_link(one, &linked));
+    let answers = answers.map(|one| answer(one, pane));
+    let answers: Vec<Item> = answers.collect();
+    let linked = linked.into_iter().enumerate();
+    let linked = linked.map(|(at, work)| work_item(chat, pane, at, work));
+    let items: Vec<Item> = answers.into_iter().chain(linked).collect();
     let unfolded_in = chat.room.as_ref().and_then(|room| room.under_way);
     let (line, rows) = match (items.len(), more) {
         (0, _) => (
@@ -103,15 +134,32 @@ fn drawn(
         ))
 }
 
-fn answer((name, one): (String, AtWork)) -> Item {
+// Work on a thing the thread links is one thing where the link's own row names who does it; whoever
+// else is bound to that thing is said by a row of their own.
+fn is_said_by_a_link(one: &AtWork, linked: &[Unfinished]) -> bool {
+    let named = linked.iter().filter_map(|work| work.at_work);
+    let mut named = named.map(|(_, conversation)| conversation);
+    one.doing != Doing::Held && named.any(|named| named == one.mark.conversation)
+}
+
+fn answer((name, one): (String, AtWork), pane: Pane) -> Item {
     let doing = one.doing.act();
+    let given = one.given.unwrap_or_default();
+    let (what, does, title, caption) = match given.called(pane.root()).map(str::to_owned) {
+        Some(work) => {
+            let caption = format!("{name} · {doing}");
+            (work.clone(), Some(doing), work, caption)
+        }
+        None => (doing.clone(), None, name.clone(), doing),
+    };
     Item {
         id: format!("chat-working-{}", working_view::mark_key(&one.mark)),
-        who: name.clone(),
-        what: doing.clone(),
-        title: name,
-        caption: doing,
-        since: None,
+        who: name,
+        what,
+        does,
+        title,
+        caption,
+        since: given.since().map(Since::Asked),
         moves: one.doing.under_way(),
         opens: Opens::Agent {
             agent: one.mark.agent,
@@ -123,14 +171,16 @@ fn answer((name, one): (String, AtWork)) -> Item {
 fn work_item(chat: &Conversation, pane: Pane, at: usize, work: Unfinished) -> Item {
     let title = chat.link_reads(&work.link);
     let stands = work.line.words();
-    let agent = work.agent.map(chat_contract::Principal::Account);
+    let agent = work.at_work.map(|(agent, _)| agent);
+    let agent = agent.map(chat_contract::Principal::Account);
     let agent = agent.map(|agent| crate::ui::answering::name(chat, &agent));
     Item {
         id: format!("chat-under-way-{pane:?}-{at}"),
         what: title.clone(),
+        does: None,
         title,
         caption: stands.clone(),
-        since: work.line.since(),
+        since: work.line.since().map(Since::Moved),
         moves: agent.is_some(),
         who: agent.unwrap_or(stands),
         opens: Opens::Work(work.link),
@@ -205,9 +255,10 @@ fn folded(
     (theme, ladder): (&Theme, &Ladder),
 ) -> Option<AnyElement> {
     let first = items.into_iter().next()?;
+    let does = first.does.filter(|_| others.is_none());
     let what = div()
         .id("what")
-        .flex_1()
+        .when(does.is_none(), |what| what.flex_1())
         .min_w_0()
         .truncate()
         .child(first.what.clone());
@@ -223,8 +274,16 @@ fn folded(
                 .truncate()
                 .child(first.who.clone()),
         )
-        .child(what);
-    let says = format!("{}, {}", first.who, first.what);
+        .child(what)
+        .children(does.clone().map(|does| {
+            div()
+                .flex_none()
+                .max_w(relative(DOING_KEEPS))
+                .truncate()
+                .child(does)
+        }));
+    let says: Vec<String> = [first.who, first.what].into_iter().chain(does).collect();
+    let says = says.join(", ");
     let line = match others {
         Some(others) => {
             let unfold = press(format!("chat-under-way-{pane:?}-fold"), ladder)
@@ -316,9 +375,9 @@ fn drawn_row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let moved = item.since;
-    let moved = moved.and_then(|since| cx.timed(move |now| design::ago_in_words(now, since)));
-    let heard = match moved {
+    let since = item.since;
+    let since = since.and_then(|since| cx.timed(move |now| since.heard(now)));
+    let heard = match since {
         Some(ago) => format!("Open {}, {}, {ago}", item.title, item.caption),
         None => format!("Open {}, {}", item.title, item.caption),
     };
@@ -354,7 +413,7 @@ fn caption(item: &Item, theme: &Theme, ladder: &Ladder) -> Memo {
     let (size, ink) = (ladder.caption, theme.muted);
     let deps = (stands.clone(), since, size);
     memo(id.clone(), deps, move |_, app| {
-        let ago = since.and_then(|since| app.timed(move |now| design::ago(now, since)));
+        let ago = since.and_then(|since| app.timed(move |now| since.shown(now)));
         let said = match ago {
             Some(ago) => format!("{stands} · {ago}"),
             None => stands.clone(),

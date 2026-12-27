@@ -2016,6 +2016,12 @@ pub enum Query {
     #[ask(Reply::ToolKinds(Vec<Open<ToolOf>>))]
     #[tool_query(description = "What an agent can do: every tool it gets on its next model call, by name and in the order of AgentTools, each with the kind of act a call of it is: looks (it only reads), writes (it changes something, as the agent) or runs (it runs work on a computer), and null for a tool that is none of them, such as gather. A tool file's or a program's tool is of the strongest kind among its steps. AgentTools says where each comes from, and why a tool file left out does not load. Anyone may.", example = examples::tool_kinds)]
     ToolKinds { agent: AccountNumber },
+    #[ask(Reply::WorkOf(PageRows<Open<WorkNow>>))]
+    #[tool_query(description = "What each conversation named works on, told as AtWork tells it but in the order named, at work now or not: the place it is bound to, the topic its agent set and the message that last asked its agent for something, a page at a time. It moves only as one of those named is asked for something, named anew or closed, so a reader that shows the conversations of one place (Marks) keeps this one answer current to name their work, instead of AtWork, which moves as any agent of the network begins or ends. A conversation that is closed or does not exist is left out. Anyone may.", example = examples::work_of)]
+    WorkOf {
+        conversations: Vec<u64>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2109,6 +2115,7 @@ pub enum Reply {
     LinkGlances(::store::glance::Glances),
     ClaimKey(Vec<u8>),
     ToolKinds(Vec<Open<ToolOf>>),
+    WorkOf(PageRows<Open<WorkNow>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2414,6 +2421,7 @@ fn query_variants_only_append() {
             "LinkGlances",
             "ClaimKey",
             "ToolKinds",
+            "WorkOf",
         ]
     );
 }

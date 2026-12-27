@@ -6,11 +6,16 @@ use super::*;
 use ::store::standings::{LinkStandings, On, Stage, Standing, Standings, Tone};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations::{Block, Mark, Span};
-use harness::{Asking, BoundConversation, WaitFor};
+use harness::{Asking, BoundConversation, WaitFor, WorkNow};
 use program::preview::LinkAction;
-use view::methods::{BlobGet, BlobSection, Call, Change, Changes, NamedQuery, Sectioned};
+use view::methods::{
+    BlobGet, BlobSection, Call, Change, Changes, NamedQuery, SectionAsk, Sectioned,
+};
+use view::pictures::blob_get_id;
 
-const TASK: &str = "ducktape-industries/task";
+pub(super) const TASK: &str = "ducktape-industries/task";
+const TASK_CODE: abi::BlobId = abi::BlobId::Sha256([1; 32]);
+const CONVERSATIONS_CODE: abi::BlobId = abi::BlobId::Sha256([2; 32]);
 pub(super) const NOW: u64 = 1_800_000_000_000;
 const MINUTE: u64 = 60_000;
 
@@ -58,7 +63,11 @@ pub(super) struct Works {
     pub(super) there: Rc<RefCell<Vec<(u64, BoundConversation)>>>,
     pub(super) turns: Rc<RefCell<Vec<harness::TurnNow>>>,
     pub(super) marks: Rc<RefCell<Vec<harness::Mark>>>,
-    harness_refuses: Rc<std::cell::Cell<bool>>,
+    /// What each conversation at work is on.
+    pub(super) works: Rc<RefCell<Vec<WorkNow>>>,
+    /// Whether the network runs what says the words of a linked message.
+    pub(super) previews: Rc<std::cell::Cell<bool>>,
+    pub(super) harness_refuses: Rc<std::cell::Cell<bool>>,
 }
 
 pub(super) fn task(n: u64) -> String {
@@ -141,12 +150,17 @@ impl Works {
     }
 
     pub(super) fn serve(&self, cx: &mut TestAppContext) {
+        let previews = self.previews.get();
         cx.host()
-            .handle::<Ask<programs::Programs>>(|query| match query {
+            .handle::<Ask<programs::Programs>>(move |query| match query {
                 programs::Query::Program(name) => {
-                    let runs = name == TASK;
-                    let entry = runs.then(|| programs::Entry {
-                        code: abi::BlobId::Sha256([1; 32]),
+                    let code = match name.as_str() {
+                        TASK => Some(TASK_CODE),
+                        conversations::PROGRAM if previews => Some(CONVERSATIONS_CODE),
+                        _ => None,
+                    };
+                    let entry = code.map(|code| programs::Entry {
+                        code,
                         program: name,
                         params: Vec::new(),
                     });
@@ -154,8 +168,11 @@ impl Works {
                 }
                 query => panic!("unexpected programs query: {query:?}"),
             });
-        cx.host().handle::<BlobSection>(|_| {
-            let interface = program::schema::interface::<Tasks>();
+        cx.host().handle::<BlobSection>(|asked: SectionAsk| {
+            let interface = match asked.id == blob_get_id(&CONVERSATIONS_CODE) {
+                true => program::schema::interface::<::conversations::Conversations>(),
+                false => program::schema::interface::<Tasks>(),
+            };
             Ok(Some(Sectioned {
                 section: Some(borsh::to_vec(&interface).expect("a schema's bytes")),
             }))
@@ -177,6 +194,7 @@ impl Works {
         let there = self.there.clone();
         let turns = self.turns.clone();
         let marks = self.marks.clone();
+        let works = self.works.clone();
         let refuses = self.harness_refuses.clone();
         cx.host()
             .handle::<Ask<harness::Harness>>(move |asked| match asked {
@@ -195,10 +213,23 @@ impl Works {
                     let turns = turns.borrow().iter().map(Open::of).collect();
                     Ok(harness::Reply::TurnsNow(turns))
                 }
-                harness::Query::StandingAt { .. } if refuses.get() => Err(view::host::Error::new(
-                    "unsupported",
-                    "this harness has no such query",
-                )),
+                harness::Query::StandingAt { .. } | harness::Query::WorkOf { .. }
+                    if refuses.get() =>
+                {
+                    Err(view::host::Error::new(
+                        "unsupported",
+                        "this harness has no such query",
+                    ))
+                }
+                harness::Query::WorkOf { conversations, .. } => {
+                    let works = works.borrow();
+                    let asked = works.iter();
+                    let asked = asked.filter(|work| conversations.contains(&work.conversation));
+                    Ok(harness::Reply::WorkOf(harness::PageRows {
+                        items: asked.map(Open::of).collect(),
+                        next: None,
+                    }))
+                }
                 harness::Query::StandingAt { links, .. } => {
                     Ok(harness::Reply::StandingAt(harness::PageResponse {
                         height: 1,

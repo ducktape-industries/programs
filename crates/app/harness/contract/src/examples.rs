@@ -523,6 +523,13 @@ pub(crate) fn at_work() -> Query {
     Query::AtWork { page: page() }
 }
 
+pub(crate) fn work_of() -> Query {
+    Query::WorkOf {
+        conversations: vec![2585],
+        page: page(),
+    }
+}
+
 pub(crate) fn kept_at_work() -> Query {
     Query::KeptAtWork { agent: 21 }
 }

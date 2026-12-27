@@ -114,6 +114,14 @@ pub(crate) fn and_others(count: u64, more: bool) -> String {
     }
 }
 
+pub(crate) fn asked_ago(ago: &str) -> String {
+    asked(&format!("{ago} ago"))
+}
+
+pub(crate) fn asked(when: &str) -> String {
+    format!("asked {when}")
+}
+
 pub(crate) fn as_vote(role: &str) -> String {
     format!("Sent as the validators' vote for the {role} role")
 }
