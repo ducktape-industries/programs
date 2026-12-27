@@ -20,6 +20,7 @@ enum Step {
     Peek(String, String),
     Blob,
     Stat(BlobId),
+    Release(BlobId),
     Event,
     Output(Vec<u8>),
     Refuse,
@@ -70,6 +71,7 @@ impl Program for Bot {
                 Step::Blob => {
                     ctx.blob_put(HashKind::Sha256, "text", b"body".to_vec())?;
                 }
+                Step::Release(id) => ctx.blob_release(id),
                 Step::Stat(id) => {
                     let held = ctx.blob_stat(id).is_some();
                     ctx.set(format!("held:{}", abi::hex(id.digest())), [u8::from(held)]);
@@ -631,6 +633,26 @@ fn every_program_reads_the_one_blob_store_the_network_keeps() {
     assert_eq!(held("b"), Some(vec![1]));
     chain.submit(ada(), "c", &vec![Step::Stat(id)]).unwrap();
     assert_eq!(held("c"), Some(vec![1]));
+}
+
+#[test]
+fn a_blob_goes_from_every_program_with_the_last_that_put_it() {
+    let chain = chain();
+    let id = crate::blob_id(HashKind::Sha256, "text", b"body").unwrap();
+    let runs = |program: &str, steps: Vec<Step>| chain.submit(ada(), program, &steps).unwrap();
+    runs("a", vec![Step::Blob]);
+    runs("b", vec![Step::Blob]);
+    runs("a", vec![Step::Release(id)]);
+    assert!(chain.keeps_blob(&id), "b put it too");
+    let refused = vec![Step::Release(id), emit("c", vec![Step::Refuse], false)];
+    chain.submit(ada(), "b", &refused).unwrap_err();
+    assert!(chain.keeps_blob(&id), "what let go of it was undone");
+    runs("b", vec![Step::Release(id)]);
+    assert!(!chain.keeps_blob(&id));
+    chain.put_blob("text", b"body".to_vec()).unwrap();
+    runs("a", vec![Step::Blob]);
+    runs("a", vec![Step::Release(id)]);
+    assert!(chain.keeps_blob(&id), "an upload keeps it");
 }
 
 struct Needy;

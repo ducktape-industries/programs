@@ -66,6 +66,12 @@ impl Rig {
         self.sandbox.forge.attempt(|| self.signed(op))
     }
 
+    /// The actor's op in the block the last one ran in.
+    #[track_caller]
+    pub fn execute_beside(&mut self, op: &Op) -> Result<Vec<u8>, program::Error> {
+        self.sandbox.forge.attempt(|| self.signed(op))
+    }
+
     /// The refusal of the actor's op, which left forge's store as it was.
     #[track_caller]
     pub fn refused(&mut self, op: &Op) -> program::Error {

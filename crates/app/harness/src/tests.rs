@@ -309,6 +309,14 @@ fn commit_bytes(chain: &MockChain, key: &[u8], path: &str, bytes: &[u8]) -> Blob
     abi::decode(&chain.submit(signed(key), files::PROGRAM, &commit).unwrap()).unwrap()
 }
 
+// As an archival node does: any other reads the newest snapshot alone.
+fn keeps_every_snapshot(chain: &MockChain) {
+    let held = chain.host(files::PROGRAM).borrow().blobs.clone();
+    for (_, blob) in held.iter() {
+        chain.put_blob(&blob.kind, blob.body.clone()).unwrap();
+    }
+}
+
 fn set_list(chain: &MockChain, key: &[u8], program: &str, at: String, list: ::program::Ownership) {
     let set = access::Op::Set {
         program: program.into(),

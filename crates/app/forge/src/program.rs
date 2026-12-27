@@ -458,7 +458,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             repo,
             request,
             pack,
-        } => push(ctx, &repo, &request, pack).map(Some),
+        } => push(ctx, actor, &repo, &request, pack).map(Some),
         Op::Merge {
             repo,
             into,

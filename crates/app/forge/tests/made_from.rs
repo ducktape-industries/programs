@@ -1,4 +1,5 @@
-//! A change brings only its own edits onto what a squash or a rebase was made from.
+//! A change brings only its own edits onto what a squash or a rebase was made from, the same whether
+//! forge has let go of the branches in between or not.
 
 mod common;
 use common::*;
@@ -46,7 +47,7 @@ fn founded_with(store: &MemoryObjects, branches: &[(&str, Oid)]) -> MemorySandbo
         .collect();
     let pack = pack_of(store, &all_ids(store));
     push(&sandbox, OWNER, "project", &refs, &pack).unwrap();
-    give_places(&sandbox);
+    come_to_rest(&sandbox);
     sandbox
 }
 
@@ -68,7 +69,7 @@ fn landing(sandbox: &MemorySandbox, from: &str, into: &str) -> Op {
 
 fn land(sandbox: &MemorySandbox, from: &str, into: &str) {
     act(sandbox, OWNER, &landing(sandbox, from, into)).unwrap();
-    give_places(sandbox);
+    come_to_rest(sandbox);
 }
 
 fn delete(sandbox: &MemorySandbox, branch: &str) {
@@ -100,7 +101,7 @@ fn rebase(sandbox: &MemorySandbox, branch: &str) {
         expected_head: at(sandbox, branch),
     };
     act(sandbox, OWNER, &rebase).unwrap();
-    give_places(sandbox);
+    come_to_rest(sandbox);
     let close = Op::ChangeClose {
         repo: "project".into(),
         n,
@@ -123,68 +124,96 @@ fn tree_with(store: &mut MemoryObjects, files: Files) -> Oid {
 
 #[test]
 fn a_change_on_an_earlier_commit_of_one_that_landed_brings_only_its_own_edits() {
-    let mut stack = stacked();
-    let more: Files = &[("a", LOW), ("c", b"later\n")];
-    let later = file_commit(&mut stack.store, &[stack.lower], 5, more);
-    let branches = [(MAIN, stack.main), (LOWER, later), (UPPER, stack.upper)];
-    let sandbox = founded_with(&stack.store, &branches);
-    land(&sandbox, LOWER, MAIN);
-    delete(&sandbox, LOWER);
-    land(&sandbox, UPPER, MAIN);
-    let files: Files = &[("a", LOW_UP), ("b", b"main\n"), ("c", b"later\n")];
-    assert_eq!(tree_at(&sandbox, MAIN), tree_with(&mut stack.store, files));
+    for lets_go in [false, true] {
+        let mut stack = stacked();
+        let more: Files = &[("a", LOW), ("c", b"later\n")];
+        let later = file_commit(&mut stack.store, &[stack.lower], 5, more);
+        let branches = [(MAIN, stack.main), (LOWER, later), (UPPER, stack.upper)];
+        let sandbox = founded_with(&stack.store, &branches);
+        land(&sandbox, LOWER, MAIN);
+        delete(&sandbox, LOWER);
+        if lets_go {
+            come_to_rest(&sandbox);
+        }
+        assert_eq!(holds(&sandbox, later), !lets_go);
+        land(&sandbox, UPPER, MAIN);
+        let files: Files = &[("a", LOW_UP), ("b", b"main\n"), ("c", b"later\n")];
+        assert_eq!(tree_at(&sandbox, MAIN), tree_with(&mut stack.store, files));
+    }
 }
 
 #[test]
 fn a_change_on_one_that_was_rebased_and_landed_brings_only_its_own_edits() {
-    let mut stack = stacked();
-    let branches = [
-        (MAIN, stack.main),
-        (LOWER, stack.lower),
-        (UPPER, stack.upper),
-    ];
-    let sandbox = founded_with(&stack.store, &branches);
-    rebase(&sandbox, LOWER);
-    land(&sandbox, LOWER, MAIN);
-    delete(&sandbox, LOWER);
-    land(&sandbox, UPPER, MAIN);
-    let files: Files = &[("a", LOW_UP), ("b", b"main\n")];
-    assert_eq!(tree_at(&sandbox, MAIN), tree_with(&mut stack.store, files));
+    for lets_go in [false, true] {
+        let mut stack = stacked();
+        let branches = [
+            (MAIN, stack.main),
+            (LOWER, stack.lower),
+            (UPPER, stack.upper),
+        ];
+        let sandbox = founded_with(&stack.store, &branches);
+        rebase(&sandbox, LOWER);
+        land(&sandbox, LOWER, MAIN);
+        delete(&sandbox, LOWER);
+        if lets_go {
+            come_to_rest(&sandbox);
+        }
+        land(&sandbox, UPPER, MAIN);
+        let files: Files = &[("a", LOW_UP), ("b", b"main\n")];
+        assert_eq!(tree_at(&sandbox, MAIN), tree_with(&mut stack.store, files));
+    }
 }
 
 #[test]
 fn a_change_rebased_before_the_one_under_it_landed_brings_only_its_own_edits() {
-    let mut stack = stacked();
-    let branches = [
-        (MAIN, stack.main),
-        (LOWER, stack.lower),
-        (UPPER, stack.upper),
-    ];
-    let sandbox = founded_with(&stack.store, &branches);
-    rebase(&sandbox, UPPER);
-    land(&sandbox, LOWER, MAIN);
-    delete(&sandbox, LOWER);
-    land(&sandbox, UPPER, MAIN);
-    delete(&sandbox, UPPER);
-    let files: Files = &[("a", LOW_UP), ("b", b"main\n")];
-    assert_eq!(tree_at(&sandbox, MAIN), tree_with(&mut stack.store, files));
+    for lets_go in [false, true] {
+        let mut stack = stacked();
+        let branches = [
+            (MAIN, stack.main),
+            (LOWER, stack.lower),
+            (UPPER, stack.upper),
+        ];
+        let sandbox = founded_with(&stack.store, &branches);
+        rebase(&sandbox, UPPER);
+        land(&sandbox, LOWER, MAIN);
+        delete(&sandbox, LOWER);
+        if lets_go {
+            come_to_rest(&sandbox);
+        }
+        assert!(holds(&sandbox, stack.lower), "what was rebased names it");
+        land(&sandbox, UPPER, MAIN);
+        delete(&sandbox, UPPER);
+        let files: Files = &[("a", LOW_UP), ("b", b"main\n")];
+        assert_eq!(tree_at(&sandbox, MAIN), tree_with(&mut stack.store, files));
+        come_to_rest(&sandbox);
+        assert!(!holds(&sandbox, stack.lower));
+    }
 }
 
 #[test]
-fn a_commit_two_squashes_alone_name_counts_for_nothing() {
-    let mut stack = stacked();
-    let ahead: Files = &[("a", b"1\n2\n3\n"), ("b", b"main\n"), ("r", b"r\n")];
-    let release = file_commit(&mut stack.store, &[stack.main], 5, ahead);
-    let branches = [(MAIN, stack.main), (RELEASE, release), (LOWER, stack.lower)];
-    let sandbox = founded_with(&stack.store, &branches);
-    land(&sandbox, LOWER, RELEASE);
-    land(&sandbox, LOWER, MAIN);
-    let landed = Oid::from_hex(Hash::Sha1, at(&sandbox, MAIN).as_bytes()).unwrap();
-    let edited: Files = &[("a", b"1\nlow main\n3\n"), ("b", b"main\n")];
-    let edited = file_commit(&mut stack.store, &[landed], 6, edited);
-    let pack = pack_of(&stack.store, &all_ids(&stack.store));
-    push(&sandbox, OWNER, "project", &[(landed, edited, MAIN)], &pack).unwrap();
-    delete(&sandbox, LOWER);
-    let refusal = refused(&sandbox, OWNER, &landing(&sandbox, RELEASE, MAIN)).message;
-    assert!(refusal.contains("both-changed"), "{refusal}");
+fn a_commit_two_squashes_alone_name_counts_for_nothing_before_it_goes_too() {
+    let refusals = [false, true].map(|lets_go| {
+        let mut stack = stacked();
+        let ahead: Files = &[("a", b"1\n2\n3\n"), ("b", b"main\n"), ("r", b"r\n")];
+        let release = file_commit(&mut stack.store, &[stack.main], 5, ahead);
+        let branches = [(MAIN, stack.main), (RELEASE, release), (LOWER, stack.lower)];
+        let sandbox = founded_with(&stack.store, &branches);
+        land(&sandbox, LOWER, RELEASE);
+        land(&sandbox, LOWER, MAIN);
+        let landed = Oid::from_hex(Hash::Sha1, at(&sandbox, MAIN).as_bytes()).unwrap();
+        let edited: Files = &[("a", b"1\nlow main\n3\n"), ("b", b"main\n")];
+        let edited = file_commit(&mut stack.store, &[landed], 6, edited);
+        let mut brought = all_ids(&stack.store);
+        brought.retain(|id| !holds(&sandbox, *id));
+        let pack = pack_of(&stack.store, &brought);
+        push(&sandbox, OWNER, "project", &[(landed, edited, MAIN)], &pack).unwrap();
+        delete(&sandbox, LOWER);
+        if lets_go {
+            come_to_rest(&sandbox);
+        }
+        assert_eq!(holds(&sandbox, stack.lower), !lets_go);
+        refused(&sandbox, OWNER, &landing(&sandbox, RELEASE, MAIN)).message
+    });
+    assert!(refusals[0].contains("both-changed"), "{refusals:?}");
+    assert_eq!(refusals[0], refusals[1]);
 }

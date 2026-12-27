@@ -155,7 +155,7 @@ pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Res
     let head_moved = old.as_deref() != Some(target.as_bytes());
     crate::listing::ref_moves(ctx, name, reference, old.is_some(), true)?;
     REFS.put(ctx, &key, &target.as_bytes().to_vec());
-    crate::held::listed(ctx, [target])?;
+    crate::roots::ref_moves(ctx, name, reference, old.as_deref(), Some(target))?;
     moved(ctx, name, reference, old, Some(target.to_hex()))?;
     if head_moved {
         crate::placing::queue(ctx, target)?;
@@ -171,6 +171,7 @@ pub fn delete_ref(ctx: &ExecCtx, name: &str, reference: &[u8]) -> Result<(), Err
     remember_initial_ref(ctx, &key, &old);
     crate::listing::ref_moves(ctx, name, reference, old.is_some(), false)?;
     REFS.remove(ctx, &key);
+    crate::roots::ref_moves(ctx, name, reference, old.as_deref(), None)?;
     moved(ctx, name, reference, old, None)?;
     crate::line::target_moved(ctx, name, reference)
 }
@@ -299,6 +300,7 @@ pub fn save_change(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Err
     }
     index_merged_source(ctx, repo, change);
     crate::change_lists::moved(ctx, repo, old.as_ref(), change);
+    crate::roots::change_moves(ctx, repo, old.as_ref(), change)?;
     match old {
         None => NUMBERS.put(ctx, &repo.to_owned(), &change.n),
         Some(old) => {
@@ -320,7 +322,7 @@ pub fn save_change(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Err
         involve(ctx, principal, repo, change.n);
     }
     CHANGES.put(ctx, &row, change);
-    crate::held::listed(ctx, &crate::held::change_roots(change))
+    Ok(())
 }
 
 pub fn index_open_changes_by_source_once(ctx: &ExecCtx, repo: &str) -> Result<(), Error> {
@@ -400,11 +402,17 @@ fn has_reviewed(ctx: &QueryCtx, repo: &str, n: u64, principal: &Principal) -> bo
     .is_empty()
 }
 
-pub fn save_review(ctx: &ExecCtx, repo: &str, n: u64, review: &Review) -> Result<(), Error> {
+pub fn save_review(
+    ctx: &ExecCtx,
+    repo: &str,
+    change: &Change,
+    review: &Review,
+) -> Result<(), Error> {
+    let n = change.n;
     REVIEWS.put(ctx, &(repo.to_owned(), n, review.id), review);
     AUTHORED.insert(ctx, &(repo.to_owned(), n, review.author.clone(), review.id));
     involve(ctx, &review.author, repo, n);
-    crate::held::listed(ctx, &crate::held::review_roots(review))
+    crate::roots::reviewed(ctx, repo, change, review)
 }
 
 pub fn review_asked(ctx: &QueryCtx, repo: &str, n: u64, id: u64) -> Result<Review, Error> {

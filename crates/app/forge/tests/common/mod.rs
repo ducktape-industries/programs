@@ -4,7 +4,7 @@
 
 pub use std::collections::{BTreeMap, BTreeSet};
 
-use forge::tables::{OBJECTS, PLACING, TO_PLACE};
+use forge::tables::{NAMED, OBJECTS, PLACING, TO_COUNT, TO_PLACE, TO_SETTLE};
 pub use forge::{
     Bounds, Forge, Op, PackFrom, PageRequest, Principal, Query, Received, RefMove, Reply, Service,
     Settings,
@@ -94,12 +94,14 @@ pub fn act(sandbox: &MemorySandbox, actor: &[u8], op: &Op) -> Result<Vec<u8>, pr
     sandbox.forge.attempt(|| signed_op(sandbox, actor, 1, op))
 }
 
-pub fn give_places(sandbox: &MemorySandbox) {
+/// Runs forge's own work until none waits: each new commit has its place, and what nothing names went.
+pub fn come_to_rest(sandbox: &MemorySandbox) {
     let waits = || {
         let forge = sandbox.forge.borrow();
         let mut keys = forge.state.keys();
-        let queues = [TO_PLACE.prefix(), PLACING.prefix()].map(str::as_bytes);
-        keys.any(|key| queues.iter().any(|queue| key.starts_with(queue)))
+        let places = [TO_PLACE.prefix(), PLACING.prefix()];
+        let queues = [places, [TO_COUNT.prefix(), TO_SETTLE.prefix()]].concat();
+        keys.any(|key| queues.iter().any(|queue| key.starts_with(queue.as_bytes())))
     };
     while waits() {
         signed_op(sandbox, STRANGER, 1, &Op::CarryOn).unwrap();
@@ -107,7 +109,9 @@ pub fn give_places(sandbox: &MemorySandbox) {
 }
 
 pub fn holds(sandbox: &MemorySandbox, oid: Oid) -> bool {
-    OBJECTS.has(&sandbox.reads(1), &oid.as_bytes().to_vec())
+    let (ctx, key) = (sandbox.reads(1), oid.as_bytes().to_vec());
+    let not_landed = NAMED.get(&ctx, &key).unwrap();
+    OBJECTS.has(&ctx, &key) || not_landed.is_some_and(|named| named.is_held())
 }
 
 /// The refusal of `actor`'s op, which left forge's store as it was.

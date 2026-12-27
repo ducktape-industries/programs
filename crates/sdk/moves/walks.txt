@@ -61,6 +61,8 @@ forge: changes by state and author
 forge: commits and tags linked
 forge: commits on their spines
 forge: names noted while a collection was open let go
+forge: stages by object let go
+forge: names of what forge lacks counted
 halo: placements before slots
 halo: nodes their owners switch
 halo: codes the vote approved

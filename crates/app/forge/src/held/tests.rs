@@ -44,7 +44,7 @@ fn stored(ctx: &ExecCtx, body: &[u8]) -> Oid {
     writer
         .keep(oid, Object::new(Kind::Blob, body.to_vec()))
         .unwrap();
-    writer.flush().unwrap();
+    writer.flush(None, false).unwrap();
     oid
 }
 

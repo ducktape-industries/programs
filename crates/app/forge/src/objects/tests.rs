@@ -26,7 +26,7 @@ fn an_object_kept_under_its_own_id_is_stored_under_it() {
         writer
             .keep(id, Object::new(Kind::Blob, b"hello\n".to_vec()))
             .expect("kept");
-        writer.flush().expect("flushed");
+        writer.flush(None, false).expect("flushed");
         let stored: Vec<BlobId> = host.borrow().blobs.keys().copied().collect();
         assert_eq!(stored, vec![blob_id_of(&id)], "{hash:?}");
     }
@@ -44,7 +44,7 @@ fn an_object_kept_under_another_id_fails_the_flush_naming_both_ids() {
             .keep(named, Object::new(Kind::Blob, b"hello\n".to_vec()))
             .expect("kept");
         let error = writer
-            .flush()
+            .flush(None, false)
             .expect_err("a misnamed object fails the flush");
         assert_eq!(error.code, code::PROTOCOL, "{hash:?}");
         assert!(
@@ -61,7 +61,7 @@ fn an_object_kept_under_another_id_fails_the_flush_naming_both_ids() {
 }
 
 #[test]
-fn an_object_forge_holds_is_named_by_the_flush_and_written_only_the_first_time() {
+fn an_object_forge_holds_is_written_only_the_first_time() {
     for hash in [Hash::Sha1, Hash::Sha256] {
         let host = MockHost::default();
         let ctx = host.exec(MockHost::env("forge"));
@@ -71,22 +71,14 @@ fn an_object_forge_holds_is_named_by_the_flush_and_written_only_the_first_time()
                 let object = Object::new(Kind::Blob, body.to_vec());
                 writer.keep(oid(hash, body), object).expect("kept");
             }
-            let mut named = writer.flush().expect("flushed");
-            named.sort();
-            named
+            writer.flush(None, false).expect("flushed");
         };
         let written = || (host.borrow().puts.len(), host.borrow().work.sets);
-        let sorted = |bodies: &[&[u8]]| {
-            let mut ids: Vec<Oid> = bodies.iter().map(|body| oid(hash, body)).collect();
-            ids.sort();
-            ids
-        };
         flushed(&[b"held\n"]);
         let first = written();
-        assert_eq!(flushed(&[b"held\n"]), sorted(&[b"held\n"]));
+        flushed(&[b"held\n"]);
         assert_eq!(written(), first, "{hash:?}: nothing new, nothing written");
-        let both: [&[u8]; 2] = [b"held\n", b"new\n"];
-        assert_eq!(flushed(&both), sorted(&both));
+        flushed(&[b"held\n", b"new\n"]);
         assert_eq!(
             written(),
             (first.0 + 1, first.1 + 1),
@@ -114,7 +106,7 @@ fn an_object_forge_holds_in_a_pack_is_not_stored_beside_it() {
     writer
         .keep(id, Object::new(Kind::Blob, b"packed\n".to_vec()))
         .expect("kept");
-    assert_eq!(writer.flush().expect("flushed"), vec![id]);
+    writer.flush(None, false).expect("flushed");
     assert!(host.borrow().puts.is_empty());
     assert!(!OBJECTS.has(&ctx, &id.as_bytes().to_vec()));
 }
@@ -136,7 +128,7 @@ fn a_row_left_behind_does_not_stand_for_an_object_forge_let_go_of() {
     let id = gitcore::oid_of(Hash::Sha1, Kind::Tag, &body).expect("a tag's id");
     let mut writer = ObjectWriter::new(&ctx, Hash::Sha1);
     writer.keep(id, Object::new(Kind::Tag, body)).expect("kept");
-    writer.flush().expect("flushed");
+    writer.flush(None, false).expect("flushed");
     let store = ObjectStore::new(&ctx);
     assert!(store.has(&id).expect("looked up"));
     assert!(store.link(&id).expect("looked up").is_some());
@@ -171,7 +163,7 @@ fn whether_forge_holds_an_object_is_one_row_and_a_link_read_next_is_one_more() {
     writer
         .keep(tag, Object::new(Kind::Tag, body))
         .expect("kept");
-    writer.flush().expect("flushed");
+    writer.flush(None, false).expect("flushed");
     let store = ObjectStore::new(&ctx);
     let rows = |gets| Work {
         gets,

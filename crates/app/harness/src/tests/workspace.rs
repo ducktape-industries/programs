@@ -133,6 +133,7 @@ fn a_commit_takes_a_files_file_a_files_directory_and_inline_content_read_at_one_
         &[],
     );
     let cut = put(chain, "/home/Ada/ws/src/bin/run.sh", "echo ok\n", true, &[]);
+    keeps_every_snapshot(chain);
     let thread = world.opened("m1", "commit the workspace", Some(WINDOW));
     let start = json!({
         "repo": "notes",

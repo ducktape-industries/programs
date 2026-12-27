@@ -9,6 +9,7 @@ fn world() -> World {
 }
 
 fn changed(chain: &MockChain, changes: Vec<files::Change>) -> BlobId {
+    keeps_every_snapshot(chain);
     let files::Reply::Head(head) = chain.query(files::PROGRAM, &files::Query::Head).unwrap() else {
         panic!("head")
     };

@@ -23,6 +23,8 @@ forge collect-gone/ how many roots went from each repository since a node last l
 forge collect-sorted whether collect-unsettled/ left out only what stays: no release's forge wrote it, so no network holds one
 forge collect-staying/ what stays and is no object of forge's yet: no release's forge wrote one, so no network holds a row
 forge collect-unsettled/ each object a node still had to look at: no release's forge wrote one, so no network holds a row
+forge collect-staged/ what was staged before a stage said whose it was, asked by nobody: cleared by the walk "stages by object let go"
+forge collect-staged-by/ who staged each object, which collect-staged-in/ says from the stager's side: cleared by the walk "stages by object let go"
 forge telling-ci/ the commit each message to the program in the role ci was about: put as the message was sent and removed as its answer came, in the same block, so no network holds a row between blocks
 forge unreached-named/ each object named while a collection was open, asked by nobody: cleared by the walk "names noted while a collection was open let go"
 forge unreached-newest the newest height one was named at, asked by nobody: cleared by the walk "names noted while a collection was open let go"

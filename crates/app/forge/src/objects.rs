@@ -11,10 +11,12 @@ use ::program::{BlobHeader, BlobId, Error, Range};
 use ::program::{ExecCtx, QueryCtx, code, not_found};
 use gitcore::pack::{self, Stored};
 use gitcore::{
-    CommitLink, Error as GitError, Hash, Kind, Link, Object, Objects, Oid, Tree, WriteObjects,
+    CommitLink, Error as GitError, Hash, Kind, Link, Mode, Object, Objects, Oid, Tree, WriteObjects,
 };
 use store::{KeyCodec, Set};
 
+use crate::counts::{Brought, may_go, stays};
+use crate::stages::Upload;
 use crate::state::{
     BROUGHT_BY, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, OnSpine, PLACED_BY_TREE, Place,
     SPINES, place_of,
@@ -37,8 +39,9 @@ const BYTE: u64 = 64;
 const CHANGES_BYTE: u64 = 400;
 const UNPACKED: u64 = 100_000;
 pub(crate) const ROW_WRITTEN: u64 = 105_000;
-const OBJECT_STORED: u64 = 3 * ROW_WRITTEN + 3 * ROW_WRITTEN + 3 * ROW + 130_000;
-const LISTED_LATE: u64 = 3 * ROW_WRITTEN + ROW_WRITTEN + 4 * ROW + UNHELD;
+// An object: its blob put, its own row, and the stage it may wait in.
+const OBJECT_STORED: u64 = 3 * ROW_WRITTEN + 2 * ROW_WRITTEN + 3 * ROW + 130_000;
+const LISTED_LATE: u64 = 3 * ROW_WRITTEN + 2 * ROW_WRITTEN + 7 * ROW + UNHELD;
 const BYTE_INFLATED: u64 = 100;
 const BYTE_MADE: u64 = 75;
 const TREE_BYTE_MORE: u64 = 140;
@@ -54,16 +57,20 @@ fn decoded(pieces: u64, bytes: u64) -> u64 {
     PIECE_OPENED.saturating_mul(pieces).saturating_add(by_bytes)
 }
 
-// What a commit or a tag listed late costs beyond that: its body is read for the row of what it names.
-fn linked_late(header: &BlobHeader) -> u64 {
-    let names_another = matches!(header.kind.as_str(), "commit" | "tag");
-    if !names_another {
+// What one listed late costs beyond that, unless it is a blob: its body is read for what it names, which waits
+// to be counted.
+fn named_late(header: &BlobHeader) -> u64 {
+    let names_none = header.kind == Kind::Blob.as_str();
+    if names_none {
         return 0;
     }
     let read = decoded(header.len.div_ceil(PIECE_BYTES), header.len);
     let parsed = BYTE.saturating_mul(header.len);
-    let rows = ROW_WRITTEN + 7 * ROW;
-    rows.saturating_add(read).saturating_add(parsed)
+    let kept = TREE_BYTE_MORE.saturating_mul(header.len);
+    (4 * ROW_WRITTEN + 7 * ROW)
+        .saturating_add(read)
+        .saturating_add(parsed)
+        .saturating_add(kept)
 }
 
 pub(crate) fn object_not_held(oid: impl std::fmt::Display) -> Error {
@@ -108,7 +115,8 @@ pub struct ObjectStore<'a> {
     sandbox: &'a QueryCtx,
     left: Option<Rc<Cell<Left>>>,
     links: Rc<RefCell<BTreeMap<Oid, Link>>>,
-    known: Rc<RefCell<BTreeSet<Oid>>>,
+    // Each object found held, and whether it may go.
+    known: Rc<RefCell<BTreeMap<Oid, bool>>>,
     asked: Rc<RefCell<BTreeSet<Oid>>>,
     made: Rows<MadeFrom>,
     spines: Rows<OnSpine>,
@@ -321,19 +329,29 @@ impl<'a> ObjectStore<'a> {
         Ok(header)
     }
 
-    // Whether forge's own rows say it holds `id`, loose or in a pack, asked once: a push asks after
-    // every name in each folder it writes, and a walk after each commit it then reads.
     fn stored(&self, id: &Oid) -> gitcore::Result<bool> {
-        if self.known.borrow().contains(id) {
-            return Ok(true);
+        Ok(self.may_go(id)?.is_some())
+    }
+
+    // Whether what forge holds as `id`, loose or in a pack, may go, by forge's own rows, and none where it
+    // holds nothing. Asked once: a push asks after every name in each folder it writes, and a walk after each
+    // commit it then reads. Most of those names landed, so that is asked first.
+    fn may_go(&self, id: &Oid) -> gitcore::Result<Option<bool>> {
+        if let Some(known) = self.known.borrow().get(id) {
+            return Ok(Some(*known));
         }
         self.spend_row()?;
-        let loose = OBJECTS.has(self.sandbox, &id.as_bytes().to_vec());
-        let stored = loose || self.place(id)?.is_some();
-        if stored {
-            self.known.borrow_mut().insert(*id);
+        let landed = OBJECTS.has(self.sandbox, &id.as_bytes().to_vec());
+        let stays = landed || self.place(id)?.is_some();
+        if !stays {
+            self.spend_row()?;
         }
-        Ok(stored)
+        let may_go = !stays && may_go(self.sandbox, id).map_err(|_| GitError::Storage)?;
+        let is_held = stays || may_go;
+        if is_held {
+            self.known.borrow_mut().insert(*id, may_go);
+        }
+        Ok(is_held.then_some(may_go))
     }
 
     // Whether the question has `fuel` left for work it has yet to do, which is then counted.
@@ -617,9 +635,22 @@ pub(crate) fn names_of(object: &Object, hash: Hash) -> gitcore::Result<Vec<Oid>>
     })
 }
 
+// A gitlink stands for a commit of another repository. A malformed object names none, now and as it goes.
+pub(crate) fn names_once(object: &Object, hash: Hash) -> BTreeSet<Oid> {
+    let Kind::Tree = object.kind else {
+        return names_of(object, hash)
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+    };
+    let entries = Tree::parse(&object.body, hash).map(|tree| tree.entries);
+    let held =
+        (entries.unwrap_or_default().into_iter()).filter(|entry| entry.mode != Mode::Gitlink);
+    held.map(|entry| entry.id).collect()
+}
+
 pub(crate) fn stored(ctx: &QueryCtx, id: &Oid) -> Result<bool, Error> {
-    let loose = OBJECTS.has(ctx, &id.as_bytes().to_vec());
-    Ok(loose || place_of(ctx, id)?.is_some())
+    Ok(stays(ctx, id)? || may_go(ctx, id)?)
 }
 
 /// The object store a push, a stage or a receive writes into. Objects wait
@@ -634,6 +665,7 @@ pub struct ObjectWriter<'a> {
     hash: Hash,
     pending: BTreeMap<Oid, Object>,
     unlisted: RefCell<BTreeSet<Oid>>,
+    also_named: BTreeMap<Oid, Oid>,
 }
 
 impl<'a> ObjectWriter<'a> {
@@ -644,6 +676,7 @@ impl<'a> ObjectWriter<'a> {
             hash,
             pending: BTreeMap::new(),
             unlisted: RefCell::default(),
+            also_named: BTreeMap::new(),
         }
     }
 
@@ -671,9 +704,14 @@ impl<'a> ObjectWriter<'a> {
         };
         let is_first = self.unlisted.borrow_mut().insert(*id);
         if is_first {
-            self.store.spend_fuel(LISTED_LATE + linked_late(&header))?;
+            self.store.spend_fuel(LISTED_LATE + named_late(&header))?;
         }
         Ok(true)
+    }
+
+    /// `id` names `named` too, as a rebase names the head it took up.
+    pub(crate) fn also_names(&mut self, id: Oid, named: Oid) {
+        self.also_named.insert(id, named);
     }
 
     pub(crate) fn read_a_pack(&self, id: BlobId, pack: &[u8]) -> gitcore::Result<()> {
@@ -695,34 +733,57 @@ impl<'a> ObjectWriter<'a> {
         }
     }
 
-    /// Stores each object the admitted pack brought that forge does not hold, lists what they name
-    /// that another program alone held, and answers the pack's objects.
-    pub fn flush(self) -> Result<Vec<Oid>, Error> {
+    pub(crate) fn flush(mut self, upload: Option<&Upload>, goes_on: bool) -> Result<(), Error> {
         crate::file_limit::admit(self.sandbox, self.hash, &self.pending)?;
-        let admitted: Vec<Oid> = self.pending.keys().copied().collect();
-        for (id, object) in self.pending {
-            if stored(self.sandbox, &id)? {
+        let unlisted = self.unlisted.into_inner();
+        crate::counts::listed(self.sandbox, &unlisted)?;
+        let known = self.store.known.borrow();
+        let stager = match upload {
+            Some(upload) => upload.staged_by(self.sandbox)?,
+            None => None,
+        };
+        let mut brought = Brought::new();
+        let mut held_already = Brought::new();
+        let mut beneath_what_stays = BTreeSet::new();
+        for (id, object) in std::mem::take(&mut self.pending) {
+            let mut names = names_once(&object, self.hash);
+            names.extend(self.also_named.get(&id));
+            names.retain(|named| known.get(named) != Some(&false));
+            if known.get(&id) == Some(&false) {
+                beneath_what_stays.extend(names.iter().copied());
+            }
+            if known.contains_key(&id) || unlisted.contains(&id) {
+                held_already.insert(id, names);
                 continue;
             }
-            let row = row_of(&object, self.hash);
-            let put = self.sandbox.blob_put(
-                hash_kind_of(self.hash),
-                object.kind.as_str(),
-                object.body,
-            )?;
-            let named = blob_id_of(&id);
-            if put != named {
-                return Err(misnamed(&id, &put));
-            }
-            let key = id.as_bytes().to_vec();
-            OBJECTS.insert(self.sandbox, &key);
-            if let Some(row) = row {
-                LINKS.put(self.sandbox, &key, &row);
-            }
+            kept(self.sandbox, self.hash, id, object)?;
+            brought.insert(id, names);
         }
-        crate::held::listed(self.sandbox, &self.unlisted.into_inner())?;
-        Ok(admitted)
+        let alone = crate::counts::brought(self.sandbox, &brought, &held_already, stager)?;
+        // What it still lacks, as the parent of a shallow commit, is counted already.
+        beneath_what_stays.retain(|named| brought.contains_key(named) || known.contains_key(named));
+        crate::counts::stay(self.sandbox, &beneath_what_stays)?;
+        let Some(upload) = upload.filter(|_| goes_on) else {
+            return crate::counts::unnamed(self.sandbox, alone);
+        };
+        let named: BTreeSet<&Oid> = (brought.values().chain(held_already.values()))
+            .flatten()
+            .collect();
+        let held_already = held_already.keys().filter(|id| !named.contains(id));
+        upload.stages(self.sandbox, &alone, held_already)
     }
+}
+
+fn kept(ctx: &ExecCtx, hash: Hash, id: Oid, object: Object) -> Result<(), Error> {
+    let row = row_of(&object, hash);
+    let put = ctx.blob_put(hash_kind_of(hash), object.kind.as_str(), object.body)?;
+    if put != blob_id_of(&id) {
+        return Err(misnamed(&id, &put));
+    }
+    if let Some(row) = row {
+        LINKS.put(ctx, &id.as_bytes().to_vec(), &row);
+    }
+    Ok(())
 }
 
 impl Objects for ObjectWriter<'_> {
@@ -747,7 +808,9 @@ impl Objects for ObjectWriter<'_> {
 }
 
 impl WriteObjects for ObjectWriter<'_> {
+    // Its blob is asked for too: beneath an object stored before `OBJECTS` was kept, nothing was counted.
     fn keep(&mut self, id: Oid, object: Object) -> gitcore::Result<()> {
+        self.holds(&id)?;
         let more = match object.kind {
             Kind::Commit | Kind::Tag => ROW_WRITTEN,
             Kind::Tree => TREE_BYTE_MORE * object.body.len() as u64,

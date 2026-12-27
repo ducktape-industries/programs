@@ -1,65 +1,12 @@
-//! The objects forge holds, by their ids: what each one names, the commits among them, and what an
-//! earlier build stored without its rows.
+//! The objects forge holds, by their ids: what each one names, and the commits among them.
+use std::collections::BTreeSet;
+
 use ::program::{Error, ExecCtx, QueryCtx, invalid};
 use gitcore::{Commit, Hash, Kind, Link, Objects, Oid};
 
-use crate::objects::{Held, ObjectStore, blob_id_of, names_of, oid_of, row_of};
-use crate::state::{LINKS, OBJECTS, PLACES, bounded, load_bounds, place_of, storage};
-use crate::{Change, ChangeState, HeldCommit, Review, Revision};
-
-/// What `change` stands on beside its branches.
-pub(crate) fn change_roots(change: &Change) -> Vec<Oid> {
-    let roots: Vec<&str> = match change.state {
-        ChangeState::Open => match &change.from {
-            Revision::Oid(hex) => vec![hex.as_str()],
-            Revision::Ref(_) => Vec::new(),
-        },
-        ChangeState::Merged => match (&change.merge_oid, &change.merged_heads) {
-            (Some(merged), _) => vec![merged.as_str()],
-            (None, Some(heads)) => vec![heads.source.as_str(), heads.target.as_str()],
-            (None, None) => Vec::new(),
-        },
-        ChangeState::Closed => Vec::new(),
-    };
-    roots.into_iter().filter_map(oid_from_hex).collect()
-}
-
-pub(crate) fn review_roots(review: &Review) -> Vec<Oid> {
-    std::iter::once(review.draft.commit_oid.as_str())
-        .chain(review.draft.base_oid.as_deref())
-        .filter_map(oid_from_hex)
-        .collect()
-}
-
-/// Lists each of `oids` that stands by its blob alone, with a hold of forge's own.
-pub(crate) fn listed<'o>(
-    ctx: &ExecCtx,
-    oids: impl IntoIterator<Item = &'o Oid>,
-) -> Result<(), Error> {
-    for oid in oids {
-        let is_listed = OBJECTS.has(ctx, &oid.as_bytes().to_vec());
-        if !is_listed {
-            listed_late(ctx, oid)?;
-        }
-    }
-    Ok(())
-}
-
-fn listed_late(ctx: &ExecCtx, oid: &Oid) -> Result<(), Error> {
-    let header = match place_of(ctx, oid)? {
-        Some(_) => None,
-        None => ctx.blob_stat(blob_id_of(oid)),
-    };
-    let is_an_object = header.is_some_and(|header| Kind::parse(header.kind.as_bytes()).is_ok());
-    if !is_an_object {
-        return Ok(());
-    }
-    let key = oid.as_bytes().to_vec();
-    ctx.blob_hold_on(blob_id_of(oid), OBJECTS.key(&key))?;
-    OBJECTS.insert(ctx, &key);
-    linked(ctx, &ObjectStore::new(ctx), oid);
-    Ok(())
-}
+use crate::HeldCommit;
+use crate::objects::{Held, ObjectStore, names_of, names_once, oid_of, row_of, stored};
+use crate::state::{LINKS, NAMED, OBJECTS, PLACES, bounded, load_bounds, storage};
 
 pub(crate) fn reaches(ctx: &QueryCtx, oids: &[Vec<u8>]) -> Result<Vec<Vec<Vec<u8>>>, Error> {
     let bounds = load_bounds(ctx)?;
@@ -124,9 +71,7 @@ fn held_page(
         let oids: Vec<Vec<u8>> = page.rows.into_iter().map(|(oid, _)| oid).collect();
         (oids, page.next)
     } else {
-        let page = OBJECTS.batch(ctx, after, limit)?;
-        let oids: Vec<Vec<u8>> = page.rows.into_iter().map(|(oid, ())| oid).collect();
-        (oids, page.next)
+        loose_page(ctx, after, limit)?
     };
     let mut last = None;
     for bytes in oids {
@@ -141,6 +86,30 @@ fn held_page(
         last = Some(bytes);
     }
     Ok(next)
+}
+
+type Page = (Vec<Vec<u8>>, Option<Vec<u8>>);
+
+// What landed and what may still go, in one order.
+fn loose_page(ctx: &QueryCtx, after: Option<&[u8]>, limit: u64) -> Result<Page, Error> {
+    let landed = OBJECTS.batch(ctx, after, limit)?;
+    let last = after.and_then(|after| after.get(OBJECTS.prefix().len()..));
+    let after = last.map(|last| [NAMED.prefix().as_bytes(), last].concat());
+    let not_landed = NAMED.batch(ctx, after.as_deref(), limit)?;
+    let lacked: BTreeSet<Vec<u8>> = (not_landed.rows.iter())
+        .filter(|(_, named)| !named.is_held())
+        .map(|(oid, _)| oid.clone())
+        .collect();
+    let mut oids: Vec<Vec<u8>> = landed.rows.into_iter().map(|(oid, ())| oid).collect();
+    oids.extend(not_landed.rows.into_iter().map(|(oid, _)| oid));
+    oids.sort();
+    let is_past_the_page = oids.len() as u64 > limit;
+    oids.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    let goes_on = is_past_the_page || landed.next.is_some() || not_landed.next.is_some();
+    let last = oids.last().filter(|_| goes_on);
+    let next = last.map(|last| OBJECTS.key(last));
+    oids.retain(|oid| !lacked.contains(oid));
+    Ok((oids, next))
 }
 
 // Writes the row of each commit and tag an earlier build stored without one, a page a run: the loose
@@ -162,7 +131,19 @@ pub(crate) fn link_page(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<
     Ok(Some(abi::encode(&after)))
 }
 
-fn linked(ctx: &ExecCtx, store: &ObjectStore, oid: &Oid) {
+pub(crate) fn names_of_held(store: &ObjectStore, oid: &Oid) -> gitcore::Result<BTreeSet<Oid>> {
+    let names_none = store.header(oid)?.kind == Kind::Blob.as_str();
+    if names_none {
+        return Ok(BTreeSet::new());
+    }
+    let object = store.get(oid)?;
+    let object = object.ok_or(gitcore::Error::MissingObject(*oid))?;
+    let mut names = names_once(&object, oid.hash());
+    names.extend(store.rebased_from(oid)?);
+    Ok(names)
+}
+
+pub(crate) fn linked(ctx: &ExecCtx, store: &ObjectStore, oid: &Oid) {
     let names_another = store
         .header(oid)
         .is_ok_and(|header| matches!(header.kind.as_str(), "commit" | "tag"));
@@ -207,7 +188,7 @@ fn held_commit(store: &ObjectStore, oid: &Oid) -> Result<Option<HeldCommit>, Err
 fn children(ctx: &QueryCtx, store: &ObjectStore, oid: &Oid) -> Result<Vec<Oid>, Error> {
     let unread = |error: gitcore::Error| storage(format!("object {oid}: {error}"));
     let Some(held) = store.held(oid).map_err(unread)? else {
-        if OBJECTS.has(ctx, &oid.as_bytes().to_vec()) {
+        if stored(ctx, oid)? {
             return Err(storage(format!(
                 "object {oid} is forge's, but this node read none of it: no walk reads it as a leaf"
             )));

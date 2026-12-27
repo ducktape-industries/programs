@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(BlobId, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "BlobId",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "(LineRead, Option<FileLines>)",
       {
         "tuple": {
@@ -25,6 +36,17 @@
           "elements": [
             "Option<String>",
             "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "(Principal, String)",
+      {
+        "tuple": {
+          "elements": [
+            "Principal",
+            "String"
           ]
         }
       }
@@ -2629,6 +2651,25 @@
       }
     ],
     [
+      "Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "times",
+                "u64"
+              ],
+              [
+                "names",
+                "Option<Vec<BlobId>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "NoticeActor",
       {
         "enum": {
@@ -4779,6 +4820,26 @@
       }
     ],
     [
+      "Option<(Principal, String)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(Principal, String)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<(u64, u64)>",
       {
         "enum": {
@@ -5333,6 +5394,26 @@
               1,
               "Some",
               "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<BlobId>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<BlobId>"
             ]
           ]
         }
@@ -7859,6 +7940,25 @@
               [
                 "change",
                 "NoticeChange"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Queue",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "first",
+                "u64"
+              ],
+              [
+                "end",
+                "u64"
               ]
             ]
           }
@@ -10539,15 +10639,31 @@
                 "Place"
               ],
               [
-                "collect-staged/",
-                "u64"
-              ],
-              [
-                "collect-staged-by/",
+                "collect-staged-in/",
                 "()"
               ],
               [
-                "collect-staged-in/",
+                "named/",
+                "Named"
+              ],
+              [
+                "to-count/",
+                "ToCount"
+              ],
+              [
+                "to-settle/",
+                "ToSettle"
+              ],
+              [
+                "to-count-and-settle",
+                "Waiting"
+              ],
+              [
+                "counted-from",
+                "u64"
+              ],
+              [
+                "named-by-changes/",
                 "()"
               ],
               [
@@ -10702,6 +10818,44 @@
           "fields": {
             "unnamed_fields": [
               "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToCount",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "Option<(Principal, String)>"
+              ],
+              [
+                "names",
+                "Vec<(BlobId, u64)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToSettle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "lands",
+                "bool"
+              ],
+              [
+                "names",
+                "Vec<BlobId>"
+              ]
             ]
           }
         }
@@ -11148,6 +11302,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<(BlobId, u64)>",
+      {
+        "sequence": {
+          "elements": "(BlobId, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -11829,6 +11996,25 @@
       }
     ],
     [
+      "Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to_count",
+                "Queue"
+              ],
+              [
+                "to_settle",
+                "Queue"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Walk",
       {
         "struct": {
@@ -11891,6 +12077,14 @@
               ],
               [
                 "names noted while a collection was open let go",
+                "()"
+              ],
+              [
+                "stages by object let go",
+                "()"
+              ],
+              [
+                "names of what forge lacks counted",
                 "()"
               ]
             ]

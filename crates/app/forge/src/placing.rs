@@ -38,6 +38,19 @@ pub(crate) fn queue_refs(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option
     Ok(page.next)
 }
 
+pub(crate) fn let_go(ctx: &ExecCtx, id: &[u8]) -> Result<(), Error> {
+    let id = id.to_vec();
+    let Some(row) = SPINES.get(ctx, &id)? else {
+        return Ok(());
+    };
+    SPINES.remove(ctx, &id);
+    PLACED_BY_TREE.remove(ctx, &(bytes_of(&row.tree), row.depth, id.clone()));
+    for start in &row.brought {
+        BROUGHT_BY.remove(ctx, &(bytes_of(start), id.clone()));
+    }
+    Ok(())
+}
+
 fn bytes_of(id: &BlobId) -> Vec<u8> {
     oid_of(id).as_bytes().to_vec()
 }
@@ -54,7 +67,7 @@ fn queued(ctx: &QueryCtx, came: &PlacedTo, limit: u64) -> Result<Vec<Queued>, Er
     Ok(TO_PLACE.batch(ctx, Some(&from), limit)?.rows)
 }
 
-pub(crate) fn page(ctx: &ExecCtx) -> Result<(), Error> {
+pub(crate) fn page(ctx: &ExecCtx) -> Result<u64, Error> {
     let bounds = load_bounds(ctx)?;
     let placing = Placing {
         ctx,
@@ -82,7 +95,9 @@ pub(crate) fn page(ctx: &ExecCtx) -> Result<(), Error> {
             break;
         }
     }
-    waits.keep()
+    let written = placing.rows.get() + waits.path.len() as u64;
+    waits.keep()?;
+    Ok(written)
 }
 
 /// What waits for its place. A run takes it up where the one before stopped and never looks for it again.

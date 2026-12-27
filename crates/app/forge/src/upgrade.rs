@@ -8,8 +8,9 @@ use crate::change_lists::note_page;
 use crate::held::link_page;
 use crate::listing::{has_hand_overs_told, index_repos};
 use crate::state::{
-    CHANGES_BY_AUTHOR, CHANGES_BY_STATE, CHANGES_LISTED, IndexWalk, LINKS, MERGE_STAGED,
-    REPO_COUNT, REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED, SPINES,
+    CHANGES_BY_AUTHOR, CHANGES_BY_STATE, CHANGES_LISTED, COUNTED, IndexWalk, LINKS, MERGE_STAGED,
+    NAMED, NAMED_BY_CHANGES, REPO_COUNT, REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED,
+    SPINES, STAGED_IN, TO_COUNT, TO_SETTLE, WAITING,
 };
 use crate::told::tell_reviews_page;
 
@@ -17,6 +18,7 @@ pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE];
 
 const OLD_COLLECTION: [&str; 3] = ["collection", "collect-again", "collect-swept"];
 const NAMED_WHILE_COLLECTED: [&str; 2] = ["unreached-named/", "unreached-newest"];
+const STAGES_BY_OBJECT: [&str; 2] = ["collect-staged/", "collect-staged-by/"];
 const REPOSITORIES_LISTED: &str = "repositories listed";
 
 pub(crate) const MOVES: &[Move] = &[
@@ -59,7 +61,50 @@ pub(crate) const MOVES: &[Move] = &[
         |ctx, after| Ok(moves::clear(ctx, &NAMED_WHILE_COLLECTED, after, 200)),
     )
     .out_of(&NAMED_WHILE_COLLECTED),
+    Move::new("stages by object let go", |ctx, after| {
+        Ok(moves::clear(ctx, &STAGES_BY_OBJECT, after, 100))
+    })
+    .out_of(&STAGES_BY_OBJECT),
+    Move::new(
+        "names of what forge lacks counted",
+        names_of_what_forge_lacks,
+    )
+    .refilling(&[
+        WAITING.table(),
+        NAMED.table(),
+        TO_COUNT.table(),
+        TO_SETTLE.table(),
+        NAMED_BY_CHANGES.table(),
+        STAGED_IN.table(),
+    ])
+    .whole_at(COUNTED.table(), counting_begins),
 ];
+
+// Every object forge holds as this begins stays for good, whatever names it. What it lacks may come later
+// beneath a commit it holds, or beside a review: that is counted before anything is let go of.
+fn names_of_what_forge_lacks(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let (of_changes, after): (bool, Option<Vec<u8>>) = moves::cursor(after)?.unwrap_or_default();
+    let next = match of_changes {
+        false => crate::counts::awaited_page(ctx, after.as_deref(), 100)?,
+        true => crate::roots::open_changes_page(ctx, after.as_deref(), 100)?,
+    };
+    let after = match (of_changes, next) {
+        (_, Some(next)) => (of_changes, Some(next)),
+        (false, None) => (true, None),
+        (true, None) => {
+            counting_begins(ctx);
+            return Ok(None);
+        }
+    };
+    Ok(Some(abi::encode(&after)))
+}
+
+fn counting_begins(ctx: &ExecCtx) {
+    COUNTED.put(ctx, &ctx.env().height);
+}
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
     crate::conversation::discuss(ctx);
@@ -78,10 +123,11 @@ fn work(ctx: &ExecCtx) -> Result<(), Error> {
     let moved = moves::are_done(ctx, MOVES)?;
     moves::carry_on(ctx, MOVES, &Op::CarryOn)?;
     if moved {
-        crate::placing::page(ctx)?;
+        let placed = crate::placing::page(ctx)?;
+        crate::counts::page(ctx, placed)?;
     }
-    let commits_wait = crate::placing::has_more(ctx)?;
-    if commits_wait {
+    let more_waits = crate::placing::has_more(ctx)? || crate::counts::has_more(ctx)?;
+    if more_waits {
         scheduler_contract::again_in_turn(ctx, &Op::CarryOn);
     }
     Ok(())

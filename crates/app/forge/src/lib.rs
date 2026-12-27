@@ -19,7 +19,8 @@
 //! - `ci.rs`: what the program in the role `ci` is told; `ends.rs`: when an op's work is over
 //! - `objects.rs`: git objects over the store's blobs; `file_limit.rs`: the most bytes a new file
 //!   holds, asked of every blob before it is stored
-//! - `held.rs`: the objects forge holds, by their ids; `stages.rs`: an upload in more than one run
+//! - `held.rs`: the objects forge holds, by their ids; `counts.rs`: how often each is named, and what goes;
+//!   `roots.rs`, `stages.rs`: what forge keeps them for
 //! - `placing.rs`: each commit's place on its spine, given a block after a ref reaches it;
 //!   `spine.rs`: histories read by those places; `made_from.rs`: read as a merge reads them
 //! - `description.rs`: [`describe()`], an op in a person's words
@@ -36,6 +37,7 @@ mod checks;
 mod ci;
 mod conflicts;
 mod conversation;
+mod counts;
 mod covers;
 mod description;
 mod diffs;
@@ -58,6 +60,7 @@ mod previews;
 mod program;
 mod queries;
 mod reads;
+mod roots;
 mod spine;
 mod stages;
 mod standings;

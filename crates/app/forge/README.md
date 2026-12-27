@@ -254,8 +254,9 @@ repository and on ones grown one way at a time, and fails where one did more. A 
 query gets a test there.
 
 One cost follows a folder's width: a tree names all that stands in its folder, and a push asks after
-each name it is to hold. `OBJECTS` answers that with one row a name (two for an object in a pack), and
-nothing looks at the objects themselves. And where a branch left its target is looked up by jumps
+each name it is to hold. `OBJECTS` answers that with one row a name that landed (two for an object in a
+pack), and nothing looks at the objects themselves. Only a name of what has not landed is counted, in forge's
+own runs after the push ("What forge holds"). And where a branch left its target is looked up by jumps
 ("How a long history is read"), a row or two more where the target is twice as long.
 
 Where anything else grows, keep a row of what it looks up, as the listings below do, rather than a
@@ -414,7 +415,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Receive { repo: r, pack: Some(PackFrom { pack, from: 0 }), shallow, refs }` | one run of a push of any size: entries of the held pack from the byte `from`, then the refs in order, as many as the run holds; `Received`: each ref decided, and the byte the next run goes on from |
 | `Stage { repo: r, pack }` | stores the held pack's objects in one run and moves no ref; empty output |
-| `Unstage { repo: r }` | drops the sender's own stages in the repository, a page of them: an upload given up; whether more are left |
+| `Unstage { repo: r }` | drops the sender's own stages in the repository, as many as one run holds: an upload given up, whose objects go unless something else names them; whether more are left |
 | `ChangeOpen { repo: r, from: feature, into: b"refs/heads/main".to_vec(), title: "Fix parser".into(), body: "Why this changes".into(), reviewers: vec![reviewer] }` | assigns `n`, stores body, announces `Opened`; `OpReply::Change { height, n }` |
 | `ChangeEdit { repo: r, n: 1, title: None, body: Some("Updated rationale".into()), reviewers: None }` | puts each field given whole, whatever stands there; `None` leaves a field unchanged; `Some(vec![])` clears requests; `OpReply::Change` |
 | `ChangeAmend { repo: r, n: 1, title: None, body: Some(Rewrite { over: "Why this changes".into(), text: "Updated rationale".into() }), add: vec![reviewer], remove: vec![] }` | what a person who read the change changed of it: where another body than `over` stands by now, what `text` changed of `over` goes into that one (`both-edits`), so two people who write at once lose nothing, and the reviewers someone else asked stay; one that changes nothing writes and tells nothing; `OpReply::Change` |
@@ -816,31 +817,92 @@ same edits may conflict.
 
 ### What forge holds
 
-`OBJECTS` holds every object forge holds, by oid: a push's flush adds what it stores and leaves
-alone what `OBJECTS` or `PLACES` lists already. An object stored before the set existed is listed as
-forge first meets it: as what a ref, a change or a review stands on, or as what a pushed or a made object
-names. So is one that forge reads and only another program, or an upload in the blobs program's custody, holds. forge takes a hold of its own as
-it lists it: a row of `OBJECTS` says that forge holds the object. It also writes the `LINKS` row of a commit
-or a tag, as for one that is pushed. forge lets go of none: what a deleted branch brought stays.
+forge keeps an object as long as something names it. It never searches for what may go: it counts. Until an
+object lands, its row in `NAMED` says how often it is named and which objects it counts in itself. Each of
+these counts once:
+
+- an object forge holds that names it: a commit names its tree, its parents and the head it was rebased
+  from, a tree its entries, a tag its object;
+- a ref that stands at it;
+- an open change that stands at it by its id, or has a review written at it (`NAMED_BY_CHANGES`);
+- a merge line that tests it (`MERGE_TESTED`);
+- an upload that goes on (`STAGED_IN`). Of what each of its runs stored it names only what no other object of
+  the run does, until an object they bring later or a ref they set names that, or they send `Unstage`.
+
+At none it goes, with its rows and its place, and each object it counted in loses one, so what it alone named
+goes after it. No git object names itself, however long the way round, so what no root reaches always comes
+to none. Deleting a branch therefore costs what goes with it, and nothing where another branch still
+stands on it all.
+
+An act counts only its roots itself. The rest is left to forge's own runs (`CarryOn`), from the next block on,
+in two queues: `TO_COUNT`, what the objects a push brought name of what forge had not landed, and `TO_SETTLE`,
+what lost a name or landed. A run empties the first before it takes up the second, so no object goes while
+one that names it waits to be counted: what was named again meanwhile stays. A run writes about 100
+rows, the places it gave among them, or fewer where those it reads hold thousands of names. It puts back what it did
+not come to, and the next one takes its turn with the rows other programs move
+(`scheduler_contract::again_in_turn`). So a folder of any width and a
+branch of any length are counted and let go of over many blocks. An object that a push brings and nothing in it
+names is named once by the push itself, until the run after it.
+
+While no other program waits for a turn, blocks of a second take 8.6 million such rows a day. A squash merge of
+24 objects leaves about 100 of them, and a branch as big about 30 as it goes, so that is 86,000 merges or 280,000
+branches a day. Past it the queues grow and what nothing names stays longer; nothing is lost. What to raise then is
+`ROWS_A_RUN`, which every block that carries a run pays for (`crates/sdk/moves/README.md`, rule 5).
+
+**What landed stays for good.** What the repository's head came to stand on, and the commit a change merged as,
+move to `OBJECTS` with all beneath them, and are counted no more. Until a run comes to it, such a commit is named
+once more for having landed, beside the ref that stands at it, and nothing takes that name away. So a head that is
+moved back, even before that run, another default branch or the deletion of the branch a change merged into lets
+none of it go. Nearly every name a push brings is
+of something that landed, and counting those would write a row for each: a landing brings a few objects that hold
+hundreds of names.
+
+So a merged change keeps its diff after its branch is deleted: `change_heads::load` answers its merge commit as its
+source head and the target as the merge found it as its target head. A closed one keeps no commit. Its diff reads
+while its branch is there, and its record, reviews and conversation stay after that. A status keeps none either: its
+row stays readable.
+
+`OBJECTS` also lists for good what a build without counts stored. An object stored before that set existed is
+listed as forge first meets it: as a root, as what a pushed or a made object names, or as it is sent again. So is
+one that forge reads and only another program, or an upload in the blobs program's custody, holds. forge
+takes a hold of its own as it lists it, writes the `LINKS` row of a commit or a tag, as for one that is
+pushed, and what it names lands with it.
+
+A build that let go of objects without counting may have left one whose names it no longer held, and a repository
+that lost such a file gets it back only as someone pushes it again. So where an object that stays is sent again,
+what it names lands too, unless it had: the next push of the same finds nothing left to write.
+
+So a push asks after the blob of each object it brings that no row lists, and most often finds none, which core
+asks the blobs program about: the dearest look of a push, about 0.1 ms, counted on its budget as `UNHELD`. It is
+no matter of old objects alone, since another program or an upload may hold the same blob at any time. Without it such an
+object would be counted from this push on, and go with its branch while an earlier one still names it.
+
+What forge lacks and something it holds names, as the parent of a commit pushed from a shallow clone, has a
+row in `NAMED` too, so it is counted already if it comes later. Those a build without counts left are counted
+by the move `names of what forge lacks counted` as an upgrade lands. Until it is done `COUNTED` is missing, and all
+that forge stores is listed to stay.
+
+A count goes up and down in one place, `up` and `down` in `src/counts.rs`. Refs, changes and merge lines call it from
+`src/roots.rs`, uploads from `src/stages.rs`. Whatever new thing is to keep an object calls it there, and joins the
+acts of `tests/counted.rs`, which does all of them at random and compares the counts with a walk after each.
 
 `PLACES` sits at `e/`, the prefix the merge queue's `QUEUE` was declared at (change 92) and
 retired from with its rows left in place (change 727) before `PLACES` took it (change 784).
 A retired table's prefix therefore goes into `tables::RETIRED_PREFIXES` and is never declared
 again; the contract's test refuses a declared key that equals another declared or retired one, or
-lies under the prefix of a declared or retired map or set.
+lies under the prefix of a declared or retired map or set. What an earlier build packed stays for good.
 
-An upload in more than one run is kept by who staged it and into which repository (`STAGED_IN`, and
-`STAGED_BY` from the object's side) until they give it up with `Unstage`. A tool commit (`Tool`) lets go of
-the pack it put once its `Push` stored the pack's objects.
+A tool commit (`Tool`) lets go of the pack it put once its `Push` stored the pack's objects.
 
 `Reaches { oids }` answers what each object names, at most `Bounds.push_walk` of them. Where they
 are past what one question reads it answers the first of them, one at least, and its asker sends
 the rest again. `Commits { packed, after, limit }`
-pages every commit forge holds in oid order, the loose ones from `OBJECTS` or, with `packed`,
+pages every commit forge holds in oid order, the loose ones from `OBJECTS` and `NAMED` or, with `packed`,
 the packed ones from `PLACES`, each with its parents, author, author time and summary line:
 `limit` objects a page, at most `Bounds.push_walk` and fewer where they are past what one question
 reads, skipping what is not a commit, resumed after the raw key `next` names. Its cursor is a key, not a
-listing, so forge's writes do not restart a long paging.
+listing, so forge's writes do not restart a long paging. `Unreached` answers how many objects forge let go of
+and their bytes.
 
 ### Archiving a repository
 
@@ -1127,7 +1189,7 @@ past the budget as full ones. Three rules keep forge inside it:
   commit or a tag an earlier build stored has no row until the move `commits and tags linked`
   (`src/upgrade.rs`) comes to it, and is read itself until then. Nor does a row say that forge
   holds the object: a build without `LINKS` lets go of one and leaves its row, so a
-  row is read only where `OBJECTS` or `PLACES` names the object (`ObjectStore::linked`).
+  row is read only where `OBJECTS`, `PLACES` or `NAMED` says it does (`ObjectStore::linked`).
 - What a question reads is counted as it reads it, on one budget however many objects it was asked
   of: `BUDGET` (`src/objects.rs`), three quarters of the default. A row and a piece count at core's
   prices, and with them the work forge makes of what it read, as its wasm was measured: each byte of
@@ -1141,7 +1203,7 @@ past the budget as full ones. Three rules keep forge inside it:
   founding's.
 - A push counts on the same `BUDGET` what each object and each ref costs to take, and ends its run
   there (`Receive`). An object costs what storing it writes (`OBJECT_STORED`: its blob put, its row,
-  the two of its stage; a row more for the link of a commit or a tag) and its bytes: those its entry in the pack unpacks to (`BYTE_INFLATED`), those it is made of,
+  the stage it may wait in; a row more for the link of a commit or a tag) and its bytes: those its entry in the pack unpacks to (`BYTE_INFLATED`), those it is made of,
   which are hashed and handed over (`BYTE_MADE`, and `TREE_BYTE_MORE` for the ids a tree names), and
   those of the delta's base it is made from (`BASE_BYTE`). Every run reads the whole pack
   (`PACK_BYTE_READ`). A ref (`REF_MOVED`) costs its rows, and what the programs told of it spend of

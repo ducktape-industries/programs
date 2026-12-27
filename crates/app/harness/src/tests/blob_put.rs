@@ -114,6 +114,7 @@ fn a_file_is_put_whole_as_files_holds_it_at_a_snapshot_or_at_its_head() {
     let path = "/shared/pod.json";
     let (older, newer) = ("{\"command\":[\"true\"]}", "{\"command\":[\"false\"]}");
     let first = commit(chain, ADA, path, older);
+    keeps_every_snapshot(chain);
     commit(chain, ADA, path, newer);
     let thread = world.opened("m1", "put the spec", Some(WINDOW));
     let at = abi::hex(first.digest());

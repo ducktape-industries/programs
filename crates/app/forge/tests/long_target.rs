@@ -56,7 +56,7 @@ fn moved(behind: usize) -> Moved {
     let refs = refs.map(|(id, name)| (Hash::Sha1.zero(), id, name));
     let pack = pack_of(&store, &all_ids(&store));
     push(&sandbox, OWNER, REPO, &refs, &pack).unwrap();
-    give_places(&sandbox);
+    come_to_rest(&sandbox);
     Moved {
         sandbox,
         store,

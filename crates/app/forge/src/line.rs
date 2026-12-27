@@ -219,12 +219,17 @@ fn set_tested(
 ) -> Result<(), Error> {
     let place = place_at(line, seq);
     let by_commit = |staged: &StagedMerge| (line.0.clone(), staged.commit.clone());
-    if let Some(MergeTested::Staged(before)) = MERGE_TESTED.get(ctx, &place)? {
-        MERGE_BY_COMMIT.remove(ctx, &by_commit(&before));
+    let before = MERGE_TESTED.get(ctx, &place)?;
+    let before = before.as_ref().and_then(MergeTested::staged);
+    if let Some(before) = before {
+        MERGE_BY_COMMIT.remove(ctx, &by_commit(before));
     }
-    if let Some(MergeTested::Staged(staged)) = tested {
+    let staged = tested.and_then(MergeTested::staged);
+    if let Some(staged) = staged {
         MERGE_BY_COMMIT.put(ctx, &by_commit(staged), &line.1);
     }
+    let [old, new] = [before, staged].map(|staged| staged.map(|staged| staged.commit.as_str()));
+    crate::roots::squash_moves(ctx, old, new)?;
     match tested {
         Some(tested) => MERGE_TESTED.put(ctx, &place, tested),
         None => MERGE_TESTED.remove(ctx, &place),

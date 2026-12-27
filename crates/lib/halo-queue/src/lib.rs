@@ -196,16 +196,6 @@ pub fn owner_of(ctx: &QueryCtx, node: &[u8]) -> Result<u64, Error> {
     })
 }
 
-pub fn chain_places(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = HaloQuery::Hosting { key: node.to_vec() };
-    let answer = ctx.query_raw(halo, abi::encode(&asked))?;
-    match abi::decode(&answer).map_err(error_from)? {
-        HaloReply::Hosting(hosting) => Ok(hosting.is_some_and(|hosting| hosting.chain_places)),
-        _ => Err(wrong_state("halo answered Hosting with another reply")),
-    }
-}
-
 pub fn claimed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<u64>, Error> {
     let halo = ctx.env().role(abi::role::HALO)?.clone();
     let asked = HaloQuery::Node { key: node.to_vec() };

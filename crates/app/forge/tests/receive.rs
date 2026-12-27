@@ -61,7 +61,7 @@ fn moved(name: &str) -> RefDecided {
 
 fn stages(sandbox: &MemorySandbox) -> usize {
     let forge = sandbox.forge.borrow();
-    let staged = |key: &&Vec<u8>| key.starts_with(b"collect-staged-by/");
+    let staged = |key: &&Vec<u8>| key.starts_with(b"collect-staged-in/");
     forge.state.keys().filter(staged).count()
 }
 
@@ -95,11 +95,23 @@ fn a_part_with_no_refs_is_kept_for_the_run_that_moves_one_or_given_up() {
         &[],
     );
     assert_eq!((part.refs.len(), part.next), (0, None));
-    assert_eq!(stages(&sandbox), store.ids().count());
+    assert_eq!(stages(&sandbox), 1, "the commit nothing in it names");
+    come_to_rest(&sandbox);
     let last = received(&sandbox, b"", &[(zero(), second, MAIN)]);
     assert_eq!(last.refs, [moved(MAIN)]);
+    assert_eq!(stages(&sandbox), 0);
+
+    let mut later = MemoryObjects::new(Hash::Sha1);
+    let given_up = file_commit(&mut later, &[second], 3, &[("three", b"3")]);
+    let pack = pack_of(&later, &ids_as_receive_takes_them(&later));
+    assert_eq!(received(&sandbox, &pack, &[]).next, None);
+    come_to_rest(&sandbox);
+    assert!(holds(&sandbox, given_up));
     act(&sandbox, OWNER, &Op::Unstage { repo: REPO.into() }).unwrap();
     assert_eq!(stages(&sandbox), 0);
+    come_to_rest(&sandbox);
+    assert!(all_ids(&later).iter().all(|id| !holds(&sandbox, *id)));
+    assert!(store.ids().all(|id| holds(&sandbox, *id)));
 }
 
 #[test]

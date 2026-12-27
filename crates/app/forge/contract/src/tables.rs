@@ -83,13 +83,10 @@ pub const STATUSES: Map<(String, String, Principal, String), CommitStatus> = Map
 pub const ARCHIVED: Set<String> = Set::new("h/");
 pub const REPOS_DEFAULTING_TO_OWNER: Set<String> = Set::new("d/");
 pub const PLACES: Map<Vec<u8>, Place> = Map::new("e/");
-// What a stage held before `STAGED_BY` named who staged it.
-pub const STAGED: Map<Vec<u8>, u64> = Map::new("collect-staged/");
-// Each object a stage stored, who staged it and into which repository, until they give the upload up;
-// `STAGED_IN` is the same row read from its stager's side.
-pub const STAGED_BY: Set<(Vec<u8>, Principal, String)> = Set::new("collect-staged-by/");
+// Each object an upload that goes on keeps, by who uploads it and into which repository.
 pub const STAGED_IN: Set<(Principal, String, Vec<u8>)> = Set::new("collect-staged-in/");
-// Every object forge holds, by oid: what a flush stored and what turned up by its blob alone.
+// Every loose object that stays for good, by oid: what landed, what an earlier build stored and what turned up
+// by its blob alone. What forge stored since and has not landed is in `NAMED`.
 pub const OBJECTS: Set<Vec<u8>> = Set::new("collect-objects/");
 // What each commit and tag forge holds names, by oid: a walk of history and a peeled tag read this
 // row and not the object. The object is what it says; one an earlier build stored may have no row
@@ -102,7 +99,18 @@ pub const PLACED_BY_TREE: Set<(Vec<u8>, u64, Vec<u8>)> = Set::new("spine-trees/"
 pub const TO_PLACE: Set<(u64, Vec<u8>)> = Set::new("spine-queue/");
 pub const PLACING: Map<u64, Vec<u8>> = Map::new("spine-path/");
 pub const PLACED_TO: Item<PlacedTo> = Item::new("spine-placed-to");
-// How many objects no root reached forge let go of, and their bytes.
+// Every object forge holds that has not landed, and every one it lacks and something it holds names.
+pub const NAMED: Map<Vec<u8>, Named> = Map::new("named/");
+// What forge's own runs have yet to do, each queue in its order: nothing is settled while a name waits to be
+// counted, so what goes is named by nothing.
+pub const TO_COUNT: Map<u64, ToCount> = Map::new("to-count/");
+pub const TO_SETTLE: Map<u64, ToSettle> = Map::new("to-settle/");
+pub const WAITING: Item<Waiting> = Item::new("to-count-and-settle");
+// The height from which on forge counts. Until this row is there, all it stores is taken to stay.
+pub const COUNTED: Item<u64> = Item::new("counted-from");
+// Each commit an open change names in `NAMED`: what it stands at, and what its reviews were written at.
+pub const NAMED_BY_CHANGES: Set<(String, u64, Vec<u8>)> = Set::new("named-by-changes/");
+// How many objects nothing named any more forge let go of, and their bytes.
 pub const UNREACHED: Item<Unreached> = Item::new("unreached");
 pub const MERGE_LINE: Map<(String, Vec<u8>, u64), MergeWaiting> = Map::new("merge-line/");
 pub const MERGE_PLACE: Map<(String, u64), (Vec<u8>, u64)> = Map::new("merge-place/");
@@ -166,6 +174,53 @@ pub struct MadeFrom {
     pub commits: Vec<Vec<u8>>,
 }
 
+/// How many held objects and roots name an object, and, where forge holds it, which objects it counts in.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub struct Named {
+    pub times: u64,
+    pub names: Option<Vec<BlobId>>,
+}
+
+impl Named {
+    pub fn is_held(&self) -> bool {
+        self.names.is_some()
+    }
+}
+
+/// Who stages an upload, and into which repository.
+pub type Stager = (Principal, String);
+
+/// Names to be counted, each with how often. A stage `by` keeps of one ends as it is counted.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub struct ToCount {
+    pub by: Option<Stager>,
+    pub names: Vec<(BlobId, u64)>,
+}
+
+/// Objects that are named once less, or, with `lands`, that stay for good since what names them does.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub struct ToSettle {
+    pub lands: bool,
+    pub names: Vec<BlobId>,
+}
+
+/// The first row that waits in a queue, and where the next one is put.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize,
+)]
+pub struct Queue {
+    pub first: u64,
+    pub end: u64,
+}
+
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize,
+)]
+pub struct Waiting {
+    pub to_count: Queue,
+    pub to_settle: Queue,
+}
+
 /// A commit's place on the way down through the parents that hold most.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct OnSpine {
@@ -223,13 +278,15 @@ impl Kind for SettingsCustody {
     const KIND: &'static str = "forge.settings";
 }
 
-pub const RETIRED_PREFIXES: [&str; 22] = [
+pub const RETIRED_PREFIXES: [&str; 24] = [
     "ci-",
     "collect-again",
     "collect-frontier/",
     "collect-gone/",
     "collect-kept/",
     "collect-sorted",
+    "collect-staged-by/",
+    "collect-staged/",
     "collect-staying/",
     "collect-swept",
     "collect-unsettled/",

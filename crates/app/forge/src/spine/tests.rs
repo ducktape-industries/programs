@@ -14,11 +14,8 @@ use crate::apart::{Apart, apart};
 use crate::held::oid_from;
 use crate::made_from::ThroughSquashes;
 use crate::objects::{ObjectStore, blob_id_of, oid_of};
-use crate::placing::{has_more, page, queue};
-use crate::state::{
-    BOUNDS, BROUGHT_BY, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, PLACED_BY_TREE, PLACED_TO,
-    SPINES,
-};
+use crate::placing::{has_more, let_go, page, queue};
+use crate::state::{BOUNDS, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, PLACED_TO, SPINES};
 
 const WALK: usize = 1_000;
 
@@ -80,20 +77,6 @@ fn drawn_at(id: &Oid) -> u64 {
 
 fn ctx(host: &MockHost) -> ExecCtx {
     host.exec(MockHost::env("forge"))
-}
-
-// Takes the rows of a commit's place, as the collections earlier builds ran did with what they let go of.
-fn unplaced(ctx: &ExecCtx, id: &Oid) {
-    let id = key(id);
-    let Some(row) = SPINES.get(ctx, &id).unwrap() else {
-        return;
-    };
-    SPINES.remove(ctx, &id);
-    let tree = key(&oid_of(&row.tree));
-    PLACED_BY_TREE.remove(ctx, &(tree, row.depth, id.clone()));
-    for start in &row.brought {
-        BROUGHT_BY.remove(ctx, &(key(&oid_of(start)), id.clone()));
-    }
 }
 
 fn key(id: &Oid) -> Vec<u8> {
@@ -277,7 +260,7 @@ impl Drawn {
         for host in [&self.placed, &self.whole] {
             let ctx = ctx(host);
             for commit in &gone {
-                unplaced(&ctx, commit);
+                let_go(&ctx, &key(commit)).unwrap();
                 OBJECTS.remove(&ctx, &key(commit));
                 LINKS.remove(&ctx, &key(commit));
                 MADE_FROM.remove(&ctx, &key(commit));
@@ -448,7 +431,7 @@ fn it_does_so_once_some_went_and_no_row_of_them_is_left() {
         let ctx = ctx(&drawn.placed);
         assert_eq!(SPINES.all(&ctx).unwrap().len(), every_one.len());
         for commit in &every_one {
-            unplaced(&ctx, commit);
+            let_go(&ctx, &key(commit)).unwrap();
         }
         drop(ctx);
         let host = drawn.placed.borrow();

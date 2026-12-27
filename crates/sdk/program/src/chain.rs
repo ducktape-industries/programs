@@ -10,7 +10,7 @@ use abi::role::{self, reads};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::awaiting::{self, Answer, Awaiting, Step, Suspended};
-use crate::mock::{Blobs, Keeper};
+use crate::mock::{Blobs, Keeper, Kept};
 use crate::{
     AccountNumber, Blob, BlobId, Called, Cause, Emitted, EntryId, Env, Error, ExecCtx, FrameId,
     HashKind, MessageId, MockHost, Need, Origin, Outcome, Principal, Program, ProgramId, QueryCtx,
@@ -1691,6 +1691,15 @@ impl MockChain {
 
     fn gather_blobs(&self) {
         let mut every = self.held.borrow().clone();
+        let mut held = Kept::<BTreeSet<BlobId>>::default();
+        let mut went = BTreeSet::new();
+        for seat in self.seats.values() {
+            let mut host = seat.host.borrow_mut();
+            held.extend(host.put_or_held_on_a_line());
+            went.append(&mut host.went);
+        }
+        went.retain(|id| !every.contains_key(id));
+        went.extend(self.let_go.borrow().iter());
         let mut gathered: Option<Blobs> = None;
         for seat in self.seats.values() {
             let blobs = seat.host.borrow().blobs.clone();
@@ -1700,15 +1709,13 @@ impl MockChain {
             every.extend(blobs.iter().map(|(id, blob)| (*id, blob.clone())));
             gathered = Some(blobs);
         }
-        for id in self.let_go.borrow().iter() {
-            let mut seats = self.seats.values();
-            let a_program_holds_it = seats.any(|seat| seat.host.borrow().put_or_held_on_a_line(id));
-            if !a_program_holds_it {
-                every.remove(id);
-            }
+        for id in went.difference(&held) {
+            every.remove(id);
         }
         for seat in self.seats.values() {
-            seat.host.borrow_mut().blobs = every.clone();
+            let mut host = seat.host.borrow_mut();
+            host.blobs = every.clone();
+            host.held_on_the_chain = held.clone();
         }
         *self.shared.borrow_mut() = every;
     }

@@ -278,17 +278,12 @@ fn a_refused_commit_lets_its_chunks_go() {
     );
     let (text, failed) = result_of(chain, thread, "stale");
     assert!(failed, "{text}");
-    let refused_chunk = chain
-        .host(&harness())
-        .borrow()
-        .blobs
-        .iter()
-        .find(|(_, blob)| blob.body == b"refused bytes")
-        .map(|(id, _)| *id)
-        .expect("the call put its chunk");
-    let held = held_by(chain, files::PROGRAM, &refused_chunk)
-        || held_by(chain, &harness(), &refused_chunk);
-    assert!(!held, "a chunk no commit named is held by no one");
+    let refused_chunk =
+        ::program::blob_id(::program::HashKind::Sha256, files::CHUNK, b"refused bytes").unwrap();
+    assert!(
+        !chain.keeps_blob(&refused_chunk),
+        "a chunk no commit named is held by no one"
+    );
 }
 
 fn refused_call(chain: &MockChain, thread: u64, call: &str) -> String {

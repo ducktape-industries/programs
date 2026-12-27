@@ -65,6 +65,10 @@ pub struct MockState {
     // `blobs` with no entry here has unknown holders and is never released
     pub holders: Kept<BTreeMap<BlobId, BTreeSet<ProgramId>>>,
     pub lines: Kept<BTreeMap<(ProgramId, Vec<u8>), BlobId>>,
+    /// What the programs of a chain put or hold, each on a host of its own.
+    pub(crate) held_on_the_chain: Kept<BTreeSet<BlobId>>,
+    /// What this host let go of since its chain last looked.
+    pub(crate) went: BTreeSet<BlobId>,
     /// The kinds each program says no block of its reads.
     pub unread: BTreeSet<(ProgramId, String)>,
     /// What the network keeps of its stowed blobs, which a test of a network with a storage sets.
@@ -848,7 +852,8 @@ impl MockHost {
             Err(error) => return HostReply::Refused(crate::kernel::refusal_from(error)),
         };
         let mut mock = self.borrow_mut();
-        let unknown = mock.blobs.contains_key(&id) && !mock.holders.contains_key(&id);
+        let is_known = mock.holders.contains_key(&id) || mock.held_on_the_chain.contains(&id);
+        let unknown = mock.blobs.contains_key(&id) && !is_known;
         let blob = Blob {
             kind: put.kind.to_owned(),
             body: put.body.to_vec(),
@@ -936,9 +941,9 @@ impl MockState {
         }
     }
 
-    pub(crate) fn put_or_held_on_a_line(&self, id: &BlobId) -> bool {
-        let put = (self.holders.get(id)).is_some_and(|holders| !holders.is_empty());
-        put || self.lines.values().any(|held| held == id)
+    pub(crate) fn put_or_held_on_a_line(&self) -> impl Iterator<Item = BlobId> {
+        let put = (self.holders.iter()).filter(|(_, holders)| !holders.is_empty());
+        put.map(|(id, _)| *id).chain(self.lines.values().copied())
     }
 
     fn let_go(&mut self, id: &BlobId) {
@@ -948,6 +953,7 @@ impl MockState {
             self.holders.remove(id);
             self.blobs.remove(id);
             self.stowed.remove(id);
+            self.went.insert(*id);
         }
     }
 

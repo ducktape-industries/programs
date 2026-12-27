@@ -19,6 +19,7 @@ use crate::made_from::ThroughSquashes;
 use crate::objects::{ObjectStore, ObjectWriter, object_not_held, stored};
 use crate::ops::{cap, reach, refusal_of, require_named};
 use crate::spine::{Reads, Shortened};
+use crate::stages::Upload;
 use crate::state::{
     AUTHORSHIP, Authorship, MADE_FROM, MERGE_LINE, MadeFrom, OPEN_CHANGES_BY_TARGET, delete_ref,
     load_bounds, load_change, load_ref, load_repo, next, next_number, open_changes_using,
@@ -285,7 +286,7 @@ pub(crate) fn submit_review(
     count_verdict(&mut change.verdicts, review.draft.verdict)?;
     touched(&mut change, &env);
     enforce_record_size(ctx, &change)?;
-    save_review(ctx, repo, n, &review)?;
+    save_review(ctx, repo, &change, &review)?;
     save_change(ctx, repo, &change)?;
     let told = Watched::Reviewed {
         repo: repo.to_owned(),
@@ -368,6 +369,8 @@ pub(crate) fn merge_heads(
         merged(ctx, actor, repo, change, heads, &result)?;
     }
     set_ref(ctx, repo, &merge.into, &result)?;
+    let upload = Upload { by: actor, repo };
+    upload.takes_a_ref(ctx, &result)?;
     Ok(OpReply::Merged {
         height: env.height,
         oid: result.to_hex(),
@@ -805,12 +808,15 @@ fn write_made(
         }
         objects.make(oid, object).map_err(refusal_of)?;
     }
-    if let Some(rebased) = made_from.rebased.as_deref().and_then(oid_from) {
-        objects.has(&rebased).map_err(refusal_of)?;
-    }
-    objects.flush()?;
     let made = id.as_bytes().to_vec();
     let is_made_here = is_new && !made_from.commits.contains(&made);
+    if let Some(rebased) = made_from.rebased.as_deref().and_then(oid_from) {
+        objects.has(&rebased).map_err(refusal_of)?;
+        if is_made_here {
+            objects.also_names(id, rebased);
+        }
+    }
+    objects.flush(None, false)?;
     if is_made_here {
         MADE_FROM.put(ctx, &made, &made_from);
     }

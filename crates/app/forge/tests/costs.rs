@@ -175,7 +175,7 @@ impl Repository {
     fn run(&mut self, op: &Op) -> Vec<u8> {
         self.rig.time += A_SECOND;
         let output = run(&mut self.rig, op);
-        give_places(&self.rig.sandbox);
+        come_to_rest(&self.rig.sandbox);
         output
     }
 
@@ -594,7 +594,7 @@ fn a_way_through_the_merge_line_costs_what_it_brings() {
             it.run(&ask);
             let squash = staged(&it.rig).commit;
             report(&mut it.rig, &squash, CheckState::Passed);
-            give_places(&it.rig.sandbox);
+            come_to_rest(&it.rig.sandbox);
         })
     });
 }

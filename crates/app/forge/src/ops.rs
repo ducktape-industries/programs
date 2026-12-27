@@ -18,6 +18,7 @@ use gitcore::{Error as GitError, Hash, Limits, Oid, server};
 use crate::changes::check_branch;
 use crate::objects::{ObjectWriter, object_not_held};
 use crate::spine::{Reads, Shortened};
+use crate::stages::Upload;
 use crate::state::{
     ARCHIVED, MERGED_SOURCES, PROTECTED, REFS, REPOS_DEFAULTING_TO_OWNER, delete_ref,
     first_ref_under, holds_ref, load_bounds, load_change, load_ref, load_repo, open_changes_using,
@@ -116,6 +117,7 @@ pub(crate) fn configure(ctx: &ExecCtx, name: &str, settings: Settings) -> Result
             String::from_utf8_lossy(&settings.head)
         )));
     }
+    crate::roots::opens_on(ctx, name, &repo, &settings.head)?;
     repo.settings = settings;
     save_repo(ctx, name, &repo)
 }
@@ -339,6 +341,7 @@ fn repo_resource(ctx: &QueryCtx, name: &str, is_settings_key: bool) -> Result<Re
 
 pub(crate) fn push(
     ctx: &ExecCtx,
+    actor: &Principal,
     name: &str,
     request: &[u8],
     pack: Option<BlobId>,
@@ -369,12 +372,16 @@ pub(crate) fn push(
         cap(bounds.push_walk),
     )
     .map_err(refusal_of)?;
+    let upload = Upload {
+        by: actor,
+        repo: name,
+    };
     if outcome.unpack_error.is_none() {
-        objects.flush()?;
+        objects.flush(Some(&upload), false)?;
     }
     for (reference, update) in &outcome.moves {
         let was_there = refs.contains_key(reference);
-        if let Some(why) = move_ref(ctx, name, &mut repo, reference, update, was_there)? {
+        if let Some(why) = move_ref(ctx, &upload, &mut repo, reference, update, was_there)? {
             return Err(wrong_state(why));
         }
     }
@@ -404,12 +411,13 @@ fn nested_with(ctx: &QueryCtx, name: &str, reference: &[u8]) -> Result<Option<St
 
 fn move_ref(
     ctx: &ExecCtx,
-    name: &str,
+    upload: &Upload,
     repo: &mut Repo,
     reference: &[u8],
     update: &RefUpdate,
     was_there: bool,
 ) -> Result<Option<String>, Error> {
+    let name = upload.repo;
     match update {
         RefUpdate::Set(target) => {
             if !was_there {
@@ -420,6 +428,7 @@ fn move_ref(
                 repo.refs_count += 1;
             }
             set_ref(ctx, name, reference, target)?;
+            upload.takes_a_ref(ctx, target)?;
         }
         RefUpdate::Delete => {
             repo.refs_count -= 1;
@@ -465,10 +474,11 @@ pub(crate) fn receive(
     };
     let goes_on = taken.next.is_some() || decided.len() < refs.len();
     let waits_for_a_ref = goes_on || refs.is_empty();
-    let admitted = objects.flush()?;
-    if waits_for_a_ref {
-        crate::stages::staged(ctx, actor, name, &admitted);
-    }
+    let upload = Upload {
+        by: actor,
+        repo: name,
+    };
+    objects.flush(Some(&upload), waits_for_a_ref)?;
     let mut told = Vec::with_capacity(decided.len());
     for Decided {
         reference,
@@ -477,7 +487,7 @@ pub(crate) fn receive(
     } in decided
     {
         let refused = match decision {
-            Ok(update) => move_ref(ctx, name, &mut repo, &reference.name, &update, was_there)?,
+            Ok(update) => move_ref(ctx, &upload, &mut repo, &reference.name, &update, was_there)?,
             Err(refusal) => Some(String::from_utf8_lossy(refusal.as_bytes()).into_owned()),
         };
         told.push(RefDecided {
@@ -694,9 +704,11 @@ pub(crate) fn stage(
     let hash = repo_hash(&repo);
     let mut objects = ObjectWriter::new(ctx, hash);
     server::admit_pack(&mut objects, &pack, hash, &limits_of(&bounds)).map_err(refusal_of)?;
-    let admitted = objects.flush()?;
-    crate::stages::staged(ctx, actor, name, &admitted);
-    Ok(())
+    let upload = Upload {
+        by: actor,
+        repo: name,
+    };
+    objects.flush(Some(&upload), true)
 }
 
 fn held_pack(ctx: &ExecCtx, id: BlobId) -> Result<Vec<u8>, Error> {

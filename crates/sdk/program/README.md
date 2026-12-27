@@ -61,7 +61,8 @@ a blob itself refuses with the same words. Reusing a line replaces its old hold;
 the same id on that line is idempotent. Prefix release removes only this program's
 lines. Attachment does not transfer or retire an upload bundle's independent custody. In a test
 `MockChain::end_custody_as_its_putter_does` ends that custody of a blob `put_blob` put, and
-`keeps_blob` says whether anything still keeps it.
+`keeps_blob` says whether anything still keeps it. A blob programs put goes from every program of a
+`MockChain` once the last of them released it, as it goes from a network.
 `blob_unread(kind)` says for good that no block of the program reads the bodies of that kind it
 holds. A network with a storage then keeps them there, and its validators need not: a query, or
 `Ctx::query_outside` from a block, reads one as before, and an op that reads one is refused.
