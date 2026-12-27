@@ -1,7 +1,6 @@
 //! One vote for everything new: what is ticked goes together, and what stays out of it says why.
 use super::*;
 
-const CHANGED: &str = "What this network runs or is offered changed since the check, so nothing was sent. Press again.";
 const START: &str = "apps-update-checked";
 const TICK_CROSSPOND: &str = "apps-tick-ducktape-industries/crosspond";
 const NOTHING_LEFT: &str = "Nothing new is left to start a vote for.";

@@ -90,7 +90,7 @@ pub enum TakeBack {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pack {
-    pub height: u64,
+    /// The block all of it stands at: it is read before the rest, which is at least as new.
     pub clock: BlockClock,
     pub offered: Vec<Offered>,
     pub names_in_the_pack: BTreeMap<String, String>,
@@ -108,6 +108,8 @@ pub struct Pack {
     pub bulks: bool,
     /// The protocol version in force.
     pub protocol: u64,
+    /// The block the next version, decided already, begins at.
+    pub rules_begin: Option<u64>,
     /// Whether apps that need each other change in one block or not at all.
     pub land_as_one: bool,
     /// None where nothing offered is the web app.
@@ -179,6 +181,8 @@ pub struct Checked {
     pub over: BTreeMap<String, String>,
     /// The code offered for each app it says anything of.
     pub offered: BTreeMap<String, String>,
+    /// The protocol version it was judged by.
+    pub protocol: u64,
     pub allows: BTreeMap<String, Row>,
     pub after: BTreeMap<String, Vec<String>>,
     pub for_good: BTreeMap<String, NoWayBack>,
@@ -219,7 +223,6 @@ impl Voted {
 impl Pack {
     pub fn unplanned(roster: Roster, offers: Offers, refusal: Error) -> Self {
         let Roster {
-            height,
             runs,
             renames,
             roles,
@@ -228,7 +231,6 @@ impl Pack {
         offered.retain(|app| !web_app::is(app));
         let (offered, names_in_the_pack) = names::as_run_here(offered, &runs, &renames);
         Self {
-            height,
             offered,
             names_in_the_pack,
             runs,
@@ -595,12 +597,13 @@ impl Pack {
     }
 
     pub fn is_ahead(&self, block: u64) -> bool {
-        block > self.height
+        block > self.clock.height
     }
 
-    /// The blocks what is decided lands in, each said as a time.
+    /// The blocks what is decided comes in: what is read here is read again as each passes.
     pub fn blocks_to_come(&self) -> impl Iterator<Item = u64> {
         let to_come = self.all_to_come().map(|coming| coming.at);
+        let to_come = to_come.chain(self.rules_begin);
         to_come.filter(move |at| self.is_ahead(*at))
     }
 
@@ -747,7 +750,13 @@ impl Pack {
         let still_wait = later.all(|first| self.runs_another(first));
         let mut offered = checked.offered.iter();
         let is_offered_still = offered.all(|(id, code)| self.offers(id, code));
-        still_wait && is_offered_still && self.beside(&checked.apps) == checked.over
+        let stands = [
+            still_wait,
+            is_offered_still,
+            self.protocol == checked.protocol,
+            self.beside(&checked.apps) == checked.over,
+        ];
+        !stands.contains(&false)
     }
 
     /// What of `checked` is not running yet and in no open vote.
@@ -1003,6 +1012,7 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked, puts: Puts) -> Result
     Ok(Checked {
         offered: offered.collect(),
         over: pack.beside(&apps),
+        protocol: pack.protocol,
         asked,
         allows: nodes::lacking(host, pack.new_codes(&apps)).await?,
         apps,
@@ -1454,7 +1464,6 @@ pub async fn read(
     offers: Offers,
 ) -> Result<Pack, Error> {
     let Roster {
-        height,
         mut runs,
         renames,
         roles,
@@ -1464,6 +1473,7 @@ pub async fn read(
         brought,
         turned_back,
     } = offers;
+    let clock = BlockClock::read(host).await?;
     let protocol = schedule_view::protocol(host).await?;
     let mut offered = old_page::replaced(offered, &runs);
     let mut web = None;
@@ -1520,8 +1530,7 @@ pub async fn read(
     let votes = open.votes.into_iter();
     let votes = votes.filter(|vote| !voting.waits_for_the_reader(vote));
     let mut pack = Pack {
-        height,
-        clock: BlockClock::read(host).await?,
+        clock,
         offered,
         names_in_the_pack,
         runs,
@@ -1533,8 +1542,9 @@ pub async fn read(
         votes: votes.map(Voted::of).collect(),
         voting,
         needed: open.needed,
-        bulks: protocol.bulks(height),
-        protocol: protocol.in_force(height).unwrap_or(abi::began::FIRST),
+        bulks: protocol.bulks(clock.height),
+        rules_begin: protocol.begins_at(clock.height),
+        protocol: protocol.in_force(clock.height).unwrap_or(abi::began::FIRST),
         land_as_one: land_as_one.unwrap_or(false),
         web,
         brought,

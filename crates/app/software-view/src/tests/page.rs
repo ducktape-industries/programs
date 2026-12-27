@@ -16,7 +16,7 @@ use program::since;
 use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Step};
 use release::Release;
 use updating::{Update, motion_of};
-use valset::protocol::{Core, Founding, Start};
+use valset::protocol::{Activation, Adoption, Core, Founding, Start, Upgrade};
 use valset::{Motion, Part, Valset, WebUpdate};
 use view::methods::catalog::{CatalogPage, Offered, PackPage, Packed};
 use view::methods::{
@@ -39,6 +39,7 @@ mod core;
 mod everything;
 mod heard;
 mod linked;
+mod moved;
 mod named;
 mod old_page;
 mod older;
@@ -85,6 +86,7 @@ const CHAT: &str = "ducktape-industries/chat";
 const MESSAGING: &str = "crosspond/messaging";
 const OLDER_APP: &str = "This app is older than this view. Update the app to see everything.";
 const PRESS_AGAIN: &str = "Everything is ready. Press once more to go on.";
+const CHANGED: &str = "What this network runs or is offered has changed since this page read it, so nothing was sent. Press again.";
 
 mod old {
     #[allow(dead_code)]
@@ -395,6 +397,8 @@ impl Default for Network {
 struct Chain {
     height: u64,
     protocol: u64,
+    /// The newer rules its validators took, each with the block it begins at.
+    adopted: Vec<Adoption>,
     needed: u64,
     motions: Vec<valset::Waiting>,
     asked: Vec<valset::Asked>,
@@ -923,7 +927,9 @@ fn valset_answers(cx: &TestAppContext, chain: Held) {
                     version: chain.protocol,
                 })))
             }
-            valset::Query::Upgrades { .. } => valset::Reply::Upgrades(one_page(Vec::new())),
+            valset::Query::Upgrades { .. } => {
+                valset::Reply::Upgrades(one_page(chain.adopted.clone()))
+            }
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -1002,14 +1008,19 @@ fn seated(account: Option<u64>) -> Session {
     }
 }
 
-fn opened(cx: &mut TestAppContext, account: Option<u64>, touch: bool) {
-    cx.host().handle::<ChainDoor>(|_| Ok(None));
+/// The newest block is `at`, and the page has not heard of it.
+fn stands_at(cx: &TestAppContext, at: u64) {
     let status = NodeStatus {
-        height: HEIGHT,
+        height: at,
         block_time_ms: 1000,
         ..NodeStatus::default()
     };
-    cx.host().at_tip(status, NOW_AT_3_40_PM);
+    cx.host().at_tip(status, comes_at(at));
+}
+
+fn opened(cx: &mut TestAppContext, account: Option<u64>, touch: bool) {
+    cx.host().handle::<ChainDoor>(|_| Ok(None));
+    stands_at(cx, HEIGHT);
     let session = cx.host().stream::<HostSession>();
     cx.open::<Software>();
     session.send(seated(account));
@@ -1031,6 +1042,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     let mut chain = Chain {
         height: HEIGHT,
         protocol: network.protocol,
+        adopted: Vec::new(),
         needed: network.needed,
         motions: network.motions,
         asked: network.asked,
@@ -1164,7 +1176,12 @@ fn comes(cx: &mut TestAppContext, chain: &Held, at: u64) {
     held.height = at;
     held.lands();
     drop(held);
+    stands_at(cx, at);
     cx.host().landed();
+    hears_of(cx, at);
+}
+
+fn hears_of(cx: &mut TestAppContext, at: u64) {
     cx.host().stream::<ChainHeads>().send(Head {
         height: at,
         time: comes_at(at),

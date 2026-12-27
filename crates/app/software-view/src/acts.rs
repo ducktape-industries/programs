@@ -14,10 +14,10 @@ use view::prelude::*;
 use vote_view::Undone;
 
 use crate::asking::{self, Ask, Prepared};
-use crate::core::{self, Core};
+use crate::core::{self, Core, standing};
 use crate::pack::{self, Asked, Checked, Pack, TakeBack};
 use crate::place::Place;
-use crate::puts::Puts;
+use crate::puts::{self, Puts};
 use crate::shelf::{Roster, Shelf, read_again};
 use crate::{CHANGED, Software, adding, linked, ui, undo, voting};
 
@@ -156,7 +156,10 @@ impl Software {
             |view, answer, cx| {
                 match answer {
                     Ok(checked) => view.finish_the_check(place, checked, cx),
-                    Err(refusal) => view.stops_checking(place, design::sentence(&refusal)),
+                    Err(refusal) => {
+                        view.stops_checking(place, design::sentence(&refusal));
+                        view.reread_catalog(cx);
+                    }
                 }
                 cx.notify();
             },
@@ -411,7 +414,7 @@ impl Software {
         }
         self.said = Some(Said { act, place, went });
         cx.notify();
-        self.reread_the_network(cx);
+        self.read_again(cx);
     }
 
     fn act<W: Into<Went> + 'static>(
@@ -496,11 +499,21 @@ impl Software {
         };
         let file = NewBlob {
             kind: CORE.to_owned(),
-            body: BlobBody::Offered { blob, len: 0 },
+            body: BlobBody::Offered {
+                blob: blob.clone(),
+                len: 0,
+            },
         };
         let put = host.put(PutBlobs { blobs: vec![file] });
-        let bringing = cx.land(put, move |view, held, cx| match held {
-            Ok(_) => view.bring(act, ask, of, cx),
+        let put = async move {
+            let Err(refusal) = put.await else {
+                return Ok(());
+            };
+            let newest = standing::newest(&host).await;
+            Err(puts::refused(refusal, newest.is_without(&blob)))
+        };
+        let bringing = cx.land(put, move |view, held: Result<(), Error>, cx| match held {
+            Ok(()) => view.bring(act, ask, of, cx),
             Err(refusal) => {
                 let refused = Went::Refused(vec![design::sentence(&refusal)]);
                 view.ends(act, refused, true, cx);

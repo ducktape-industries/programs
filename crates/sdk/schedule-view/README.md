@@ -37,4 +37,5 @@ to bring it: a need for an app that fills roles is met by whichever programs fil
 
 A network runs several ops as one, whole or not at all, from protocol `abi::version::Version::Bulk`:
 `protocol` reads the versions a network recorded from valset (`ProtocolStart`, `Upgrades`), and
-`Protocol::bulks` says it of one height.
+`Protocol::bulks` says it of one height. `Protocol::begins_at` names the block a decided version is still to
+begin at, since no row moves as it passes.

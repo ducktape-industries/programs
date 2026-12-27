@@ -23,6 +23,15 @@ pub struct Newest {
     pub unread: Option<Unread>,
 }
 
+impl Newest {
+    /// Whether the node is known to offer a core without `file`.
+    pub fn is_without(&self, file: &str) -> bool {
+        let platforms = self.offer.platforms.iter();
+        let mut files = platforms.flat_map(|platform| [&platform.node, &platform.halo]);
+        self.unread.is_none() && !files.any(|binary| binary.blob == file)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unread {
     /// The app or its node is from before it could tell, so asking again answers the same.
@@ -284,7 +293,7 @@ pub async fn read(
         stands,
         nodes,
         halos,
-        begins: Some(latest.from).filter(|from| *from > height),
+        begins: protocol.begins_at(height),
         turning,
         by_each,
         update: goes.map(ByVote::new),

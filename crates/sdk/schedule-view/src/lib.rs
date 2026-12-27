@@ -281,6 +281,13 @@ impl Protocol {
             .map(|activation| activation.version)
     }
 
+    /// The block the newest decision begins at, while it is still to come at `height`. No row moves as
+    /// that block passes, so whoever reads by the rules in force reads again then.
+    pub fn begins_at(&self, height: u64) -> Option<u64> {
+        let latest = self.latest()?;
+        (latest.from > height).then_some(latest.from)
+    }
+
     pub fn bulks(&self, height: u64) -> bool {
         self.in_force(height) >= Some(abi::version::Version::Bulk as u64)
     }

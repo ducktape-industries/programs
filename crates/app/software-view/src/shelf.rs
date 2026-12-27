@@ -24,7 +24,6 @@ pub struct Catalog {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Roster {
-    pub height: u64,
     pub runs: BTreeMap<String, Runs>,
     pub renames: BTreeMap<String, String>,
     pub roles: Vec<(String, String)>,
@@ -65,6 +64,17 @@ pub struct Shelf {
 impl Roster {
     pub fn releaser(&self) -> Option<Releaser> {
         Releaser::among(&self.roles)
+    }
+}
+
+impl Catalog {
+    /// Whether the node still has each of `codes` to put on the network.
+    pub fn offers_all(&self, codes: &[String]) -> bool {
+        let has = |code: &String| {
+            let mut offered = self.apps.iter().chain(&self.web);
+            offered.any(|offered| offered.code == *code)
+        };
+        codes.iter().all(has)
     }
 }
 
@@ -297,7 +307,6 @@ pub async fn roster(host: Host) -> Result<Roster, Error> {
         }
     }
     Ok(Roster {
-        height,
         runs,
         renames: names::renames(&host, height).await?,
         roles: schedule_view::roles(&host).await?,

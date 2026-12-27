@@ -48,7 +48,7 @@ use senders::Senders;
 use shelf::{Catalog, Offering, Parts, Plan, Roster, Shelf};
 use ui::NONE_MATCH;
 
-const CHANGED: &str = "What this network runs or is offered changed since the check, so nothing was sent. Press again.";
+const CHANGED: &str = "What this network runs or is offered has changed since this page read it, so nothing was sent. Press again.";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Filter {

@@ -220,7 +220,10 @@ The set is judged as the network will run it, by the judgment release's own chec
   update only where the new code's `ducktape.requires` section says it cannot run without it
   (`judge::stops`);
 - the network runs the protocol version the new code runs since (`ducktape.since`, `judge::since`).
-  Code for newer rules waits, and its pane leads to Core, where those begin.
+  Code for newer rules waits, and its pane leads to Core, where those begin. Rules begin at a block that
+  writes nothing, so no answer moves then: the plan holds that block (`Pack::rules_begin`), is read again as
+  it passes, and takes the version in force at the block it is read at, never at the one what runs was read
+  at. A check says which version it judged by, and stands no longer than that version does.
 
 An app that breaks one of these stays on the code it runs, and so does every app that needs it. Its pane
 says what has to come first and whether it has come (`Checked::unfit`, `judge::Reason::says`); what the two
@@ -450,12 +453,16 @@ The page is put together from these reads (`lib.rs`, `shelf.rs`):
 - the core, with its own reading of the open votes, so nothing refused there costs an app its row.
 
 What the node offers, its apps and its core, follows the release channel the node was built from, and no block
-says that the channel moved. So both are read as the page opens, for another reader, and each time the page
-comes back into sight (`host.visible`): an app keeps an open page for as long as it runs. The rest
-are programs' answers, and those stand: the node says when one moved, and the page also reads them after
-each press and as a block a change waits for passes. What is planned is made of the first three, so it
-starts once none of those is on its way, and the page changes once both are in: an app that has just landed
-is not shown as one to update between two reads.
+says that the channel moved. So both are read as the page opens, for another reader, after each press, and each
+time the page comes back into sight (`host.visible`): an app keeps an open page for as long as it runs. A page
+that stood open can still name a file of the release before, which its node no longer has to give. So a put the
+node refuses is held beside what it offers now (`puts.rs` `refused`), and where that has moved on the press says
+so in place of the node's words, and the next one brings what took its place.
+
+The rest are programs' answers, and those stand: the node says when one moved, and the page also reads them
+after each press and as a block something waits for passes, one a change lands in or one newer rules begin at.
+What is planned is made of the first three, so it starts once none of those is on its way, and the page changes
+once both are in: an app that has just landed is not shown as one to update between two reads.
 
 A question that a program does not know yet costs nothing here: what it would have told is left out
 (`vote_view::known`), since an update of that program is what the page is there to bring.

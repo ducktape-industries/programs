@@ -3,20 +3,39 @@
 use std::rc::Rc;
 
 use view::Task;
-use view::methods::PutBlobs;
+use view::methods::{BlobBody, PutBlobs};
 use view::prelude::*;
 
-use crate::Software;
+use crate::{CHANGED, Software, shelf};
 
 #[derive(Clone)]
 pub struct Puts(Rc<dyn Fn(bool)>);
 
 impl Puts {
     pub async fn put(&self, host: &Host, code: PutBlobs) -> Result<(), Error> {
+        let named = code.blobs.iter().filter_map(|blob| match &blob.body {
+            BlobBody::Offered { blob, .. } => Some(blob.clone()),
+            _ => None,
+        });
+        let named: Vec<String> = named.collect();
         (self.0)(true);
         let held = host.put(code).await;
         (self.0)(false);
-        held.map(drop)
+        let Err(refusal) = held else {
+            return Ok(());
+        };
+        let offers = shelf::catalog(host.clone()).await;
+        let has_moved_on = offers.is_ok_and(|offers| !offers.offers_all(&named));
+        Err(refused(refusal, has_moved_on))
+    }
+}
+
+/// What a refused put says. The node tells nobody as it takes its next release, so a page that stood
+/// open names files of the one before, which its node no longer has to give.
+pub fn refused(refusal: Error, has_moved_on: bool) -> Error {
+    match has_moved_on {
+        true => Error::new(abi::reason::WRONG_STATE, CHANGED),
+        false => refusal,
     }
 }
 

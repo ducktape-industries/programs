@@ -6,6 +6,7 @@ use programs::{Change, NOTICE, Op, Step};
 use schedule_view::Reader;
 use updating::Update;
 use valset::{Motion, Part, WebUpdate};
+use view::block_clock::BlockClock;
 use view::methods::catalog::Offered;
 use vote_view::open::{self, Vote};
 
@@ -46,7 +47,10 @@ fn pack() -> Pack {
         before: None,
     };
     Pack {
-        height: HEIGHT,
+        clock: BlockClock {
+            height: HEIGHT,
+            ..BlockClock::default()
+        },
         offered: vec![
             offered("valset", &[]),
             offered("identity", &[]),

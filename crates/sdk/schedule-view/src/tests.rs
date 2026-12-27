@@ -95,5 +95,7 @@ fn the_protocol_in_force_is_the_last_one_that_took_effect_by_now() {
     recorded.adopted.push(to_three);
     assert_eq!(recorded.in_force(128), Some(2));
     assert_eq!(recorded.in_force(129), Some(3));
+    assert_eq!(recorded.begins_at(128), Some(129));
+    assert_eq!(recorded.begins_at(129), None);
     assert_eq!(recorded.latest(), Some(to_three.upgrade.next));
 }
