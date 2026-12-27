@@ -57,8 +57,8 @@ then a thing that waits on someone looks the same as one that is finished.
 What stopped and what waits on the reader stay until someone moves them, whatever day their
 conversation last moved. The first is harness's list (`AllFinalErrors`). The second is asked of the
 programs that keep such a list: the notifications role's `Panels` for the reader, whose rows marked
-`Due` name things by their links, and harness's `StandingAt`, which names the open conversations at
-them. A program that keeps none, and a network that answers no panels, is seen by the day alone. What
+`Due` name things by their links, and `working-view`'s `there`, which asks harness for the open
+conversations at each. A program that keeps none, and a network that answers no panels, is seen by the day alone. What
 waits on others or on something else is on no list this page may read, so it is told from the last day,
 and the page says so.
 

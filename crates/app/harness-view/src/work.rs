@@ -551,14 +551,8 @@ async fn due(
     let links: Vec<String> = due
         .filter_map(|row| ducklink::on_chain(&chain, &row.link?))
         .collect();
-    if links.is_empty() {
-        return Ok(BTreeSet::new());
-    }
-    let there = host.query_all(|page| harness_contract::ask::StandingAt {
-        links: links.clone(),
-        page,
-    });
-    let there = there.await?.into_iter().map(|(_, row)| row);
+    let there = working_view::there(host, links).await?;
+    let there = there.into_values().flatten();
     let its = there.filter(|row| whose.is_none_or(|agent| agent == row.agent));
     Ok(its.map(|row| row.conversation).collect())
 }

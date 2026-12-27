@@ -423,6 +423,31 @@ fn a_card_washes_when_its_task_stands_another_way_and_at_no_tool_its_agent_takes
 }
 
 #[test]
+fn an_agent_that_moves_is_asked_about_again_at_its_own_link_alone() {
+    let works = Works::default();
+    let under_way = |n| (n, standing(Stage::UnderWay, 5));
+    works.standings.replace((6..9).map(under_way).collect());
+    works.there.replace(vec![(7, bound(Asking::Running, None))]);
+    let (mut cx, _view, _talk) = a_thread_linking(&[6, 7, 8], &works);
+    let node = cx.host().stand::<harness::Harness>();
+    let wait = WaitFor::Pod {
+        name: "the review".into(),
+    };
+    works
+        .there
+        .replace(vec![(7, bound(Asking::Idle, Some(wait)))]);
+    let asked: Vec<Vec<String>> = (node.moved().into_iter())
+        .filter_map(|asked| match asked {
+            harness::Query::StandingAt { links, .. } => Some(links),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, [[task(7)]]);
+    cx.run_until_parked();
+    assert!(cx.has_text("Waiting on"), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_task_begun_that_nobody_works_at_says_it_stopped() {
     let works = Works::default();
     works

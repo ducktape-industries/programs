@@ -904,10 +904,10 @@ work its messages link that is not finished (`ui/foot.rs`): one line, the work w
 else the one that moved last, with the rest counted beside it and unfolded by pressing the count, and with it
 the work that links them (below); pressing a line opens its work, and the foot goes once all of it is over. The
 view keeps none of it and nobody writes it: whether a thing is over is its program's (`link_standings`, read by
-`view::labels::Standings`), who is there is harness's (`StandingAt` over every link shown, one standing
-question, with `TurnsNow` for the ones at work), and which links a thread's messages write, loaded
-here or not, is conversations' (`ThreadLinks`). How they compose is `working-view`'s `Stood`. Until harness has
-answered for a link, one its program says is under way shows where it leads and is left out of the foot. A link to a
+`view::labels::Standings`), who is there is harness's (`StandingAt`, a standing question
+for each link shown, so an agent that moves is read again at its own link and at no other, with `TurnsNow` for
+the ones at work), and which links a thread's messages write, loaded here or not, is conversations'
+(`ThreadLinks`). How they compose is `working-view`'s `Stood`. Until harness has answered for a link, one its program says is under way shows where it leads and is left out of the foot. A link to a
 message keeps the message under its title. In a sealed conversation the network reads no links, so a thread's
 foot there lists only the work that links its messages. A listing longer than a screen is asked again twice as
 long until it is whole.

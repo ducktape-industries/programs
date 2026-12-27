@@ -86,9 +86,13 @@ What an agent is doing in a conversation, and beside which message: what every c
 - `under`: the row the marks of a message, or of a page's block, stand in, under its text, on every
   pane width, so a mark takes no width from the text, covers none of it and never moves as its
   words change. Marks that do not fit one line go on to the next.
+- `there` (`src/there.rs`): the open conversations at each of many duck:// links, for every view that
+  asks harness who is at more than one thing. It asks harness's `StandingAt` once for each link and
+  answers when all have: a node works a standing question out whole again whichever of its links
+  moved, and an agent moves at one link and no other.
 - `Stood`, `Line` and `line` (`src/stands.rs`): how the thing a duck:// link names stands, for
   a view that draws the link. `Stood::of` composes it from its program's own `Standing`
-  (`store::standings`), the open conversations bound there (harness's `StandingAt`) and their turns: over
+  (`store::standings`), the open conversations bound there (`there`) and their turns: over
   in its program's word; else the agent at work there and what it does; else what holds it, as its
   program says or else the first wait of an agent there; else `Stopped`, begun with nobody at work and
   nothing said to hold it; else its program's word for not begun. Until harness has said who is at a thing,

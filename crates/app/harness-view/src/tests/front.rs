@@ -210,6 +210,25 @@ fn what_waits_on_the_reader_stays_until_it_is_answered_whatever_day_it_last_move
 }
 
 #[test]
+fn one_agent_that_moves_at_work_due_the_reader_is_asked_about_at_that_work_alone() {
+    let mut net = working();
+    net.threads.push(three_days_ago(REMINDERS));
+    net.due = vec![RECEIPTS, REMINDERS];
+    let (cx, shared) = seated_wearing(net, EDDY, by_work);
+    let moves = task_link(&three_days_ago(REMINDERS));
+    let ends = |row: &mut ThreadRow| row.closed |= row.id == REMINDERS;
+    shared.borrow_mut().threads.iter_mut().for_each(ends);
+    let node = cx.host().stand::<harness::Harness>();
+    let asked: Vec<Vec<String>> = (node.moved().into_iter())
+        .filter_map(|asked| match asked {
+            harness::Query::StandingAt { links, .. } => Some(links),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, [Vec::from_iter(moves)]);
+}
+
+#[test]
 fn what_waits_is_counted_as_waiting_though_no_row_of_it_is_drawn() {
     let mut net = working();
     for conversation in 300..320 {

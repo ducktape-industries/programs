@@ -15,7 +15,7 @@ conversations-contract = { path = "../../app/conversations/contract" }
 forge-contract = { path = "../../app/forge/contract" }
 # how a linked thing's own program says it stands
 store = { path = "../store" }
-# names all that an agent works on at once
+# names all that an agent works on at once, and asks of many links at once who is there
 futures = { workspace = true }
 # mints the link of the agent's conversation a mark opens
 ducklink = { workspace = true }

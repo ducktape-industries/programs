@@ -1334,7 +1334,10 @@ An answer whose bytes differ only by the block it was read at says what it said 
   `Reread<T>` slot. Each question `work` asks of `reading.host()` stands, `query`, `query_all`
   and `NamedQuery` alike. When answers move, the work runs once more, `Self::read` that starts it,
   after every answer that came with them is heard and with those that did not move served as they
-  are: ten questions moved by one block cost one read. While a read is out a second one waits for it to land: a read replaced at every
+  are: ten questions moved by one block cost one read. The node works a question's answer out whole
+  again whichever part of it moved, so what a view shows of many things that move apart, such as who
+  is at work at each link on screen, it asks a question for each thing. While a read is out a second one
+  waits for it to land: a read replaced at every
   write would never land on a network that writes every block. A value on screen is never taken away
   by a refused read: it stays `Ready`, and `slot.refused()` holds the refusal until the next answer
   lands. `slot.failed()` is only a read that never landed a value. Both stand while the view reads

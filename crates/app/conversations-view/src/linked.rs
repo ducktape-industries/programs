@@ -8,7 +8,7 @@ use view::accounts::Names;
 use view::faces::Faces;
 use view::labels::Standings;
 use view::prelude::*;
-use working_view::{Hold, Line, SaysWaits, Stands, Stood, Turns, Waits};
+use working_view::{Hold, Line, SaysWaits, Stands, Stood, There, Turns, Waits};
 
 use crate::{Conversation, Thread, links, place};
 
@@ -21,7 +21,6 @@ pub(crate) struct Linked {
     asked: Vec<String>,
     owners: Standings,
     there: Reread<There>,
-    there_limit: Option<u64>,
     turns: Turns,
     waits: Waits,
     places: BTreeMap<String, String>,
@@ -56,32 +55,6 @@ impl<T> Walked<T> {
             items: page.items,
             more: page.next.is_some(),
         }
-    }
-}
-
-/// Who harness said is at each of the links it was asked about.
-#[derive(Clone, Debug, PartialEq)]
-struct There {
-    by_link: BTreeMap<String, Vec<BoundConversation>>,
-    more: bool,
-}
-
-impl There {
-    fn said(links: &[String], said: Walked<(String, BoundConversation)>) -> Self {
-        let asked = links.iter().map(|link| (link.clone(), Vec::new()));
-        let mut by_link: BTreeMap<String, Vec<BoundConversation>> = asked.collect();
-        for (link, row) in said.items {
-            by_link.entry(link).or_default().push(row);
-        }
-        There {
-            by_link,
-            more: said.more,
-        }
-    }
-
-    fn at(&self, link: &str) -> Option<Vec<&BoundConversation>> {
-        let said = self.by_link.get(link).filter(|_| !self.more);
-        said.map(|rows| rows.iter().collect())
     }
 }
 
@@ -121,6 +94,7 @@ impl Linked {
         if !is_as_shown {
             self.chain = chain.to_owned();
             self.asked = asked;
+            self.follow_there(cx);
             cx.notify();
         }
         let one_read_for_every_link = self.asked.len() as u64;
@@ -131,44 +105,20 @@ impl Linked {
             cx,
             |linked| &mut linked.owners,
         );
-        self.follow_there(cx);
-    }
-
-    fn there_ask(&mut self, cx: &App) -> Option<harness_contract::ask::StandingAt> {
-        if self.asked.is_empty() {
-            return None;
-        }
-        let limit = &mut self.there_limit;
-        let limit = *limit.get_or_insert_with(|| crate::room::screenful(cx) as u64);
-        Some(harness_contract::ask::StandingAt {
-            links: self.asked.clone(),
-            page: harness_contract::PageRequest::first(limit),
-        })
     }
 
     fn follow_there(&mut self, cx: &mut Context<Self>) {
-        let Some(asked) = self.there_ask(cx) else {
+        if self.asked.is_empty() {
             self.there = Reread::default();
-            self.there_limit = None;
             return self.follow_turns(cx);
-        };
-        let links = asked.links.clone();
-        cx.stand(
+        }
+        cx.reread_then(
             self,
             |linked| &mut linked.there,
-            asked,
-            move |page| There::said(&links, Walked::of(page)),
-            Self::there_landed,
+            |linked, reading| working_view::there(reading.host(), linked.asked.clone()),
+            Self::follow_there,
+            Self::follow_turns,
         );
-    }
-
-    fn there_landed(&mut self, cx: &mut Context<Self>) {
-        let more = self.there.ready().is_some_and(|there| there.more);
-        if more {
-            self.there_limit = self.there_limit.map(|limit| limit.saturating_mul(2));
-            self.follow_there(cx);
-        }
-        self.follow_turns(cx);
     }
 
     fn follow_turns(&mut self, cx: &mut Context<Self>) {
@@ -186,12 +136,13 @@ impl Linked {
 
     fn at_work(&self) -> impl Iterator<Item = &BoundConversation> {
         let there = self.there.ready().into_iter();
-        let rows = there.flat_map(|there| there.by_link.values().flatten());
+        let rows = there.flat_map(|there| there.values().flatten());
         rows.filter(|row| row.asking != Asking::Idle)
     }
 
     fn stood(&self, link: &str) -> Option<Stood> {
-        let there = self.there.ready().and_then(|there| there.at(link));
+        let there = self.there.ready().and_then(|there| there.get(link));
+        let there: Option<Vec<&BoundConversation>> = there.map(|rows| rows.iter().collect());
         let owner = self.owners.answer(link);
         Stood::of(owner, there.as_deref(), &self.turns, &self.chain)
     }
