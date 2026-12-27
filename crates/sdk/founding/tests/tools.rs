@@ -180,11 +180,11 @@ fn a_guide_writes_an_op_or_a_query_with_the_fields_it_takes() {
     );
     let mut wrong = Vec::new();
     for program in every() {
-        let schema = borsh::to_vec(&founding::schema(program).unwrap()).unwrap();
-        let interface = Interface::read(&schema).unwrap();
-        let mut acts = variants(&interface.schema, &interface.op);
-        acts.extend(variants(&interface.schema, &interface.query));
-        let shapes = shapes(&interface.schema);
+        let schema = founding::schema(program).unwrap();
+        let interface = Interface::read(&borsh::to_vec(&schema).unwrap()).unwrap();
+        let mut acts = variants(&schema, &interface.op);
+        acts.extend(variants(&schema, &interface.query));
+        let shapes = shapes(&schema);
         for (name, fields) in written(founding::guide(program)) {
             let is_act = acts.iter().any(|act| spelled(act) == spelled(name));
             if !is_act || NAMED_AS_WHAT_IT_HEARS.contains(&(program, name)) {

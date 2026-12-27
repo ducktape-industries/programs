@@ -7,10 +7,10 @@ use std::fs;
 use std::sync::LazyLock;
 
 use borsh::schema::{BorshSchemaContainer, Definition};
-use borsh_json::Interface;
+use borsh_json::Schema;
 use libfuzzer_sys::fuzz_target;
 
-static READ: LazyLock<Vec<(BorshSchemaContainer, Vec<String>)>> = LazyLock::new(|| {
+static READ: LazyLock<Vec<(Schema, Vec<String>)>> = LazyLock::new(|| {
     let dir = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../crates/sdk/founding/interfaces"
@@ -25,9 +25,7 @@ static READ: LazyLock<Vec<(BorshSchemaContainer, Vec<String>)>> = LazyLock::new(
         .map(|path| {
             let baseline = fs::read(path).expect("an interface reads");
             let schema = protocol::from_baseline(&baseline).expect("a committed interface is one");
-            let section = borsh::to_vec(&schema).expect("a schema encodes");
-            let interface = Interface::read(&section).expect("a committed interface is one");
-            named(interface.schema)
+            named(&schema)
         })
         .collect();
     let nested = Definition::Enum {
@@ -41,15 +39,17 @@ static READ: LazyLock<Vec<(BorshSchemaContainer, Vec<String>)>> = LazyLock::new(
         ("()".to_owned(), Definition::Primitive(0)),
         ("Nested".to_owned(), nested),
     ];
-    read.push(named(BorshSchemaContainer::new(
+    read.push(named(&BorshSchemaContainer::new(
         "Nested".into(),
         definitions.into(),
     )));
     read
 });
 
-fn named(schema: BorshSchemaContainer) -> (BorshSchemaContainer, Vec<String>) {
+fn named(schema: &BorshSchemaContainer) -> (Schema, Vec<String>) {
     let declarations = schema.definitions().map(|(name, _)| name.clone()).collect();
+    let section = borsh::to_vec(schema).expect("a schema encodes");
+    let schema = Schema::read(&section).expect("a written schema is one");
     (schema, declarations)
 }
 

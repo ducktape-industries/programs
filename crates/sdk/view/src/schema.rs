@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::rc::Rc;
 
+use abi::section::schema::Types;
 use abi::{BlobId, open};
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 use borsh_json::{Fault, Interface};
@@ -123,7 +124,7 @@ fn read_at(interface: &Interface, query: &str) -> Option<ReadAt> {
 
 /// Where a value that begins `at` this many bytes in names its block, itself or as the one field it
 /// has.
-fn block_in(schema: &BorshSchemaContainer, value: &Declaration, at: usize) -> Option<Range<usize>> {
+fn block_in(schema: &dyn Types, value: &Declaration, at: usize) -> Option<Range<usize>> {
     let Definition::Struct { fields } = schema.get_definition(value)? else {
         return None;
     };
@@ -266,8 +267,8 @@ fn only(interface: &Interface, query: &str) -> BorshSchemaContainer {
     let root = Definition::Struct {
         fields: Fields::NamedFields(fields),
     };
-    kept.insert(whole.declaration().clone(), root);
-    BorshSchemaContainer::new(whole.declaration().clone(), kept)
+    kept.insert(whole.declaration().to_owned(), root);
+    BorshSchemaContainer::new(whole.declaration().to_owned(), kept)
 }
 
 fn named_in(definition: &Definition) -> Vec<Declaration> {

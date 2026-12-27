@@ -70,6 +70,16 @@ where
     said_once(type_name::<P>(), || code_with(&interface::<P>()))
 }
 
+fn carried<P: Program>() -> borsh_json::Schema
+where
+    P::Op: BorshSchema,
+    P::Query: BorshSchema,
+    P::Reply: BorshSchema,
+{
+    let section = borsh::to_vec(&interface::<P>()).unwrap();
+    borsh_json::Schema::read(&section).unwrap()
+}
+
 // Code as founding packs it: the schema, and the tools section `tools` tells.
 pub(crate) fn described_code(schema: &BorshSchemaContainer, tools: &Tools) -> Vec<u8> {
     let encoded = borsh::to_vec(schema).unwrap();
@@ -150,8 +160,7 @@ fn asked(chain: &MockChain, program: &str) -> Result<Interface, Error> {
 fn the_schema_section_is_found_among_the_codes_sections_and_names_op_query_and_reply() {
     let chain = chain();
     let found = asked(&chain, "chat").unwrap();
-    let expected = interface::<chat::Chat>();
-    assert_eq!(found.schema, expected);
+    assert_eq!(found.schema, carried::<chat::Chat>());
     assert_eq!(
         (
             found.op.as_str(),
@@ -196,7 +205,7 @@ fn an_interface_read_in_a_frame_is_kept_so_the_next_read_takes_nothing_from_the_
         read,
         "the second read went to the code blob"
     );
-    assert_eq!(again.schema, interface::<chat::Chat>());
+    assert_eq!(again.schema, carried::<chat::Chat>());
 }
 
 #[test]
@@ -208,7 +217,7 @@ fn a_kept_interface_is_read_again_from_new_code() {
     let newer = packed::<crate::Harness>();
     let newer = chain.put_blob(programs::CODE_KIND, newer).unwrap();
     let read = schema_in(&ctx, "chat", newer).unwrap();
-    assert_eq!(read.schema, interface::<crate::Harness>());
+    assert_eq!(read.schema, carried::<crate::Harness>());
 }
 
 #[test]
@@ -274,7 +283,7 @@ fn a_program_asked_by_the_id_it_had_before_its_rename_is_found_under_its_new_id(
     ROSTER.with(|roster| *roster.borrow_mut() = vec![entry]);
     let old = asked(&chain, "chat").unwrap();
     let new = asked(&chain, RENAMED).unwrap();
-    assert_eq!(old.schema, interface::<chat::Chat>());
+    assert_eq!(old.schema, carried::<chat::Chat>());
     assert_eq!(new.schema, old.schema);
     let absent = asked(&chain, "rooms").err().map(|error| error.code);
     assert_eq!(absent, Some(code::UNKNOWN_PROGRAM.to_owned()));

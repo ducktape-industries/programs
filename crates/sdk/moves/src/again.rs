@@ -32,7 +32,7 @@ impl Kept {
         let schema = section.and_then(|bytes| borsh::from_slice(&bytes).ok());
         Kept {
             tables: schema.as_ref().and_then(declared),
-            walks: schema.as_ref().and_then(schema::walks),
+            walks: schema.as_ref().and_then(|schema| schema::walks(schema)),
         }
     }
 

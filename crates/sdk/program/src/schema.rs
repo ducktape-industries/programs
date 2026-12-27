@@ -212,7 +212,7 @@ pub fn walking(
     schema
 }
 
-pub fn walks(schema: &BorshSchemaContainer) -> Option<Vec<String>> {
+pub fn walks(schema: &dyn Types) -> Option<Vec<String>> {
     let root = schema.declaration();
     let of_the_root = fields_of(schema, root)?;
     if let Some((_, walks)) = of_the_root.iter().find(|(field, _)| field == WALKS) {
@@ -231,7 +231,7 @@ pub fn walks(schema: &BorshSchemaContainer) -> Option<Vec<String>> {
 
 /// The tags the query named `name` and the reply of that name open with, none where the interface
 /// lacks either.
-pub fn tags(schema: &BorshSchemaContainer, name: &str) -> Option<(u8, u8)> {
+pub fn tags(schema: &dyn Types, name: &str) -> Option<(u8, u8)> {
     let of = roots(schema)?;
     let tag = |side: &str| {
         let Some(Definition::Enum { variants, .. }) = schema.get_definition(side) else {
@@ -243,10 +243,7 @@ pub fn tags(schema: &BorshSchemaContainer, name: &str) -> Option<(u8, u8)> {
     Some((tag(of.query)?, tag(of.reply)?))
 }
 
-fn fields_of<'s>(
-    schema: &'s BorshSchemaContainer,
-    of: &str,
-) -> Option<&'s [(String, Declaration)]> {
+fn fields_of<'s>(schema: &'s dyn Types, of: &str) -> Option<&'s [(String, Declaration)]> {
     match schema.get_definition(of) {
         Some(Definition::Struct {
             fields: Fields::NamedFields(fields),
@@ -282,7 +279,7 @@ where
     schema
 }
 
-pub fn reads_for(schema: &BorshSchemaContainer) -> bool {
+pub fn reads_for(schema: &dyn Types) -> bool {
     let of_the_root = fields_of(schema, schema.declaration());
     of_the_root.is_some_and(|fields| fields.iter().any(|(field, _)| field == READS_FOR))
 }

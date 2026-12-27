@@ -2,8 +2,9 @@
 //! `store::PageRows`): that it is not all, with the query for what follows ready to send, or that a
 //! search found nothing under these words. A page is known by the type its program declares, never by
 //! how fields are called: an owner's own page type says itself what an empty one means.
+use ::program::schema::Types;
 use borsh::BorshSchema;
-use borsh::schema::{BorshSchemaContainer, Definition, Fields};
+use borsh::schema::{Definition, Fields};
 use borsh_json::{Interface, spelled};
 use serde_json::{Map, Value, json};
 use store::{PageRequest, PageResponse, PageRows};
@@ -51,11 +52,7 @@ pub(super) fn say_the_rest(interface: &Interface, query: &Value, answer: &mut Va
     }
 }
 
-fn page_in<'v>(
-    schema: &BorshSchemaContainer,
-    declaration: &str,
-    value: &'v Value,
-) -> Option<&'v Value> {
+fn page_in<'v>(schema: &dyn Types, declaration: &str, value: &'v Value) -> Option<&'v Value> {
     if is_a_page(declaration) {
         return value.is_object().then_some(value);
     }
@@ -123,6 +120,8 @@ fn reading_on(interface: &Interface, query: &Value, next: &Value) -> Option<Valu
 mod tests {
     use super::*;
     use borsh::BorshSerialize;
+    use borsh::schema::BorshSchemaContainer;
+    use borsh_json::Schema;
     use std::collections::BTreeMap;
 
     #[derive(BorshSerialize, BorshSchema)]
@@ -150,8 +149,9 @@ mod tests {
         let mut definitions = BTreeMap::new();
         Reply::add_definitions_recursively(&mut definitions);
         Query::add_definitions_recursively(&mut definitions);
+        let container = BorshSchemaContainer::new(Reply::declaration(), definitions);
         let interface = Interface {
-            schema: BorshSchemaContainer::new(Reply::declaration(), definitions),
+            schema: Schema::read(&borsh::to_vec(&container).unwrap()).unwrap(),
             op: Reply::declaration(),
             query: Query::declaration(),
             reply: Reply::declaration(),

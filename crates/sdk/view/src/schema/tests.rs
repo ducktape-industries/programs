@@ -353,7 +353,8 @@ fn where_an_answer_names_its_block_is_read_off_the_programs_own_interface() {
     let here = place(&interface, "link_standings");
     assert_eq!(here, Some((vec![2], 1..9)));
     assert_eq!(place(&interface, "link_progress"), None);
-    interface.schema = BorshSchemaContainer::for_type::<Counted>();
+    let counted = abi::encode(&BorshSchemaContainer::for_type::<Counted>());
+    interface.schema = borsh_json::Schema::read(&counted).unwrap();
     interface.reply = Counted::declaration();
     assert_eq!(place(&interface, "link_standings"), Some((vec![1], 5..13)));
     assert_eq!(place(&interface, "link_glances"), None);
