@@ -1,16 +1,15 @@
 # Every program and view as wasm, on a push to main: built, gated and packed as a founding does, then every artifact
 # built a second time to the same bytes. The fast profile's paths and builds are the release's, with no release
 # optimization and no wasm-opt: no job here makes the bytes a release does, which are built once where they ship, by
-# a deploy's `make wasm-program` and each pack. One landing seldom changes the answer and the build is long, so it is
-# no merge-line status, and one run goes at a time and the newest push that waited goes next (`supersede`). Nothing
-# else builds every program for wasm before a deploy does, so its runs go with a change's checks (`awaited`): behind
-# them all, none started on a full day.
+# a deploy's `make wasm-program` and each pack. One landing seldom changes the answer and the build takes half an hour,
+# so it is no merge-line status, one run goes at a time and the newest push that waited goes next (`supersede`), and it
+# has no `awaited`: every check somebody waits for takes a free place first, and a run answers for all that landed since
+# the one before it. A program that no longer builds for wasm is told before that by its own deploy, which builds it.
 name = "reproducible"
 
 [on]
 push = ["main"]
 supersede = "waiting"
-awaited = true
 
 [[jobs]]
 id = "reproducible"
