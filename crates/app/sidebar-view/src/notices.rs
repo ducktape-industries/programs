@@ -99,7 +99,7 @@ impl Sidebar {
             .collect();
         let read = goes_on.then_some(page.through);
         let writes = (self.desk.rows).noticed(&self.slot.windows, read, &filed);
-        self.write(writes, cx);
+        self.write_filed(writes, cx);
         self.desk.rows.caught_up |= !page.more;
         self.follow_shared_point(cx);
         cx.notify();

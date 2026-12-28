@@ -15,7 +15,7 @@ use view::methods::{
 };
 use view::prelude::*;
 
-use crate::model::names_an_app;
+use crate::model::{OpenItem, names_an_app};
 use crate::render::Drawn;
 use crate::{Mode, Sidebar, shape};
 
@@ -29,6 +29,20 @@ pub(crate) type Id = (String, String);
 pub(crate) struct Known {
     titles: BTreeMap<Id, Option<String>>,
     pub(crate) ended: BTreeSet<Id>,
+}
+
+/// A program tells a title once for all of the sidebar, so a row made after that, by a notice, by the
+/// label Desk begins with or by another device, takes it from here and is told none of its own.
+pub(crate) fn name_as_told<'a>(
+    told: &BTreeMap<Id, String>,
+    rows: impl IntoIterator<Item = &'a mut OpenItem>,
+) {
+    for row in rows {
+        let id = (row.program.clone(), row.item.clone());
+        if let Some(title) = told.get(&id) {
+            row.title.clone_from(title);
+        }
+    }
 }
 
 impl Sidebar {

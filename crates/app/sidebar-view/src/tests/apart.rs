@@ -40,7 +40,7 @@ fn one_notice(asked: attribution::Query) -> Result<attribution::Reply, Error> {
 }
 
 /// Answers what is out now and holds what is asked from here on.
-fn answers_what_is_out(cx: &mut TestAppContext) {
+pub(super) fn answers_what_is_out(cx: &mut TestAppContext) {
     cx.host().handle::<Asked<Attribution>>(one_notice);
     cx.host().answer_held::<Asked<Attribution>>();
     cx.host().never::<Asked<Attribution>>();
@@ -48,8 +48,14 @@ fn answers_what_is_out(cx: &mut TestAppContext) {
 }
 
 fn a_page_of_notices_out() -> (TestAppContext, view::testing::StreamSender<HostSession>) {
+    a_page_of_notices_out_over(Tree::default())
+}
+
+pub(super) fn a_page_of_notices_out_over(
+    tree: Tree,
+) -> (TestAppContext, view::testing::StreamSender<HostSession>) {
     let mut cx = TestAppContext::new();
-    shared(&cx, &Rc::new(Tree::default()));
+    shared(&cx, &Rc::new(tree));
     network_running(&cx, &[]);
     cx.host().never::<Asked<Attribution>>();
     cx.host().keep("noticed", &3u64);

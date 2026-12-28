@@ -4,7 +4,10 @@ use std::cell::RefCell;
 
 use conversations::{Conversations, Query, Reply};
 use view::host::Error;
-use view::methods::{HostSession, Session, StoreChanges, WatchSlotWindows};
+use view::methods::{
+    HostSession, ListRow, Session, SlotListed, SlotTitles, StoreChanges, Titles, WatchSlotTitled,
+    WatchSlotWindows,
+};
 
 use super::phone::tap;
 use super::*;
@@ -14,7 +17,11 @@ const NOTHING: &str = "Nothing on Desk yet";
 type Seats = Rc<RefCell<Vec<&'static str>>>;
 
 fn network(cx: &TestAppContext, seats: &Seats) {
-    shared(cx, &Rc::new(Tree::default()));
+    network_over(cx, Tree::default(), seats);
+}
+
+fn network_over(cx: &TestAppContext, tree: Tree, seats: &Seats) {
+    shared(cx, &Rc::new(tree));
     network_running(cx, &[]);
     cx.host().never::<Asked<attribution::Attribution>>();
     answers_seats(cx, seats);
@@ -98,6 +105,13 @@ impl Opened {
     }
 }
 
+/// A program named here opens unasked behind the app's welcome, a second page for someone new to make
+/// sense of.
+#[test]
+fn someone_new_lands_on_the_apps_welcome_alone() {
+    assert_eq!(<Sidebar as view::View>::STARTS, "");
+}
+
 #[test]
 fn a_newcomers_first_desk_holds_the_rooms_they_were_seated_in_and_a_press_opens_one() {
     for touch in [true, false] {
@@ -120,6 +134,40 @@ fn a_newcomers_first_desk_holds_the_rooms_they_were_seated_in_and_a_press_opens_
         let after = first.stands(&["founders", "welcome"]);
         assert_eq!(after, [true, true], "the others stay as one opens");
     }
+}
+
+/// Nothing opens the room for its person, so what Desk calls it as it begins is what they read.
+#[test]
+fn a_first_room_goes_by_the_title_its_program_told_before_desk_began() {
+    let tree = Tree::default();
+    tree.put(Parent::Top, filed("chat/founders", Parent::Top));
+    let cx = TestAppContext::new();
+    let seats = seated_in(&["founders"]);
+    network_over(&cx, tree, &seats);
+    cx.host().never::<Asked<Conversations>>();
+    let titled = cx.host().stream::<WatchSlotTitled>();
+    let titles = cx.host().stream::<SlotTitles>();
+    let mut first = Opened::on(cx, false);
+    titled.send(SlotListed {
+        programs: vec!["chat".into()],
+    });
+    first.cx.run_until_parked();
+    titles.send(Titles {
+        rows: vec![ListRow {
+            item: "founders".into(),
+            title: "#first-people".into(),
+            ..ListRow::default()
+        }],
+    });
+    first.cx.run_until_parked();
+    assert_eq!(first.stands(&["founders"]), [false]);
+    for _ in 0..2 {
+        answers_seats(&first.cx, &seats);
+        first.cx.host().answer_held::<Asked<Conversations>>();
+        first.cx.run_until_parked();
+    }
+    let row = shared_row(&first.cx, &open_key("chat", "founders")).expect("its row on Desk");
+    assert_eq!(row.title, "#first-people");
 }
 
 #[test]

@@ -370,7 +370,6 @@ impl View for Sidebar {
     ];
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(200.);
     const PLACES: &'static [view::Place] = phone::PLACES;
-    const STARTS: &'static str = "@ducktape-industries/chat";
     const NOTICES: &'static str = "@ducktape-industries/notices";
     const HELP: &'static [view::HelpSection] = help::SECTIONS;
 

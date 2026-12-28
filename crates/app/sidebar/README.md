@@ -316,7 +316,14 @@ so no notifier is asked its title, its end or where it belongs, there or where i
 whose line and trails call it as the rail does (`model.rs`'s `names_an_app` says which they are).
 The view asks each program `slot.titled` names for the titles and the endings of the rows it holds of that program, asks afresh when those rows
 change, and lets the ask go when the program leaves
-`slot.titled`.
+`slot.titled`. A program tells each title once for the rows and Workspace together, so a row made after
+that, by a notice, by the label Desk begins with (below) or by another device, takes the title told
+(`titles.rs`'s `name_as_told`).
+
+Someone new lands on the app's own welcome page with the sidebar beside it, and on no program: the
+view names nothing in its manifest for a new window to open first (`View::STARTS`), since a program
+that opens unasked behind the welcome is a second page to make sense of. Where they can go next stands
+on Desk.
 
 A Desk no row has ever stood on begins with the places whose conversations its person already
 follows (`begins.rs`), so a newcomer finds the rooms the network seated them in on the first Desk

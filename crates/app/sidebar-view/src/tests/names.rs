@@ -107,6 +107,27 @@ fn a_thing_opened_again_keeps_the_name_its_program_told() {
     assert_eq!(held.on_desk("files", "home/dana"), "Home");
 }
 
+/// Workspace asks for the title before the row is there, and nothing tells it a second time.
+#[test]
+fn a_row_a_notice_raises_goes_by_the_title_its_program_told_before() {
+    let tree = Tree::default();
+    tree.put(Parent::Top, filed("pages/p4", Parent::Top));
+    let (mut cx, _session) = apart::a_page_of_notices_out_over(tree);
+    let titled = cx.host().stream::<WatchSlotTitled>();
+    let told = cx.host().stream::<SlotTitles>();
+    titled.send(SlotListed {
+        programs: vec!["pages".into()],
+    });
+    cx.run_until_parked();
+    told.send(titles(&[("p4", "The harbor")]));
+    cx.run_until_parked();
+    for _ in 0..3 {
+        apart::answers_what_is_out(&mut cx);
+    }
+    let row = shared_row(&cx, &open_key("pages", "p4")).expect("its row on Desk");
+    assert_eq!(row.title, "The harbor");
+}
+
 #[test]
 fn an_unfolded_folder_and_a_trail_wait_for_the_names_and_never_say_an_id() {
     let tree = Tree::default();

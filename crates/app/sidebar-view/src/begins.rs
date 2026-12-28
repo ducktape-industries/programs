@@ -58,7 +58,7 @@ impl Sidebar {
             return;
         }
         let writes = self.desk.rows.begun(places);
-        self.write(writes, cx);
+        self.write_filed(writes, cx);
     }
 }
 

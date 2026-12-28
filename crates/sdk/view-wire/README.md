@@ -647,8 +647,9 @@ a thing out has an app without it and nothing broken: the app offers only what i
   of it. An app from level 95 to 117 takes `notify.told` instead, and one before that `notify.change`,
   and both find the link and the tag themselves.
 - **It finds** (level 115): the person's search window, above, says how.
-- **Its view says what a new window opens first** (level 118), in its manifest (`starts`, "What a
-  view declares"): a window can open before anything has run.
+- **Its view may name what a new window opens behind the app's welcome** (level 118), in its manifest
+  (`starts`, "What a view declares"): a window can open before anything has run. One that names nothing,
+  as `ducktape-industries/sidebar` does, leaves the welcome alone.
 - **It says whom the person can ask, and asks them** (level 118). `slot.askable` is whole each time,
   and until it comes, or while it says `Nobody`, the search window offers no Ask. A question on
   `slot.questions` ends in a `duck://` link the app opens.
@@ -1340,10 +1341,11 @@ person's notices on that network: its manifest's `notices` line is a listed view
 or naming a view the network does not list, has the app seat the one it carries, and a host before level
 119 reads the line past and draws a list of its own.
 
-At wire level 118 the view of the program in the network's `sidebar` role says what a new window on
+At wire level 118 the view of the program in the network's `sidebar` role can say what a new window on
 that network opens first: its manifest's `starts` line is a link path without `duck://` and the
-network (`manifest::starts`). A manifest without the line, or with one that does not read, has the
-app open its own page of help, and a host before level 118 reads the line past.
+network (`manifest::starts`), and the app opens its own page of help in front of it. A manifest without
+the line, or with one that does not read, has the app open that page alone, and a host before level 118
+reads the line past.
 
 At wire level 90 a view can say it has no door of its own: its manifest's `doorless` line is `1`
 (`manifest::doorless`). Such a view shows what a link names, such as one conversation of any

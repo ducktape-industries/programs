@@ -15,6 +15,7 @@ use view::{Task, design};
 use crate::model::{NOTICED, OPEN, OpenItem, Rows, Writes};
 use crate::render::desk_spots;
 use crate::resources::Picked;
+use crate::titles::name_as_told;
 use crate::{Sidebar, fits, shape};
 
 #[derive(Default, Serialize, Deserialize)]
@@ -109,6 +110,12 @@ impl Sidebar {
             };
             self.write(writes, cx);
         }
+    }
+
+    pub(crate) fn write_filed(&mut self, mut writes: Writes, cx: &mut Context<Self>) -> bool {
+        let rows = writes.open.iter_mut().map(|(_, row)| row);
+        name_as_told(&self.entry_titles, rows);
+        self.write(writes, cx)
     }
 
     pub(crate) fn write(&mut self, writes: Writes, cx: &mut Context<Self>) -> bool {
