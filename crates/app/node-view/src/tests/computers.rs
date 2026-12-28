@@ -505,6 +505,7 @@ fn opens_with(
         Ok(halo.map(|key| HaloDoor {
             address: None,
             halo: Some(key),
+            ends_with_app: Some(false),
         }))
     });
     cx.host().handle::<BlobSection>(|ask| {

@@ -36,10 +36,10 @@ says what the vote has start by itself on a computer that comes to the reader by
 own words, for a page to say before that happens; `Asking::starts` says of one that asks whether it does.
 
 `door` answers where a halo answers this app and which halo that is: the one at the address the app
-reaches the network by, or the one the app runs itself (`HaloAt`). A halo has a key of its own, which
-is not its node's (`chain.status`), so a view names "this app's node" by comparing with
-`Door::halo` alone. The first may wait until that halo is listed, so a view asks it in a slot of its
-own.
+reaches the network by, or the one this computer runs for it, its node's or the app's (`HaloAt`). A
+halo has a key of its own, which is not its node's (`chain.status`), so a view names "this app's
+node" by comparing with `Door::halo` alone. The first may wait until that halo is listed, so a view
+asks it in a slot of its own; the second is answered at once.
 
 `send` does what the reader pressed. `Press::Run` places it. Where the node lets the chain place on it and the reader's voices alone pass a vote
 (valset `Voices`, `Waiting`), it goes as valset `Vote(Role { halo, PlaceOn })`, as a founding places,

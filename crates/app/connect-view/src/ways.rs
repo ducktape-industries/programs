@@ -151,7 +151,7 @@ fn reach(address: &str) -> Reach {
     }
 }
 
-fn way(door: &HaloDoor, while_open: bool, mine: &[Mine]) -> Option<Way> {
+fn way(door: &HaloDoor, when_untold: bool, mine: &[Mine]) -> Option<Way> {
     let halo = door.halo.as_ref()?;
     let node = mine.iter().find(|node| node.key == *halo)?;
     let address = door.address.as_ref()?;
@@ -159,7 +159,7 @@ fn way(door: &HaloDoor, while_open: bool, mine: &[Mine]) -> Option<Way> {
     (reach != Reach::Plain).then(|| Way {
         address: address.clone(),
         node: node.clone(),
-        while_open,
+        while_open: door.ends_with_app.unwrap_or(when_untold),
         reach,
     })
 }
@@ -183,8 +183,8 @@ pub(crate) fn here(part: &Part, node: Option<&Door>, computer: Option<&Door>) ->
     let told = [(node, false), (Some(computer), true)];
     let ways: Vec<Way> = told
         .into_iter()
-        .filter_map(|(door, while_open)| match door {
-            Some(Door::At(door)) => way(door, while_open, mine),
+        .filter_map(|(door, when_untold)| match door {
+            Some(Door::At(door)) => way(door, when_untold, mine),
             _ => None,
         })
         .collect();
@@ -349,6 +349,17 @@ mod tests {
         Door::At(HaloDoor {
             address: Some(address.into()),
             halo: halo.map(|key| key.to_vec()),
+            ends_with_app: None,
+        })
+    }
+
+    fn says(ends_with_app: bool, door: Door) -> Door {
+        let Door::At(door) = door else {
+            panic!("a door that leads nowhere: {door:?}");
+        };
+        Door::At(HaloDoor {
+            ends_with_app: Some(ends_with_app),
+            ..door
         })
     }
 
@@ -522,6 +533,17 @@ mod tests {
     }
 
     #[test]
+    fn a_halo_works_while_the_app_is_open_only_where_the_app_says_that_it_ends_with_it() {
+        let away = || at("https://friend.example.org", Some(THEIRS));
+        for ends_with_app in [true, false] {
+            let own = says(ends_with_app, at("http://127.0.0.1:8844", Some(OWN)));
+            let ways = ways(away(), own);
+            let open: Vec<bool> = ways.iter().map(|way| way.while_open).collect();
+            assert_eq!(open, [ends_with_app]);
+        }
+    }
+
+    #[test]
     fn a_node_that_outlives_the_app_is_taken_unless_connect_already_stands_on_the_other() {
         let doors = || {
             (
@@ -564,6 +586,7 @@ mod tests {
         let introduced = Some(Door::At(HaloDoor {
             address: None,
             halo: Some(OWN.to_vec()),
+            ends_with_app: None,
         }));
         assert_eq!(
             nowhere(&own, introduced, Door::Nowhere),

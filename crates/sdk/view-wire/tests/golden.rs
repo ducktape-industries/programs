@@ -2633,6 +2633,7 @@ fn every_method() -> Vec<Sampled> {
             Some(methods::HaloDoor {
                 address: Some("http://127.0.0.1:7001".into()),
                 halo: Some(vec![0xa7; 32]),
+                ends_with_app: Some(false),
             }),
         ),
         exchange::<methods::ChainDoor>(
@@ -2640,6 +2641,7 @@ fn every_method() -> Vec<Sampled> {
             Some(methods::HaloDoor {
                 address: Some("https://node.example".into()),
                 halo: None,
+                ends_with_app: None,
             }),
         ),
         exchange::<methods::ChainDoor>(
@@ -2647,9 +2649,18 @@ fn every_method() -> Vec<Sampled> {
             Some(methods::HaloDoor {
                 address: None,
                 halo: Some(vec![0xa7; 32]),
+                ends_with_app: None,
             }),
         ),
         exchange::<methods::ChainDoor>(methods::HaloAt::Computer, None),
+        exchange::<methods::ChainDoor>(
+            methods::HaloAt::Computer,
+            Some(methods::HaloDoor {
+                address: Some("http://127.0.0.1:9100".into()),
+                halo: Some(vec![0xa8; 32]),
+                ends_with_app: Some(true),
+            }),
+        ),
         exchange::<former::OpCatalogPut>(
             former::CatalogPut {
                 codes: vec![former::CatalogCode {

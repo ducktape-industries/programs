@@ -376,6 +376,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         Ok(Some(HaloDoor {
             address: Some("http://127.0.0.1:8844".into()),
             halo: Some(HERE.to_vec()),
+            ends_with_app: Some(false),
         }))
     });
     let status = NodeStatus {

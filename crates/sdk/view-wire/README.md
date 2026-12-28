@@ -491,14 +491,17 @@ Only the app can say what it spends.
 | `perf.views` | What each view the app runs costs it. |
 | `perf.record` | The app's counters held on while they are shown. |
 
-`chain.door` is an optional Chain method, discoverable through `host.methods`. It answers
-where a halo's lanes take plain HTTP from this computer and the halo's key, for the halo at the
-address the app reaches the network by (`HaloAt::Node`) or the one the app runs itself
-(`HaloAt::Computer`). A node's key is not its halo's: `chain.status` names the node, and only
+`chain.door` is an optional Chain method, discoverable through `host.methods`. It answers where a
+halo's lanes take plain HTTP from this computer and the halo's key, for the halo at the address the
+app reaches the network by (`HaloAt::Node`) or the one this computer runs for the network
+(`HaloAt::Computer`): its own node's, or the one the app runs where no node of it is here. The
+second is answered at once, the first once the network lists that halo. `ends_with_app` says which
+of them stops as the app is closed. An older app says nothing there and answers the second of its
+own halo alone, which does. A node's key is not its halo's: `chain.status` names the node, and only
 this method names the halo a person's `halo` placements stand on. An address is this computer's to
-use; `127.0.0.1` in it reaches nothing from another. There is none where nothing
-answers as that node at the address the app knows it by, so that only its coordinators reach it: no
-plain HTTP arrives that way.
+use; `127.0.0.1` in it reaches nothing from another. There is none where nothing answers as that
+node at the address the app knows it by, so that only its coordinators reach it: no plain HTTP
+arrives that way.
 
 ### The sidebar's place
 

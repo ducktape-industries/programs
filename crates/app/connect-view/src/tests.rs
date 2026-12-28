@@ -251,6 +251,7 @@ fn opened_beside(scene: Scene, touch: bool, locale: &str) -> (TestAppContext, Ne
             HaloAt::Node => Some(HaloDoor {
                 address: Some(address.clone()),
                 halo: halo.clone(),
+                ends_with_app: Some(false),
             }),
             HaloAt::Computer => None,
         })

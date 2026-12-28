@@ -684,7 +684,9 @@ pub enum HaloAt {
     /// The one that answers at the address the app reaches the network by, once its network lists
     /// it: the answer waits until then.
     Node,
-    /// The one the app itself runs on this computer.
+    /// The one this computer runs for the network: its own node's, or the one the app runs where no
+    /// node of it is here. It is answered at once, `None` while no such halo serves or its node has
+    /// yet to name it. An older app answers of its own alone.
     Computer,
 }
 /// Where a halo's lanes answer plain HTTP, at `<address>/v1/lane/<lane>/http/<path>`.
@@ -697,6 +699,11 @@ pub struct HaloDoor {
     /// The halo's key; `None` from a node too old to say whose halo stands at its address, and
     /// such a node may answer no lane there.
     pub halo: Option<Vec<u8>>,
+    /// Whether that halo ends as the app does, as one the app runs itself: a node outlives it.
+    /// `None` from an older app, of whose answers [`HaloAt::Computer`] alone does.
+    #[serde(default)]
+    #[borsh(skip)]
+    pub ends_with_app: Option<bool>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
