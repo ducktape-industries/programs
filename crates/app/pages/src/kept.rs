@@ -1,8 +1,8 @@
 //! Pages kept in a Personal Workspace: the one boundary every op and query of pages passes, so a
 //! page the program filling the hierarchy role keeps for an account is read and changed by that
 //! account alone; whether a page is one account's alone; and who has written each page.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, invalid, not_found};
-use hierarchy_contract::keeping;
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, invalid};
+use hierarchy_contract::keeping::{self, Keeper};
 use store::{PageRequest, PageResponse};
 
 use crate::state::{KEEPERS, PAGES, RUNS, WRITERS, WRITERS_PASS, WRITTEN_THROUGH, WritersPass};
@@ -45,6 +45,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Behind { .. }
         | Query::Search { .. }
         | Query::PagesOf { .. }
+        | Query::Removed { .. }
         | Query::Titles { .. } => return Ok(()),
         Query::LinkPreviews(_)
         | Query::LinksFound(_)
@@ -106,12 +107,21 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::Reword { page, .. }
         | Op::PrepareLive { page } => vec![*page],
         Op::CreatePage { parent, .. } => parent.iter().copied().collect(),
+        Op::BringBack { page } => return brings_back(ctx, *page),
         Op::Handed { .. } | Op::Kept { .. } | Op::CarryOn | Op::ShowPlace { .. } => return Ok(()),
     };
     for page in pages {
         KEEPERS.changes(ctx, page)?;
     }
     Ok(())
+}
+
+fn brings_back(ctx: &ExecCtx, page: PageId) -> Result<(), Error> {
+    let by = ctx.sender_account()?;
+    match KEEPERS.of(ctx, page)? {
+        Keeper::Of(owner) if owner != by => Err(rules::no_page(page)),
+        Keeper::Of(_) | Keeper::Shared | Keeper::Unknown => KEEPERS.changes(ctx, page),
+    }
 }
 
 pub(crate) fn keep(ctx: &ExecCtx) {
@@ -138,7 +148,7 @@ pub(crate) fn retell_kept_page(ctx: &ExecCtx, list: PageRequest) -> Result<Optio
     let pages: Vec<PageId> = walked.items.iter().map(|(page, _)| *page).collect();
     let keepers = KEEPERS.of_each(ctx, &pages)?;
     for (page, keeper) in pages.into_iter().zip(keepers) {
-        if keeper != keeping::Keeper::Shared {
+        if keeper != Keeper::Shared {
             crate::discussed::retell(ctx, page);
         }
     }
@@ -175,9 +185,7 @@ pub(crate) fn alone(ctx: &QueryCtx, rest: &str, account: AccountNumber) -> Resul
 
 pub(crate) fn wrote(ctx: &ExecCtx, page: PageId) -> Result<(), Error> {
     WRITERS.insert(ctx, &(page, ctx.sender_account()?));
-    let row = PAGES
-        .get(ctx, &page)?
-        .ok_or_else(|| not_found(format!("there is no page {page}")))?;
+    let row = PAGES.get(ctx, &page)?.ok_or_else(|| rules::no_page(page))?;
     let written_through = WRITTEN_THROUGH.get(ctx, &page)?.unwrap_or(0);
     let this_edit_follows_on_from_the_writers_read = written_through + 1 == row.seq;
     if this_edit_follows_on_from_the_writers_read {

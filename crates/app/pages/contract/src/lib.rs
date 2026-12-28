@@ -285,6 +285,16 @@ pub struct Titled {
     pub title: String,
 }
 
+/// A page that was removed: its title, the block it was removed in, and that block's time in
+/// milliseconds, null for a removal from before pages kept it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RemovedPage {
+    pub page: PageId,
+    pub title: String,
+    pub height: u64,
+    pub time: Option<u64>,
+}
+
 /// A page a search found: its title, whether the title holds every word, and else its first block
 /// that does.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -488,7 +498,7 @@ pub enum Op {
     } = 2,
     #[tool_op(ends = at_once, description = "Move your own read cursor on a page to seq, the page seq you have read through: a lower seq leaves it where it is, one past the page's seq is refused. How far you have read, not where you are: which line of a page the others see you on is show_place's. Any account, for its own cursor.", example = crate::examples::seen)]
     Seen { page: PageId, seq: u64 } = 3,
-    #[tool_op(ends = at_once, description = "Remove a page, and that page alone (the pages the workspace files under it stay): it leaves placed and behind, page answers null for it, edits and freezes on it are refused, and conversations takes no new comment on it. Nothing is erased: what was written stays readable in the chain's history, and its blocks and comments still read, by whoever could read the page as it was removed: one in a Personal Workspace, its owner alone. A shared page only its maker may remove; a home page only its account. One they removed already stays removed.", example = crate::examples::remove_page)]
+    #[tool_op(ends = at_once, description = "Remove a page, and that page alone (the pages the workspace files under it stay): it leaves placed and behind, page answers null for it, edits and freezes on it are refused, and conversations takes no new comment on it. Nothing is erased, and bring_back undoes it whole: until then what was written stays readable in the chain's history, and its blocks and comments still read, by whoever could read the page as it was removed: one in a Personal Workspace, its owner alone. A shared page only its maker may remove; a home page only its account. One they removed already stays removed.", example = crate::examples::remove_page)]
     RemovePage { page: PageId } = 7,
     #[tool_op(ends = at_once, description = "From conversations: it took over the page of pages' comment notes that through names, so pages lets that page go, has conversations follow each page for whom its discussions told, and retells each page whose notes all moved; an empty through says it took everything, and pages withdraws its offer of records.", example = crate::examples::handed)]
     Handed { through: Vec<u8> } = 14,
@@ -517,6 +527,8 @@ pub enum Op {
         tag: u64,
         changes: Vec<Rewording>,
     } = 25,
+    #[tool_op(ends = at_once, description = "Bring back a page that was removed, undoing remove_page: it stands with all that was written on it, its versions, comments and links, is found and listed again, and is edited and commented on as before. The workspace puts it back where it sat, with the pages it held under it, but for one somebody has filed elsewhere since; where that place is gone, it is Ungrouped, and a page of a Personal Workspace goes last into its owner's. Whoever could remove the page: a shared page's maker, a home page's account. A page that stands already stays as it is. removed lists the pages an account may bring back.", example = crate::examples::bring_back)]
+    BringBack { page: PageId } = 26,
 }
 
 #[derive(
@@ -704,6 +716,12 @@ pub enum Query {
     #[ask(Reply::LinksFound(::store::found::Found))]
     #[tool_query(description = "The pages that text finds, for whoever looks for something without saying which program keeps it: first each of the reader's own and of the shared ones whose title holds every word of it, as its link and title, then each whose text does, as the link of its first block that holds them, that block's words from the first one found on and the page's title. A page may hold fewer than its limit, or none, and still have next.", example = crate::examples::links_found)]
     LinksFound(::store::found::LinksFound) = 41,
+    #[ask(Reply::Removed(PageRows<RemovedPage>))]
+    #[tool_query(description = "The removed pages account may bring back with bring_back, the one removed last first, each by its number, its title, and the block it was removed in with that block's time in milliseconds (null for one removed before pages kept it). Answered for anyone, save a page removed in a Personal Workspace: its owner alone is told of it.", example = crate::examples::removed)]
+    Removed {
+        account: AccountNumber,
+        list: PageRequest,
+    } = 42,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -742,6 +760,7 @@ pub enum Reply {
     RunBlocks(PageRows<RunBlock>) = 33,
     Changed(PageRows<ChangedBlock>) = 34,
     LinksFound(::store::found::Found) = 35,
+    Removed(PageRows<RemovedPage>) = 36,
 }
 
 #[test]
@@ -775,6 +794,7 @@ fn op_variants_only_append() {
             "ShowPlace",
             "CarryOn",
             "Reword",
+            "BringBack",
         ]
     );
 }
@@ -843,7 +863,8 @@ fn query_variants_only_append() {
             "RunHeads",
             "RunBlocks",
             "ChangedSince",
-            "LinksFound"
+            "LinksFound",
+            "Removed"
         ]
     );
 }
@@ -888,7 +909,8 @@ fn reply_variants_only_append() {
             "RunHeads",
             "RunBlocks",
             "Changed",
-            "LinksFound"
+            "LinksFound",
+            "Removed"
         ]
     );
 }

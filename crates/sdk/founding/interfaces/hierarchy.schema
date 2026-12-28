@@ -394,8 +394,28 @@
               19,
               "UnfileKept",
               "Op__UnfileKept"
+            ],
+            [
+              20,
+              "BringBack",
+              "Op__BringBack"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__BringBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1692,6 +1712,22 @@
                 "u64"
               ],
               [
+                "y/",
+                "()"
+              ],
+              [
+                "d/",
+                "String"
+              ],
+              [
+                "c/",
+                "Vec<Entry>"
+              ],
+              [
+                "b/",
+                "()"
+              ],
+              [
                 "program-name/",
                 "Name"
               ],
@@ -1818,6 +1854,19 @@
       }
     ],
     [
+      "Vec<Entry>",
+      {
+        "sequence": {
+          "elements": "Entry",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Filing>",
       {
         "sequence": {
@@ -1920,6 +1969,10 @@
               ],
               [
                 "arrivals let go",
+                "()"
+              ],
+              [
+                "kept folders by owner",
                 "()"
               ]
             ]

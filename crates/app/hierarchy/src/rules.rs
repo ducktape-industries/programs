@@ -7,14 +7,15 @@ use ::program::{
 };
 
 use crate::address::{self, Address};
+use crate::brought_back::placed_anew;
 use crate::keep::{self, Reader, begins_again, keeper, kept, taking_out, tell, writes_in};
 use crate::levels;
 use crate::names::shown;
 use crate::order::between;
 use crate::registered::{moved_rest, unplaceable};
 use crate::state::{
-    ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_FOLDERS, LEVELS, NAMED, NEXT, ORDER, REGISTERED,
-    UNGROUPED, beneath,
+    ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_BY, KEPT_FOLDERS, LEVELS, NAMED, NEXT, ORDER,
+    REGISTERED, UNGROUPED, beneath,
 };
 use crate::{
     Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent, Placed, Shown, Spot,
@@ -80,7 +81,7 @@ fn as_it_stands(ctx: &QueryCtx, row: Folder) -> Result<Folder, Error> {
     Ok(Folder { position, ..row })
 }
 
-fn stored_entry(ctx: &QueryCtx, key: &(String, String)) -> Result<Option<Entry>, Error> {
+pub(crate) fn stored_entry(ctx: &QueryCtx, key: &(String, String)) -> Result<Option<Entry>, Error> {
     let row = ENTRIES.get(ctx, key)?;
     row.map(|row| filed_as_it_stands(ctx, row)).transpose()
 }
@@ -195,6 +196,21 @@ fn position(ctx: &QueryCtx, parent: &Parent, spot: &Spot) -> Result<Vec<u8>, Err
     }
 }
 
+pub(crate) fn position_again(ctx: &QueryCtx, was: &Entry) -> Result<Vec<u8>, Error> {
+    let held_by = holder(&was.parent)?;
+    let at_it = ORDER.prefix_of(&(held_by.clone(), was.position.clone()));
+    let is_taken = first_key(ctx, &held_by, at_it.clone())?.is_some();
+    if !is_taken {
+        return Ok(was.position.clone());
+    }
+    let past_it = Range {
+        start: at_it.end.unwrap_or_default(),
+        ..ORDER.prefix_of(&held_by)
+    };
+    let next = first_key(ctx, &held_by, past_it)?;
+    Ok(between(&was.position, next.as_deref()))
+}
+
 fn place(ctx: &ExecCtx, parent: &Parent, spot: &Spot, child: &Child) -> Result<Vec<u8>, Error> {
     let position = position(ctx, parent, spot)?;
     levels::insert(ctx, &(holder(parent)?, position.clone(), child.clone()));
@@ -217,7 +233,7 @@ fn folder_holds(ctx: &QueryCtx, folder: FolderId, inside: Option<FolderId>) -> R
     Ok(false)
 }
 
-fn entry_holds(ctx: &QueryCtx, address: &str, holder: &str) -> Result<bool, Error> {
+pub(crate) fn entry_holds(ctx: &QueryCtx, address: &str, holder: &str) -> Result<bool, Error> {
     let mut at = Some(holder.to_owned());
     while let Some(holding) = at {
         if holding == address {
@@ -281,10 +297,49 @@ pub(crate) fn create_kept(
     spot: &Spot,
 ) -> Result<FolderId, Error> {
     let by = writer(ctx)?;
-    let id = make_folder(ctx, by, named(name)?, description, None, spot)?;
-    KEPT_FOLDERS.put(ctx, &id, &by);
+    let id = make_kept(ctx, by, named(name)?, description, spot)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
+}
+
+fn make_kept(
+    ctx: &ExecCtx,
+    by: AccountNumber,
+    name: String,
+    description: &str,
+    spot: &Spot,
+) -> Result<FolderId, Error> {
+    let id = make_folder(ctx, by, name, description, None, spot)?;
+    KEPT_FOLDERS.put(ctx, &id, &by);
+    KEPT_BY.insert(ctx, &(by, id));
+    Ok(id)
+}
+
+pub(crate) fn note_kept_by_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let walked = KEPT_FOLDERS.batch(ctx, after.as_deref(), limit)?;
+    for (folder, owner) in walked.rows {
+        KEPT_BY.insert(ctx, &(owner, folder));
+    }
+    Ok(walked.next)
+}
+
+pub(crate) fn last_in_own_kept_folder(
+    ctx: &ExecCtx,
+    owner: AccountNumber,
+    address: &str,
+) -> Result<(), Error> {
+    let own = KEPT_BY.scan(ctx, KEPT_BY.prefix_of(&owner).limit(1))?;
+    let folder = match own.into_iter().next() {
+        Some((_, folder)) => folder,
+        None => make_kept(ctx, owner, "Personal Workspace".to_owned(), "", &Spot::Last)?,
+    };
+    let parent = Parent::Folder(folder);
+    let last = || position(ctx, &parent, &Spot::Last);
+    seat(ctx, address, &parent, stamp(ctx, owner), last)
 }
 
 pub(crate) fn rename_folder(ctx: &ExecCtx, folder: FolderId, name: &str) -> Result<(), Error> {
@@ -419,7 +474,10 @@ pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error
     )?;
     NAMED.remove(ctx, &(row.parent, row.name, folder));
     FOLDERS.remove(ctx, &folder);
-    KEPT_FOLDERS.remove(ctx, &folder);
+    if let Some(owner) = KEPT_FOLDERS.get(ctx, &folder)? {
+        KEPT_FOLDERS.remove(ctx, &folder);
+        KEPT_BY.remove(ctx, &(owner, folder));
+    }
     Ok(())
 }
 
@@ -493,26 +551,42 @@ pub(crate) fn file_where_it_may(ctx: &ExecCtx, filing: &Filing) -> Result<(), Er
 }
 
 fn put_in_place(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(), Error> {
-    spot_stands(ctx, &filing.parent, &filing.spot)?;
-    let key = address::read(&filing.address)?.key();
-    let child = Child::Entry(filing.address.clone());
-    let was = stored_entry(ctx, &key)?;
-    let crosses = kept(ctx, &child)? != keeper(ctx, &filing.parent)?;
-    if let Some(was) = &was {
+    let Filing {
+        address,
+        parent,
+        spot,
+    } = filing;
+    spot_stands(ctx, parent, spot)?;
+    placed_anew(ctx, address, parent)?;
+    let at_its_spot = || position(ctx, parent, spot);
+    seat(ctx, address, parent, stamp(ctx, by), at_its_spot)
+}
+
+pub(crate) fn seat(
+    ctx: &ExecCtx,
+    address: &str,
+    parent: &Parent,
+    changed: Stamp,
+    position: impl FnOnce() -> Result<Vec<u8>, Error>,
+) -> Result<(), Error> {
+    let key = address::read(address)?.key();
+    let child = Child::Entry(address.to_owned());
+    let crosses = kept(ctx, &child)? != keeper(ctx, parent)?;
+    if let Some(was) = stored_entry(ctx, &key)? {
         lift(ctx, &was.parent, &was.position, &child)?;
     }
-    let position = place(ctx, &filing.parent, &filing.spot, &child)?;
     let row = Entry {
-        address: filing.address.clone(),
-        parent: filing.parent.clone(),
-        position,
-        changed: stamp(ctx, by),
+        address: address.to_owned(),
+        parent: parent.clone(),
+        position: position()?,
+        changed,
     };
+    levels::insert(ctx, &(holder(parent)?, row.position.clone(), child));
     ENTRIES.put(ctx, &key, &row);
     ENDED_KEPT.remove(ctx, &key);
     UNGROUPED.remove(ctx, &key);
     if crosses {
-        tell(ctx, &filing.address)?;
+        tell(ctx, address)?;
     }
     Ok(())
 }

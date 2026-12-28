@@ -126,6 +126,11 @@ pub(crate) async fn remove(host: Host, page: PageId) -> Result<Submitted, Error>
         .await
 }
 
+pub(crate) async fn bring_back(host: Host, page: PageId) -> Result<Submitted, Error> {
+    host.ask::<Submit<pages_contract::Contract>>(pages_contract::Op::BringBack { page })
+        .await
+}
+
 pub(crate) async fn edit(
     host: Host,
     page: PageId,

@@ -5,11 +5,11 @@ use moves::Move;
 
 use crate::history::index_history_page;
 use crate::kept::{index_writers_page, retell_kept_page};
-use crate::rules::note_newest_first_page;
+use crate::rules::{note_newest_first_page, note_removed_page};
 use crate::search::index_words_until;
 use crate::state::{
-    AUTHORS, BLOCK_RUNS, NEWEST_FIRST_NOTED, PLACED_NEWEST_FIRST, TITLE_WORDS, WORDS, WRITERS,
-    WRITTEN_THROUGH,
+    AUTHORS, BLOCK_RUNS, NEWEST_FIRST_NOTED, PLACED_NEWEST_FIRST, REMOVED_NEWEST_FIRST,
+    TITLE_WORDS, WORDS, WRITERS, WRITTEN_THROUGH,
 };
 use crate::workspace::register_existing_page;
 use crate::{Op, PageRequest};
@@ -54,6 +54,10 @@ pub(crate) const MOVES: &[Move] = &[
         NEWEST_FIRST_NOTED.begun(ctx)
     })
     .refilling(&[PLACED_NEWEST_FIRST.table()]),
+    Move::new("removed pages by who may bring them back", |ctx, after| {
+        note_removed_page(ctx, moves::row(after), 100)
+    })
+    .into(&[REMOVED_NEWEST_FIRST.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

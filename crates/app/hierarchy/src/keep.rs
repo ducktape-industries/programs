@@ -10,9 +10,10 @@ use ::program::{
 use identity_contract::{AsksAccount as _, Reading, ReadingAccount as _};
 
 use crate::address;
+use crate::brought_back::begins_anew;
 use crate::names::{NAMES, shown};
 use crate::rules::{filed_under, holds_entries, under};
-use crate::state::{ENDED_KEPT, FOLDERS, KEEPING, KEPT_FOLDERS};
+use crate::state::{ENDED, ENDED_KEPT, FOLDERS, KEEPING, KEPT_FOLDERS};
 use crate::{Child, Filing, Hooks, Op, Parent, Spot};
 
 pub(crate) fn keeper(ctx: &QueryCtx, parent: &Parent) -> Result<Option<AccountNumber>, Error> {
@@ -56,6 +57,9 @@ pub(crate) fn begins_again(
     key: &(String, String),
     address: &str,
 ) -> Result<(), Error> {
+    if ENDED.has(ctx, key) {
+        begins_anew(ctx, key)?;
+    }
     if !ENDED_KEPT.has(ctx, key) {
         return Ok(());
     }

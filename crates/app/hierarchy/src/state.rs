@@ -1,7 +1,8 @@
 //! Every table the workspace keeps: folders, entries and each level's order (LEVELS holds what
 //! earlier builds kept of it, read by levels.rs until its walk has moved it), folders by name,
-//! what programs register (by address, Ungrouped, per member, which register
-//! every resource), each kept folder's owner, whom what ended in one is kept for, and keep hooks.
+//! what programs register (by address, Ungrouped, per member, which register every resource), each
+//! kept folder's owner, whom what ended in one is kept for, which End each ended address went with,
+//! the places Ends took each entry from, and keep hooks.
 use ::program::schema::{Table, joined};
 use ::program::{AccountNumber, Range};
 
@@ -21,6 +22,10 @@ pub const UNGROUPED: Set<(String, String)> = Set::new("u/");
 pub const PERSONAL: Set<(AccountNumber, u64, String)> = Set::new("p/");
 pub const REGISTERS: Set<String> = Set::new("s/");
 pub const KEPT_FOLDERS: Map<FolderId, AccountNumber> = Map::new("k/");
+pub const KEPT_BY: Set<(AccountNumber, FolderId)> = Set::new("y/");
+pub const ENDED: Map<(String, String), String> = Map::new("d/");
+pub const TAKEN: Map<(String, String), Vec<Entry>> = Map::new("c/");
+pub const TAKEN_FROM: Set<(Holder, Vec<u8>, Child)> = Set::new("b/");
 pub const ENDED_KEPT: Map<(String, String), AccountNumber> = Map::new("x/");
 pub const KEEPING: Map<String, Hooks> = Map::new("h/");
 
@@ -43,6 +48,10 @@ const OWN: &[Table] = &[
     KEPT_FOLDERS.table(),
     KEEPING.table(),
     ENDED_KEPT.table(),
+    KEPT_BY.table(),
+    ENDED.table(),
+    TAKEN.table(),
+    TAKEN_FROM.table(),
     crate::names::NAMES.table(),
 ];
 

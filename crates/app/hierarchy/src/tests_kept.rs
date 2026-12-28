@@ -12,12 +12,12 @@ use crate::*;
 
 pub(crate) const ORTHORY: u64 = 15;
 pub(crate) const TECH: u64 = 21;
-const PAGES: &str = "ducktape-industries/pages";
+pub(crate) const PAGES: &str = "ducktape-industries/pages";
 pub(crate) const MINE: &str = "@ducktape-industries/pages/7";
 pub(crate) const SHARED: &str = "@ducktape-industries/pages/8";
-const UNDER_MINE: &str = "@ducktape-industries/pages/71";
+pub(crate) const UNDER_MINE: &str = "@ducktape-industries/pages/71";
 pub(crate) const BESIDE_IT: &str = "@ducktape-industries/pages/72";
-const UNDER_THAT: &str = "@ducktape-industries/pages/711";
+pub(crate) const UNDER_THAT: &str = "@ducktape-industries/pages/711";
 const AFTER_MINE: &str = "@ducktape-industries/pages/79";
 const ROOM: &str = "chat/general";
 const ALONE: Tags = Tags {
@@ -102,7 +102,7 @@ pub(crate) fn kept_folder(host: &MockHost, account: u64) -> FolderId {
     made(host, account, op)
 }
 
-fn shared(host: &MockHost, name: &str) -> FolderId {
+pub(crate) fn shared(host: &MockHost, name: &str) -> FolderId {
     let op = Op::CreateFolder {
         name: name.into(),
         description: String::new(),
@@ -126,12 +126,21 @@ pub(crate) fn file(
     send(host, account, Op::File { filings })
 }
 
-fn from_pages(host: &MockHost, op: Op) -> Result<(), Error> {
-    let env = MockHost::env(PROGRAM).from_program(PAGES, None);
+pub(crate) fn from_pages(host: &MockHost, op: Op) -> Result<(), Error> {
+    from(host, PAGES, op)
+}
+
+pub(crate) fn from(host: &MockHost, program: &str, op: Op) -> Result<(), Error> {
+    let env = MockHost::env(PROGRAM).from_program(program, None);
     host.attempt(|| Hierarchy::execute(&host.exec(env), op))
 }
 
-fn pages_made(host: &MockHost, address: &str, by: u64, parent: Parent) -> Result<(), Error> {
+pub(crate) fn pages_made(
+    host: &MockHost,
+    address: &str,
+    by: u64,
+    parent: Parent,
+) -> Result<(), Error> {
     let op = Op::RegisterMade {
         address: address.into(),
         by,
@@ -140,7 +149,7 @@ fn pages_made(host: &MockHost, address: &str, by: u64, parent: Parent) -> Result
     from_pages(host, op)
 }
 
-fn pages_ended(host: &MockHost, address: &str) -> Result<(), Error> {
+pub(crate) fn pages_ended(host: &MockHost, address: &str) -> Result<(), Error> {
     let addresses = vec![address.into()];
     from_pages(host, Op::End { addresses })
 }
@@ -166,11 +175,11 @@ fn level(parent: Parent) -> Query {
     Query::Level { parent, page }
 }
 
-fn top(host: &MockHost, account: u64) -> Vec<Child> {
+pub(crate) fn top(host: &MockHost, account: u64) -> Vec<Child> {
     held_by(host, account, Parent::Top)
 }
 
-fn held_by(host: &MockHost, account: u64, parent: Parent) -> Vec<Child> {
+pub(crate) fn held_by(host: &MockHost, account: u64, parent: Parent) -> Vec<Child> {
     match ask(host, account, level(parent)).unwrap() {
         Reply::Level(rows) => rows
             .items
@@ -192,7 +201,7 @@ pub(crate) fn filed(host: &MockHost, account: u64, address: &str) -> Option<Pare
     }
 }
 
-fn told(host: &MockHost) -> Vec<String> {
+pub(crate) fn told(host: &MockHost) -> Vec<String> {
     let pages = ProgramId::from(PAGES);
     host.take_emitted()
         .into_iter()

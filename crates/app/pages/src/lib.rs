@@ -106,6 +106,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Freeze { page, note, .. } => (format!("Freeze: {note}"), vec![page_field(page)]),
         Op::Seen { page, seq } => (format!("Read through edit {seq}"), vec![page_field(page)]),
         Op::RemovePage { page } => ("Remove a page".to_owned(), vec![page_field(page)]),
+        Op::BringBack { page } => (
+            "Bring back a removed page".to_owned(),
+            vec![page_field(page)],
+        ),
         Op::Handed { .. } => (
             "Let go of the notes conversations took".to_owned(),
             Vec::new(),

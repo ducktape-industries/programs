@@ -29,6 +29,11 @@ and the word index by place first).
   first, which is the order `Titles` lists them in; and how far the walk "pages newest first" has
   noted the pages an earlier build made. Until it has noted them all `Titles` reads `placed/`, in id
   order, so it leaves none out, and a cursor from then is refused `stale` once it has.
+- `removed/`, `removed-newest/` — each removal, by page: who removed it and at what height; and the
+  same by who may bring the page back, the one removed last first, which is the order `Removed`
+  lists them in, each with the time of its block (null for one removed before that was kept). Both
+  go as the page is brought back.
+- `alone/` — each removed page whose removal took that page alone.
 - `tree/`, `spot/` — which pages an earlier build kept under each page, by position, and each page's
   position: let go as each is told to the workspace (the walk "pages in the workspace"). No op writes them.
 - `shape/` — block shapes by hash, each written once and shared by every run and version.
@@ -304,7 +309,8 @@ this one.
   page's seq is refused.
 - `RemovePage { page }` — a `Shared` page's maker; a `Home(a)` page, only `a`. One they removed
   already stays removed and nothing is refused. It writes one
-  `removed` row and its `alone/` row (a removal that takes the page alone) and nothing else. A
+  `removed` row, that row's place in `removed-newest/` and its `alone/` row (a removal that takes the
+  page alone) and nothing else. A
   removal from before removals took their page alone also hid each page under it, by the `parent`
   those pages' rows were left with, which no answer names. As the workspace is told where a page
   sat (the walk "pages in the workspace"), its parent is let go and a page hidden so gets a
@@ -314,8 +320,8 @@ this one.
   refused, conversations is told to read the page's access again,
   which closes its conversation to posts, and the program filling the hierarchy role is told it
   ended, so it leaves the workspace; the entries filed under it are Ungrouped, or, under a page in a
-  Personal Workspace, take its place there and stay its owner's alone. There is no
-  restore, and nothing is erased: blocks, threads and history still read, by whoever read the page
+  Personal Workspace, take its place there and stay its owner's alone. `BringBack` undoes it,
+  and nothing is erased: blocks, threads and history still read, by whoever read the page
   as it was removed (a page kept in a Personal Workspace, its owner alone), and the chain keeps
   every write.
 - `CarryOn` — any account: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send
@@ -328,7 +334,20 @@ this one.
   `register`, task 1352): **set hierarchy before pages**, since an older one passes the parents over
   and they are gone. "who reads a kept page" has conversations read each kept page's access again
   (`Retell`), since a kept page's discussion first opened under a pages build that knew no Personal
-  Workspace stays open to anyone until then.
+  Workspace stays open to anyone until then. "removed pages by who may bring them back" notes in
+  `removed-newest/` what was removed before that row was kept; until it has, `Removed` leaves those out.
+  A row that stands it leaves as it is: nothing else keeps the time a page was removed at.
+- `BringBack { page }` — whoever `RemovePage` lets remove the page. It takes away what the removal
+  wrote, so the page is again all it was: blocks, history, versions, read cursors, comments and the
+  links to it, listed, found and edited as before. Whoever was told of the removal is told of the
+  return: conversations reads the page's access again, which opens its conversation, the live room
+  of a page everyone reads opens again, and the program filling the hierarchy role is told it stands
+  (its `bring_back`), which files it where it sat with the pages it held
+  (`crates/app/hierarchy/README.md`, Brought back). pages keeps no place of its own to go back to:
+  where a page sits is the workspace's alone. A page that stands stays as it is and nothing is
+  refused, so one brought back twice, or from two screens, comes back once. A page kept in someone's
+  Personal Workspace is no page at all to anyone else, in the refusal too. **Set hierarchy before
+  pages**: one that knows no `bring_back` refuses it, and the page then stays removed whole.
 - `Kept { rest }` — the program filling the hierarchy role alone. The page that `rest` names went
   into or came out of a Personal Workspace: pages retells conversations, which reads the page's
   access again.
@@ -383,10 +402,11 @@ workspace, or, with no program in the role to ask, read by the chain alone. page
 one boundary, `crates/app/pages/src/kept.rs`, which every op and query passes:
 
 - every op that writes a page (`Edit`, `Freeze`, `Seen`, `RemovePage`,
-  `WriteMarkdown`, and `CreatePage` under it) is refused to anyone else;
+  `WriteMarkdown`, and `CreatePage` under it) is refused to anyone else, and `BringBack` answers
+  them as it answers for a page nobody made;
 - every query naming a page is refused to any reader but its owner and the chain, read for the
   account its key acts or reads as (identity-contract `Reading`); every listing (`Placed`,
-  `PagesOf`, `Search`, `LinksFound`, `Behind`) leaves it out, and `LinkPreviews` answers no title
+  `PagesOf`, `Search`, `LinksFound`, `Behind`, `Removed`) leaves it out, and `LinkPreviews` answers no title
   for it;
 - `Discussable` answers its owner as its one reader and posting `Asked`, and `MayPost` answers its
   owner alone, so its conversation is the owner's alone; the workspace's `Kept` has pages retell
@@ -423,6 +443,10 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   still go on). `Page` answers null for a removed page.
 - `PagesOf { place, pages, list }` (the live pages given that stand in a place, in the order
   asked, each with its title; one removed, in another place or missing is left out).
+- `Removed { account, list }` (the removed pages the account may bring back, the one removed last
+  first, each with its title and the height and time it was removed at). Anyone may ask it of any account, so
+  an agent finds what a person deleted; a page removed in a Personal Workspace is told to its owner
+  alone, and neither the rows nor the cursor say that one was left out.
 - `Titles { place, list }` (the pages of a place, the one made last first, each by its number and
   title alone; of two made in one block the lower number first): what a reader keeping a place's
   pages follows, since no edit under a title moves it.
@@ -693,6 +717,15 @@ block is found to have carried the op or none can any more, and says which. Unti
 being deleted or frozen shows it is on its way, also when its reader comes back to it, and **New
 page** waits. A page made after its maker went elsewhere is not opened over what she reads.
 
+A page deleted leaves the screen, and a line over the list says so with **Undo delete**, which brings
+it back and opens it (`crates/app/pages-view/src/removed.rs`). The line stands until its reader opens
+a page or puts it away. **Deleted pages**, folded, comes after Shared and Mine and under what a search
+found, and only where there is one to bring back. A page brought back from there opens when that is
+asked, since several may be wanted. Where a page was open as it went, or a link opened Pages at it
+while it was gone, it stands again by itself once it is back; one asked for from the list only says
+there that it is gone. What was typed in a page as it went goes out once, looked for first as any edit
+whose end was not heard.
+
 A page asked for is read while the one on the screen stays whole. As it opens, all that was of the
 one before goes with it (`crates/app/pages-view/src/open_page.rs`): what was found, selected or
 half asked for, and its reads still on their way. Its unsent words alone are kept.
@@ -829,7 +862,8 @@ others: it goes back with the reason, or to the top of that workspace. It stands
 until the levels it left and joined are read again: under a page that is the place it was given, and
 at the top, which nobody orders by hand, the place its making gives it. An edit to a page's blocks
 leaves those answers as they were, to the byte, so nothing is sent or drawn for an edit of another
-page. On a network with no hierarchy every page is listed at the top. What was on the screen as a
+page. On a network with no hierarchy every page is listed at the top. After the places come the pages
+the reader may bring back (`Removed`), twenty at a time. What was on the screen as a
 page was asked for, the side or another page, stays there until that page is read; one opened by its
 address with nothing on the screen yet stands as shapes of a title and its lines, under its title
 where that is known.

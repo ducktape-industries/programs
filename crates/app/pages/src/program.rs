@@ -13,8 +13,8 @@ use crate::history::{
 };
 use crate::people::{prepare, presence, show_place};
 use crate::rules::{
-    Removal, blocks, create_page, edit, page, pages, pages_of, remove_page, reword, since, titles,
-    write_markdown,
+    Found, blocks, bring_back, create_page, edit, page, pages, pages_of, remove_page,
+    removed_pages, reword, since, titles, write_markdown,
 };
 use crate::search::search;
 use crate::seen::{behind, cursor, seen};
@@ -145,6 +145,7 @@ impl Program for Pages {
                 Reply::Alone(crate::kept::alone(ctx, &rest, account)?)
             }
             Query::Titles { place, list } => Reply::Titles(titles(ctx, &place, &list)?),
+            Query::Removed { account, list } => Reply::Removed(removed_pages(ctx, account, &list)?),
             Query::Presence { page, account } => {
                 let presence = presence(ctx, page, account)?;
                 Reply::Presence(presence.map(|presence| Open::of(&presence)))
@@ -176,11 +177,19 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::Freeze { page, note, marks } => freeze(ctx, page, note, marks),
         Op::Seen { page, seq } => seen(ctx, page, seq),
         Op::RemovePage { page } => {
-            if remove_page(ctx, page)? == Removal::Already {
+            if remove_page(ctx, page)? == Found::SoAlready {
                 return Ok(());
             }
             retell(ctx, page);
             crate::workspace::end(ctx, page);
+            crate::people::refresh(ctx, page)
+        }
+        Op::BringBack { page } => {
+            if bring_back(ctx, page)? == Found::SoAlready {
+                return Ok(());
+            }
+            retell(ctx, page);
+            crate::workspace::bring_back(ctx, page);
             crate::people::refresh(ctx, page)
         }
         Op::Handed { through } => handed(ctx, through),

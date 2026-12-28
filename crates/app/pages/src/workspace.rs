@@ -1,8 +1,9 @@
 //! What pages tells the program filling the hierarchy role, which alone keeps where a page sits: a
 //! page made is registered, filed under its parent for its maker in the same act, a removed page is
-//! ended, and the pages made before are registered a run at a time, each under the parent an
-//! earlier build kept for it here: in that build's tree, in its order, or in the page's row alone.
-//! What was told is let go in the same run, so a page taken out since is never put back.
+//! ended, one brought back is said to be back and nothing of where it goes, and the pages made
+//! before are registered a run at a time, each under the parent an earlier build kept for it here:
+//! in that build's tree, in its order, or in the page's row alone. What was told is let go in the
+//! same run, so a page taken out since is never put back.
 use ::program::{AccountNumber, Error, ExecCtx};
 use hierarchy_contract::{Op, Parent, Registration};
 use store::PageRequest;
@@ -54,6 +55,12 @@ pub(crate) fn register_made(
 pub(crate) fn end(ctx: &ExecCtx, page: PageId) {
     let addresses: Vec<String> = address(ctx, page).into_iter().collect();
     hierarchy_contract::tell_the_workspace(ctx, &Op::End { addresses });
+}
+
+pub(crate) fn bring_back(ctx: &ExecCtx, page: PageId) {
+    if let Some(address) = address(ctx, page) {
+        hierarchy_contract::tell_the_workspace(ctx, &Op::BringBack { address });
+    }
 }
 
 pub(crate) fn registers_all(ctx: &ExecCtx) {

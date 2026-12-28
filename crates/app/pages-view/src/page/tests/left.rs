@@ -199,7 +199,7 @@ impl Chain {
         host.handle::<Send>(move |op| Ok(chain.carry(by, op)));
     }
 
-    fn title(&self, page: PageId) -> String {
+    pub(super) fn title(&self, page: PageId) -> String {
         self.0.borrow()[&page].blocks[0].text.clone()
     }
 }

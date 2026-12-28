@@ -14,14 +14,15 @@ use crate::markdown::{self, Names, Node};
 use crate::reword::{self, Put};
 use crate::search::Indexed;
 use crate::state::{
-    ALONE, AUTHORS, BLOCKS, FEED, HIGHEST_BLOCK, LOG, Logged, NEWEST_FIRST_NOTED, ORDER, PAGES,
-    PLACED, PLACED_NEWEST_FIRST, REMOVED, Removed,
+    ALONE, AUTHORS, BLOCKS, FEED, HIGHEST_BLOCK, KEEPERS, LOG, Logged, NEWEST_FIRST_NOTED, ORDER,
+    PAGES, PLACED, PLACED_NEWEST_FIRST, REMOVED, REMOVED_NEWEST_FIRST, Removed,
 };
 use crate::text::{self, Misfit};
 use crate::written::Written;
 use crate::{
     BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Listed, Marked,
-    Page, PageBlock, PageId, Place, Rewording, Since, Splice, Style, TITLE, Titled, notes, order,
+    Page, PageBlock, PageId, Place, RemovedPage, Rewording, Since, Splice, Style, TITLE, Titled,
+    notes, order,
 };
 
 pub(crate) fn misfit(misfit: Misfit) -> Error {
@@ -69,7 +70,7 @@ pub(crate) fn let_parent_go(ctx: &ExecCtx, row: &Page) -> Result<(), Error> {
     }
     let hidden_by = removal_above(ctx, row)?;
     if let Some(removal) = hidden_by.filter(|_| !REMOVED.has(ctx, &row.id)) {
-        REMOVED.put(ctx, &row.id, &removal);
+        note_removed(ctx, row, &removal, None);
     }
     let alone = Page {
         parent: None,
@@ -138,8 +139,7 @@ pub(crate) fn create_page(
         return Err(taken(ctx, page)?);
     }
     if let Some(parent) = parent {
-        let above =
-            live(ctx, parent)?.ok_or_else(|| not_found(format!("there is no page {parent}")))?;
+        let above = live(ctx, parent)?.ok_or_else(|| no_page(parent))?;
         let same_place = above.place == place;
         if !same_place {
             return Err(invalid(format!(
@@ -192,30 +192,64 @@ pub(crate) fn note_newest_first_page(ctx: &ExecCtx, limit: u64) -> Result<bool, 
 
 pub(crate) fn editor(ctx: &ExecCtx, page: PageId) -> Result<(AccountNumber, Page), Error> {
     let sender = ctx.sender_account()?;
-    let row = live(ctx, page)?.ok_or_else(|| not_found(format!("there is no page {page}")))?;
+    let row = live(ctx, page)?.ok_or_else(|| no_page(page))?;
     may_edit(ctx, sender, &row.place)?;
     Ok((sender, row))
 }
 
-/// Whether a removal took the page now or found it removed.
+/// Whether a page stood as an op would leave it before the op came, or the op made it so.
 #[derive(PartialEq)]
-pub(crate) enum Removal {
-    Now,
-    Already,
+pub(crate) enum Found {
+    MadeSo,
+    SoAlready,
 }
 
-pub(crate) fn remove_page(ctx: &ExecCtx, page: PageId) -> Result<Removal, Error> {
-    let sender = ctx.sender_account()?;
-    let no_page = || not_found(format!("there is no page {page}"));
-    let row = PAGES.get(ctx, &page)?.ok_or_else(no_page)?;
-    let gone = removed(ctx, &row)?;
-    let keeper = match &row.place {
+pub(crate) fn no_page(page: PageId) -> Error {
+    not_found(format!("there is no page {page}"))
+}
+
+fn who_removes(row: &Page) -> AccountNumber {
+    match &row.place {
         Place::Shared => row.by,
         Place::Home(owner) => *owner,
-    };
+    }
+}
+
+fn newest_removed_first(row: &Page, removal: &Removed) -> (AccountNumber, u64, PageId) {
+    (who_removes(row), u64::MAX - removal.height, row.id)
+}
+
+fn note_removed(ctx: &ExecCtx, row: &Page, removal: &Removed, time: Option<u64>) {
+    REMOVED.put(ctx, &row.id, removal);
+    REMOVED_NEWEST_FIRST.put(ctx, &newest_removed_first(row, removal), &time);
+}
+
+pub(crate) fn note_removed_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let walked = REMOVED.batch(ctx, after.as_deref(), limit)?;
+    for (page, removal) in walked.rows {
+        let Some(row) = PAGES.get(ctx, &page)? else {
+            continue;
+        };
+        let is_noted = REMOVED_NEWEST_FIRST.has(ctx, &newest_removed_first(&row, &removal));
+        if !is_noted {
+            note_removed(ctx, &row, &removal, None);
+        }
+    }
+    Ok(walked.next)
+}
+
+pub(crate) fn remove_page(ctx: &ExecCtx, page: PageId) -> Result<Found, Error> {
+    let sender = ctx.sender_account()?;
+    let row = PAGES.get(ctx, &page)?.ok_or_else(|| no_page(page))?;
+    let gone = removed(ctx, &row)?;
+    let keeper = who_removes(&row);
     match (gone, keeper == sender) {
-        (true, true) => return Ok(Removal::Already),
-        (true, false) => return Err(no_page()),
+        (true, true) => return Ok(Found::SoAlready),
+        (true, false) => return Err(no_page(page)),
         (false, false) => {
             return Err(unauthorized(format!(
                 "only account {keeper} removes page {page}. {}",
@@ -224,10 +258,66 @@ pub(crate) fn remove_page(ctx: &ExecCtx, page: PageId) -> Result<Removal, Error>
         }
         (false, true) => {}
     }
-    let height = ctx.env().height;
-    REMOVED.put(ctx, &page, &Removed { by: sender, height });
+    let (height, time) = (ctx.env().height, ctx.env().time);
+    note_removed(ctx, &row, &Removed { by: sender, height }, Some(time));
     ALONE.insert(ctx, &page);
-    Ok(Removal::Now)
+    Ok(Found::MadeSo)
+}
+
+pub(crate) fn bring_back(ctx: &ExecCtx, page: PageId) -> Result<Found, Error> {
+    let sender = ctx.sender_account()?;
+    let row = PAGES.get(ctx, &page)?.ok_or_else(|| no_page(page))?;
+    let stands = !removed(ctx, &row)?;
+    if stands {
+        return Ok(Found::SoAlready);
+    }
+    let keeper = who_removes(&row);
+    if keeper != sender {
+        return Err(unauthorized(format!(
+            "only account {keeper} brings back page {page}, as it alone removes it. {}",
+            ctx.ask_account_to_sign(keeper, "this op")?
+        )));
+    }
+    let_parent_go(ctx, &row)?;
+    if let Some(removal) = REMOVED.get(ctx, &page)? {
+        REMOVED.remove(ctx, &page);
+        REMOVED_NEWEST_FIRST.remove(ctx, &newest_removed_first(&row, &removal));
+    }
+    ALONE.remove(ctx, &page);
+    Ok(Found::MadeSo)
+}
+
+pub(crate) fn removed_pages(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    list: &PageRequest,
+) -> Result<PageRows<RemovedPage>, Error> {
+    let of_the_account = REMOVED_NEWEST_FIRST.key(&account);
+    let listing = list.listing(ctx, of_the_account.clone())?;
+    let mut ahead = listing.scan_ahead(&of_the_account);
+    let mut told = Vec::new();
+    loop {
+        let rows = REMOVED_NEWEST_FIRST.scan(ctx, ahead.clone())?;
+        let last = rows.last().map(|(at, _)| REMOVED_NEWEST_FIRST.key(at));
+        let is_the_end = rows.len() as u64 <= listing.limit();
+        told.extend(KEEPERS.only_shown_rows(ctx, rows, |((_, _, page), _)| *page)?);
+        let is_a_full_page = told.len() as u64 > listing.limit();
+        match last {
+            Some(last) if !is_the_end & !is_a_full_page => ahead = ahead.after(last),
+            _ => break,
+        }
+    }
+    let rows = told.into_iter();
+    let page = listing.reply(rows.map(|(at, time)| (REMOVED_NEWEST_FIRST.key(&at), (at, time))));
+    let listed = page.try_map(|((_, newest_first, page), time)| {
+        Ok(RemovedPage {
+            page,
+            title: title_of(ctx, page)?,
+            height: u64::MAX - newest_first,
+            time,
+        })
+    })?;
+    Ok(listed.into())
 }
 
 pub(crate) fn edit(
@@ -975,9 +1065,7 @@ pub(crate) fn since(
     after: u64,
     limit: Option<u64>,
 ) -> Result<Since, Error> {
-    let row = PAGES
-        .get(ctx, &page)?
-        .ok_or_else(|| not_found(format!("there is no page {page}")))?;
+    let row = PAGES.get(ctx, &page)?.ok_or_else(|| no_page(page))?;
     if after >= row.seq {
         return Ok(Since::Events {
             events: Vec::new(),
@@ -1013,11 +1101,13 @@ pub(crate) fn listed_page(ctx: &QueryCtx, id: PageId) -> Result<Option<Listed>, 
     let Some(page) = standing(ctx, page)? else {
         return Ok(None);
     };
-    let title = BLOCKS
-        .get(ctx, &(id, TITLE))?
-        .map(|title| title.text)
-        .unwrap_or_default();
+    let title = title_of(ctx, id)?;
     Ok(Some(Listed { page, title }))
+}
+
+fn title_of(ctx: &QueryCtx, page: PageId) -> Result<String, Error> {
+    let title = BLOCKS.get(ctx, &(page, TITLE))?;
+    Ok(title.map(|title| title.text).unwrap_or_default())
 }
 
 pub(crate) fn pages(

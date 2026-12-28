@@ -1,6 +1,6 @@
 //! Each account's read cursor on a page, the page seq it has read through: moved only forward by
 //! its own account, and read back as the pages of a place with edits past it.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, invalid, not_found};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, invalid};
 use store::{PageRequest, PageResponse};
 
 use crate::state::{BLOCKS, PAGES, PLACED, SEEN};
@@ -10,7 +10,7 @@ pub(crate) fn seen(ctx: &ExecCtx, page: PageId, seq: u64) -> Result<(), Error> {
     let sender = ctx.sender_account()?;
     let row = PAGES
         .get(ctx, &page)?
-        .ok_or_else(|| not_found(format!("there is no page {page}")))?;
+        .ok_or_else(|| crate::rules::no_page(page))?;
     if seq > row.seq {
         return Err(invalid(format!(
             "page {page} is at seq {}, not yet {seq}",

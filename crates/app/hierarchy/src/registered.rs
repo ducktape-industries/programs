@@ -4,6 +4,7 @@
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
 
 use crate::address::{self, Address};
+use crate::brought_back::{carry_places, note_as_it_ends};
 use crate::keep::{begins_again, kept};
 use crate::levels;
 use crate::names::{NAMES, shown};
@@ -15,7 +16,7 @@ use crate::state::{
 };
 use crate::{Child, Filing, PageRequest, PageResponse, Parent, Registered, Registration, Spot};
 
-fn of_its_program(ctx: &ExecCtx, address: &str) -> Result<Address, Error> {
+pub(crate) fn of_its_program(ctx: &ExecCtx, address: &str) -> Result<Address, Error> {
     let read = address::read(address)?;
     let program = NAMES.now(ctx, &read.program)?;
     if !ctx.sent_by_program(&program)? {
@@ -91,6 +92,14 @@ fn write_registration(
     Ok(())
 }
 
+pub(crate) fn register_again(
+    ctx: &ExecCtx,
+    key: &(String, String),
+    address: &str,
+) -> Result<(), Error> {
+    write_registration(ctx, key, address, Vec::new())
+}
+
 pub(crate) fn register_made(
     ctx: &ExecCtx,
     address: String,
@@ -120,12 +129,13 @@ fn release_what_it_holds(ctx: &ExecCtx, address: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn end_one(ctx: &ExecCtx, address: &str) -> Result<(), Error> {
+fn end_one(ctx: &ExecCtx, address: &str, end: &str) -> Result<(), Error> {
     let key = address::read(address)?.key();
     let kept_for = kept(ctx, &Child::Entry(address.to_owned()))?;
     if let Some(owner) = kept_for {
         ENDED_KEPT.put(ctx, &key, &owner);
     }
+    note_as_it_ends(ctx, &key, address, end)?;
     forget(ctx, &key, address)?;
     take_out(ctx, address)?;
     release_what_it_holds(ctx, address)
@@ -144,7 +154,7 @@ fn end_at(ctx: &ExecCtx, at: &Address, ended: &str) -> Result<(), Error> {
     gone.sort();
     gone.dedup();
     for address in &gone {
-        end_one(ctx, address)?;
+        end_one(ctx, address, &at.rest)?;
     }
     Ok(())
 }
@@ -214,6 +224,7 @@ pub(crate) fn moved(ctx: &ExecCtx, moves: &[(String, String)]) -> Result<(), Err
         end_at(ctx, &now, to)?;
         move_entries(ctx, &was.program, &was.rest, &now.rest)?;
         move_registrations(ctx, &was.program, &was.rest, &now.rest)?;
+        carry_places(ctx, &was.program, &was.rest, &now.rest)?;
     }
     Ok(())
 }
@@ -279,7 +290,7 @@ pub(crate) fn sweep(ctx: &ExecCtx, program: &str, page: &PageRequest) -> Result<
         let gone = registration_over(ctx, &at)?.is_none();
         let in_a_deleted_folder = filed_under(ctx, &entry.address)?.is_none();
         match (gone, in_a_deleted_folder) {
-            (true, _) => end_one(ctx, &entry.address)?,
+            (true, _) => end_one(ctx, &entry.address, rest)?,
             (false, true) => take_out(ctx, &entry.address)?,
             (false, false) => {}
         }

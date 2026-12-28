@@ -3462,8 +3462,28 @@
               25,
               "Reword",
               "Op__Reword"
+            ],
+            [
+              26,
+              "BringBack",
+              "Op__BringBack"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__BringBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4501,6 +4521,25 @@
       }
     ],
     [
+      "PageRows<RemovedPage>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<RemovedPage>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<RunBlock>",
       {
         "struct": {
@@ -4909,6 +4948,11 @@
               41,
               "LinksFound",
               "Query__LinksFound"
+            ],
+            [
+              42,
+              "Removed",
+              "Query__Removed"
             ]
           ]
         }
@@ -5407,6 +5451,25 @@
       }
     ],
     [
+      "Query__Removed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__RunBlocks",
       {
         "struct": {
@@ -5731,6 +5794,33 @@
       }
     ],
     [
+      "RemovedPage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -5895,6 +5985,11 @@
               35,
               "LinksFound",
               "Reply__LinksFound"
+            ],
+            [
+              36,
+              "Removed",
+              "Reply__Removed"
             ]
           ]
         }
@@ -6159,6 +6254,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Open<Presence>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Removed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<RemovedPage>"
             ]
           }
         }
@@ -7104,6 +7211,10 @@
                 "()"
               ],
               [
+                "removed-newest/",
+                "Option<u64>"
+              ],
+              [
                 "blockrun/",
                 "u64"
               ],
@@ -7537,6 +7648,19 @@
       }
     ],
     [
+      "Vec<RemovedPage>",
+      {
+        "sequence": {
+          "elements": "RemovedPage",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Rewording>",
       {
         "sequence": {
@@ -7798,6 +7922,10 @@
               ],
               [
                 "pages newest first",
+                "()"
+              ],
+              [
+                "removed pages by who may bring them back",
                 "()"
               ]
             ]

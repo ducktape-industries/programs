@@ -95,6 +95,8 @@ pub const ON_BLOCK: Set<(PageId, BlockId, u64)> = Set::new("onblock/");
 pub const NOTES: Map<(PageId, u64, u64), Note> = Map::new("notes/");
 pub const REMOVED: Map<PageId, Removed> = Map::new("removed/");
 pub const ALONE: Set<PageId> = Set::new("alone/");
+pub const REMOVED_NEWEST_FIRST: Map<(AccountNumber, u64, PageId), Option<u64>> =
+    Map::new("removed-newest/");
 pub const BLOCK_RUNS: Map<(PageId, BlockId, u64), u64> = Map::new("blockrun/");
 pub const AUTHORS: Map<(PageId, BlockId, AccountNumber), Authored> = Map::new("author/");
 pub const FOLLOWERS: Set<(PageId, AccountNumber)> = Set::new("follower/");
@@ -142,6 +144,7 @@ pub const TABLES: &[::program::schema::Table] = &[
     NOTES.table(),
     REMOVED.table(),
     ALONE.table(),
+    REMOVED_NEWEST_FIRST.table(),
     BLOCK_RUNS.table(),
     AUTHORS.table(),
     FOLLOWERS.table(),

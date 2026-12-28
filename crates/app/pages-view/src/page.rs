@@ -9,6 +9,7 @@ use crate::doc::{Doc, Row};
 use crate::edit::{Landing, Target};
 use crate::focus::Focus;
 use crate::open_page::{Opening, Unopened};
+use crate::removed::{Became, Told};
 use crate::store;
 use crate::visited::Visit;
 use crate::{Pages, words};
@@ -73,6 +74,7 @@ impl Pages {
         let kept = self.me.map(|me| format!("reader/{me}/fences-settled"));
         self.fences.screens().keep_at(kept, cx);
         self.places.home = None;
+        self.removed = Default::default();
         self.reseat(cx);
         if let Some(opening) = begun_as_another {
             self.visit(opening.page, opening.landing, cx);
@@ -202,7 +204,7 @@ impl Pages {
         self.doc.is_none() & self.kept.is_some()
     }
 
-    fn wanted_page(&self) -> Option<PageId> {
+    pub(crate) fn wanted_page(&self) -> Option<PageId> {
         let opening = self.opening.as_ref().map(|opening| opening.page);
         opening.or(self.shown_page())
     }
@@ -238,8 +240,10 @@ impl Pages {
                     let doc = view.take_left(page).unwrap_or(read);
                     view.show(doc, landing, cx)
                 }
-                Ok(None) => view.does_not_open(Unopened::Gone),
-                Err(refusal) => view.does_not_open(Unopened::Refused(design::sentence(&refusal))),
+                Ok(None) => view.does_not_open(Unopened::Gone, cx),
+                Err(refusal) => {
+                    view.does_not_open(Unopened::Refused(design::sentence(&refusal)), cx)
+                }
             }
             cx.notify();
         });
@@ -253,14 +257,19 @@ impl Pages {
             page,
             landing,
             unopened: None,
+            returns: None,
             _read: read,
         });
     }
 
-    fn does_not_open(&mut self, why: Unopened) {
+    fn does_not_open(&mut self, why: Unopened, cx: &mut Context<Self>) {
         let stands_there = self.stands_unread();
         match self.opening.as_mut().filter(|_| stands_there) {
-            Some(opening) => opening.unopened = Some(why),
+            Some(opening) => {
+                let is_gone = matches!(why, Unopened::Gone);
+                opening.returns = is_gone.then(|| opens_once_back(opening.page, cx));
+                opening.unopened = Some(why);
+            }
             None => {
                 self.opening = None;
                 self.says_of_the_page(match why {
@@ -301,6 +310,7 @@ impl Pages {
             doc.stands_unfolded(as_left);
         }
         let is_just_made = self.just_made.take() == Some(doc.page.id);
+        self.removed.told = None;
         self.doc = Some(doc);
         self.stands(cx);
         self.open_page.is_just_made = is_just_made;
@@ -340,9 +350,10 @@ impl Pages {
     }
 
     pub(crate) fn remove_page(&mut self, cx: &mut Context<Self>) {
-        let Some(page) = self.shown_page().filter(|_| !self.is_removing()) else {
+        let Some(doc) = self.doc.as_ref().filter(|_| !self.is_removing()) else {
             return;
         };
+        let (page, title, by) = (doc.page.id, doc.called(), self.me);
         self.open_page.asks_to_remove = false;
         let host = cx.host();
         let removed = async move {
@@ -351,23 +362,27 @@ impl Pages {
         };
         let removal = cx.hear(removed, move |view, ended, cx| {
             view.removals.remove(&page);
-            view.note = match words::not_done(&ended) {
-                Some(why) => {
-                    view.hear_the_page_anew(page, cx);
-                    Some(why)
+            view.note = words::not_done(&ended);
+            match view.note.is_some() {
+                true => view.hear_the_page_anew(page, cx),
+                false => {
+                    view.lets_go_of(page, cx);
+                    let became = Became::Deleted;
+                    let told = Told {
+                        page,
+                        title,
+                        became,
+                    };
+                    view.removed.told = Some(told).filter(|_| view.me == by);
                 }
-                None => {
-                    view.removed(page, cx);
-                    Some(words::PAGE_DELETED.into())
-                }
-            };
+            }
             cx.notify();
         });
         self.removals.insert(page, removal);
         cx.notify();
     }
 
-    fn removed(&mut self, page: PageId, cx: &mut Context<Self>) {
+    fn lets_go_of(&mut self, page: PageId, cx: &mut Context<Self>) {
         let is_open = self.shown_page() == Some(page);
         self.forget(page);
         self.stand_pages(cx);
@@ -474,6 +489,14 @@ pub(crate) fn item_of(route: &str) -> String {
     target_of_route(route).map_or_else(String::new, |target| target.page().to_string())
 }
 
+fn opens_once_back(page: PageId, cx: &mut Context<Pages>) -> view::Standing {
+    cx.watch(pages_contract::ask::Page { page }, |view, row, cx| {
+        if matches!(row, Ok(Some(_))) {
+            view.open_again(cx);
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
@@ -501,6 +524,7 @@ mod tests {
     mod offer;
     mod opening;
     mod pictures;
+    mod removed;
     mod sub_page;
     mod ticks;
     mod tree_keys;

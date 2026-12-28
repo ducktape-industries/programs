@@ -1,6 +1,7 @@
-//! Pages under a pointer: with no page open, the search and the Shared and Mine trees; else the
-//! open page with its state and actions, and beside it its history or its discussion (`across.rs`,
-//! `blocks.rs`, `here.rs`, `contents.rs`, `history.rs`, `discussion.rs`, `phone.rs`, `tree.rs`).
+//! Pages under a pointer: with no page open, the search, the Shared and Mine trees and the pages
+//! deleted; else the open page with its state and actions, and beside it its history or its discussion
+//! (`across.rs`, `blocks.rs`, `here.rs`, `contents.rs`, `history.rs`, `discussion.rs`, `phone.rs`,
+//! `removed.rs`, `tree.rs`).
 use view::design::{self, SidePane, space};
 use view::prelude::*;
 use view::{Anchor, Div, Edges, Point, Stateful};
@@ -22,6 +23,7 @@ mod linking;
 mod offer;
 pub(crate) mod phone;
 mod reads;
+mod removed;
 mod tables;
 pub(crate) mod tree;
 pub(crate) mod unread;
@@ -208,7 +210,8 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             false,
             cx,
         ))
-        .child(place("pages-mine", &words::MINE, view.home(), true, cx));
+        .child(place("pages-mine", &words::MINE, view.home(), true, cx))
+        .children(removed::section(view, cx, k));
     div()
         .id("pages-nav")
         .flex_1()
@@ -492,7 +495,9 @@ fn my_place(shown: bool) -> (Words, &'static str) {
 }
 
 fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<Div> {
-    let note = view.said_last()?;
+    let Some(note) = view.said_last() else {
+        return removed::line(view, cx, k);
+    };
     let dismiss = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.dismisses_what_was_said();
         cx.notify();

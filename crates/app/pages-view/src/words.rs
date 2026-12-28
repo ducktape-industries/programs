@@ -152,13 +152,41 @@ pub(crate) const PAGE_ACTIONS: Words = Words::new("Page actions", "페이지 메
 pub(crate) const WIDE: Words = Words::new("Wide page", "페이지 넓게 보기");
 pub(crate) const DELETE_PAGE: Words = Words::new("Delete page", "페이지 지우기");
 pub(crate) const DELETE_ASK: Words = Words::new(
-    "Delete this page? The pages under it are not deleted.",
-    "이 페이지를 지울까요? 하위 페이지는 지워지지 않습니다.",
+    "Delete this page? You can bring it back later from Deleted pages. The pages under it are not deleted.",
+    "이 페이지를 지울까요? 지운 뒤에도 ‘지운 페이지’에서 되살릴 수 있습니다. 하위 페이지는 지워지지 않습니다.",
 );
 pub(crate) const SLIDE_TO_DELETE: Words = Words::new("Slide to delete", "밀어서 지우기");
 pub(crate) const DELETING: Words = Words::new("Deleting", "지우는 중");
 pub(crate) const CANCEL: Words = Words::new("Cancel", "취소");
-pub(crate) const PAGE_DELETED: Words = Words::new("The page was deleted", "페이지가 지워졌습니다");
+pub(crate) const DELETED_PAGES: Words = Words::new("Deleted pages", "지운 페이지");
+pub(crate) const BRING_BACK: Words = Words::new("Bring back", "되살리기");
+pub(crate) const OPEN: Words = Words::new("Open", "열기");
+
+pub(crate) fn page_deleted(title: &str) -> String {
+    says!(
+        format!("“{title}” was deleted"),
+        format!("‘{title}’ 페이지를 지웠습니다")
+    )
+}
+
+pub(crate) fn page_is_back(title: &str) -> String {
+    says!(
+        format!("“{title}” is back"),
+        format!("‘{title}’ 페이지를 되살렸습니다")
+    )
+}
+
+pub(crate) fn brings_back(title: &str) -> String {
+    says!(format!("Bring back {title}"), format!("{title} 되살리기"))
+}
+
+pub(crate) fn deleted_at(time: u64) -> String {
+    let (day, clock) = (design::day(time), design::clock(time));
+    says!(
+        format!("Deleted {day}, {clock}"),
+        format!("{day} {clock}에 지움")
+    )
+}
 
 pub(crate) fn kind(kind: &Kind) -> String {
     match kind {

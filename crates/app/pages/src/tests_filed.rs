@@ -1,6 +1,6 @@
 //! Pages over a `MockChain` beside the program that keeps where each page sits: a page made under
 //! one in its maker's Personal Workspace is that maker's alone from its first moment, and what no
-//! one may file there is not made.
+//! one may file there is not made. A page brought back is filed and read as it was before.
 use ::program::{BlobId, Error, MockChain, MockHost, Origin};
 use hierarchy::{Child, Filing, Hierarchy, Parent, Spot};
 
@@ -146,6 +146,90 @@ fn a_deleted_private_page_and_the_pages_under_it_stay_their_makers_alone() {
     all_stay_orthorys("while not learned");
     make(&chain, TECH, 30, None).unwrap();
     all_stay_orthorys("once learned");
+}
+
+fn filed_under(chain: &MockChain, page: PageId) -> Option<Parent> {
+    let asked = hierarchy::Query::Where {
+        addresses: vec![address(page)],
+    };
+    let answer = chain.query_as(signed(ORTHORY), hierarchy::PROGRAM, &asked);
+    match answer.unwrap() {
+        hierarchy::Reply::Where(filed) => filed[0].1.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn removed_as_told_to(chain: &MockChain, reader: u64) -> PageRows<RemovedPage> {
+    let asked = Query::Removed {
+        account: ORTHORY,
+        list: PageRequest::first(1),
+    };
+    match chain.query_as(signed(reader), PROGRAM, &asked).unwrap() {
+        Reply::Removed(removed) => removed,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_page_brought_back_is_filed_where_it_was_with_the_pages_it_held() {
+    let chain = chain();
+    make(&chain, ORTHORY, 7, None).unwrap();
+    make(&chain, ORTHORY, 9, Some(7)).unwrap();
+    make(&chain, TECH, 11, Some(9)).unwrap();
+    let under = |page| Some(Parent::Entry(address(page)));
+
+    let send = |op: Op| chain.submit(signed(ORTHORY), PROGRAM, &op).unwrap();
+    send(Op::RemovePage { page: 9 });
+    assert_eq!([9, 11].map(|page| filed_under(&chain, page)), [None, None]);
+    send(Op::BringBack { page: 9 });
+    let filed = [9, 11].map(|page| filed_under(&chain, page));
+    assert_eq!(filed, [under(7), under(9)]);
+    assert_eq!(discussed_by(&chain, 9), conversations::Readers::Anyone);
+}
+
+#[test]
+fn a_private_page_is_brought_back_by_its_maker_and_nobody_else_learns_it_was_there() {
+    let chain = chain();
+    make(&chain, ORTHORY, 7, None).unwrap();
+    keep_alone(&chain, ORTHORY, 7);
+    make(&chain, ORTHORY, 9, Some(7)).unwrap();
+    let before = filed_under(&chain, 7);
+    make(&chain, ORTHORY, 20, None).unwrap();
+    for page in [20, 9, 7] {
+        let remove = Op::RemovePage { page };
+        chain.submit(signed(ORTHORY), PROGRAM, &remove).unwrap();
+    }
+
+    let told = removed_as_told_to(&chain, TECH);
+    let pages: Vec<PageId> = told.items.iter().map(|removed| removed.page).collect();
+    assert_eq!((pages, told.next), (vec![20], None));
+    let own = removed_as_told_to(&chain, ORTHORY);
+    assert!(own.next.is_some(), "its maker is told of the others too");
+
+    let refusal = |page: PageId| {
+        let back = Op::BringBack { page };
+        let refused = chain.submit(signed(TECH), PROGRAM, &back).unwrap_err();
+        let said = refused.message.replace(&page.to_string(), "N");
+        (refused.code, said)
+    };
+    let never_made = 8;
+    assert_eq!(refusal(7), refusal(never_made));
+
+    for page in [9, 7] {
+        let back = Op::BringBack { page };
+        chain.submit(signed(ORTHORY), PROGRAM, &back).unwrap();
+        for private in [7, 9] {
+            assert!(
+                !reads(&chain, TECH, private),
+                "{private} once {page} is back"
+            );
+        }
+    }
+    assert!(reads(&chain, ORTHORY, 7));
+    assert_eq!(filed_under(&chain, 7), before);
+    assert_eq!(filed_under(&chain, 9), Some(Parent::Entry(address(7))));
+    let its_makers = conversations::Readers::Peers(vec![ORTHORY]);
+    assert_eq!(discussed_by(&chain, 7), its_makers);
 }
 
 #[test]

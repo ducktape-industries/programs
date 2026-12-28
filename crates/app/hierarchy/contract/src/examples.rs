@@ -76,6 +76,12 @@ pub(crate) fn unfile_kept() -> Op {
     }
 }
 
+pub(crate) fn bring_back() -> Op {
+    Op::BringBack {
+        address: "@ducktape-industries/pages/9".into(),
+    }
+}
+
 pub(crate) fn file_by_path() -> Op {
     Op::FileByPath {
         address: "@ducktape-industries/chat/general".into(),

@@ -178,6 +178,9 @@ impl<'a> Kept<'a> {
             Op::End { addresses } => Op::End {
                 addresses: self.addresses(addresses)?,
             },
+            Op::BringBack { address } => Op::BringBack {
+                address: self.address(address)?,
+            },
             Op::Sweep { program, page } => Op::Sweep {
                 program: self.program(program)?,
                 page,

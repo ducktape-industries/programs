@@ -4,6 +4,7 @@
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
+use crate::brought_back::bring_back;
 use crate::keep::{keep, kept_for};
 use crate::names::{Kept, NAMES, shown, shown_parent, shown_placed, shown_steps};
 use crate::registered::{
@@ -89,6 +90,7 @@ impl Program for Hierarchy {
                 parent,
             } => register_made(ctx, address, by, parent),
             Op::End { addresses } => end(ctx, &addresses),
+            Op::BringBack { address } => bring_back(ctx, &address),
             Op::RegistersAll => registers_all(ctx),
             Op::Sweep { program, page } => sweep(ctx, &program, &page),
             Op::Moved { moves } => moved(ctx, &moves),

@@ -111,8 +111,9 @@ fn may_cancel(cx: &TestAppContext) -> bool {
 }
 
 #[test]
-fn a_deletion_asks_only_whether_to_delete_the_page_and_what_it_leaves() {
-    let ask = "Delete this page? The pages under it are not deleted.";
+fn a_deletion_asks_whether_to_delete_the_page_and_says_how_it_comes_back_and_what_it_leaves() {
+    let ask = "Delete this page? You can bring it back later from Deleted pages. The pages under it are not deleted.";
+    assert!(ask.contains(words::DELETED_PAGES.said()));
     let (mut cx, _, _) = at_plans();
     assert!(!cx.has_text(ask) && !cx.heard().iter().any(|told| told == ask));
     cx.simulate_click("pages-remove");
@@ -147,12 +148,9 @@ fn a_deletion_in_doubt_waits_for_its_end_and_closes_the_page_only_if_it_was_dele
         }
         past_the_last_block(&mut cx, &heads);
         let (note, open) = shown(&mut cx, &pages);
-        assert_eq!(
-            note.as_deref() == Some(words::PAGE_DELETED.said()),
-            is_carried
-        );
+        let told = pages.read(|view| view.removed.told.is_some());
+        assert_eq!((told, note.is_some()), (is_carried, !is_carried));
         assert_eq!(open, (!is_carried).then_some(PLANS));
-        assert!(note.is_some(), "how it ended is said");
         assert!(cx.find("pages-remove-confirm").is_none());
     }
 }

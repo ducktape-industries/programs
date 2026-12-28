@@ -113,6 +113,7 @@ harness: places finished passes stopped at let go
 harness: tool lists kept whole let go
 hierarchy: folders and entries in one order
 hierarchy: arrivals let go
+hierarchy: kept folders by owner
 identity: accounts by name, runner and sort
 identity: accounts by every part of their name
 identity: pictures held
@@ -137,6 +138,7 @@ pages: who reads a kept page
 pages: pages in the workspace
 pages: comments handed to conversations
 pages: pages newest first
+pages: removed pages by who may bring them back
 rank: offers into the pool
 release: codes by channel
 release: what each channel brings

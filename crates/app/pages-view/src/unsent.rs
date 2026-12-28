@@ -73,6 +73,12 @@ struct Asked {
     judges: bool,
 }
 
+/// The row of a page held, on the node, and whether it last said that the page is gone.
+pub(crate) struct PageRow {
+    is_gone: bool,
+    _row: view::Standing,
+}
+
 /// Whose page it is: the account that writes in it, and the page.
 pub(crate) type Key = (Option<u64>, PageId);
 
@@ -746,6 +752,10 @@ impl Pages {
                     Err(refusal) => cx.log_refused("the page", &refusal),
                 },
             );
+            let row = PageRow {
+                is_gone: false,
+                _row: row,
+            };
             self.page_rows.insert(page, row);
         }
     }
@@ -756,11 +766,31 @@ impl Pages {
     }
 
     fn page_told(&mut self, page: PageId, seq: Option<u64>, cx: &mut Context<Self>) {
+        let Some(row) = self.page_rows.get_mut(&page) else {
+            return;
+        };
+        let was_gone = std::mem::replace(&mut row.is_gone, seq.is_none());
         for key in self.held_keys().into_iter().filter(|key| key.1 == page) {
-            match seq {
-                Some(seq) => self.page_moved(key, seq, cx),
-                None => self.page_lost(key, Saving::Lost(Loss::PageGone), cx),
+            let Some(seq) = seq else {
+                self.page_lost(key, Saving::Lost(Loss::PageGone), cx);
+                continue;
+            };
+            if was_gone {
+                self.page_is_back(key, cx);
             }
+            self.page_moved(key, seq, cx);
+        }
+    }
+
+    /// Nothing says of a page brought back that it is gone, and what was typed in it goes out.
+    fn page_is_back(&mut self, key: Key, cx: &mut Context<Self>) {
+        cx.notify();
+        if self.is_open(key) {
+            self.open_page.said = None;
+        }
+        let waits = (self.held(key)).is_some_and(|doc| doc.saving.why_not().is_some());
+        if waits {
+            self.save_page(key, cx);
         }
     }
 
@@ -788,8 +818,11 @@ impl Pages {
         let Some(doc) = self.held(key) else { return };
         cx.notify();
         let is_unsent = doc.saving != Saving::Saved;
-        if is_unsent {
-            doc.refused(why.clone());
+        let is_on_its_way = doc.sync.flight.is_some();
+        match (is_unsent, is_on_its_way) {
+            (true, true) => doc.unheard(why.clone()),
+            (true, false) => doc.refused(why.clone()),
+            (false, _) => {}
         }
         match is_open {
             true => self.says_of_the_page(why.said().to_owned()),

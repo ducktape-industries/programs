@@ -183,7 +183,8 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             &k.ladder,
             &theme,
         ))
-        .child(mine);
+        .child(mine)
+        .children(super::removed::section(view, cx, k));
     page.children(super::note(view, cx, k))
         .child(design::carried_within(view, list, cx).flex_1())
         .child(design::carried_said(view, cx))

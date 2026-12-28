@@ -20,7 +20,7 @@ fn env(account: u64, height: u64) -> Env {
     }
 }
 
-fn among_accounts() -> MockHost {
+pub(crate) fn among_accounts() -> MockHost {
     let host = MockHost::default();
     let accounts = [
         (ADA, "Ada", Whose::User),

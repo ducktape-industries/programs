@@ -5,7 +5,8 @@ use moves::Move;
 
 use crate::Op;
 use crate::levels::into_one_order_page;
-use crate::state::LEVELS;
+use crate::rules::note_kept_by_page;
+use crate::state::{ENDED, KEPT_BY, LEVELS, TAKEN, TAKEN_FROM};
 
 const ARRIVALS: &[&str] = &["a/", "arrived", "r/"];
 
@@ -18,6 +19,16 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, ARRIVALS, after, 200))
     })
     .out_of(ARRIVALS),
+    Move::new("kept folders by owner", |ctx, after| {
+        note_kept_by_page(ctx, moves::row(after), 100)
+    })
+    .into(&[KEPT_BY.table()])
+    .clearing(&[
+        KEPT_BY.table(),
+        ENDED.table(),
+        TAKEN.table(),
+        TAKEN_FROM.table(),
+    ]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

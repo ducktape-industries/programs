@@ -15,6 +15,17 @@ pub(crate) fn remove_page() -> Op {
     Op::RemovePage { page: 7 }
 }
 
+pub(crate) fn bring_back() -> Op {
+    Op::BringBack { page: 7 }
+}
+
+pub(crate) fn removed() -> Query {
+    Query::Removed {
+        account: 21,
+        list: PageRequest::first(20),
+    }
+}
+
 pub(crate) fn edit() -> Op {
     Op::Edit {
         page: 7,

@@ -34,6 +34,7 @@ mod places;
 mod pointer;
 mod present;
 mod records;
+mod removed;
 mod replay;
 mod rows;
 mod search;
@@ -127,7 +128,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) places: places::Places,
     #[serde(skip)]
-    pub(crate) page_rows: BTreeMap<pages_contract::PageId, view::Standing>,
+    pub(crate) page_rows: BTreeMap<pages_contract::PageId, unsent::PageRow>,
     #[serde(skip)]
     pub(crate) search: TextField,
     #[serde(skip)]
@@ -155,6 +156,8 @@ pub struct Pages {
     pub(crate) freezes: BTreeMap<pages_contract::PageId, history::Freezing>,
     #[serde(skip)]
     pub(crate) removals: BTreeMap<pages_contract::PageId, Task<()>>,
+    #[serde(skip)]
+    pub(crate) removed: removed::Removed,
     #[serde(skip)]
     pub(crate) jobs_sent: BTreeMap<pages_contract::PageId, &'static str>,
     #[serde(skip)]
@@ -247,6 +250,7 @@ impl Default for Pages {
             just_made: None,
             freezes: BTreeMap::new(),
             removals: BTreeMap::new(),
+            removed: Default::default(),
             jobs_sent: BTreeMap::new(),
             stored: Default::default(),
             is_on_screen: false,

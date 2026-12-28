@@ -215,6 +215,8 @@ mod op {
         FileKept { filings: Vec<Filing> },
         #[tool_op(ends = at_once, description = "Take resources out of what each is filed under, as unfile does, but never out of a kept folder (a Personal Workspace): one within the sender's goes last to the top of that folder, with what is filed under it, and nothing is shown to others. One already at its top, or not filed, writes nothing. Any account of this network; one of a linked network is refused.", example = crate::examples::unfile_kept)]
         UnfileKept { addresses: Vec<String> },
+        #[tool_op(ends = at_once, description = "Undo the end of a resource of the sending program's own, as it brings the resource back: the address is registered for everyone again, or stays the account's alone whose kept folder (Personal Workspace) it ended in, and it goes back where it sat, in its place there, with every address under its path that was filed and ended with it; one that ended by itself before stays ended. The entries end took from under it go back under it in their order, but for one somebody filed since, which stays there. Where what it sat under is gone, or is read by others than it was, it is Ungrouped, or for one kept goes last into that account's own Personal Workspace, made anew where the account has none, so nobody else ever reads it. What it sat under coming back later takes it back too, until somebody files it. One that is registered already stays as it is. For a resource registered for its members alone, which sits nowhere, send register instead. Only the program address names.", example = crate::examples::bring_back)]
+        BringBack { address: String },
     }
 }
 
@@ -311,7 +313,8 @@ fn op_variants_only_append() {
             "RegisterMade",
             "CarryOn",
             "FileKept",
-            "UnfileKept"
+            "UnfileKept",
+            "BringBack"
         ]
     );
 }

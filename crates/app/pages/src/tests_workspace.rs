@@ -133,7 +133,7 @@ fn walk(host: &MockHost, after: Option<Vec<u8>>) -> Option<Vec<u8>> {
 }
 
 #[test]
-fn a_made_page_is_registered_for_everyone_and_a_removed_page_ended() {
+fn a_made_page_is_registered_for_everyone_and_a_removed_page_ended_until_it_is_back() {
     let host = host();
     send(&host, make(7)).unwrap();
     assert_eq!(told(&host), [registered(&["@ducktape-industries/pages/7"])]);
@@ -142,6 +142,11 @@ fn a_made_page_is_registered_for_everyone_and_a_removed_page_ended() {
         addresses: vec!["@ducktape-industries/pages/7".into()],
     };
     assert_eq!(told(&host), [ended]);
+    send(&host, Op::BringBack { page: 7 }).unwrap();
+    let back = hierarchy::Op::BringBack {
+        address: "@ducktape-industries/pages/7".into(),
+    };
+    assert_eq!(told(&host), [back], "back, and nothing of where it goes");
 }
 
 #[test]

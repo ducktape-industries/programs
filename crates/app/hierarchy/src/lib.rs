@@ -2,6 +2,7 @@
 //! account of the network shares, of folders and of entries (resources by address), each under the
 //! top, a folder or another entry, in its place among its siblings (README.md).
 mod address;
+mod brought_back;
 mod keep;
 mod levels;
 mod names;
@@ -12,6 +13,8 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_brought_back;
 #[cfg(test)]
 mod tests_kept;
 #[cfg(test)]
@@ -89,6 +92,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::End { addresses } => (
             "End resources in the workspace".to_owned(),
             vec![field("resources", Value::count(addresses.len() as u64))],
+        ),
+        Op::BringBack { address } => (
+            "Bring a resource back into the workspace".to_owned(),
+            vec![field("resource", Value::text(address.clone()))],
         ),
         Op::RegistersAll => (
             "Say every resource of this program is registered in the workspace".to_owned(),

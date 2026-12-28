@@ -106,11 +106,13 @@ impl Pages {
     }
 }
 
-/// A page asked for: still being read, or why it is not here.
+/// A page asked for: still being read, or why it is not here, until it is.
 pub(crate) struct Opening {
     pub(crate) page: pages_contract::PageId,
     pub(crate) landing: Option<Landing>,
     pub(crate) unopened: Option<Unopened>,
+    /// Hears a page that is gone come back.
+    pub(crate) returns: Option<view::Standing>,
     pub(crate) _read: Task<()>,
 }
 

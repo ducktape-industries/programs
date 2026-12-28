@@ -96,6 +96,8 @@ Every op but `keep` is for any account of this network, and within a kept folder
   address and every address under its path stop being registered and are taken out, and the
   entries filed right under them are Ungrouped, keeping what sits under those. One within a kept
   folder is gone and still its owner's alone (Kept folders, below).
+- `bring_back {address}`: undoes an `end`, sent by the program the address names as it brings the
+  resource back (Brought back, below).
 - `moved {moves}`: each `(from, to)`, both naming the sending program and sent by it alone, as it
   moves a resource. Whatever was at `to` and under its path is ended first, as `end` ends it; then
   `from` and every address under its path take the new path, keeping where each is filed, its
@@ -115,6 +117,41 @@ A `spot` is `first`, `last`, `after` a sibling or `before` one, a folder or an e
 the same parent; a sibling that sits under another parent now, or nowhere, is refused as stale
 (`program::stale`), since where the sender saw it is no longer there. `last` is after everything
 there, so a new folder made last goes after the entries already there.
+
+## Brought back
+
+An `end` takes a resource out of the hierarchy, and `bring_back` undoes that `end` whole. Where a
+resource sits is this program's fact alone, so it is this program that remembers where one it ended
+sat, and its program says only that it is back.
+
+- Each `end` writes down the place it takes an entry from: that of each address it ends, and of each
+  entry right under one. An entry thus has the places ends took it from, first to last (`c/`, and
+  `b/` by what held it). A person or a program that files the entry anew lets them all go: a place
+  somebody chose since is never undone.
+- An address goes back to the first of its places that stands, at its old position, or right after
+  whoever has taken that position. That lets go of this place and the ones after it; the places
+  before it stay, so an entry whose page was deleted first and is still gone waits for that one.
+- `bring_back` registers the address again and puts it back so, and with it every address under its
+  path the same `end` took (`d/` names the end each went with), never one that ended by itself. Then
+  each of them takes back, in their order, the entries that still have a place under it.
+- **It is read by whoever read it before.** A place counts only while what it is under stands and is
+  kept for the same account as the resource, or for no one if the resource was everyone's; an entry
+  that would end up under itself does not go back either. Otherwise the resource is Ungrouped, as
+  what a deleted folder held is, and one that ended in a kept folder goes last into its owner's own
+  Personal Workspace, the one made first (`y/`), or a new one. So a private resource is never read by
+  anyone else, and a shared one never disappears into someone's Personal Workspace.
+- **The order does not matter.** Of several that ended, one under another, each takes back what sat
+  right under it, and with the last of them the same tree stands as before, whichever came back
+  first. While one is still ended, what it held stays where it moved up to, or goes back to where a
+  later `end` took it from.
+- What ended under a build that wrote no place down is Ungrouped, or in its owner's Personal
+  Workspace. A network that ran such a build again meanwhile has every place written before let go
+  (the walk "kept folders by owner"), since that build could not let go of the ones people changed.
+- `moved` carries the places as it carries the entries: one waiting to go back that is itself moved
+  goes back under its new path, and one whose place is under what moved goes back under that. What
+  had ended under the old path did not move, nor did the places under it.
+- An address the workspace held nothing of, neither registered nor filed nor holding an entry, leaves
+  no row as it ends: files ends every path it removes.
 
 ## Two at once
 
@@ -164,8 +201,8 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
 - **Ended.** A resource its program ends is gone; no one shared it. **So `kept` goes on answering
   the account it was kept for**, and its program, which may still hold what was written there, shows
   that to no one else. What it held takes its place, in its order and still its owner's alone.
-  Deleting a private page therefore shows no one anything. Only its program registering or moving a
-  resource to that address again ends this.
+  Deleting a private page therefore shows no one anything, and neither does bringing it back. Only
+  its program registering or moving another resource to that address ends this.
 - **One boundary.** `hierarchy::keeping` (`contract/src/keeping.rs`) is the boundary every program
   whose resources go in uses: it keeps each kept resource's one reader in that program's own table
   (`keeper/`, a `Keepers` the program names in its state and declares in `TABLES`), decides whether
@@ -248,5 +285,6 @@ with a level's folders apart from its entries (holder, 0 for a folder or 1 for a
 child), `n/` folders by parent and name, `g/` registrations by program and rest of path, `registered`
 the last registration number, `u/` Ungrouped by program and rest of path, `p/` each member's
 resources by account and newest number, `s/` the programs that register every resource, `k/` each kept folder's owner by folder number, `h/` each program's keep hooks by its id,
-`x/` whom each resource that ended in a kept folder is still kept for, by program and rest of path,
+`y/` each account's kept folders, `x/` whom each resource that ended in a kept folder is still kept for, by program and rest of path,
+`d/` which end each ended address went with (the rest of the path that end named) and `c/` the places ends took each entry from, first to last, both by program and rest of path, `b/` those places by what held them (holder, position, child),
 and `program-name/` which id each renamed program is kept under and runs as.

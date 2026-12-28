@@ -208,6 +208,7 @@ impl Pages {
             );
             self.places.home = Some(mine);
         }
+        self.settle_removed(cx);
         let open = self.open_pages();
         self.places.under.retain(|page, _| open.contains(page));
         self.moves_read();
