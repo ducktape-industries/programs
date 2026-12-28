@@ -1,8 +1,7 @@
 //! The newest core this network can take: one a followed network sent, with whether its files are here
 //! yet, else the one the connected node offers (README).
 use release_contract::{Newest as Sent, State, What};
-use valset_contract::protocol::Activation;
-use view::methods::catalog::{CoreBinary, CoreOffer, CorePlatform};
+use valset_contract::protocol::{Activation, Binary, Platform};
 use view::prelude::*;
 
 use super::standing::{self, Newest};
@@ -51,13 +50,13 @@ fn files(state: &State) -> Option<Files> {
     })
 }
 
-fn platforms(sent: &[release_contract::Platform]) -> Vec<CorePlatform> {
-    let binary = |code: &release_contract::Code| CoreBinary {
-        blob: schedule_view::code_id(&code.blob),
+fn platforms(sent: &[release_contract::Platform]) -> Vec<Platform> {
+    let binary = |code: &release_contract::Code| Binary {
+        blob: code.blob,
         len: code.len,
     };
     sent.iter()
-        .map(|platform| CorePlatform {
+        .map(|platform| Platform {
             name: platform.name.clone(),
             node: binary(&platform.node),
             halo: binary(&platform.halo),
@@ -73,7 +72,7 @@ pub struct Cores {
 
 struct SentCore {
     protocol: u64,
-    platforms: Vec<CorePlatform>,
+    platforms: Vec<Platform>,
     /// None once a vote took it up.
     arrival: Option<Arrival>,
 }
@@ -92,16 +91,14 @@ impl Cores {
     }
 }
 
-fn in_place_of(here: Newest, platforms: Vec<CorePlatform>) -> Newest {
-    let is_the_nodes_own = here.offer.platforms == platforms;
+fn in_place_of(here: Newest, platforms: Vec<Platform>) -> Newest {
+    let is_the_nodes_own = here.platforms == platforms;
     Newest {
-        offer: CoreOffer {
-            commit: None,
-            platforms,
-            ..here.offer
-        },
+        commit: None,
+        platforms,
         source: here.source.filter(|_| is_the_nodes_own),
         unread: None,
+        ..here
     }
 }
 

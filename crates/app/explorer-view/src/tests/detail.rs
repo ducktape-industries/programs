@@ -27,7 +27,7 @@ fn a_program_row_opens_its_page() {
     for (capability, allows) in [
         (
             "chain",
-            "reads the chain: blocks, transactions and the node's status",
+            "reads the chain: blocks, transactions and what the node tells its readers about itself",
         ),
         ("op", "sends operations to the chain in your name"),
         ("clipboard", "reads and writes the clipboard"),

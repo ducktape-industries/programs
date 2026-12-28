@@ -1,8 +1,8 @@
 //! This node's pane: its disk, blob store, program state and growth, the Storage they split
 //! into with program state by namespace, and its Network as peers and lanes. Each block is a part.
+use node_wire::traffic::{HaloCounts, Page};
 use view::design::Ladder;
 use view::methods::refusal::UNKNOWN_REQUEST;
-use view::methods::traffic::{HaloCounts, Page};
 use view::prelude::*;
 use view::{Div, Stateful};
 

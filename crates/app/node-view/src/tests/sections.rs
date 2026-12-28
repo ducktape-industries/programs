@@ -1,9 +1,9 @@
 //! This node's Storage and Network, each paged on its own cursor, growth kept to this session's
 //! observations, and every member's path and payload, whatever page the table shows.
 use super::*;
+use node_wire::{storage, traffic};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use view::methods::{storage, traffic};
 
 fn lane(name: &str, peer: &[u8]) -> traffic::HaloKey {
     traffic::HaloKey {
@@ -23,9 +23,9 @@ fn received(key: traffic::HaloKey, bytes_received: u64) -> traffic::HaloRow {
     }
 }
 
-fn reached(key: &[u8], signed: u64, paths: Vec<traffic::PeerPath>) -> traffic::PeerObservation {
-    traffic::PeerObservation {
-        status: Peer {
+fn reached(key: &[u8], signed: u64, paths: Vec<traffic::PeerPath>) -> traffic::Peer {
+    traffic::Peer {
+        status: PeerStatus {
             key: key.to_vec(),
             signed: Some(signed),
         },
@@ -120,7 +120,7 @@ pub(super) fn serve_storage(cx: &TestAppContext, refused_counts: u64, first_read
     let reads = Arc::new(AtomicU64::new(first_read));
     let refusals = Arc::new(AtomicU64::new(refused_counts));
     cx.host()
-        .handle::<ChainStorage>(move |ask: storage::StorageAsk| {
+        .handle::<Tells<tells::Storage>>(move |ask: storage::Ask| {
             let counted = ask.namespace_limit > 0;
             let refused = counted
                 && refusals
@@ -133,7 +133,7 @@ pub(super) fn serve_storage(cx: &TestAppContext, refused_counts: u64, first_read
             }
             let read = reads.fetch_add(1, Ordering::SeqCst);
             let free = 20 * GIB - read * GIB;
-            Ok(storage::StoragePage {
+            Ok(storage::Page {
                 node_key: THIS.to_vec(),
                 observed_at_ms: 1_000_000 + read * 60_000,
                 tip_height: 4200 + read,
@@ -175,7 +175,7 @@ fn opened_over(
 ) -> (TestAppContext, StreamSender<ChainHeads>) {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    cx.host().handle::<ChainTraffic>(traffic);
+    cx.host().handle::<Tells<tells::Traffic>>(traffic);
     serve_storage(&cx, refused_counts, 0);
     let heads = cx.host().stream::<ChainHeads>();
     respond(&mut cx);
@@ -184,15 +184,15 @@ fn opened_over(
     (cx, heads)
 }
 
-fn counted() -> storage::StorageAsk {
-    storage::StorageAsk {
+fn counted() -> storage::Ask {
+    storage::Ask {
         namespace_after: None,
         namespace_limit: crate::storage::ROWS,
     }
 }
 
 fn asked_by_the_table(cx: &TestAppContext) -> Vec<traffic::Ask> {
-    let mut asked = cx.host().requests::<ChainTraffic>();
+    let mut asked = cx.host().requests::<Tells<tells::Traffic>>();
     asked.retain(|ask| ask.halo_limit == crate::traffic::ROWS);
     asked
 }
@@ -267,7 +267,10 @@ fn a_member_off_the_tables_page_keeps_its_path_and_its_payload() {
 #[test]
 fn storage_counts_state_on_open_and_observes_physical_figures_at_heads() {
     let (mut cx, heads) = opened(0);
-    assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted()]);
+    assert_eq!(
+        cx.host().requests::<Tells<tells::Storage>>(),
+        vec![counted()]
+    );
     assert!(texts_of(&cx, "nodes-row-0").contains(&"80%".to_owned()));
     click(&mut cx, "nodes-row-0");
     assert!(cx.has_text("80.0 GiB of 100.0 GiB"));
@@ -279,16 +282,16 @@ fn storage_counts_state_on_open_and_observes_physical_figures_at_heads() {
     heads.send(head());
     cx.run_until_parked();
     assert_eq!(
-        cx.host().requests::<ChainStorage>().last(),
-        Some(&storage::StorageAsk::default())
+        cx.host().requests::<Tells<tells::Storage>>().last(),
+        Some(&storage::Ask::default())
     );
     assert!(cx.has_text("+1.0 GiB"), "{:?}", cx.texts());
     assert!(!shows(&cx, "at that rate"), "{:?}", cx.texts());
     assert!(cx.find("nodes-storage-namespace-0").is_some());
     click(&mut cx, "nodes-storage-next");
     assert_eq!(
-        cx.host().requests::<ChainStorage>().last(),
-        Some(&storage::StorageAsk {
+        cx.host().requests::<Tells<tells::Storage>>().last(),
+        Some(&storage::Ask {
             namespace_after: Some("chat".into()),
             namespace_limit: crate::storage::ROWS,
         })
@@ -298,15 +301,24 @@ fn storage_counts_state_on_open_and_observes_physical_figures_at_heads() {
 #[test]
 fn a_failed_count_is_asked_again_at_each_next_head_and_never_in_a_loop() {
     let (mut cx, heads) = opened(2);
-    assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted()]);
+    assert_eq!(
+        cx.host().requests::<Tells<tells::Storage>>(),
+        vec![counted()]
+    );
     heads.send(head());
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted(); 2]);
+    assert_eq!(
+        cx.host().requests::<Tells<tells::Storage>>(),
+        vec![counted(); 2]
+    );
     click(&mut cx, "nodes-row-0");
     assert!(cx.find("nodes-storage-namespace-0").is_none());
     heads.send(head());
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted(); 3]);
+    assert_eq!(
+        cx.host().requests::<Tells<tells::Storage>>(),
+        vec![counted(); 3]
+    );
     assert!(cx.find("nodes-storage-namespace-0").is_some());
 }
 
@@ -315,15 +327,15 @@ fn counting_state_again_is_seen_to_go_on_and_says_when_it_was_counted() {
     let (mut cx, _) = opened(0);
     click(&mut cx, "nodes-row-0");
     assert!(shows(&cx, "at block 4,200."));
-    cx.host().never::<ChainStorage>();
+    cx.host().never::<Tells<tells::Storage>>();
     click(&mut cx, "nodes-storage-refresh");
     assert_eq!(
-        cx.host().requests::<ChainStorage>().last(),
+        cx.host().requests::<Tells<tells::Storage>>().last(),
         Some(&counted())
     );
     assert!(cx.interactivity("nodes-storage-refresh").aria.busy);
     serve_storage(&cx, 0, 5);
-    cx.host().answer_held::<ChainStorage>();
+    cx.host().answer_held::<Tells<tells::Storage>>();
     cx.run_until_parked();
     assert!(!cx.interactivity("nodes-storage-refresh").aria.busy);
     assert!(shows(&cx, "at block 4,205."));

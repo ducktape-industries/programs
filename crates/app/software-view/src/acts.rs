@@ -1,12 +1,12 @@
 //! What a press on the page does: starts a vote, or sends what the reader may do by themselves, and
 //! how that went (README).
 use hosting_view::Press;
+use node_wire::CORE_KIND;
 use programs_contract::PROGRAM as PROGRAMS;
 use updating::{Update, motion_of};
 use valset_contract::Part;
 use view::bulk;
 use view::host::needs_press;
-use view::methods::catalog::CORE;
 use view::methods::{
     BlobBody, BulkStep, Bulked, NamedSubmit, NewBlob, PutBlobs, Submit, Submitted,
 };
@@ -499,7 +499,7 @@ impl Software {
             return;
         };
         let file = NewBlob {
-            kind: CORE.to_owned(),
+            kind: CORE_KIND.to_owned(),
             body: BlobBody::Offered {
                 blob: blob.clone(),
                 len: 0,

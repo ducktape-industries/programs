@@ -1,7 +1,7 @@
 //! Current node-local traffic observations, with explicit lifetimes and independent cursors.
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use super::Peer as PeerStatus;
+use super::node::Peer as PeerStatus;
 use serde::{Deserialize, Serialize};
 
 #[derive(

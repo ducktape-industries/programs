@@ -2,7 +2,7 @@
 //! a name said its owner runs them without one, and one that renamed them has programs say so (README).
 use std::collections::{BTreeMap, BTreeSet};
 
-use view::methods::catalog::Offered;
+use schedule_view::Offered;
 use view::prelude::*;
 
 use crate::pack::Runs;

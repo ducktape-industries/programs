@@ -1,4 +1,4 @@
-use view_wire::methods::{self, traffic::*};
+use view_wire::methods::former::{node, traffic::*};
 
 fn counts<T: borsh::BorshDeserialize>(fields: u64) -> T {
     let bytes: Vec<_> = (1..=fields).flat_map(u64::to_le_bytes).collect();
@@ -40,7 +40,7 @@ pub(super) fn page(detailed: bool) -> Page {
             total: 4,
             rows: vec![
                 PeerObservation {
-                    status: methods::Peer {
+                    status: node::Peer {
                         key: vec![2],
                         signed: None,
                     },
@@ -48,7 +48,7 @@ pub(super) fn page(detailed: bool) -> Page {
                     paths: Some(vec![]),
                 },
                 PeerObservation {
-                    status: methods::Peer {
+                    status: node::Peer {
                         key: vec![3],
                         signed: Some(8),
                     },
@@ -56,7 +56,7 @@ pub(super) fn page(detailed: bool) -> Page {
                     paths: Some(vec![PeerPath::Direct, PeerPath::Relayed]),
                 },
                 PeerObservation {
-                    status: methods::Peer {
+                    status: node::Peer {
                         key: vec![4],
                         signed: None,
                     },

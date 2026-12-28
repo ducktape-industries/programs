@@ -7,6 +7,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 
 use gpui::{Bounds, Pixels, StyleRefinement, point, px, size};
+use node_wire::tells::Tell;
 use view_wire::list::{
     ListCommand, UniformListHorizontalSizing, UniformListScrollRequest, UniformListScrollStrategy,
     UniformListSizing,
@@ -310,6 +311,12 @@ fn frame_and_events_main_wrote_read_the_same_here() {
 }
 
 struct Golden;
+impl Tell for Golden {
+    const NAME: &'static str = "golden";
+    const ROUTE: &'static str = "/v1/tells/golden";
+    type Ask = (u64, String);
+    type Answer = Vec<u32>;
+}
 impl Program for Golden {
     const NAME: &'static str = "golden";
     type Op = String;
@@ -372,9 +379,11 @@ where
 }
 
 fn every_method() -> Vec<Sampled> {
+    use methods::former::{storage, traffic};
     use methods::*;
     vec![
         exchange::<Query<Golden>>((7, "q".into()), vec![1, 2, 3]),
+        exchange::<Tells<Golden>>((7, "q".into()), vec![1, 2, 3]),
         exchange::<Submit<Golden>>(
             "op".into(),
             Submitted::Applied {
@@ -398,16 +407,16 @@ fn every_method() -> Vec<Sampled> {
                 contract: 1,
             },
         ),
-        exchange::<ChainNetwork>(
+        exchange::<former::ChainNetwork>(
             (),
-            NetworkStatus {
+            former::node::NetworkStatus {
                 height: 9,
                 members: vec![
-                    Peer {
+                    former::node::Peer {
                         key: vec![3; 32],
                         signed: Some(9),
                     },
-                    Peer {
+                    former::node::Peer {
                         key: vec![4; 32],
                         signed: None,
                     },
@@ -2296,8 +2305,8 @@ fn every_method() -> Vec<Sampled> {
         ),
         exchange::<Watch<Golden>>((7, "q".into()), Some(vec![1, 2, 3])),
         exchange::<Watch<Golden>>((7, "q".into()), None),
-        exchange::<methods::ChainTraffic>(traffic::Ask::default(), traffic_fixture::page(false)),
-        exchange::<methods::ChainTraffic>(
+        exchange::<former::ChainTraffic>(traffic::Ask::default(), traffic_fixture::page(false)),
+        exchange::<former::ChainTraffic>(
             traffic::Ask {
                 halo_after: Some(traffic::HaloKey {
                     lane: "blocks".into(),
@@ -2311,24 +2320,24 @@ fn every_method() -> Vec<Sampled> {
             },
             traffic_fixture::page(true),
         ),
-        exchange::<methods::ChainStorage>(
+        exchange::<former::ChainStorage>(
             storage::StorageAsk::default(),
             storage_fixture::page(false),
         ),
-        exchange::<methods::ChainStorage>(
+        exchange::<former::ChainStorage>(
             storage::StorageAsk {
                 namespace_after: Some("blobs".into()),
                 namespace_limit: 2,
             },
             storage_fixture::page(true),
         ),
-        exchange::<methods::ChainCatalog>(
-            methods::catalog::CatalogAsk {
+        exchange::<former::ChainCatalog>(
+            former::catalog::CatalogAsk {
                 after: Some("chat".into()),
                 limit: 2,
             },
-            methods::catalog::CatalogPage {
-                offered: vec![methods::catalog::Offered {
+            former::catalog::CatalogPage {
+                offered: vec![former::catalog::Offered {
                     id: "ducktape-industries/town".into(),
                     title: "Town".into(),
                     summary: "A field everyone walks".into(),
@@ -2345,13 +2354,13 @@ fn every_method() -> Vec<Sampled> {
                 next: Some("ducktape-industries/town".into()),
             },
         ),
-        exchange::<methods::ChainPacked>(
-            methods::catalog::CatalogAsk {
+        exchange::<former::ChainPacked>(
+            former::catalog::CatalogAsk {
                 after: None,
                 limit: 2,
             },
-            methods::catalog::PackPage {
-                packed: vec![methods::catalog::Packed {
+            former::catalog::PackPage {
+                packed: vec![former::catalog::Packed {
                     name: "web".into(),
                     kind: "web".into(),
                     blob: format!("sha256:{}", "cd".repeat(32)),
@@ -2392,38 +2401,38 @@ fn every_method() -> Vec<Sampled> {
             },
             (),
         ),
-        exchange::<methods::ChainCore>(
+        exchange::<former::ChainCore>(
             (),
-            methods::catalog::CoreOffer {
+            former::catalog::CoreOffer {
                 node: vec![4; 32],
                 executes: 5,
                 commit: Some(format!("sha1:{}", "0a".repeat(20))),
-                platforms: vec![methods::catalog::CorePlatform {
+                platforms: vec![former::catalog::CorePlatform {
                     name: "linux-x86_64".into(),
-                    node: methods::catalog::CoreBinary {
+                    node: former::catalog::CoreBinary {
                         blob: format!("sha256:{}", "05".repeat(32)),
                         len: 9,
                     },
-                    halo: methods::catalog::CoreBinary {
+                    halo: former::catalog::CoreBinary {
                         blob: format!("sha256:{}", "06".repeat(32)),
                         len: 7,
                     },
                 }],
             },
         ),
-        exchange::<methods::ChainCoreSource>((), Some(vec![4, 5, 6])),
+        exchange::<former::ChainCoreSource>((), Some(vec![4, 5, 6])),
         exchange::<former::OpCorePut>(format!("sha256:{}", "05".repeat(32)), ()),
-        exchange::<methods::ChainSlowBlocks>(
-            methods::SlowBlocksAsk::default(),
-            methods::SlowBlocksPage::default(),
+        exchange::<former::ChainSlowBlocks>(
+            former::slow_blocks::SlowBlocksAsk::default(),
+            former::slow_blocks::SlowBlocksPage::default(),
         ),
-        exchange::<methods::ChainSlowBlocks>(
-            methods::SlowBlocksAsk {
+        exchange::<former::ChainSlowBlocks>(
+            former::slow_blocks::SlowBlocksAsk {
                 since: 2,
                 before: Some(10),
                 limit: 3,
             },
-            methods::SlowBlocksPage {
+            former::slow_blocks::SlowBlocksPage {
                 observed_at_ms: 1000,
                 node_started_at_ms: 1,
                 node_started_at_height: 1,
@@ -2431,31 +2440,31 @@ fn every_method() -> Vec<Sampled> {
                 block_time_ms: 50,
                 oldest_remembered: Some(3),
                 blocks: vec![
-                    methods::SlowBlock {
+                    former::slow_blocks::SlowBlock {
                         height: 9,
                         total_ms: 300,
-                        slowest: Some(methods::SlowestTransaction {
+                        slowest: Some(former::slow_blocks::SlowestTransaction {
                             ms: 100,
                             program: "chat".into(),
                             position: 1,
                             tx: "abcd".into(),
                         }),
-                        commit_step: Some(methods::SlowestCommitStep {
+                        commit_step: Some(former::slow_blocks::SlowestCommitStep {
                             step: "merkleize".into(),
                             program: Some("chat".into()),
                             ms: 50,
                         }),
                         ..Default::default()
                     },
-                    methods::SlowBlock {
+                    former::slow_blocks::SlowBlock {
                         height: 8,
                         total_ms: 200,
                         ..Default::default()
                     },
-                    methods::SlowBlock {
+                    former::slow_blocks::SlowBlock {
                         height: 7,
                         total_ms: 80,
-                        commit_step: Some(methods::SlowestCommitStep {
+                        commit_step: Some(former::slow_blocks::SlowestCommitStep {
                             step: "sync".into(),
                             program: None,
                             ms: 20,

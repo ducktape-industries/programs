@@ -29,20 +29,16 @@
 //!
 //! ABSENT is `None`, never a refusal: a method whose thing may not exist replies `Option`, and a refusal means the ask itself failed.
 use borsh::{BorshDeserialize, BorshSerialize};
+use node_wire::tells::Tell;
 use serde::{Deserialize, Serialize};
 
 use crate::WidgetCommand;
 pub use describe::{Description, Field, To, Value};
 pub use program::{Interface, Program};
 
-pub mod catalog;
 pub mod older;
 mod perf;
-mod slow_blocks;
-pub mod storage;
-pub mod traffic;
 pub use perf::*;
-pub use slow_blocks::*;
 
 mod sealed {
     pub trait Sealed {}
@@ -67,6 +63,10 @@ pub trait Method: sealed::Sealed {
     /// what was not found may come later.
     fn lasts(_reply: &Self::Reply) -> bool {
         false
+    }
+    /// The ask of `payload` as a host that knows it by a former name alone has it.
+    fn former(payload: &[u8]) -> Option<former::Turned> {
+        former::before(Self::KIND, payload)
     }
     fn encode_request(request: &Self::Request) -> Vec<u8>;
     fn decode_request(bytes: &[u8]) -> Result<Self::Request, String>;
@@ -255,6 +255,53 @@ impl<P: Interface> Method for Query<P> {
     }
     fn decode_reply(bytes: &[u8]) -> Result<P::Reply, String> {
         decode(bytes)
+    }
+}
+
+pub const CHAIN_ASK: MethodKind = MethodKind {
+    name: "chain.ask",
+    since: crate::TELLS_LEVEL,
+};
+
+/// `chain.ask`: one thing the connected node tells whoever may read of it, by its name there and in the
+/// shapes of the node's own contract ([`node_wire::tells`]). The host reads neither the ask nor the
+/// answer, so what a node learns to tell needs a view that links it and no newer host. Which names
+/// there are is the node's to say: [`refusal::UNKNOWN_REQUEST`] from one that has none such.
+pub struct Tells<T>(std::marker::PhantomData<T>);
+impl<T: Tell> sealed::Sealed for Tells<T> {}
+impl<T: Tell> Method for Tells<T>
+where
+    T::Ask: std::fmt::Debug,
+{
+    const KIND: &'static str = CHAIN_ASK.name;
+    const SINCE: u32 = CHAIN_ASK.since;
+    const TARGET: Option<&'static str> = Some(T::NAME);
+    type Request = T::Ask;
+    type Reply = T::Answer;
+    fn former(payload: &[u8]) -> Option<former::Turned> {
+        let before = const { former::node::of_a_tell(T::NAME) };
+        before(payload)
+    }
+    fn encode_request(request: &T::Ask) -> Vec<u8> {
+        crate::encode(&Call {
+            target: T::NAME.into(),
+            body: encode(request),
+        })
+    }
+    fn decode_request(bytes: &[u8]) -> Result<T::Ask, String> {
+        decode_call(bytes, T::NAME)
+    }
+    fn encode_reply(reply: &T::Answer) -> Vec<u8> {
+        encode(reply)
+    }
+    fn decode_reply(bytes: &[u8]) -> Result<T::Answer, String> {
+        let answer = abi::open::read(bytes);
+        answer.ok_or_else(|| {
+            format!(
+                "the node's `{}` does not begin as this view knows it",
+                T::NAME
+            )
+        })
     }
 }
 
@@ -649,30 +696,6 @@ pub struct HaloDoor {
     /// The halo's key; `None` from a node too old to say whose halo stands at its address, and
     /// such a node may answer no lane there.
     pub halo: Option<Vec<u8>>,
-}
-/// Every member of the epoch as the connected node sees it: its applied
-/// tip, and the members in key order. No member's `signed` exceeds `height`.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct NetworkStatus {
-    pub height: u64,
-    pub members: Vec<Peer>,
-}
-/// One member: the newest block the connected node applied that this key
-/// sent a finalize vote for, as the node's consensus engine heard it. A
-/// vote for a block not applied yet counts once it is. `None` for a
-/// resident, for a validator not heard since the node started or began
-/// validating, and for every member while the node is not itself seated as
-/// a validator: it runs no engine, so it hears no votes.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct Peer {
-    pub key: Vec<u8>,
-    pub signed: Option<u64>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
@@ -1169,8 +1192,9 @@ pub enum BlobBody {
         len: u64,
     },
     /// what the connected node offers and the network may not hold yet, by its id as `blob.get`
-    /// names one, with the framed length it was listed with (`chain.catalog`, `chain.packed`). The
-    /// node takes one of [`catalog::CORE`] from its release channel, at the length that names now.
+    /// names one, with the framed length it was listed with ([`node_wire::tells::Catalog`],
+    /// [`node_wire::tells::Pack`]). The node takes one of [`node_wire::CORE_KIND`] from its release
+    /// channel, at the length that names now.
     /// Its bytes never reach the device. A host that puts one lists [`PUTS_OFFERED`].
     Offered {
         blob: String,
@@ -2323,11 +2347,10 @@ methods! {
         MethodKind::of::<HostWidget>(),
         MethodKind::of::<HostMethods>(),
         PROGRAM_WATCH,
+        CHAIN_ASK,
     ];
     /// `chain.status`: the connected node's status.
     ChainStatus, "chain.status", 1, (), NodeStatus;
-    /// `chain.network`: every member as the connected node sees it.
-    ChainNetwork, "chain.network", 1, (), NetworkStatus;
     /// `invite.create`: mint one invite, once (never retried).
     InviteCreate, "invite.create", 1, CreateInvite, Invite;
     /// `chain.blocks`: a page of finalized blocks, newest first.
@@ -2631,22 +2654,9 @@ methods! {
     PerfRecord, "perf.record", 13, (), bool;
     KeySign, "key.sign", 7, Signing, Vec<u8>;
     ChainFacts, "chain.facts", 7, FactsAsk, FactsPage;
-    ChainSlowBlocks, "chain.slow_blocks", 8, SlowBlocksAsk, SlowBlocksPage;
-    ChainStorage, "chain.storage", 11, storage::StorageAsk, storage::StoragePage;
-    ChainTraffic, "chain.traffic", 11, traffic::Ask, traffic::Page;
-    /// `chain.catalog`: a page of the apps the connected node's catalog offers.
-    ChainCatalog, "chain.catalog", 28, catalog::CatalogAsk, catalog::CatalogPage;
-    /// `chain.packed`: a page of every blob the connected node's pack holds, each with its kind, of
-    /// which `op.put` puts any under that kind ([`BlobBody::Offered`]); `unknown_request` before.
-    ChainPacked, "chain.packed", 101, catalog::CatalogAsk, catalog::PackPage;
-    /// `chain.core`: the core the connected node's release channel offers its network, which
-    /// `op.put` puts ([`BlobBody::Offered`]); `unknown_request` where the app or that node is older
-    /// than the offer.
-    ChainCore, "chain.core", 96, (), catalog::CoreOffer;
     /// `chain.door`: where one halo answers this app, and which halo it is; `None` where no halo
     /// stands there.
     ChainDoor, "chain.door", 96, HaloAt, Option<HaloDoor>;
-    ChainCoreSource, "chain.core_source", 102, (), Option<Vec<u8>>;
     ChainTxs, "chain.txs", 7, TxRange, TxPage;
     FilePreview, "file.preview", 8, PreviewFiles, bool;
     ClipboardImage, "clipboard.image", 17, SaveFile, ();
@@ -4131,8 +4141,8 @@ impl Capability {
     pub const fn allows(self) -> Allows {
         let (english, korean) = match self {
             Self::Chain => (
-                "reads the chain: blocks, transactions and the node's status",
-                "체인을 읽습니다. 블록과 트랜잭션, 노드의 상태입니다",
+                "reads the chain: blocks, transactions and what the node tells its readers about itself",
+                "체인을 읽습니다. 블록과 트랜잭션, 그리고 노드가 자신에 대해 알려 주는 것입니다",
             ),
             Self::Program => (
                 "asks programs questions and follows what they change",

@@ -61,7 +61,7 @@ pub(crate) struct Series {
     pub(crate) range: Range,
     pub(crate) cadence_ms: u64,
     pub(crate) points: Vec<Sample>,
-    pub(crate) processing: Result<view::methods::SlowBlocksPage, Error>,
+    pub(crate) processing: Result<processing::Processing, Error>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,6 +1,6 @@
 //! The row words, one state each: the fold of valset's answers and every Height, Behind and
 //! Status a row can read.
-use view::methods::{NetworkStatus, Peer};
+use node_wire::{Network, PeerStatus};
 
 use crate::queries::{Node, fold};
 use crate::row::{Row, Status, synced};
@@ -64,15 +64,15 @@ fn a_residents_row_is_blank() {
     assert_eq!(blank.status.word(), "—");
 }
 
-fn network(members: Vec<Peer>) -> NetworkStatus {
-    NetworkStatus {
+fn network(members: Vec<PeerStatus>) -> Network {
+    Network {
         height: 4_295,
         members,
     }
 }
 
-fn peer(key: u8, signed: Option<u64>) -> Peer {
-    Peer {
+fn peer(key: u8, signed: Option<u64>) -> PeerStatus {
+    PeerStatus {
         key: vec![key],
         signed,
     }

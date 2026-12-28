@@ -1,12 +1,13 @@
 //! Slow blocks' processing as stacked phases on the History's block axis, and the picked
 //! block's timing, slowest transaction and slowest commit step beneath the charts.
+use node_wire::tells::SlowBlock;
 use view::design::{Ladder, Series, Span, Stacks};
 use view::methods::refusal::UNKNOWN_REQUEST;
-use view::methods::{SlowBlock, SlowBlocksPage};
 use view::prelude::*;
 
 use super::network::{self, ceiling, grid, millis, picking, scale};
-use crate::health::{History, Series as Window, processing::phases};
+use crate::health::processing::{Processing, phases};
+use crate::health::{History, Series as Window};
 use crate::{Nodes, words};
 
 pub(super) fn chart(
@@ -119,7 +120,7 @@ pub(super) fn details(
         .into_any_element()
 }
 
-fn metadata(page: &SlowBlocksPage, theme: &Theme) -> AnyElement {
+fn metadata(page: &Processing, theme: &Theme) -> AnyElement {
     let oldest = page
         .oldest_remembered
         .map_or("none".into(), design::grouped);
@@ -138,7 +139,7 @@ fn metadata(page: &SlowBlocksPage, theme: &Theme) -> AnyElement {
 
 fn inspector(
     picked: Option<u64>,
-    page: &SlowBlocksPage,
+    page: &Processing,
     answers: &design::Answers,
     ladder: &Ladder,
     theme: &Theme,

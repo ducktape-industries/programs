@@ -14,8 +14,9 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use program::abi;
 
 use super::wire::{self, route};
-use super::{Network, now_ms};
-use view_wire::methods;
+use super::{Members, Network, TELLS, now_ms};
+use node_wire::tells::Tell;
+use view_wire::methods::{self, Method};
 
 type Job = Box<dyn FnOnce(&Network) + Send>;
 
@@ -48,10 +49,14 @@ struct Response {
 
 impl Response {
     fn borsh<T: borsh::BorshSerialize>(value: &T) -> Response {
+        Response::told(abi::encode(value))
+    }
+
+    fn told(body: Vec<u8>) -> Response {
         Response {
             status: 200,
             content_type: "application/octet-stream",
-            body: abi::encode(value),
+            body,
         }
     }
 
@@ -220,24 +225,13 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
             }
             Err(error) => Response::refused(refusal(&error)),
         },
-        ("GET", route::NETWORK) => match net.answer("chain.network", None, &[]) {
-            Ok(bytes) => {
-                let network: methods::NetworkStatus =
-                    view::wire::decode(&bytes).expect("own bytes");
-                Response::borsh(&wire::Network {
-                    height: network.height,
-                    members: network
-                        .members
-                        .into_iter()
-                        .map(|peer| wire::PeerStatus {
-                            key: peer.key,
-                            signed: peer.signed,
-                        })
-                        .collect(),
-                })
+        ("GET", route::NETWORK) => {
+            let asked = methods::Tells::<Members>::encode_request(&());
+            match net.answer(TELLS, Some(Members::NAME), &asked) {
+                Ok(network) => Response::told(network),
+                Err(error) => Response::refused(refusal(&error)),
             }
-            Err(error) => Response::refused(refusal(&error)),
-        },
+        }
         ("POST", route::QUERY) => {
             let query: wire::Query = match abi::decode(&body) {
                 Ok(query) => query,

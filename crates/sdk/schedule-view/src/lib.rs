@@ -1,13 +1,13 @@
 //! What a view asks before it changes what a network runs: whose a name is to change (its holder's,
 //! the validators' vote's where the reader has a voice, or neither), what the node offers to add, and
 //! the votes that wait (README).
+use node_wire::{CatalogAsk, tells};
 use programs_contract::{Change, Holder, Why};
 use serde::{Deserialize, Serialize};
 use valset_contract::protocol::{Activation, Adoption, Founding, Start};
 use valset_contract::{Contract as Valset, Waiting};
 use view::block_clock::BlockClock;
-use view::methods::catalog::{CatalogAsk, Offered};
-use view::methods::{ChainCatalog, Session, Submit};
+use view::methods::{Session, Submit, Tells};
 use view::prelude::*;
 use vote_view::RoleVote;
 use vote_view::open::{self, Counted};
@@ -73,14 +73,51 @@ pub fn why_unlanded(why: &Why) -> String {
     }
 }
 
+/// An app a page lists, whether the node's catalog offers it or the page found it elsewhere; `code` is
+/// its blob as `blob.get` names one.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offered {
+    pub id: String,
+    pub title: String,
+    pub summary: String,
+    pub roles: Vec<String>,
+    pub view: bool,
+    pub founded: bool,
+    pub required: bool,
+    pub needs: Vec<String>,
+    pub needed_by: Vec<String>,
+    pub code: String,
+    pub code_len: u64,
+    pub params: Vec<u8>,
+}
+
+impl From<node_wire::Offered> for Offered {
+    fn from(app: node_wire::Offered) -> Self {
+        Self {
+            id: app.id,
+            title: app.title,
+            summary: app.summary,
+            roles: app.roles,
+            view: app.view,
+            founded: app.founded,
+            required: app.required,
+            needs: app.needs,
+            needed_by: app.needed_by,
+            code: code_id(&app.code),
+            code_len: app.code_len,
+            params: app.params,
+        }
+    }
+}
+
 pub async fn offered(host: &Host) -> Result<Vec<Offered>, Error> {
     let mut offered = Vec::new();
     let mut after = None;
     loop {
         let page = host
-            .ask::<ChainCatalog>(CatalogAsk { after, limit: PAGE })
+            .ask::<Tells<tells::Catalog>>(CatalogAsk { after, limit: PAGE })
             .await?;
-        offered.extend(page.offered);
+        offered.extend(page.offered.into_iter().map(Offered::from));
         match page.next {
             Some(next) => after = Some(next),
             None => return Ok(offered),

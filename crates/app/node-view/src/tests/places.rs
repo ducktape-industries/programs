@@ -28,8 +28,8 @@ fn no_row_moves_as_the_operators_the_paths_and_the_disk_are_read() {
     node(&mut cx);
     respond(&mut cx);
     cx.host().never::<Query<identity::Identity>>();
-    cx.host().never::<ChainTraffic>();
-    cx.host().never::<ChainStorage>();
+    cx.host().never::<Tells<tells::Traffic>>();
+    cx.host().never::<Tells<tells::Storage>>();
     cx.open::<Nodes>();
     cx.run_until_parked();
     let placed = tops(&cx);
@@ -43,14 +43,14 @@ fn no_row_moves_as_the_operators_the_paths_and_the_disk_are_read() {
     assert!(operated, "{:?}", cx.texts());
     assert_eq!(tops(&cx), placed, "the operators");
 
-    cx.host().handle::<ChainTraffic>(traffic_page);
-    cx.host().answer_held::<ChainTraffic>();
+    cx.host().handle::<Tells<tells::Traffic>>(traffic_page);
+    cx.host().answer_held::<Tells<tells::Traffic>>();
     cx.run_until_parked();
     assert!(shows(&cx, "direct"));
     assert_eq!(tops(&cx), placed, "the paths");
 
     serve_storage(&cx, 0, 0);
-    cx.host().answer_held::<ChainStorage>();
+    cx.host().answer_held::<Tells<tells::Storage>>();
     cx.run_until_parked();
     assert!(shows(&cx, "80%"));
     assert_eq!(tops(&cx), placed, "the disk");
@@ -63,12 +63,13 @@ fn the_members_come_once_the_status_and_the_votes_are_answered() {
         node(&mut cx);
         respond(&mut cx);
         cx.host().never::<ChainStatus>();
-        cx.host().never::<ChainNetwork>();
+        cx.host().never::<Tells<tells::Network>>();
         cx.open::<Nodes>();
         cx.simulate_touch(touch);
         cx.run_until_parked();
-        cx.host().handle::<ChainNetwork>(|()| Ok(seen(4200)));
-        cx.host().answer_held::<ChainNetwork>();
+        cx.host()
+            .handle::<Tells<tells::Network>>(|()| Ok(seen(4200)));
+        cx.host().answer_held::<Tells<tells::Network>>();
         cx.run_until_parked();
         assert!(cx.find("nodes-row-0").is_none(), "{:?}", cx.texts());
         assert!(cx.is_reading(words::READING_MEMBERS));
@@ -123,14 +124,14 @@ fn a_status_that_is_refused_leaves_no_line_that_says_it_is_read() {
 fn the_votes_on_this_node_come_under_its_figures_and_not_before_them() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    cx.host().never::<ChainStorage>();
+    cx.host().never::<Tells<tells::Storage>>();
     let (mut cx, _) = voting::sheet_over(cx, &THIS, 2, Vec::new());
     click(&mut cx, "nodes-row-0");
     for later in ["nodes-demote", "nodes-storage", "nodes-traffic"] {
         assert!(cx.find(later).is_none(), "{later}");
     }
     serve_storage(&cx, 0, 0);
-    cx.host().answer_held::<ChainStorage>();
+    cx.host().answer_held::<Tells<tells::Storage>>();
     cx.run_until_parked();
     for later in ["nodes-demote", "nodes-storage", "nodes-traffic"] {
         assert!(cx.find(later).is_some(), "{later}: {:?}", cx.texts());

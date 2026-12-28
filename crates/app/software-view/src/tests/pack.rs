@@ -3,11 +3,10 @@
 use std::collections::BTreeSet;
 
 use programs::{Change, NOTICE, Op, Step};
-use schedule_view::Reader;
+use schedule_view::{Offered, Reader};
 use updating::Update;
 use valset::{Motion, Part, WebUpdate};
 use view::block_clock::BlockClock;
-use view::methods::catalog::Offered;
 use vote_view::open::{self, Vote};
 
 use crate::pack::{

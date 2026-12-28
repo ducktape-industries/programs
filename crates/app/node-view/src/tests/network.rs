@@ -1,14 +1,14 @@
-//! The list with `chain.network`: each validator's newest vote, what a node that is not voting
+//! The list with what the node hears of its network: each validator's newest vote, what a node that is not voting
 //! shows, a refusal after an answer, a node that does not serve it, and a silent node.
 use super::*;
 use crate::words::{NO_NETWORK, NOT_VOTING, ON_NO_ACCOUNT};
 
 fn unsupported(cx: &TestAppContext) {
     cx.host()
-        .refuse::<ChainNetwork>(methods::refusal::UNKNOWN_REQUEST, NO_NETWORK);
+        .refuse::<Tells<tells::Network>>(methods::refusal::UNKNOWN_REQUEST, NO_NETWORK);
 }
 
-fn voting(this: [u8; 2], network: NetworkStatus) -> (TestAppContext, StreamSender<ChainHeads>) {
+fn voting(this: [u8; 2], network: Network) -> (TestAppContext, StreamSender<ChainHeads>) {
     let mut cx = TestAppContext::new();
     node(&mut cx);
     let heads = cx.host().stream::<ChainHeads>();
@@ -20,7 +20,7 @@ fn voting(this: [u8; 2], network: NetworkStatus) -> (TestAppContext, StreamSende
     });
     respond(&mut cx);
     cx.host()
-        .handle::<ChainNetwork>(move |()| Ok(network.clone()));
+        .handle::<Tells<tells::Network>>(move |()| Ok(network.clone()));
     cx.open::<Nodes>();
     cx.run_until_parked();
     (cx, heads)
@@ -62,16 +62,16 @@ fn each_row_says_its_state_where_it_is_and_what_it_signed() {
     assert!(!cx.has_text(NOT_VOTING));
     heads.send(head());
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<ChainNetwork>().len(), 2);
+    assert_eq!(cx.host().requests::<Tells<tells::Network>>().len(), 2);
 }
 
 #[test]
 fn a_node_that_is_not_voting_says_so() {
-    let unheard = |key: [u8; 2]| Peer {
+    let unheard = |key: [u8; 2]| PeerStatus {
         key: key.to_vec(),
         signed: None,
     };
-    let resident = NetworkStatus {
+    let resident = Network {
         height: 4200,
         members: [RESIDENT, UNLISTED, OTHER, THIS].map(unheard).to_vec(),
     };
@@ -92,7 +92,7 @@ fn a_node_that_is_not_voting_says_so() {
 fn a_refusal_after_an_answer_keeps_the_votes() {
     let (mut cx, heads) = voting(THIS, seen(4200));
     cx.host()
-        .refuse::<ChainNetwork>("unavailable", "The node could not be reached.");
+        .refuse::<Tells<tells::Network>>("unavailable", "The node could not be reached.");
     heads.send(head());
     cx.run_until_parked();
     assert!(shows(&cx, "signed 4,199"), "{:?}", cx.texts());
@@ -122,7 +122,7 @@ fn a_node_without_the_network_says_so_and_logs_once() {
         heads.send(head());
         cx.run_until_parked();
     }
-    assert_eq!(cx.host().requests::<ChainNetwork>().len(), 3);
+    assert_eq!(cx.host().requests::<Tells<tells::Network>>().len(), 3);
     assert!(cx.has_text(NO_NETWORK), "{:?}", cx.texts());
     for index in 0..3 {
         assert_eq!(row(&cx, index)[1], "—", "row {index}");
@@ -183,7 +183,7 @@ fn a_head_whose_reads_land_what_is_shown_draws_nothing() {
     for asked in 2..5 {
         heads.send(head());
         cx.run_until_parked();
-        assert_eq!(cx.host().requests::<ChainNetwork>().len(), asked);
+        assert_eq!(cx.host().requests::<Tells<tells::Network>>().len(), asked);
         assert_eq!(cx.renders(), renders);
     }
 }

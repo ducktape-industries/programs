@@ -1,7 +1,7 @@
 //! One window of blocks and its read: the newest blocks, which move on with the tip, or an older
 //! window, which rests where it is. Another window is another entity, so leaving one lets its read go.
+use node_wire::tells::{self, SlowBlocksAsk};
 use serde::{Deserialize, Serialize};
-use view::methods::{ChainSlowBlocks, SlowBlocksAsk};
 use view::prelude::*;
 
 use super::{Range, Series, samples};
@@ -114,7 +114,7 @@ async fn series(
         before: range.last.checked_add(1),
         limit: newest.map_or(range.limit, |newest| (range.last - newest) as u32 + 1),
     });
-    let processing = host.ask::<ChainSlowBlocks>(SlowBlocksAsk {
+    let processing = host.ask::<Tells<tells::SlowBlocks>>(SlowBlocksAsk {
         since: range.first,
         before: range.last.checked_add(1),
         limit: range.limit,
@@ -129,6 +129,6 @@ async fn series(
         range,
         cadence_ms,
         points,
-        processing,
+        processing: processing.map(Into::into),
     })
 }

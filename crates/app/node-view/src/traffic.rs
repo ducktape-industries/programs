@@ -1,7 +1,7 @@
 //! The Network block of this node's own pane: its peers and its lanes, each on its own cursor. The page
 //! shown answers the newest ask; it is read as the view opens, then only while the pane stands.
-use view::methods::ChainTraffic;
-use view::methods::traffic::{Ask, HaloKey, Page};
+use node_wire::tells;
+use node_wire::traffic::{Ask, HaloKey, Page};
 use view::prelude::*;
 
 use crate::{log_refused, unread};
@@ -111,7 +111,7 @@ impl Traffic {
 }
 
 async fn seen(host: Host, ask: Ask, was_answered: bool) -> Result<Seen, Error> {
-    match host.ask::<ChainTraffic>(ask.clone()).await {
+    match host.ask::<Tells<tells::Traffic>>(ask.clone()).await {
         Err(refusal) if was_answered => {
             log_refused(&host, "the node's traffic", &refusal);
             Err(refusal)

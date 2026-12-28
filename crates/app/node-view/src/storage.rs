@@ -1,7 +1,7 @@
 //! The Storage section: each read is one observation of one node; growth comes only from two
 //! observations of the same node in this session, and its rate and forecast from two an hour apart.
-use view::methods::ChainStorage;
-use view::methods::storage::{NamespacePage, StorageAsk, StoragePage};
+use node_wire::storage::{Ask, NamespacePage, Page};
+use node_wire::tells;
 use view::prelude::*;
 
 use crate::{log_refused, unread};
@@ -19,7 +19,7 @@ pub(crate) struct Point {
 }
 
 impl Point {
-    pub(crate) fn of(page: &StoragePage) -> Point {
+    pub(crate) fn of(page: &Page) -> Point {
         let workspace = page
             .workspace
             .iter()
@@ -51,7 +51,7 @@ pub(crate) struct Growth {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Observed {
-    pub(crate) page: StoragePage,
+    pub(crate) page: Page,
     pub(crate) counted: Option<Counted>,
     first: Point,
 }
@@ -65,7 +65,7 @@ pub(crate) struct Counted {
 }
 
 impl Observed {
-    pub(crate) fn next(before: Option<Observed>, page: StoragePage, ask: StorageAsk) -> Observed {
+    pub(crate) fn next(before: Option<Observed>, page: Page, ask: Ask) -> Observed {
         let before = before.filter(|before| before.page.node_key == page.node_key);
         let first = before
             .as_ref()
@@ -199,11 +199,11 @@ impl Storage {
         self.observed.ready()?.counted.as_ref()
     }
 
-    pub(crate) fn ask(&self) -> StorageAsk {
+    pub(crate) fn ask(&self) -> Ask {
         let is_counted = self.counted().is_some_and(|counted| {
             counted.after == self.after && Some(counted.at_ms) != self.outdated_count_at_ms
         });
-        StorageAsk {
+        Ask {
             namespace_after: self.after.clone(),
             namespace_limit: if is_counted { 0 } else { ROWS },
         }
@@ -222,8 +222,8 @@ impl Storage {
     }
 }
 
-async fn observe(host: Host, before: Option<Observed>, ask: StorageAsk) -> Result<Observed, Error> {
-    match host.ask::<ChainStorage>(ask.clone()).await {
+async fn observe(host: Host, before: Option<Observed>, ask: Ask) -> Result<Observed, Error> {
+    match host.ask::<Tells<tells::Storage>>(ask.clone()).await {
         Ok(page) => Ok(Observed::next(before, page, ask)),
         Err(refusal) => {
             if before.is_some() {

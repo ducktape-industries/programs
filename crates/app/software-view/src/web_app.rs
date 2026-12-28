@@ -1,10 +1,10 @@
 //! The web app among the pack's updates: what the node's pack holds of it, what the network serves,
 //! and its row (README).
-use schedule_view::known;
+use node_wire::{CatalogAsk, tells};
+use schedule_view::{Offered, code_id, known};
 use serde::{Deserialize, Serialize};
 pub use valset_contract::web::KIND;
-use view::methods::catalog::{CatalogAsk, Offered};
-use view::methods::{ChainPacked, Method, refusal};
+use view::methods::refusal;
 use view::prelude::*;
 
 use crate::pack::Runs;
@@ -22,24 +22,21 @@ pub fn is(app: &Offered) -> bool {
 }
 
 pub async fn offered(host: &Host) -> Result<Option<Offered>, Error> {
-    let hosted = host.hosted().await;
-    if !hosted.is_some_and(|hosted| hosted.has(ChainPacked::KIND)) {
-        return Ok(None);
-    }
     let mut after = None;
     loop {
         let asked = CatalogAsk {
             after,
             limit: schedule_view::PAGE,
         };
-        let page = match host.ask::<ChainPacked>(asked).await {
+        let page = match host.ask::<Tells<tells::Pack>>(asked).await {
             Ok(page) => page,
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => return Ok(None),
             Err(refused) => return Err(refused),
         };
-        let web = page.packed.into_iter().find(|held| held.kind == KIND);
+        let mut packed = page.packed.iter().filter_map(|held| held.read());
+        let web = packed.find(|held| held.kind == KIND);
         match (web, page.next) {
-            (Some(web), _) => return Ok(Some(row(web.blob, web.len))),
+            (Some(web), _) => return Ok(Some(row(code_id(&web.blob), web.len))),
             (None, Some(next)) => after = Some(next),
             (None, None) => return Ok(None),
         }
@@ -79,8 +76,8 @@ pub async fn served(host: &Host) -> Result<Option<Served>, Error> {
         return Ok(None);
     };
     let before = web.as_ref().and_then(|web| web.before.as_ref());
-    let before = before.map(schedule_view::code_id);
-    let code = web.map(|web| schedule_view::code_id(&web.archive));
+    let before = before.map(code_id);
+    let code = web.map(|web| code_id(&web.archive));
     let runs = Runs {
         code: code.unwrap_or_default(),
         ..Runs::default()

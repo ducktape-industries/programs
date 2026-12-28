@@ -1,4 +1,4 @@
-use view_wire::methods::storage::*;
+use view_wire::methods::former::storage::*;
 
 pub(super) fn page(detailed: bool) -> StoragePage {
     let row = |namespace: &str, programs: &[&str], keys: u64| Namespace {

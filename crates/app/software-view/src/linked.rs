@@ -6,9 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crosspond_contract::{Door, LinkId, Op as Crosspond, ask, is_protocol_role};
 use program::requires;
 use program::schema::judge;
-use schedule_view::known;
+use schedule_view::{Offered, known};
 use view::host::all_pages;
-use view::methods::catalog::Offered;
 use view::prelude::*;
 
 use crate::pack::{Codes, Pack};

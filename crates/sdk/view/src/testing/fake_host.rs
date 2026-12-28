@@ -622,6 +622,15 @@ impl FakeHost {
                         answered
                     } else if let Some(answer) = kept(&mut state, request) {
                         Some(answer)
+                    } else if methods::former::ALL.contains(&kind) {
+                        Some(Event::Response {
+                            id: request.id,
+                            result: Err(Error::new(
+                                methods::refusal::UNKNOWN_REQUEST,
+                                "only an older app answers this name",
+                            )),
+                            done: true,
+                        })
                     } else if find(&mut state.streams, kind, target).is_some() {
                         panic!(
                             "the view asks `{kind}` {}, and `stream` feeds only subscriptions: \
@@ -938,7 +947,7 @@ fn kept(state: &mut State, request: &Request) -> Option<Event> {
 fn target_of(request: &Request) -> Option<String> {
     match request.kind.as_str() {
         "program.changes" => crate::wire::decode_asked::<String>(&request.payload).ok(),
-        "program.query" | "op.submit" | WATCH => {
+        "program.query" | "op.submit" | "chain.ask" | WATCH => {
             crate::wire::decode_asked::<methods::Call>(&request.payload)
                 .ok()
                 .map(|call| call.target)

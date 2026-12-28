@@ -167,8 +167,6 @@ pub async fn read(host: Host, reader: Reader) -> Result<Core, Error> {
         releases::read(&host, reader.account),
     )?;
     let (newest, arrival) = cores.newest_for(rules.decided());
-    let offers = newest.offer.commit.as_deref();
-    let offers = offers.and_then(schedule_view::code_of);
     let (mut standing, open) = futures::try_join!(
         standing::read(&host, &rules, &voices, &newest),
         open::read(&host, reader.account),
@@ -187,7 +185,7 @@ pub async fn read(host: Host, reader: Reader) -> Result<Core, Error> {
     Ok(Core {
         standing,
         arrival,
-        offers: offers.as_ref().map(short),
+        offers: newest.commit.as_ref().map(short),
         voices,
         needed: open.needed,
         clock: rules.clock(),

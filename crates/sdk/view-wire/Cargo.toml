@@ -40,6 +40,10 @@ error = { path = "../error", features = ["serde"] }
 describe = { path = "../describe", features = ["serde"] }
 # `Program`: the one trait a node method is addressed to.
 program = { path = "../program" }
+# What a node tells its readers (`chain.ask`), in the node's own contract, and the form that lets a
+# reader built earlier read it.
+node-wire.workspace = true
+abi.workspace = true
 memchr = "2"
 # The module itself: its exports, and the wasm it may hold.
 view-abi = { path = "../view-abi" }

@@ -15,6 +15,8 @@ valset-contract = { path = "../../system/valset/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 futures.workspace = true
+# the node's catalog, as it tells it
+node-wire.workspace = true
 serde.workspace = true
 
 [dev-dependencies]

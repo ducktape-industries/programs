@@ -3,7 +3,6 @@
 use super::allowed::running_files_waits;
 use super::releases::{arrival, new_code, on_release, told, two_came};
 use super::*;
-use view::methods::ChainCore;
 
 const THEIR_RELEASE: &str = "mallard/release";
 const ROOMS: &str = "x/rooms";
@@ -67,7 +66,7 @@ fn what_came_goes_to_the_vote_while_what_the_node_offers_cannot_be_read() {
     let mut cx = network(Network {
         otherwise: |cx| {
             cx.host()
-                .refuse::<ChainCatalog>("internal", "the node is busy");
+                .refuse::<Tells<tells::Catalog>>("internal", "the node is busy");
         },
         ..on_release(two_came())
     });
@@ -87,8 +86,13 @@ fn what_came_goes_to_the_vote_while_what_the_node_offers_cannot_be_read() {
 fn what_came_goes_to_the_vote_from_a_node_that_offers_no_app() {
     let mut cx = network(Network {
         otherwise: |cx| {
-            cx.host()
-                .handle::<ChainCatalog>(|_| Ok(CatalogPage::default()));
+            cx.host().handle::<Tells<tells::Catalog>>(|_| {
+                let offered = Vec::new();
+                Ok(CatalogPage {
+                    offered,
+                    next: None,
+                })
+            });
         },
         ..on_release(two_came())
     });
@@ -247,8 +251,8 @@ fn what_the_node_offers_is_read_again_as_the_page_comes_back_into_sight_and_not_
  {
     let (mut cx, chain) = on_chain(Network::default());
     let asked = |cx: &TestAppContext| {
-        let apps = cx.host().requests::<ChainCatalog>().len();
-        (apps, cx.host().requests::<ChainCore>().len())
+        let apps = cx.host().requests::<Tells<tells::Catalog>>().len();
+        (apps, cx.host().requests::<Tells<tells::Core>>().len())
     };
     let before = asked(&cx);
     let mut held = chain.borrow_mut();

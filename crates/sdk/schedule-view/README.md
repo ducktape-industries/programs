@@ -26,7 +26,7 @@ each vote it sends joins the motion that waited there or opens it (vote-view). `
 the reader's key, for the pages that place things on computers, and answers how it stands or why it did
 not land (vote-view).
 
-`offered` reads the connected node's whole catalog (`chain.catalog`), a page at a time, and `adds`
+`offered` reads the connected node's whole catalog (`chain.ask` for `catalog`), a page at a time, and `adds`
 is the change that adds an app as the catalog offers it: an app that takes a role is `Publish`ed with
 it, a view-only app `SetView`, the rest `Set`.
 

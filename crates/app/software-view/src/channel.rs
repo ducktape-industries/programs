@@ -6,8 +6,8 @@ use futures::future::join_all;
 use program::requires;
 use release_contract::{Arrival, Follow, LinkId, Origin, Params, State, What};
 use releaser::Releaser;
+use schedule_view::Offered;
 use serde::{Deserialize, Serialize};
-use view::methods::catalog::Offered;
 use view::methods::{BlobSection, SectionAsk};
 use view::prelude::*;
 

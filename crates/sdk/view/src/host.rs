@@ -257,10 +257,6 @@ impl Registry {
             kind: kind.to_string(),
             payload: payload.to_vec(),
         });
-        if let Some(turned) = former::before(kind, payload) {
-            let asked = false;
-            self.former.insert(id, Former { turned, asked });
-        }
         id
     }
 
@@ -274,6 +270,9 @@ impl Registry {
             (false, false) => return Some(answer),
             (false, true) => {
                 former.asked = true;
+                if let Some(slot) = self.pending.get(&id) {
+                    slot.borrow_mut().kind = kind_of(&former.turned);
+                }
                 self.outbox.push(Request {
                     id,
                     kind: former.turned.kind.to_owned(),
@@ -288,6 +287,13 @@ impl Registry {
             self.former.insert(id, former);
         }
         Some(answer)
+    }
+}
+
+fn kind_of(turned: &Turned) -> MethodKind {
+    MethodKind {
+        name: turned.kind,
+        since: turned.since,
     }
 }
 
@@ -516,7 +522,7 @@ impl Host {
             (None, Some(asks)) => Either::Left(Either::Right(asks.answer(self, payload, alike))),
             (None, None) => {
                 let response = self.request(MethodKind::of::<D>(), &payload);
-                self.remember(response.id, &request);
+                self.remember::<D>(response.id, &request, &payload);
                 Either::Right(response)
             }
         };
@@ -592,8 +598,9 @@ impl Host {
         D::Reply: 'static,
     {
         self.heard_what_may_change();
-        let subscription = self.raw_subscribe(MethodKind::of::<D>(), &D::encode_request(&request));
-        self.remember(subscription.id, &request);
+        let payload = D::encode_request(&request);
+        let subscription = self.raw_subscribe(MethodKind::of::<D>(), &payload);
+        self.remember::<D>(subscription.id, &request, &payload);
         let host = self.clone();
         subscription.filter_map(move |answer| {
             let read = answer
@@ -723,11 +730,7 @@ impl Host {
             let Some(turned) = former::before_offered(&blobs).filter(|_| !puts) else {
                 return host.putting(blobs).await;
             };
-            let kind = MethodKind {
-                name: turned.kind,
-                since: turned.since,
-            };
-            let answer = host.request(kind, &turned.payload).await?;
+            let answer = host.request(kind_of(&turned), &turned.payload).await?;
             let held = <methods::OpPut as Method>::decode_reply(&read_before(&turned, &answer)?);
             match held.map_err(malformed)? {
                 methods::Putting::Held(digests) => Ok(digests),
@@ -740,7 +743,7 @@ impl Host {
     pub fn notify<D: Method>(&self, request: D::Request) {
         let payload = D::encode_request(&request);
         let id = self.registry.borrow_mut().ask(D::KIND, &payload);
-        self.remember(id, &request);
+        self.remember::<D>(id, &request, &payload);
     }
     /// Leaves the host `op`, sent as this view goes, or by the app's next run where it crashed first,
     /// in place of the one left before; `None` takes it back (`op.farewell`). New code in this view's
@@ -752,12 +755,14 @@ impl Host {
         });
         self.notify::<methods::OpFarewell>(left);
     }
-    fn remember(&self, id: u64, request: &impl std::fmt::Debug) {
+    fn remember<D: Method>(&self, id: u64, request: &D::Request, payload: &[u8]) {
+        let mut registry = self.registry.borrow_mut();
         if cfg!(not(target_arch = "wasm32")) {
-            self.registry
-                .borrow_mut()
-                .diagnostics
-                .insert(id, format!("{request:?}"));
+            registry.diagnostics.insert(id, format!("{request:?}"));
+        }
+        if let Some(turned) = D::former(payload) {
+            let asked = false;
+            registry.former.insert(id, Former { turned, asked });
         }
     }
     // What this host answers ([`methods::Hosted`]), asked once: a view

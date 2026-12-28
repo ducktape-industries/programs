@@ -29,6 +29,8 @@ schedule-view = { path = "../../sdk/schedule-view" }
 blobs-contract = { path = "../../system/blobs/contract" }
 storage-words = { path = "../../lib/storage-words" }
 delivery.workspace = true
+# what a node tells of itself and its network
+node-wire.workspace = true
 serde.workspace = true
 # what a computer prints as its own consent to come onto an account
 serde_json.workspace = true

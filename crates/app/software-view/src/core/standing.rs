@@ -5,20 +5,25 @@ use std::collections::BTreeSet;
 use abi::carrier::Runs;
 use abi::version::Version;
 use futures::future::try_join_all;
-use schedule_view::{Rules, code_id, code_of, known};
-use valset_contract::protocol::{Activation, Binary, Platform, Source, Turns};
-use view::methods::catalog::{CoreBinary, CoreOffer, CorePlatform};
-use view::methods::{ChainCore, ChainCoreSource, Hosted, Method, refusal};
+use node_wire::tells;
+use schedule_view::{Rules, code_id, known};
+use valset_contract::protocol::{Activation, Binary, Platform, Turns};
+use view::methods::refusal;
 use view::prelude::*;
 use vote_view::who::{self, Who};
 
 use super::goes::{ByVote, Goes};
 use super::turning::{self, Turning};
 
-/// The newest core this page knows of, or why its node could read none.
+/// The newest core this page knows of, or why its node could read none: the key of the node that
+/// answered, the newest protocol version it `executes` itself, and the binaries a vote would name, none
+/// where nothing is newer than that node.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Newest {
-    pub offer: CoreOffer,
+    pub node: Vec<u8>,
+    pub executes: u64,
+    pub commit: Option<abi::BlobId>,
+    pub platforms: Vec<Platform>,
     pub source: Option<Vec<u8>>,
     pub unread: Option<Unread>,
 }
@@ -26,9 +31,9 @@ pub struct Newest {
 impl Newest {
     /// Whether the node is known to offer a core without `file`.
     pub fn is_without(&self, file: &str) -> bool {
-        let platforms = self.offer.platforms.iter();
+        let platforms = self.platforms.iter();
         let mut files = platforms.flat_map(|platform| [&platform.node, &platform.halo]);
-        self.unread.is_none() && !files.any(|binary| binary.blob == file)
+        self.unread.is_none() && !files.any(|binary| code_id(&binary.blob) == file)
     }
 }
 
@@ -123,62 +128,35 @@ pub async fn newest(host: &Host) -> Newest {
         unread: Some(why),
         ..Newest::default()
     };
-    let hosted = host.hosted().await;
-    let Some(hosted) = hosted.filter(|hosted| hosted.has(ChainCore::KIND)) else {
-        return unread(Unread::TooOld);
-    };
-    match host.ask::<ChainCore>(()).await {
+    match host.ask::<Tells<tells::Core>>(()).await {
         Ok(offer) => Newest {
-            source: source(host, &hosted, &offer).await,
-            offer,
-            ..Newest::default()
+            source: source(host, offer.commit).await,
+            node: offer.node,
+            executes: offer.executes,
+            commit: offer.commit,
+            platforms: as_a_vote_names_them(offer.platforms),
+            unread: None,
         },
         Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => unread(Unread::TooOld),
         Err(refused) => unread(Unread::Refused(design::sentence(&refused))),
     }
 }
 
-async fn source(host: &Host, hosted: &Hosted, offer: &CoreOffer) -> Option<Vec<u8>> {
-    if !hosted.has(ChainCoreSource::KIND) {
-        return None;
-    }
-    let source = host.ask::<ChainCoreSource>(()).await.ok()??;
-    let read = abi::open::read::<Source>(&source)?;
-    (offer.commit == Some(code_id(&read.commit))).then_some(source)
+async fn source(host: &Host, commit: Option<abi::BlobId>) -> Option<Vec<u8>> {
+    let told = host.ask::<Tells<tells::CoreSource>>(()).await.ok()?;
+    let source = told.source?;
+    let is_of_it = commit == Some(source.read()?.commit);
+    is_of_it.then(|| source.into_bytes())
 }
 
-pub fn named(platforms: &[Platform]) -> Vec<CorePlatform> {
-    let binary = |binary: &Binary| CoreBinary {
-        blob: code_id(&binary.blob),
-        len: binary.len,
+fn as_a_vote_names_them(offered: Vec<node_wire::CorePlatform>) -> Vec<Platform> {
+    let binary = |node_wire::CoreBinary { blob, len }| Binary { blob, len };
+    let platform = |platform: node_wire::CorePlatform| Platform {
+        name: platform.name,
+        node: binary(platform.node),
+        halo: binary(platform.halo),
     };
-    platforms
-        .iter()
-        .map(|platform| CorePlatform {
-            name: platform.name.clone(),
-            node: binary(&platform.node),
-            halo: binary(&platform.halo),
-        })
-        .collect()
-}
-
-pub fn platforms(offered: &[CorePlatform]) -> Option<Vec<Platform>> {
-    let binary = |binary: &CoreBinary| {
-        Some(Binary {
-            blob: code_of(&binary.blob)?,
-            len: binary.len,
-        })
-    };
-    offered
-        .iter()
-        .map(|platform| {
-            Some(Platform {
-                name: platform.name.clone(),
-                node: binary(&platform.node)?,
-                halo: binary(&platform.halo)?,
-            })
-        })
-        .collect()
+    offered.into_iter().map(platform).collect()
 }
 
 fn unrecorded() -> Standing {
@@ -248,7 +226,7 @@ pub async fn read(
         nodes_tell: rules.in_force().reaches(Version::Running as u64),
         decisions: decisions.unwrap_or_default(),
         epoch_length: founding.epoch_length,
-        voted: voted.flatten().map(|core| named(&core.platforms)),
+        voted: voted.flatten().map(|core| core.platforms),
         validators: validators.iter().map(told).collect(),
     };
     let (stands, goes) = network.stands(voices, newest);
@@ -328,31 +306,29 @@ struct Network {
     nodes_tell: bool,
     decisions: u64,
     epoch_length: u64,
-    voted: Option<Vec<CorePlatform>>,
+    voted: Option<Vec<Platform>>,
     validators: Vec<Option<Runs>>,
 }
 
 impl Network {
-    fn offered<'a>(&self, newest: &'a Newest) -> Option<&'a [CorePlatform]> {
-        Some(newest.offer.platforms.as_slice()).filter(|platforms| !platforms.is_empty())
+    fn offered<'a>(&self, newest: &'a Newest) -> Option<&'a [Platform]> {
+        Some(newest.platforms.as_slice()).filter(|platforms| !platforms.is_empty())
     }
 
-    fn known<'a>(&'a self, newest: &'a Newest) -> Option<&'a [CorePlatform]> {
+    fn known<'a>(&'a self, newest: &'a Newest) -> Option<&'a [Platform]> {
         self.offered(newest).or(self.voted.as_deref())
     }
 
     fn is_on_it(&self, newest: &Newest, runs: &Runs, part: Part) -> bool {
-        let blob = runs.core.as_ref().map(code_id);
         let platforms = self.known(newest).unwrap_or_default();
         let is_the_voted_one = platforms.iter().any(|platform| {
             let binary = match part {
                 Part::Node => &platform.node,
                 Part::Halo => &platform.halo,
             };
-            blob.as_ref() == Some(&binary.blob)
+            runs.core == Some(binary.blob)
         });
-        let commit = runs.commit.as_ref().map(code_id);
-        let is_the_same_build = commit.is_some() && commit == newest.offer.commit;
+        let is_the_same_build = runs.commit.is_some() && runs.commit == newest.commit;
         is_the_voted_one || is_the_same_build
     }
 
@@ -378,7 +354,7 @@ impl Network {
             return (Stands::Unread(why.clone()), None);
         }
         if !self.nodes_tell {
-            return self.first_jump(voices, &newest.offer);
+            return self.first_jump(voices, newest);
         }
         let offered = self.offered(newest);
         let all_on_it = self.all(|runs| self.is_on_it(newest, runs, Part::Node));
@@ -446,7 +422,7 @@ impl Network {
         }
     }
 
-    fn takes(&self, offered: &[CorePlatform], newest: &Newest) -> (Stands, Option<Goes>) {
+    fn takes(&self, offered: &[Platform], newest: &Newest) -> (Stands, Option<Goes>) {
         let goes = Goes::Core {
             previous: self.decisions,
             platforms: offered.to_vec(),
@@ -455,11 +431,11 @@ impl Network {
         (Stands::Waits, Some(goes))
     }
 
-    fn first_jump(&self, voices: &[Vec<u8>], offer: &CoreOffer) -> (Stands, Option<Goes>) {
-        let is_the_readers = voices.contains(&offer.node);
-        let runs_newer = offer.executes > self.decided.version;
+    fn first_jump(&self, voices: &[Vec<u8>], newest: &Newest) -> (Stands, Option<Goes>) {
+        let is_the_readers = voices.contains(&newest.node);
+        let runs_newer = newest.executes > self.decided.version;
         match is_the_readers && runs_newer {
-            true => (Stands::Waits, Some(self.begins(offer.executes))),
+            true => (Stands::Waits, Some(self.begins(newest.executes))),
             false => (Stands::Elsewhere, None),
         }
     }

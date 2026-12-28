@@ -30,6 +30,10 @@
 //! entry's own value grammar (a length, a colour: `styles/entry.rs`) is
 //! `frame.bin`'s, and a type the tree writes as a string (a colour in a text
 //! run) is `STR` whatever its grammar.
+//!
+//! The former half names, for each kind that took over older ones, those an
+//! older host is asked by where it refuses that kind (`Method::former`). A deploy
+//! reads there that an app without the kind answers a view all the same.
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -37,6 +41,7 @@ use std::sync::Arc;
 use borsh::schema::{Declaration, Definition};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use gpui::{FontFeatures, StyleRefinement};
+use node_wire::tells::Tell;
 use serde::de::DeserializeOwned;
 use serde_reflection::{
     ContainerFormat, Format, FormatHolder, Named, Registry, Samples, Tracer, TracerConfig,
@@ -346,6 +351,12 @@ fn a_style_entry_counts_its_fields_as_the_shape_lists_them() {
 }
 
 struct P;
+impl Tell for P {
+    const NAME: &'static str = "P";
+    const ROUTE: &'static str = "/v1/tells/P";
+    type Ask = ProgramQuery;
+    type Answer = ProgramReply;
+}
 impl Program for P {
     const NAME: &'static str = "P";
     type Op = ProgramOp;
@@ -430,6 +441,7 @@ pub(super) fn shapes() -> (BTreeMap<&'static str, Shape>, Definitions) {
     let d = &mut definitions;
     let mut shapes: BTreeMap<&str, Shape> = [
         borsh::<Query<P>>(d),
+        borsh::<Tells<P>>(d),
         borsh::<Submit<P>>(d),
         borsh::<Changes<P>>(d),
         tree_method::<HostWidget>(),
@@ -451,6 +463,54 @@ pub(super) fn shapes() -> (BTreeMap<&'static str, Shape>, Definitions) {
     (shapes, definitions)
 }
 
+fn formers() -> BTreeSet<(&'static str, &'static str)> {
+    use methods::former::{self, HostId, OpCatalogPut, OpCorePut, SoundPlay};
+    use methods::{FramingGiven, LinkPlace, LinkVisit, Tells, Visit, WatchSlotShowingFrom};
+    use node_wire::{CatalogAsk, tells};
+
+    fn of<M: Method>(ask: M::Request) -> (&'static str, &'static str) {
+        let former = M::former(&M::encode_request(&ask));
+        let former = former.unwrap_or_else(|| panic!("no older host is asked for {}", M::KIND));
+        (M::KIND, former.kind)
+    }
+    let visit = |place| Visit::to("duck://pond", place);
+    let page = || CatalogAsk {
+        after: None,
+        limit: 1,
+    };
+    let formers: BTreeSet<_> = [
+        of::<LinkVisit>(visit(LinkPlace::Here)),
+        of::<LinkVisit>(Visit {
+            origin: Some(1),
+            ..visit(LinkPlace::Here)
+        }),
+        of::<LinkVisit>(visit(LinkPlace::Window)),
+        of::<LinkVisit>(visit(LinkPlace::Beside)),
+        of::<FramingGiven>(()),
+        of::<WatchSlotShowingFrom>(()),
+        of::<Tells<tells::Network>>(()),
+        of::<Tells<tells::SlowBlocks>>(Default::default()),
+        of::<Tells<tells::Storage>>(Default::default()),
+        of::<Tells<tells::Traffic>>(Default::default()),
+        of::<Tells<tells::Catalog>>(page()),
+        of::<Tells<tells::Pack>>(page()),
+        of::<Tells<tells::Core>>(()),
+        of::<Tells<tells::CoreSource>>(()),
+    ]
+    .into();
+    let asked: BTreeSet<&str> = formers.iter().map(|(_, former)| *former).collect();
+    let never_asked = [
+        HostId::KIND,
+        OpCatalogPut::KIND,
+        OpCorePut::KIND,
+        SoundPlay::KIND,
+    ];
+    let all = former::ALL.iter().copied();
+    let all: BTreeSet<&str> = all.filter(|kind| !never_asked.contains(kind)).collect();
+    assert_eq!(asked, all, "an ask for each former name");
+    formers
+}
+
 fn schema() -> String {
     let (shapes, definitions) = shapes();
     let (tree, style) = tree();
@@ -463,6 +523,10 @@ fn schema() -> String {
             shape.target, shape.request, shape.reply
         )
         .unwrap();
+    }
+    text.push_str("\n# former: asked first -> what a host that refuses it is asked by\n");
+    for (kind, former) in formers() {
+        writeln!(text, "{kind} -> {former}").unwrap();
     }
     text.push_str("\n# bodies: every definition the methods reach, its fields in order\n");
     for (declaration, definition) in &definitions {

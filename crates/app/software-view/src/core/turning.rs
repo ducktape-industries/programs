@@ -1,7 +1,6 @@
 //! How far the network's computers are with the core it adopted last, whose turn it is, and the vote
 //! a person can start on the way: the same core again, or the rules it brings (README).
-use valset_contract::protocol::Turns;
-use view::methods::catalog::CorePlatform;
+use valset_contract::protocol::{Platform, Turns};
 use view::prelude::*;
 use vote_view::who::{self, Who};
 
@@ -68,7 +67,7 @@ pub fn again(
     turning: &Turning,
     turns: &Turns,
     decisions: u64,
-    voted: &[CorePlatform],
+    voted: &[Platform],
 ) -> Option<ByVote> {
     let may = match turning.first.as_ref()? {
         First::Waits => false,

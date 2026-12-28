@@ -9,6 +9,7 @@ use abi::open::Open;
 use borsh::schema::BorshSchemaContainer;
 use crosspond::Crosspond;
 use halo::{Capability, Contract as Halo, Grants};
+use node_wire::{CatalogPage, Offered, PackPage, Packed, tells};
 use program::answers;
 use program::requires::{self, Stated, StatedEveryLink, StatedHalo};
 use program::schema::{CALLS_SECTION, Callee, Calls, Table, table};
@@ -18,12 +19,10 @@ use release::Release;
 use updating::{Update, motion_of};
 use valset::protocol::{Activation, Adoption, Core, Founding, Start, Upgrade};
 use valset::{Motion, Part, Valset, WebUpdate};
-use view::methods::catalog::{CatalogPage, Offered, PackPage, Packed};
 use view::methods::{
-    BlobBody, BlobSection, ChainCatalog, ChainDoor, ChainHeads, ChainPacked, ClipboardWrite, Head,
-    HostMethods, HostSession, HostVisible, Hosted, LinkPlace, Method, NamedQuery, NamedSubmit,
-    NodeStatus, OpPut, PUTS_OFFERED, ProgramDescribe, PutBlobs, Putting, Sectioned, Session,
-    Submit, refusal,
+    BlobBody, BlobSection, ChainDoor, ChainHeads, ClipboardWrite, Head, HostSession, HostVisible,
+    LinkPlace, NamedQuery, NamedSubmit, NodeStatus, OpPut, ProgramDescribe, PutBlobs, Putting,
+    Sectioned, Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -190,9 +189,15 @@ fn offered(id: &str, title: &str, byte: u8) -> Offered {
         id: id.to_owned(),
         title: title.to_owned(),
         summary: summary(title),
-        code: code(byte),
+        roles: Vec::new(),
+        view: false,
+        founded: false,
+        required: false,
+        needs: Vec::new(),
+        needed_by: Vec::new(),
+        code: blob(byte),
         code_len: 9,
-        ..Offered::default()
+        params: Vec::new(),
     }
 }
 
@@ -342,7 +347,6 @@ enum Lists {
     TheWebApp,
     #[default]
     NothingAsTheNodeIsOlder,
-    NothingAsTheAppIsOlder,
 }
 
 /// What the network's valset says of its web app.
@@ -641,7 +645,7 @@ fn new_valset() -> Vec<Offered> {
 }
 
 fn catalog(cx: &TestAppContext, accounts_offered: u8, crosspond_offered: u8, others: Vec<Offered>) {
-    cx.host().handle::<ChainCatalog>(move |_| {
+    cx.host().handle::<Tells<tells::Catalog>>(move |_| {
         let every_test = vec![
             offered("programs", "Programs", NEW_PROGRAMS),
             offered("identity", "Accounts", accounts_offered),
@@ -660,28 +664,19 @@ fn catalog(cx: &TestAppContext, accounts_offered: u8, crosspond_offered: u8, oth
 }
 
 fn pack(cx: &TestAppContext, lists: Lists) {
-    if matches!(lists, Lists::NothingAsTheAppIsOlder) {
-        let kinds = view::methods::ALL.iter().chain(&[PUTS_OFFERED]);
-        let kinds = kinds.map(|kind| (*kind).to_owned());
-        let kinds: Vec<String> = kinds.filter(|kind| kind != ChainPacked::KIND).collect();
-        cx.host().handle::<HostMethods>(move |()| {
-            Ok(Hosted {
-                level: 100,
-                kinds: kinds.clone(),
-            })
-        });
-    }
     if !matches!(lists, Lists::TheWebApp) {
         cx.host()
-            .refuse::<ChainPacked>(refusal::UNKNOWN_REQUEST, "no such method");
+            .refuse::<Tells<tells::Pack>>(refusal::UNKNOWN_REQUEST, "no such method");
         return;
     }
-    cx.host().handle::<ChainPacked>(|asked| {
-        let held = |name: &str, kind: &str, byte| Packed {
-            name: name.into(),
-            kind: kind.into(),
-            blob: code(byte),
-            len: 12,
+    cx.host().handle::<Tells<tells::Pack>>(|asked| {
+        let held = |name: &str, kind: &str, byte| {
+            Open::of(&Packed {
+                name: name.into(),
+                kind: kind.into(),
+                blob: blob(byte),
+                len: 12,
+            })
         };
         Ok(match asked.after {
             None => PackPage {

@@ -1,6 +1,7 @@
 //! What one member's row says in its Height, Behind and Status cells, from
 //! what the view holds. Pure, so every state is a unit test. A resident's
 //! cells say nothing: its sync state is not reported.
+use node_wire::Network;
 use view::prelude::*;
 
 use crate::queries::Node;
@@ -54,10 +55,10 @@ pub const BLANK: Row = Row {
     status: Status::Blank,
 };
 
-/// A row as `chain.network` has it: a validator by the newest block it
+/// A row as the node tells its network: a validator by the newest block it
 /// voted to finalize, from the tip the node answered at. `behind` blocks
 /// passed without its vote, so Quiet starts at [`QUIET`] behind.
-pub fn synced(node: &Node, network: &NetworkStatus) -> Row {
+pub fn synced(node: &Node, network: &Network) -> Row {
     if !node.validator {
         return BLANK;
     }

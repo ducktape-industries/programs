@@ -14,6 +14,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # `abi::encode` and `abi::decode` for the programs op a vote carries; `abi::BlobId` is an app's code.
 abi.workspace = true
+# what a node offers: its catalog, its pack and the core of its release channel
+node-wire.workspace = true
 view = { path = "../../sdk/view" }
 # whose a name is to change, and sending what its holder changes
 schedule-view = { path = "../../sdk/schedule-view" }

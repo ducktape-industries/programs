@@ -1,15 +1,18 @@
 //! A host built before a name was merged into another is asked again by the name it knows.
 use futures::{FutureExt, StreamExt};
+use node_wire::CORE_KIND;
+use node_wire::tells::{self, Tell};
 
 use super::{Answer, Error, Host};
-use crate::methods::catalog::CORE;
+use crate::methods::former::node::{NetworkStatus, Peer};
 use crate::methods::former::{
-    CatalogPut, FrameGiven, Framed, LinkFrom, LinkOpen, LinkOpenFrom, LinkPane, LinkWindow,
-    OpCatalogPut, OpCorePut, WatchSlotShowing,
+    CatalogPut, ChainCore, ChainNetwork, FrameGiven, Framed, LinkFrom, LinkOpen, LinkOpenFrom,
+    LinkPane, LinkWindow, OpCatalogPut, OpCorePut, WatchSlotShowing,
 };
 use crate::methods::{
     BlobBody, FrameLayout, FramingGiven, HostMethods, Hosted, LinkPlace, LinkVisit, Method,
-    NewBlob, OpPut, PUTS_OFFERED, PutBlobs, SlotShowing, Visit, WatchSlotShowingFrom, refusal,
+    NewBlob, OpPut, PUTS_OFFERED, PutBlobs, SlotShowing, Tells, Visit, WatchSlotShowingFrom,
+    refusal,
 };
 use crate::wire::Request;
 
@@ -66,16 +69,22 @@ fn a_host_that_knows_the_name_is_asked_once() {
 }
 
 #[test]
-fn a_host_older_than_both_names_is_told_of_as_lacking_the_present_one() {
+fn a_host_that_refuses_both_names_is_older_only_where_it_came_before_the_former_one() {
     let host = Host::default();
-    let ask = host.ask::<LinkVisit>(Visit::to("a", LinkPlace::Here));
-    let (id, _) = asked_again::<LinkVisit, LinkOpen>(&host);
+    let ask = host.ask::<Tells<tells::Core>>(());
+    let (id, ()) = asked_again::<Tells<tells::Core>, ChainCore>(&host);
     host.fulfill(id, unknown(), true);
     let refused = ask.now_or_never().expect("an answer").unwrap_err();
     assert_eq!(refused.code, refusal::UNKNOWN_REQUEST);
     assert!(host.wants_hosted());
-    host.learn(Hosted::default());
-    assert_eq!(host.lacked(), [LinkVisit::KIND]);
+    let hosted = |level| Hosted {
+        level,
+        ..Hosted::default()
+    };
+    host.learn(hosted(ChainCore::SINCE - 1));
+    assert_eq!(host.lacked(), [ChainCore::KIND]);
+    host.learn(hosted(ChainCore::SINCE));
+    assert!(host.lacked().is_empty(), "its node has none to tell");
 }
 
 #[test]
@@ -101,6 +110,42 @@ fn a_subscription_to_an_older_host_reads_every_item_in_the_present_words() {
     host.fulfill(id, item, false);
     let from = showing.next().now_or_never().flatten().expect("an item");
     assert_eq!(from.unwrap().origin, None);
+}
+
+#[test]
+fn an_older_host_tells_what_it_had_a_name_for() {
+    let host = Host::default();
+    let network = host.ask::<Tells<tells::Network>>(());
+    let (id, ()) = asked_again::<Tells<tells::Network>, ChainNetwork>(&host);
+    let (key, signed) = (vec![3; 32], Some(8));
+    let told = NetworkStatus {
+        height: 9,
+        members: vec![Peer { key, signed }],
+    };
+    host.fulfill(id, Ok(ChainNetwork::encode_reply(&told)), true);
+    let network = network.now_or_never().expect("an answer").unwrap();
+    assert_eq!((network.height, network.members[0].signed), (9, Some(8)));
+}
+
+enum Weather {}
+
+impl Tell for Weather {
+    const NAME: &'static str = "weather";
+    const ROUTE: &'static str = "/v1/tells/weather";
+    type Ask = u8;
+    type Answer = String;
+}
+
+#[test]
+fn what_an_older_host_had_no_name_for_is_asked_once() {
+    let host = Host::default();
+    let ask = host.ask::<Tells<Weather>>(7);
+    let request = sent(&host);
+    assert_eq!(Tells::<Weather>::decode_request(&request.payload), Ok(7));
+    host.fulfill(request.id, unknown(), true);
+    let refused = ask.now_or_never().expect("an answer").unwrap_err();
+    assert_eq!(refused.code, refusal::UNKNOWN_REQUEST);
+    assert!(host.drain_outbox().is_empty());
 }
 
 #[test]
@@ -155,7 +200,7 @@ fn what_the_node_offers_is_put_by_the_name_the_host_lists() {
     host.fulfill(request.id, Ok(OpCatalogPut::encode_reply(&())), true);
     assert_eq!(put.now_or_never(), Some(Ok(vec![[7; 32]])));
 
-    let mut put = host.put(offered(CORE)).boxed_local();
+    let mut put = host.put(offered(CORE_KIND)).boxed_local();
     asked_what_it_lists(&host, Vec::new());
     assert!(put.as_mut().now_or_never().is_none());
     let request = sent(&host);

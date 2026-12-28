@@ -347,7 +347,7 @@ The web app is an update like the apps, in the same list and by the same presses
 it: it goes up as the vote passes (valset `WebUpdate`, which names the page it replaces, so an older vote that
 passes late brings nothing back). It needs no app and no app needs it.
 
-The node lists what its pack holds with each blob's kind (`chain.packed`), and the page takes the one of kind
+The node lists what its pack holds with each blob's kind (`tells::Pack`), and the page takes the one of kind
 `web` (valset `web::KIND`), puts it under that kind and passes over every kind it does not know. It is new
 where the archive the network serves (valset `Web`) is another, or where the network has voted for none. The
 page served before that one, which valset names too, is no update where only the pack carries it: a network
@@ -364,7 +364,7 @@ apart would leave the same code at two versions for good. The page still lists t
 reader looks for either, and each row's pane lists its own computers: valset `Running` for the nodes, halo's
 `Running` for the halos whose key is no member of the network.
 
-Which core is newest is the connected node's to say (`chain.core`), and it offers none older than itself,
+Which core is newest is the connected node's to say (`tells::Core`), and it offers none older than itself,
 since a core that cannot execute the network's protocol would stop it. The page sets that beside the core
 the validators voted (valset `Core`). A core a followed network sent stands in place of the node's offer; one
 for an older protocol than the network runs is no update. Where the vote took it up already it still
@@ -372,7 +372,7 @@ stands there, or the node would offer its own older build back. The pane names t
 as it names what runs, and says only that the node offers it where the node cannot tell the commit.
 
 A vote for a core is a `CoreUpdate`. It names the files, the source they were built from
-(`chain.core_source`) and the decision it was made on (valset `Decisions`), so one left open does nothing
+(`tells::CoreSource`) and the decision it was made on (valset `Decisions`), so one left open does nothing
 once the network decided otherwise. Where an open vote names no source, or another than this page was given for the same
 files, the pane says so with both and the name of somebody who voted for it, to ask before approving: the
 source is the word of whoever opened the vote, and `ducktape core check` holds the files against it. A core
@@ -445,7 +445,8 @@ offers it offers it to nobody here.
 
 The page is put together from these reads (`lib.rs`, `shelf.rs`):
 
-- what the node offers, its catalog (`chain.catalog`) and the web app of its pack (`chain.packed`);
+- what the node offers, its catalog (`tells::Catalog`) and the web app of its pack (`tells::Pack`), by the names
+  of `node_wire::tells`;
 - what runs and what ran before it (programs `Roster`, `Before`, `Renames`, `Roles`);
 - what others sent (release `Latest`, `Follows`), and the roles its code fills where it is here;
 - what is planned over those three: what is scheduled and in which order, the open votes (valset `Waiting`,

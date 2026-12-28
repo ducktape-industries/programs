@@ -2,8 +2,7 @@
 //! node takes its next release.
 use std::cell::Cell;
 
-use view::methods::ChainCore;
-use view::methods::catalog::CoreOffer;
+use node_wire::CoreOffer;
 
 use super::computers::{NEW_CORE, new_core};
 use super::*;
@@ -135,7 +134,7 @@ fn a_core_the_node_replaced_while_its_files_were_brought_is_read_again_and_not_a
     });
     let has_moved_on = Rc::new(Cell::new(false));
     let moves_on = has_moved_on.clone();
-    cx.host().handle::<ChainCore>(move |()| {
+    cx.host().handle::<Tells<tells::Core>>(move |()| {
         let core = if has_moved_on.get() {
             NEWER_CORE
         } else {

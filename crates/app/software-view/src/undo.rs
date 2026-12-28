@@ -4,8 +4,7 @@ use std::collections::BTreeMap;
 
 use program::schema::judge::{self, NoWayBack, Reason};
 use program::schema::{CALLS_SECTION, SECTION};
-use schedule_view::Reader;
-use view::methods::catalog::Offered;
+use schedule_view::{Offered, Reader};
 use view::prelude::*;
 
 use crate::asking::{self, Prepared};

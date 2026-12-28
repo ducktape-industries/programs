@@ -1,9 +1,9 @@
 //! The Apps page this one took the place of, on a network that still lists it: it could only add
 //! apps, so an update removes it, and a node that still offers it offers it to nobody (README).
+use schedule_view::Offered;
 use std::collections::BTreeMap;
 
 use programs_contract::Change;
-use view::methods::catalog::Offered;
 
 use crate::pack::Runs;
 

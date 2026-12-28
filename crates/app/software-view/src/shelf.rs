@@ -4,9 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use release_contract::LinkId;
 use releaser::Releaser;
-use schedule_view::Reader;
+use schedule_view::{Offered, Reader};
 use serde::{Deserialize, Serialize};
-use view::methods::catalog::Offered;
 use view::prelude::*;
 
 use crate::channel::{Channels, Origins, Release, Sent, Update};

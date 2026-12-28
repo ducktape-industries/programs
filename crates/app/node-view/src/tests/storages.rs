@@ -851,7 +851,7 @@ fn a_vote_from_here_says_what_it_did() {
 }
 
 fn has_free(cx: &TestAppContext, free: u64) {
-    cx.host().handle::<ChainStorage>(move |ask| {
+    cx.host().handle::<Tells<tells::Storage>>(move |ask| {
         let mut page = super::screens::sheet_storage(ask)?;
         let disk = page.disk.as_mut().expect("the sheet's node says its disk");
         disk.available_bytes = free;

@@ -1,8 +1,7 @@
 //! Slow-block observations share selection, keep absence unknown and survive delayed replies.
 use super::*;
-use view::methods::{
-    ChainSlowBlocks, ClipboardWrite, SlowBlock, SlowBlocksAsk, SlowBlocksPage, SlowestTransaction,
-};
+use abi::open::Open;
+use node_wire::tells::{SlowBlock, SlowBlocksAsk, SlowBlocksPage, SlowestFrame};
 
 fn measured(ask: SlowBlocksAsk) -> Result<SlowBlocksPage, Error> {
     Ok(SlowBlocksPage {
@@ -12,20 +11,20 @@ fn measured(ask: SlowBlocksAsk) -> Result<SlowBlocksPage, Error> {
         tip_height: ask.before.unwrap_or(4201) - 1,
         block_time_ms: 1000,
         oldest_remembered: Some(4100),
-        blocks: vec![SlowBlock {
+        blocks: vec![Open::of(&SlowBlock {
             height: ask.before.unwrap_or(4201) - 1,
             total_ms: 2000,
             executing_ms: 700,
             committing_ms: 1000,
             verifying_ms: 200,
-            slowest: Some(SlowestTransaction {
+            slowest: Some(SlowestFrame {
                 ms: 600,
                 program: "harness".into(),
                 position: 2,
                 tx: "abcdef".into(),
             }),
             ..Default::default()
-        }],
+        })],
         next_before: None,
     })
 }
@@ -33,7 +32,7 @@ fn measured(ask: SlowBlocksAsk) -> Result<SlowBlocksPage, Error> {
 fn measuring() -> TestAppContext {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    cx.host().handle::<ChainSlowBlocks>(measured);
+    cx.host().handle::<Tells<tells::SlowBlocks>>(measured);
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
@@ -56,7 +55,7 @@ fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
     assert!(detail.contains("harness · position 2 · 600 ms abcdef"));
     assert!(cx.find("history-processing").is_some());
     assert_eq!(
-        cx.host().requests::<ChainSlowBlocks>().last(),
+        cx.host().requests::<Tells<tells::SlowBlocks>>().last(),
         Some(&SlowBlocksAsk {
             since: 4101,
             before: Some(4201),
@@ -107,14 +106,14 @@ fn processing_that_was_refused_is_read_again_by_a_press() {
         "a node that reports none answers no press"
     );
     cx.host()
-        .refuse::<ChainSlowBlocks>("unavailable", "The node could not be reached.");
+        .refuse::<Tells<tells::SlowBlocks>>("unavailable", "The node could not be reached.");
     click(&mut cx, "nodes-history-older");
-    cx.host().never::<ChainSlowBlocks>();
+    cx.host().never::<Tells<tells::SlowBlocks>>();
     click(&mut cx, "nodes-processing-retry");
     assert!(shows(&cx, "The node could not be reached."));
     assert!(cx.find("history-interval").is_some(), "the charts stay");
-    cx.host().handle::<ChainSlowBlocks>(measured);
-    cx.host().answer_held::<ChainSlowBlocks>();
+    cx.host().handle::<Tells<tells::SlowBlocks>>(measured);
+    cx.host().answer_held::<Tells<tells::SlowBlocks>>();
     cx.run_until_parked();
     assert!(cx.find("history-processing").is_some());
     assert!(cx.find("nodes-processing-retry").is_none());
@@ -124,7 +123,7 @@ fn processing_that_was_refused_is_read_again_by_a_press() {
 fn delayed_processing_finishes_each_live_read_instead_of_being_cancelled_by_heads() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    cx.host().never::<ChainSlowBlocks>();
+    cx.host().never::<Tells<tells::SlowBlocks>>();
     let heads = cx.host().stream::<ChainHeads>();
     respond(&mut cx);
     let nodes = cx.open::<Nodes>();
@@ -135,12 +134,12 @@ fn delayed_processing_finishes_each_live_read_instead_of_being_cancelled_by_head
         heads.send(head());
         cx.run_until_parked();
         assert_eq!(
-            cx.host().requests::<ChainSlowBlocks>().len() as u64,
+            cx.host().requests::<Tells<tells::SlowBlocks>>().len() as u64,
             height - 4200
         );
-        cx.host().handle::<ChainSlowBlocks>(measured);
-        cx.host().answer_held::<ChainSlowBlocks>();
-        cx.host().never::<ChainSlowBlocks>();
+        cx.host().handle::<Tells<tells::SlowBlocks>>(measured);
+        cx.host().answer_held::<Tells<tells::SlowBlocks>>();
+        cx.host().never::<Tells<tells::SlowBlocks>>();
         cx.run_until_parked();
         let last = height - 1;
         assert!(cx.has_text(&format!(
@@ -165,11 +164,11 @@ fn delayed_processing_finishes_each_live_read_instead_of_being_cancelled_by_head
 #[test]
 fn changing_range_discards_the_old_processing_request() {
     let mut cx = measuring();
-    cx.host().never::<ChainSlowBlocks>();
+    cx.host().never::<Tells<tells::SlowBlocks>>();
     click(&mut cx, "nodes-history-older");
-    cx.host().handle::<ChainSlowBlocks>(measured);
+    cx.host().handle::<Tells<tells::SlowBlocks>>(measured);
     click(&mut cx, "nodes-history-live");
-    cx.host().answer_held::<ChainSlowBlocks>();
+    cx.host().answer_held::<Tells<tells::SlowBlocks>>();
     cx.run_until_parked();
     pick_the_newest(&mut cx);
     assert!(

@@ -1,7 +1,7 @@
 //! Every word the view shows more than once or that tests read back: the reads' states, the list's
 //! and panes' heads, the pulse, the epoch, the vote's labels, and why cells are empty.
 //! What a vote does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
-use view::methods::traffic::{PeerObservation, PeerPath};
+use node_wire::traffic::{Peer, PeerPath};
 use view::prelude::*;
 
 use crate::Unheard;
@@ -301,7 +301,7 @@ pub(crate) fn live_updates(silent: &Error) -> String {
     format!("Live updates unavailable: {}", design::sentence(silent))
 }
 
-pub(crate) fn path(row: &PeerObservation) -> String {
+pub(crate) fn path(row: &Peer) -> String {
     match (&row.paths, row.local) {
         (_, true) => THIS_NODE.to_owned(),
         (None, false) => "unknown".to_owned(),
@@ -318,7 +318,7 @@ pub(crate) fn path(row: &PeerObservation) -> String {
 }
 
 /// The path said where the network is what a reader looks at, beside whether it is connected.
-pub(crate) fn path_from_here(row: &PeerObservation) -> String {
+pub(crate) fn path_from_here(row: &Peer) -> String {
     let is_apart = !row.local && row.paths.as_ref().is_some_and(Vec::is_empty);
     match is_apart {
         true => "not connected to this node".to_owned(),

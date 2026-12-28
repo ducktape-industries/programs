@@ -1,7 +1,6 @@
-use view::methods::catalog::Offered;
-
 use crate::names::as_run_here;
 use crate::pack::Runs;
+use schedule_view::Offered;
 
 #[test]
 fn an_app_is_the_one_that_runs_without_its_owner_or_by_the_name_the_network_gave_it() {

@@ -1,12 +1,10 @@
 //! Nodes as a view: what it asks the host, and what the list and the picked pane draw from the
 //! answers. The row words themselves are `tests/rows.rs`.
 use super::*;
+use node_wire::{Network, PeerStatus, tells};
 use std::collections::BTreeSet;
 use valset::Valset;
-use view::methods::{
-    ChainHeads, ChainNetwork, ChainStatus, ChainStorage, ChainTraffic, ClipboardWrite, Head,
-    NetworkStatus, NodeStatus, Peer, Query,
-};
+use view::methods::{ChainHeads, ChainStatus, ClipboardWrite, Head, NodeStatus, Query, Tells};
 use view::testing::{StreamSender, TestAppContext};
 
 mod health;
@@ -44,12 +42,12 @@ fn status() -> NodeStatus {
     }
 }
 
-fn seen(height: u64) -> NetworkStatus {
-    let peer = |key: [u8; 2], signed| Peer {
+fn seen(height: u64) -> Network {
+    let peer = |key: [u8; 2], signed| PeerStatus {
         key: key.to_vec(),
         signed,
     };
-    NetworkStatus {
+    Network {
         height,
         members: vec![
             peer(RESIDENT, None),
@@ -79,15 +77,15 @@ fn facts(page: FactsAsk) -> FactsPage {
 }
 
 fn unreported(cx: &TestAppContext) {
-    cx.host().refuse::<methods::ChainSlowBlocks>(
+    cx.host().refuse::<Tells<tells::SlowBlocks>>(
         methods::refusal::UNKNOWN_REQUEST,
         "This host does not report slow blocks",
     );
-    cx.host().refuse::<ChainTraffic>(
+    cx.host().refuse::<Tells<tells::Traffic>>(
         methods::refusal::UNKNOWN_REQUEST,
         "This host does not report traffic",
     );
-    cx.host().refuse::<ChainStorage>(
+    cx.host().refuse::<Tells<tells::Storage>>(
         methods::refusal::UNKNOWN_REQUEST,
         "This host does not report storage",
     );
@@ -105,7 +103,8 @@ fn node(cx: &mut TestAppContext) {
     cx.host().handle::<ChainStatus>(|()| Ok(status()));
     cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
     unreported(cx);
-    cx.host().handle::<ChainNetwork>(|()| Ok(seen(4200)));
+    cx.host()
+        .handle::<Tells<tells::Network>>(|()| Ok(seen(4200)));
     no_storages(cx);
     serve_identity(cx, Vec::new(), Vec::new());
 }
@@ -507,9 +506,9 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_screen() {
     let bytes = cx.snapshot().unwrap();
     let mut restored = TestAppContext::new();
     restored.host().never::<ChainStatus>();
-    restored.host().never::<ChainNetwork>();
-    restored.host().never::<ChainTraffic>();
-    restored.host().never::<ChainStorage>();
+    restored.host().never::<Tells<tells::Network>>();
+    restored.host().never::<Tells<tells::Traffic>>();
+    restored.host().never::<Tells<tells::Storage>>();
     restored.host().never::<Query<Valset>>();
     restored.host().never::<Query<blobs_contract::Contract>>();
     restored.host().never::<Query<identity::Identity>>();

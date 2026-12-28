@@ -1,9 +1,8 @@
 //! An app the network does not run yet: what adding it takes, whose it is to add, the button, and
 //! once it is scheduled when it starts and taking it back.
-use schedule_view::Whose;
+use schedule_view::{Offered, Whose};
 use view::Div;
 use view::design::Kind;
-use view::methods::catalog::Offered;
 use view::prelude::*;
 
 use super::unread::Part;

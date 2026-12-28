@@ -2,7 +2,9 @@
 //! validators, three residents) on a desktop with the network, this node and a peer picked, and on
 //! a phone the list and each page.
 use super::*;
-use view::methods::{SlowBlock, SlowBlocksAsk, SlowBlocksPage, storage, traffic};
+use abi::open::Open;
+use node_wire::tells::{SlowBlock, SlowBlocksAsk, SlowBlocksPage};
+use node_wire::{storage, traffic};
 use view::testing::{Screen, export_screens};
 
 const HEIGHT: u64 = 4295;
@@ -53,11 +55,11 @@ const SIGNED: [Option<u64>; VALIDATORS] = [
     Some(3871),
 ];
 
-fn sheet_network() -> NetworkStatus {
-    NetworkStatus {
+fn sheet_network() -> Network {
+    Network {
         height: HEIGHT,
         members: (0..MEMBERS)
-            .map(|index| Peer {
+            .map(|index| PeerStatus {
                 key: key(index),
                 signed: SIGNED.get(index).copied().flatten(),
             })
@@ -101,6 +103,7 @@ fn sheet_slow(ask: SlowBlocksAsk) -> Result<SlowBlocksPage, Error> {
             verifying_ms: 150,
             ..Default::default()
         })
+        .map(|block| Open::of(&block))
         .collect();
     Ok(SlowBlocksPage {
         observed_at_ms: 1_790_121_600_000,
@@ -147,8 +150,8 @@ fn sheet_traffic(_: traffic::Ask) -> Result<traffic::Page, Error> {
             total: peers.len() as u64,
             rows: peers
                 .iter()
-                .map(|index| traffic::PeerObservation {
-                    status: Peer {
+                .map(|index| traffic::Peer {
+                    status: PeerStatus {
                         key: key(*index),
                         signed: SIGNED.get(*index).copied().flatten(),
                     },
@@ -174,7 +177,7 @@ fn sheet_traffic(_: traffic::Ask) -> Result<traffic::Page, Error> {
     })
 }
 
-pub(super) fn sheet_storage(ask: storage::StorageAsk) -> Result<storage::StoragePage, Error> {
+pub(super) fn sheet_storage(ask: storage::Ask) -> Result<storage::Page, Error> {
     let counted = ask.namespace_limit > 0;
     let namespace = |name: &str, keys: u64, bytes: u64| storage::Namespace {
         namespace: name.into(),
@@ -183,7 +186,7 @@ pub(super) fn sheet_storage(ask: storage::StorageAsk) -> Result<storage::Storage
         key_bytes: bytes / 10,
         value_bytes: bytes - bytes / 10,
     };
-    Ok(storage::StoragePage {
+    Ok(storage::Page {
         node_key: key(0),
         observed_at_ms: 1_790_121_600_000,
         tip_height: HEIGHT,
@@ -225,10 +228,11 @@ fn sheet(touch: bool) -> TestAppContext {
     let _heads = cx.host().stream::<ChainHeads>();
     cx.host().handle::<ChainStatus>(|()| Ok(sheet_status()));
     cx.host().handle::<ChainFacts>(|page| Ok(sheet_facts(page)));
-    cx.host().handle::<methods::ChainSlowBlocks>(sheet_slow);
-    cx.host().handle::<ChainTraffic>(sheet_traffic);
-    cx.host().handle::<ChainStorage>(sheet_storage);
-    cx.host().handle::<ChainNetwork>(|()| Ok(sheet_network()));
+    cx.host().handle::<Tells<tells::SlowBlocks>>(sheet_slow);
+    cx.host().handle::<Tells<tells::Traffic>>(sheet_traffic);
+    cx.host().handle::<Tells<tells::Storage>>(sheet_storage);
+    cx.host()
+        .handle::<Tells<tells::Network>>(|()| Ok(sheet_network()));
     sheet_valset(&cx);
     no_storages(&cx);
     cx.open::<Nodes>();
@@ -265,9 +269,9 @@ fn open(state: &str) -> TestAppContext {
         "loading" => {
             let mut cx = TestAppContext::new();
             cx.host().never::<ChainStatus>();
-            cx.host().never::<ChainNetwork>();
-            cx.host().never::<ChainTraffic>();
-            cx.host().never::<ChainStorage>();
+            cx.host().never::<Tells<tells::Network>>();
+            cx.host().never::<Tells<tells::Traffic>>();
+            cx.host().never::<Tells<tells::Storage>>();
             cx.host().never::<Query<Valset>>();
             cx.host().never::<Query<blobs_contract::Contract>>();
             cx.open::<Nodes>();

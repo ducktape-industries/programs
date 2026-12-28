@@ -8,16 +8,16 @@ use ::program::schema::{CALLS_SECTION, Calls};
 use abi::open::Open;
 use halo::Capability;
 use halo_contract::Contract as Halo;
-use programs::{Holder, NOTICE, Needs, Op, Pending, Programs, Step};
+use node_wire::{CatalogPage, Offered, tells};
+use programs::{Change, Holder, NOTICE, Needs, Op, Pending, Programs, Step};
 use schedule_view::{PAGE, adds as change};
 use updating::Update;
 use valset::protocol::{Activation, Adoption, Founding, Start, Upgrade};
 use valset::{Motion, Valset};
-use view::methods::catalog::{CatalogPage, Offered};
 use view::methods::{
-    BlobBody, BlobSection, ChainCatalog, ChainDoor, ChainPacked, HaloDoor, HostMethods,
-    HostSession, Hosted, NewBlob, NodeStatus, OpPut, PUTS_OFFERED, ProgramDescribe, PutBlobs,
-    Putting, Sectioned, Session, Submit, refusal,
+    BlobBody, BlobSection, ChainDoor, HaloDoor, HostMethods, HostSession, Hosted, NewBlob,
+    NodeStatus, OpPut, PUTS_OFFERED, ProgramDescribe, PutBlobs, Putting, Sectioned, Session,
+    Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -58,10 +58,12 @@ fn offered(id: &str, needs: &[&str], roles: &[&str], view: bool) -> Offered {
         roles: roles.iter().map(|role| (*role).to_owned()).collect(),
         view,
         needs: needs.iter().map(|need| (*need).to_owned()).collect(),
-        code: code(),
+        code: abi::BlobId::Sha256(CODE),
         code_len: 9,
         params: vec![1, 2],
-        ..Offered::default()
+        founded: false,
+        required: false,
+        needed_by: Vec::new(),
     }
 }
 
@@ -81,7 +83,7 @@ fn offers(offered: Vec<Offered>, running: &[&str]) -> Pack {
         ((*id).to_owned(), runs)
     });
     Pack {
-        offered,
+        offered: offered.into_iter().map(Into::into).collect(),
         runs: runs.collect(),
         ..Pack::default()
     }
@@ -97,8 +99,9 @@ fn an_app_is_added_with_the_needs_it_finds_missing_in_catalog_order() {
             offered("stamps", &["letters"], &[], false),
         ]
     };
-    let ids =
-        |added: Vec<&Offered>| -> Vec<String> { added.iter().map(|app| app.id.clone()).collect() };
+    let ids = |added: Vec<&schedule_view::Offered>| -> Vec<String> {
+        added.iter().map(|app| app.id.clone()).collect()
+    };
     let mut pack = offers(catalog(), &[]);
     assert_eq!(ids(with_needs(&pack, TOWN)), ["sessions", TOWN]);
     assert_eq!(ids(to_add(&pack, TOWN)), ["sessions", TOWN]);
@@ -316,7 +319,7 @@ fn valset_answers(cx: &TestAppContext, votes: bool, chain: Held) {
 }
 
 fn catalog_answers(cx: &TestAppContext, offers: fn() -> Vec<Offered>) {
-    cx.host().handle::<ChainCatalog>(move |ask| {
+    cx.host().handle::<Tells<tells::Catalog>>(move |ask| {
         let all = offers();
         let is_last = |app: &Offered| Some(&app.id) == ask.after.as_ref();
         let from = all.iter().position(is_last).map_or(0, |at| at + 1);
@@ -327,7 +330,7 @@ fn catalog_answers(cx: &TestAppContext, offers: fn() -> Vec<Offered>) {
         })
     });
     cx.host()
-        .refuse::<ChainPacked>(refusal::UNKNOWN_REQUEST, "no such method");
+        .refuse::<Tells<tells::Pack>>(refusal::UNKNOWN_REQUEST, "no such method");
     cx.host()
         .ends::<OpPut>(|put| Ok(Putting::Held(vec![CODE; put.blobs.len()])));
 }
@@ -792,9 +795,13 @@ fn its_powers(program: &str) -> [halo::Op; 2] {
     ]
 }
 
-fn step(app: &Offered, after: &[&str]) -> Step {
+fn adds(app: Offered) -> Change {
+    change(&app.into(), &[]).unwrap()
+}
+
+fn step(app: Offered, after: &[&str]) -> Step {
     Step {
-        change: change(app, &[]).unwrap(),
+        change: adds(app),
         expected: None,
         after: after.iter().map(|need| (*need).to_owned()).collect(),
     }
@@ -806,7 +813,7 @@ fn rank() -> Offered {
 
 fn rank_with(powers: &[halo::Op]) -> Update {
     Update {
-        programs: [(RANK.to_owned(), step(&rank(), &[]))].into(),
+        programs: [(RANK.to_owned(), step(rank(), &[]))].into(),
         powers: [(RANK.to_owned(), powers.to_vec())].into(),
         ..Update::default()
     }
@@ -986,8 +993,8 @@ fn town_with_sessions() -> Update {
     let sessions = offered("sessions", &[], &["sessions"], false);
     let town = offered(TOWN, &["sessions"], &[], false);
     let steps = [
-        ("sessions", step(&sessions, &[])),
-        (TOWN, step(&town, &["sessions"])),
+        ("sessions", step(sessions, &[])),
+        (TOWN, step(town, &["sessions"])),
     ];
     Update {
         programs: steps.map(|(id, step)| (id.to_owned(), step)).into(),
@@ -1042,7 +1049,7 @@ fn an_app_is_added_with_what_it_needs_by_one_vote_anyone_with_an_account_starts(
             reads(&cx, &both);
             has_none(&cx, &["apps-add"]);
         }
-        let asked = cx.host().requests::<ChainCatalog>();
+        let asked = cx.host().requests::<Tells<tells::Catalog>>();
         assert!(asked.iter().all(|ask| ask.limit == PAGE), "{asked:?}");
     }
 }
@@ -1059,7 +1066,7 @@ fn an_app_whose_code_took_longer_to_put_than_its_press_lasts_is_added_by_the_nex
     reads(&cx, &["Everything is ready. Press once more to go on."]);
     assert!(!says(&cx, "Not sent"), "{:?}", cx.texts());
     press(&mut cx, "apps-add");
-    let adds = op(change(&rank(), &[]).unwrap());
+    let adds = op(adds(rank()));
     let sent = cx.host().requests::<Submit<Programs>>();
     assert_eq!(sent, [adds.clone(), adds], "refused once, then taken");
 }
@@ -1075,7 +1082,7 @@ fn a_name_the_reader_holds_or_nobody_does_is_added_by_them_alone() {
         reads(&cx, &["You", "Add rank"]);
         press(&mut cx, "apps-add");
         let sent = cx.host().requests::<Submit<Programs>>();
-        assert_eq!(sent, [op(change(&rank(), &[]).unwrap())]);
+        assert_eq!(sent, [op(adds(rank()))]);
         assert!(started(&cx).is_empty());
     }
 }
@@ -1213,7 +1220,7 @@ fn an_app_whose_block_has_come_waits_to_start_and_is_not_added_again() {
     let mut cx = opened(Network {
         waiting: vec![Pending {
             height: HEIGHT,
-            change: change(&rank(), &[]).unwrap(),
+            change: adds(rank()),
             by: Some(READER),
         }],
         ..Network::default()

@@ -67,21 +67,14 @@ the app, and it reads only what the node would tell anyone at that node.
 | `program.changes` | Which keys of a program each block wrote. |
 | `program.describe` | An op in the words its program gives it, for a person to read. |
 | `chain.status` | The connected node: its chain, when that was founded, its height and what it runs. When the newest block came is `chain.facts`'s to say. |
-| `chain.network` | Every member of the network as that node sees it. |
+| `chain.ask` | One thing that node tells whoever may read of it, by its name, in the shapes of the node's own contract. |
 | `chain.heads` | Each finalized block's head as it comes. |
 | `chain.blocks` | A page of finalized blocks, newest first. |
 | `chain.block` | One finalized block. |
 | `chain.tx` | One transaction, by where it stands or by its id. |
 | `chain.txs` | A page of transactions, of every program or of one. |
 | `chain.facts` | A page of blocks without their transactions, each with how many it holds. |
-| `chain.slow_blocks` | The blocks that took the node longest. |
-| `chain.traffic` | What the node sent and received, by lane, peer and service. |
-| `chain.storage` | What the node keeps on its disk. |
 | `chain.door` | Where a halo answers plain HTTP from this computer. |
-| `chain.catalog` | A page of the apps the node offers to install. |
-| `chain.packed` | A page of the blobs behind them, each with its kind, which `op.put` puts. |
-| `chain.core` | The core the node offers its network, which `op.put` puts. |
-| `chain.core_source` | What that core was built from, as a vote for it carries it. |
 | `blob.get` | A blob the node holds, by its id. |
 | `blob.manifest` | What the view in a code blob declares, without fetching the code. |
 | `blob.section` | One custom section of a blob, without fetching the rest. |
@@ -92,6 +85,15 @@ the app, and it reads only what the node would tell anyone at that node.
 | `live.tracks` | Which tracks a room has. |
 | `session.watch` | A session of a room of the view's program, tick by tick. |
 | `session.send` | One input of this person's to it. |
+
+`chain.ask` carries what a node tells as `program.query` carries what a program answers: a `Call`, the
+name of the thing and its ask in borsh, answered with what the node said. The app reads neither, so
+what a node learns to tell is on a screen as soon as a view links the shape of it from core's
+`node_wire::tells` (`Tells<tells::Storage>`), and on no newer app. That module lists what may be asked,
+and core's README says what each means ("What a node tells by name"): a node tells it to anyone who may
+read of the network there, and no ask makes it do anything. A node without such a name refuses
+`unknown_request`. For a node from before it told by name, the app has the answers of the eight things
+views asked before `chain.ask` came ("Names that went"), and it learns no more of them.
 
 ### What the person writes
 
@@ -114,11 +116,9 @@ first.
 | `key.mls` | One call on this device's member of a program's encrypted groups. |
 | `key.mls_turn` | This view's turn on that member, against every other view of the device. |
 
-`chain.packed` lists every blob the connected node's pack holds, each with its kind, and
-`op.put` puts one under the kind the view hands back with it (`NewBlob::kind`), so a press
-asks the node nothing it said before. It takes the place of `chain.pack`, which
-no published host answered: a view built on that name sends no kind with what it puts, so a
-host that listed the pack to it would have the node refuse the press.
+The node's pack names every blob it holds with its kind (`node_wire::tells::Pack`), and `op.put` puts
+one under the kind the view hands back with it (`NewBlob::kind`), so a press asks the node nothing it
+said before.
 
 `op.bulk` sends several ops as one frame of the seated key (the kernel's `$bulk`, from
 protocol 3): they run in order and land all or none, a step's `fills` writing an earlier
@@ -478,38 +478,6 @@ Only the app can say what it spends.
 | `perf.views` | What each view the app runs costs it. |
 | `perf.record` | The app's counters held on while they are shown. |
 
-`chain.slow_blocks` is an optional Chain method, discoverable through
-`host.methods`. It reads the connected node's existing `/v1/health` JSON
-observations without a node upgrade. `SlowBlocksAsk` supplies an inclusive
-`since`, exclusive `before` cursor and explicit `limit`; pages are newest first.
-A zero limit returns no blocks or continuation. `next_before` continues below
-the last returned height. Each page is a fresh node-local observation, not a
-snapshot across requests. Node start time/height and oldest remembered slow
-height describe retention, not complete coverage. Absence never means zero
-processing or a fast block. Only slow blocks are retained. Pruned/future `since`
-heights and transport/JSON failures remain errors. Existing hosts may refuse
-this method without preventing facts-derived history.
-
-`chain.traffic` is an optional Chain method, discoverable through `host.methods`.
-Its `methods::traffic` request and page mirror the node's typed `/v1/traffic`
-observations: separate bounded lane, peer and service cursors; cumulative payload
-and outcome counts; node/start/time identity; connection paths separate from
-signed-height observations. Zero limits ask for totals only. Pages are current,
-non-atomic observations, not retained history. Payload bytes are not physical
-wire usage; blob traffic overlaps Halo. Missing support or failed observations
-remain unavailable, not zero traffic. No wire-level change is required.
-
-`chain.storage` is an optional Chain method, discoverable through `host.methods`.
-Its `methods::storage` request and page mirror the node's typed `/v1/storage`
-observation: the filesystem's total, free and available bytes and each workspace
-entry's allocated bytes (physical), the blob log's segment, live, dead and framed
-bytes (its own accounting), and per state namespace the keys and key and value
-bytes the confirmed view serves (logical), paged by an exclusive namespace
-cursor. A zero limit asks for physical figures and the namespace total only.
-Each page is one current observation with its time; the node keeps no history,
-so growth needs earlier observations of the same node. Unknown values stay
-unknown, not zero.
-
 `chain.door` is an optional Chain method, discoverable through `host.methods`. It answers
 where a halo's lanes take plain HTTP from this computer and the halo's key, for the halo at the
 address the app reaches the network by (`HaloAt::Node`) or the one the app runs itself
@@ -664,7 +632,9 @@ host lists what it answers in `host.methods` and refuses the rest `unknown_reque
 A view built before one name took another over still asks by the old one, and an app installed before
 that knows only it. So a host answers these names, each through the one in its place
 (`methods::former::now`), and lists them in `host.methods`, where such a view looks before it offers
-something; and the SDK asks an older app by them (`methods::former::before`). A new view uses none.
+something; and the SDK asks an older app by them (`Method::former`). A new view uses none.
+Under `# former` the golden's `schema.txt` says which name the SDK asks by in place of which, so that a
+deploy knows an app without the newer name answers the view all the same.
 They go once no view on a network asks by them.
 
 | Former name | Now |
@@ -678,6 +648,14 @@ They go once no view on a network asks by them.
 | `host.id` | `Host::fresh_id`, of `host.random` |
 | `host.framed` | `host.framing` |
 | `slot.showing` | `slot.showing_from` |
+| `chain.network` | `chain.ask` of `tells::Network` |
+| `chain.slow_blocks` | `chain.ask` of `tells::SlowBlocks` |
+| `chain.storage` | `chain.ask` of `tells::Storage` |
+| `chain.traffic` | `chain.ask` of `tells::Traffic` |
+| `chain.catalog` | `chain.ask` of `tells::Catalog` |
+| `chain.packed` | `chain.ask` of `tells::Pack` |
+| `chain.core` | `chain.ask` of `tells::Core` |
+| `chain.core_source` | `chain.ask` of `tells::CoreSource` |
 | `sound.play` | a `Node::Sound` in the tree, which nothing can turn an ask into: a host plays it as it did |
 
 ### Names nothing took over
@@ -694,7 +672,7 @@ Each row says what a view that still asks is left without, and whoever ends a na
 
 | Name | What a view that still asks is left without |
 |---|---|
-| `chain.pack` | The node's whole pack in one answer; `chain.packed` gives it by pages. |
+| `chain.pack` | The node's whole pack in one answer; `chain.ask` of `tells::Pack` gives it by pages. |
 | `host.act_asks` | Being asked to act on an item its person picked in another view. |
 | `host.acted` | Answering such an ask. |
 | `host.screen` | What is on screen, for a notifier: it may tell its person of what they are looking at. |

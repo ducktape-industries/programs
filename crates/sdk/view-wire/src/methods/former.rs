@@ -1,15 +1,22 @@
 //! What an ask was named before one name took it over (README, "Names that went"): a host turns an
 //! older view's ask into the present one and its answer back ([`now`]), and the SDK asks an older
-//! host by the former name ([`before`]). A host lists [`ALL`] here beside [`super::ALL`].
+//! host by the former name ([`Method::former`]). A host lists [`ALL`] here beside [`super::ALL`].
+use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSerialize};
+use node_wire::CORE_KIND;
 use serde::{Deserialize, Serialize};
 
-use super::catalog::CORE;
 use super::{
     BlobBody, FrameLayout, Framing, FramingGiven, HostRandom, ID_BYTES, LinkPlace, LinkVisit,
     Method, NewBlob, OpPut, PutBlobs, Putting, SaveFile, SlotShowing, SlotShowingFrom, Visit,
     WatchSlotShowingFrom, id_from, older, sealed,
 };
+
+pub mod catalog;
+pub mod node;
+pub mod slow_blocks;
+pub mod storage;
+pub mod traffic;
 
 /// What `link.open_from` asked: a link, and the opener's own number for it.
 #[derive(
@@ -68,6 +75,14 @@ methods! {
     FrameGiven, "host.framed", 50, (), Framed;
     WatchSlotShowing, "slot.showing", 54, (), SlotShowing;
     SoundPlay, "sound.play", 12, SaveFile, ();
+    ChainNetwork, "chain.network", 1, (), node::NetworkStatus;
+    ChainSlowBlocks, "chain.slow_blocks", 8, slow_blocks::SlowBlocksAsk, slow_blocks::SlowBlocksPage;
+    ChainStorage, "chain.storage", 11, storage::StorageAsk, storage::StoragePage;
+    ChainTraffic, "chain.traffic", 11, traffic::Ask, traffic::Page;
+    ChainCatalog, "chain.catalog", 28, catalog::CatalogAsk, catalog::CatalogPage;
+    ChainPacked, "chain.packed", 101, catalog::CatalogAsk, catalog::PackPage;
+    ChainCore, "chain.core", 96, (), catalog::CoreOffer;
+    ChainCoreSource, "chain.core_source", 102, (), Option<Vec<u8>>;
 }
 
 /// An ask turned into the name the other side knows it by.
@@ -114,13 +129,21 @@ pub fn now(kind: &str, payload: &[u8]) -> Option<Result<Turned, String>> {
         HostId::KIND => turned_now::<HostId>,
         FrameGiven::KIND => turned_now::<FrameGiven>,
         WatchSlotShowing::KIND => turned_now::<WatchSlotShowing>,
+        ChainNetwork::KIND => turned_now::<ChainNetwork>,
+        ChainSlowBlocks::KIND => turned_now::<ChainSlowBlocks>,
+        ChainStorage::KIND => turned_now::<ChainStorage>,
+        ChainTraffic::KIND => turned_now::<ChainTraffic>,
+        ChainCatalog::KIND => turned_now::<ChainCatalog>,
+        ChainPacked::KIND => turned_now::<ChainPacked>,
+        ChainCore::KIND => turned_now::<ChainCore>,
+        ChainCoreSource::KIND => turned_now::<ChainCoreSource>,
         _ => return None,
     };
     Some(turn(payload))
 }
 
 /// The ask `kind` and `payload` as a host too old for the name knows it, `None` where it had none.
-pub fn before(kind: &str, payload: &[u8]) -> Option<Turned> {
+pub(super) fn before(kind: &str, payload: &[u8]) -> Option<Turned> {
     match kind {
         LinkVisit::KIND => turned_before::<LinkOpen>(payload)
             .or_else(|| turned_before::<LinkOpenFrom>(payload))
@@ -227,17 +250,10 @@ fn named(put: PutBlobs) -> Result<Putting, String> {
 }
 
 fn digest(blob: &str) -> Result<[u8; 32], String> {
-    let refused = || format!("`{blob}` is no `sha256:<hex>`");
-    let hex = blob.strip_prefix("sha256:").ok_or_else(refused)?;
-    let is_a_digest = hex.len() == 64 && hex.is_ascii();
-    if !is_a_digest {
-        return Err(refused());
+    match node::blob_id(blob)? {
+        BlobId::Sha256(digest) => Ok(digest),
+        BlobId::Sha1(_) => Err(format!("`{blob}` is no `sha256:<hex>`")),
     }
-    let mut digest = [0; 32];
-    for (at, byte) in digest.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&hex[2 * at..2 * at + 2], 16).map_err(|_| refused())?;
-    }
-    Ok(digest)
 }
 
 impl Read for OpCatalogPut {
@@ -265,7 +281,7 @@ impl Read for OpCatalogPut {
 impl Written for OpCatalogPut {
     fn before(ask: PutBlobs) -> Option<CatalogPut> {
         let code = |NewBlob { kind, body }: NewBlob| match body {
-            BlobBody::Offered { blob: code, len } if kind != CORE => {
+            BlobBody::Offered { blob: code, len } if kind != CORE_KIND => {
                 Some(CatalogCode { code, len, kind })
             }
             _ => None,
@@ -283,7 +299,7 @@ impl Read for OpCorePut {
     fn now(blob: String) -> Result<PutBlobs, String> {
         Ok(PutBlobs {
             blobs: vec![NewBlob {
-                kind: CORE.into(),
+                kind: CORE_KIND.into(),
                 body: BlobBody::Offered { blob, len: 0 },
             }],
         })
@@ -297,7 +313,7 @@ impl Written for OpCorePut {
     fn before(ask: PutBlobs) -> Option<String> {
         let [NewBlob { kind, body }]: [NewBlob; 1] = ask.blobs.try_into().ok()?;
         match body {
-            BlobBody::Offered { blob, .. } if kind == CORE => Some(blob),
+            BlobBody::Offered { blob, .. } if kind == CORE_KIND => Some(blob),
             _ => None,
         }
     }

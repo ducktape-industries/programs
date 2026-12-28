@@ -3,6 +3,7 @@ blob.get None String -> Option<Vec<u8>>
 blob.manifest None String -> Option<Manifested>
 blob.section None SectionAsk -> Option<Sectioned>
 camera.devices None () -> Vec<CameraDevice>
+chain.ask Some("P") ProgramQuery -> ProgramReply
 chain.block None BlockAsk -> Option<Block>
 chain.blocks None BlockPage -> BlockList
 chain.catalog None CatalogAsk -> CatalogPage
@@ -177,6 +178,22 @@ voice.open None VoiceOpen -> VoiceItem
 voice.output None VoiceOutput -> ()
 voice.seal None VoiceSeal -> VoiceSealed
 voice.send None VoiceSend -> ()
+
+# former: asked first -> what a host that refuses it is asked by
+chain.ask -> chain.catalog
+chain.ask -> chain.core
+chain.ask -> chain.core_source
+chain.ask -> chain.network
+chain.ask -> chain.packed
+chain.ask -> chain.slow_blocks
+chain.ask -> chain.storage
+chain.ask -> chain.traffic
+host.framing -> host.framed
+link.visit -> link.open
+link.visit -> link.open_from
+link.visit -> link.pane
+link.visit -> link.window
+slot.showing_from -> slot.showing
 
 # bodies: every definition the methods reach, its fields in order
 () = Primitive(0)

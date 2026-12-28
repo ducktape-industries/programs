@@ -475,7 +475,8 @@ that is in order keeps the order itself.
 Some names on the wire took over several older ones (view-wire's README, "Names that went"). A
 view asks by the present name alone. Where the host refuses it `unknown_request` and knew a
 former one, the SDK asks again by that, under the same request, and hands the view the answer in
-the present shape, so a view runs on an app from before the change with nothing written for it.
+the present shape, so a view runs on an app from before the change with nothing written for it. An
+app that refuses the former name too is held old only where it is older than that name.
 - `sensor(id, child).on_bounds(listener)` tells a view where layout put
   `child`. gpui hands an element its bounds in its prepaint and paint
   closures, which cannot cross to a view, so the host tells them as an

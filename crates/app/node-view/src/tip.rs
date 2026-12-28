@@ -1,5 +1,6 @@
 //! What the connected node says of itself and of every member's newest vote, read again at each head.
 //! `silent` is why no head comes; what a head moves here is heard by whoever reads it.
+use node_wire::{Network, tells};
 use serde::{Deserialize, Serialize};
 use view::methods::refusal::UNKNOWN_REQUEST;
 use view::prelude::*;
@@ -10,11 +11,14 @@ use crate::{Unheard, is_answered, log_refused};
 
 type Served<T> = Option<T>;
 
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+struct Votes(#[serde(with = "view::borsh_bytes")] Network);
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Tip {
     pub(crate) status: Reread<NodeStatus>,
-    network: Reread<Served<NetworkStatus>>,
+    votes: Reread<Served<Votes>>,
     #[serde(skip)]
     pub(crate) silent: Option<Error>,
 }
@@ -26,7 +30,7 @@ fn shown<T: Clone>(slot: &Reread<T>) -> (Option<T>, Option<Error>) {
 impl Tip {
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
         self.read_status(cx);
-        self.read_network(cx);
+        self.read_votes(cx);
     }
 
     pub(crate) fn retry(&mut self, cx: &mut Context<Self>) {
@@ -54,19 +58,19 @@ impl Tip {
         );
     }
 
-    fn read_network(&mut self, cx: &mut Context<Self>) {
+    fn read_votes(&mut self, cx: &mut Context<Self>) {
         let host = cx.host();
         cx.reread_showing(
             self,
-            |tip| &mut tip.network,
-            |tip| shown(&tip.network),
-            move |tip, _| network(host, tip.unserved()),
-            Self::read_network,
+            |tip| &mut tip.votes,
+            |tip| shown(&tip.votes),
+            move |tip, _| votes(host, tip.unserved()),
+            Self::read_votes,
         );
     }
 
     pub(crate) fn is_answered(&self) -> bool {
-        is_answered(&self.status) & is_answered(&self.network)
+        is_answered(&self.status) & is_answered(&self.votes)
     }
 
     pub(crate) fn answering(&self) -> bool {
@@ -81,9 +85,9 @@ impl Tip {
         self.this() == Some(node.key.as_slice())
     }
 
-    pub(crate) fn heard(&self) -> Option<&NetworkStatus> {
+    pub(crate) fn heard(&self) -> Option<&Network> {
         let this = self.this()?;
-        let network = self.network.ready()?.as_ref()?;
+        let Votes(network) = self.votes.ready()?.as_ref()?;
         let votes = network
             .members
             .iter()
@@ -95,7 +99,7 @@ impl Tip {
         if self.unserved() {
             return Some(Unheard::NoNetwork);
         }
-        let is_read = self.this().is_some() & self.network.ready().is_some();
+        let is_read = self.this().is_some() & self.votes.ready().is_some();
         let not_voting = is_read & self.heard().is_none();
         not_voting.then_some(Unheard::NotVoting)
     }
@@ -106,7 +110,7 @@ impl Tip {
     }
 
     fn unserved(&self) -> bool {
-        matches!(self.network.ready(), Some(None))
+        matches!(self.votes.ready(), Some(None))
     }
 }
 
@@ -118,9 +122,9 @@ async fn status(host: Host, is_shown: bool) -> Result<NodeStatus, Error> {
     answer
 }
 
-async fn network(host: Host, is_known_unserved: bool) -> Result<Served<NetworkStatus>, Error> {
-    let refusal = match host.ask::<ChainNetwork>(()).await {
-        Ok(network) => return Ok(Some(network)),
+async fn votes(host: Host, is_known_unserved: bool) -> Result<Served<Votes>, Error> {
+    let refusal = match host.ask::<Tells<tells::Network>>(()).await {
+        Ok(network) => return Ok(Some(Votes(network))),
         Err(refusal) => refusal,
     };
     let is_unserved = refusal.code == UNKNOWN_REQUEST;

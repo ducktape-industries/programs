@@ -12,14 +12,19 @@ network agrees on is in Network settings, a screen of Operations (crates/app/net
 carries and which shows the votes that are open, and the network's pane says so. What the computers run
 and what is new for them is in Software (crates/app/software-view).
 
+What the connected node tells of itself and its network is asked by the names of `node_wire::tells`,
+over the app's `chain.ask` (view-wire's README, "The network"), so a thing a node learns to tell needs
+only this view. A node or an app too old for one refuses it `unknown_request`, and only what it would
+have told is said to be unavailable.
+
 ## The list
 
 The network first (its chain id, Connected or Not live, the block, the block time
 and an epoch meter), then Validators and Residents with their counts. A
 member's row says its key, its state (In sync, N behind, Quiet, or Doesn't propose for a
-resident), this node, where it is reached, the newest block it signed as `chain.network` has it,
-the path to it as `chain.traffic` has it for every member, and who operates it or that its key is on
-no account; this node's row carries a Storage meter of its disk. On a phone the network's height,
+resident), this node, where it is reached, the newest block it signed as the node tells it
+(`tells::Network`), the path to it as the node has it for every member (`tells::Traffic`), and who operates
+it or that its key is on no account; this node's row carries a Storage meter of its disk. On a phone the network's height,
 block time, epoch and validators in sync come first. Rows are buttons; beside its pane the one shown
 reads as toggled.
 
@@ -73,8 +78,8 @@ When the app connects to another network everything the view holds is made anew 
 A read of the last network then has nowhere to land, a vote that waits for its second press is gone,
 and the votes left of a press are not sent.
 
-The optional `chain.slow_blocks` method reads the connected node's existing slow-block
-observations, drawn as phase-stacked columns in the Processing chart. The picked block's timing,
+The blocks the connected node was slow to apply (`tells::SlowBlocks`) are drawn as phase-stacked
+columns in the Processing chart. The picked block's timing,
 slowest transaction and slowest commit step are listed under the charts, and with none picked one line
 asks for a pick. Block age at delivery and
 preceding commands are outside processing; proposer/history durations are already within recording
@@ -140,7 +145,7 @@ shows this node's own page (`Screen::Here`), which says why where the status is 
 opens that computer's (vote-view's `ui::unasked` links there), and any other route leaves the pick as it is. The app's Settings opens Nodes so, as its This node section.
 
 Disk, Blob store, Program state and Growth, then the votes on it, Storage and Network. Storage reads
-`chain.storage`: the filesystem's total, free and available bytes and the workspace's allocated
+`tells::Storage`: the filesystem's total, free and available bytes and the workspace's allocated
 bytes (physical), the blob store's live, dead and large-blob bytes, and program state's logical keys
 and bytes per namespace, paged, with when and at which block they were counted. The view counts
 namespaces as it opens, on Count again and on paging,
@@ -148,7 +153,7 @@ and again at the next head where a count was refused or its node changed; every 
 the physical figures alone. Growth is the change between this session's
 first and newest observations of the same node; a rate an hour and the forecast at that rate are
 said once the two are an hour apart, since a few seconds of writes say nothing of a day. One
-observation shows no growth and none is invented. Network reads `chain.traffic` as the view
+observation shows no growth and none is invented. Network reads `tells::Traffic` as the view
 opens and at each new head while this pane is open: Peers and Lanes each page on their
 own cursor, with the node's blob transfer and HTTP outcome counts under Lanes. Out and In beside a
 peer are its payload across every lane, as its own page has them. It asks for no service rows: halos send
@@ -194,7 +199,7 @@ For a resident a reader who votes is told beside Promote that nobody will be ask
 someone takes them on. A computer whose key is on an account already has no such steps, whoever that
 account is.
 
-`chain.traffic` cannot be asked for one peer, so `peers.rs` reads its peers to the last page at every
+`tells::Traffic` cannot be asked for one peer, so `peers.rs` reads its peers to the last page at every
 head, for the paths the list shows, and its lanes to the last page as the view opens and while any
 member's pane is open, for the sums. Neither depends on the page the table shows.
 

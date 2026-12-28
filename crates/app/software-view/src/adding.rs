@@ -4,11 +4,10 @@
 use std::collections::BTreeMap;
 
 use programs_contract::{Change, NOTICE, Step};
-use schedule_view::{Way, Whose};
+use schedule_view::{Offered, Way, Whose};
 use updating::Update;
 use view::host::needs_press;
 use view::methods::Submit;
-use view::methods::catalog::Offered;
 use view::prelude::*;
 use vote_view::Undone;
 

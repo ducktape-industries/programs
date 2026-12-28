@@ -42,6 +42,7 @@ use std::rc::Rc;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_cryptography::{Signer as _, ed25519};
+use node_wire::tells::{Network as Members, Tell};
 use program::abi;
 use program::{
     AccountNumber, Awaiting, ExecCtx, Kept, MockChain, MockHost, Origin, Program, ProgramId, hook,
@@ -59,6 +60,7 @@ pub const CHAIN: &str = "live";
 /// The seed the dev key is made from; the app's `--live` takes the same.
 pub const DEV_SEED: u64 = 1;
 const ANCHOR_WINDOW: u64 = 256;
+pub(crate) const TELLS: &str = methods::Tells::<Members>::KIND;
 
 type Override = Box<dyn FnMut(&[u8]) -> Result<Vec<u8>, Error>>;
 type Writes = Vec<(Vec<u8>, Option<Vec<u8>>)>;
@@ -591,7 +593,6 @@ impl Network {
             "program.query",
             "op.submit",
             "chain.status",
-            "chain.network",
             "chain.blocks",
             "chain.block",
             "chain.tx",
@@ -611,6 +612,10 @@ impl Network {
                 net.answer(kind, target_of(kind, payload).as_deref(), payload)
             });
         }
+        let net = self.clone();
+        host.answer_with(TELLS, Some(Members::NAME), move |payload| {
+            net.answer(TELLS, Some(Members::NAME), payload)
+        });
         self.0.borrow_mut().backed.push(host.downgrade());
         let net = self.clone();
         host.after_frame(move |_, _, _| net.tell_backed());
@@ -699,7 +704,7 @@ impl Network {
                 }))
             }
             "chain.status" => Ok(view::wire::encode(&self.status())),
-            "chain.network" => {
+            TELLS if target == Some(Members::NAME) => {
                 let members = match self.query(valset::PROGRAM, &valset::Query::Members)? {
                     valset::Reply::Members(members) => members,
                     other => {
@@ -711,11 +716,11 @@ impl Network {
                     }
                 };
                 let height = self.height();
-                Ok(view::wire::encode(&methods::NetworkStatus {
+                Ok(abi::encode(&node_wire::Network {
                     height,
                     members: members
                         .into_iter()
-                        .map(|member| methods::Peer {
+                        .map(|member| node_wire::PeerStatus {
                             key: member.key,
                             signed: Some(height),
                         })

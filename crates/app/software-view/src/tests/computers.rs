@@ -2,10 +2,10 @@
 //! every test of the page answers for them.
 use abi::open::Open;
 use identity::Identity;
+use node_wire::{CoreBinary, CoreOffer, CorePlatform, tells};
 use valset::protocol::{Binary, Core, Platform, Source, Turns};
 use valset::{Later, Runs};
-use view::methods::catalog::{CoreBinary, CoreOffer, CorePlatform};
-use view::methods::{ChainCore, ChainCoreSource, refusal};
+use view::methods::refusal;
 use view::prelude::*;
 use view::testing::TestAppContext;
 
@@ -56,7 +56,7 @@ pub fn new_core() -> CoreOffer {
     CoreOffer {
         node: node_key(0),
         executes: RUNNING,
-        commit: Some(schedule_view::code_id(&build(2))),
+        commit: Some(build(2)),
         platforms: named(NEW_CORE),
     }
 }
@@ -93,7 +93,7 @@ pub fn platforms(node: u8) -> Vec<Platform> {
 
 pub fn named(node: u8) -> Vec<CorePlatform> {
     let binary = |byte| CoreBinary {
-        blob: code(byte),
+        blob: blob(byte),
         len: 3,
     };
     vec![CorePlatform {
@@ -186,16 +186,20 @@ impl Computers {
 
 pub fn offers(cx: &TestAppContext, computers: &Computers) {
     match computers.offers.clone() {
-        Some(offers) => cx.host().handle::<ChainCore>(move |()| Ok(offers.clone())),
+        Some(offers) => cx
+            .host()
+            .handle::<Tells<tells::Core>>(move |()| Ok(offers.clone())),
         None => cx
             .host()
-            .refuse::<ChainCore>(refusal::UNKNOWN_REQUEST, "no such method"),
+            .refuse::<Tells<tells::Core>>(refusal::UNKNOWN_REQUEST, "no such method"),
     }
     if let Some(why) = computers.unread {
-        cx.host().refuse::<ChainCore>("unavailable", why);
+        cx.host().refuse::<Tells<tells::Core>>("unavailable", why);
     }
-    cx.host()
-        .handle::<ChainCoreSource>(|()| Ok(Some(abi::encode(&source()))));
+    cx.host().handle::<Tells<tells::CoreSource>>(|()| {
+        let source = Some(Open::of(&source()));
+        Ok(node_wire::CoreSource { source })
+    });
 }
 
 fn person(number: u64) -> identity::Profile {

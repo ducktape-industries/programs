@@ -1,9 +1,9 @@
 use super::*;
 use crate::words;
-use view::methods::storage::{BlobLog, Disk, WorkspaceEntry};
+use node_wire::storage::{BlobLog, Disk, WorkspaceEntry};
 
-fn page(key: u8, at_ms: u64, free: u64, segment_bytes: u64) -> StoragePage {
-    StoragePage {
+fn page(key: u8, at_ms: u64, free: u64, segment_bytes: u64) -> Page {
+    Page {
         node_key: vec![key],
         observed_at_ms: at_ms,
         tip_height: 1,
@@ -28,13 +28,13 @@ fn page(key: u8, at_ms: u64, free: u64, segment_bytes: u64) -> StoragePage {
     }
 }
 
-fn observed(pages: impl IntoIterator<Item = StoragePage>) -> Observed {
-    let next = |before, page| Some(Observed::next(before, page, StorageAsk::default()));
+fn observed(pages: impl IntoIterator<Item = Page>) -> Observed {
+    let next = |before, page| Some(Observed::next(before, page, Ask::default()));
     pages.into_iter().fold(None, next).expect("a page")
 }
 
-fn counting(after: Option<&str>) -> StorageAsk {
-    StorageAsk {
+fn counting(after: Option<&str>) -> Ask {
+    Ask {
         namespace_after: after.map(str::to_owned),
         namespace_limit: ROWS,
     }
@@ -100,10 +100,10 @@ fn shrinking_or_unknown_use_forecasts_nothing() {
 fn another_node_starts_its_own_observations_and_drops_the_old_rows() {
     let first = Observed::next(None, page(1, 1000, 600, 0), counting(None));
     assert!(first.counted.is_some());
-    let other = Observed::next(Some(first), page(2, 5000, 500, 0), StorageAsk::default());
+    let other = Observed::next(Some(first), page(2, 5000, 500, 0), Ask::default());
     assert_eq!(other.growth(), None);
     assert_eq!(other.counted, None);
-    let later = Observed::next(Some(other), page(2, 6000, 400, 0), StorageAsk::default());
+    let later = Observed::next(Some(other), page(2, 6000, 400, 0), Ask::default());
     assert_eq!(later.growth().unwrap().since_ms, 5000);
 }
 
@@ -114,7 +114,7 @@ fn a_count_answers_its_own_cursor_and_no_other() {
         observed: Reread::from(Loadable::Ready(counted)),
         ..Storage::default()
     };
-    assert_eq!(storage.ask(), StorageAsk::default());
+    assert_eq!(storage.ask(), Ask::default());
     storage.after = Some("chat".into());
     assert_eq!(storage.ask(), counting(Some("chat")));
 }

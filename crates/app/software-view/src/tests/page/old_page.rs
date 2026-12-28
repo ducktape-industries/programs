@@ -75,7 +75,7 @@ fn a_node_whose_older_pack_still_offers_the_old_page_offers_it_to_nobody() {
             lists_the_old_page,
             ..Network::default()
         });
-        cx.host().handle::<ChainCatalog>(|_| {
+        cx.host().handle::<Tells<tells::Catalog>>(|_| {
             Ok(CatalogPage {
                 offered: vec![
                     offered("files", "Files", LIVE),

@@ -1,5 +1,34 @@
 //! Nonoverlapping writer phases; block age and nested recording details never stack twice.
-use view::methods::SlowBlock;
+use node_wire::tells::{SlowBlock, SlowBlocksPage};
+use serde::{Deserialize, Serialize};
+
+/// What the node remembers of the blocks it was slow to apply.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Processing {
+    pub(crate) observed_at_ms: u64,
+    pub(crate) node_started_at_ms: u64,
+    pub(crate) node_started_at_height: u64,
+    pub(crate) block_time_ms: u64,
+    pub(crate) oldest_remembered: Option<u64>,
+    pub(crate) blocks: Vec<SlowBlock>,
+}
+
+impl From<SlowBlocksPage> for Processing {
+    fn from(page: SlowBlocksPage) -> Self {
+        Self {
+            observed_at_ms: page.observed_at_ms,
+            node_started_at_ms: page.node_started_at_ms,
+            node_started_at_height: page.node_started_at_height,
+            block_time_ms: page.block_time_ms,
+            oldest_remembered: page.oldest_remembered,
+            blocks: page
+                .blocks
+                .iter()
+                .filter_map(|block| block.read())
+                .collect(),
+        }
+    }
+}
 
 pub(crate) fn phases(block: &SlowBlock) -> Option<[(&'static str, u64); 9]> {
     let mut parts = [

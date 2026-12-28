@@ -87,18 +87,12 @@ fn a_vote_another_started_for_the_same_web_app_is_shown_in_place_of_a_second() {
 }
 
 #[test]
-fn an_older_app_or_node_lists_no_web_app_and_the_rest_stays() {
-    let older = [
-        Lists::NothingAsTheAppIsOlder,
-        Lists::NothingAsTheNodeIsOlder,
-    ];
-    for lists in older {
-        let cx = network(Network {
-            lists,
-            ..Network::default()
-        });
-        has_none(&cx, &["app-web"]);
-        assert!(!cx.has_text(OLDER_APP), "{:?}", cx.texts());
-        reads(&cx, &["2 new versions"]);
-    }
+fn an_older_node_lists_no_web_app_and_the_rest_stays() {
+    let cx = network(Network {
+        lists: Lists::NothingAsTheNodeIsOlder,
+        ..Network::default()
+    });
+    has_none(&cx, &["app-web"]);
+    assert!(!cx.has_text(OLDER_APP), "{:?}", cx.texts());
+    reads(&cx, &["2 new versions"]);
 }

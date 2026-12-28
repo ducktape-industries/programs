@@ -1,14 +1,11 @@
 //! What a vote on the network's own core puts up, the core or the rules it brings, and the votes
 //! already open for the same (README).
-use valset_contract::protocol::{Activation, Source, Upgrade, after_opening};
+use valset_contract::protocol::{Activation, Platform, Source, Upgrade, after_opening};
 use valset_contract::{Begin, CoreUpdate, Later, Motion, Open};
-use view::methods::catalog::CorePlatform;
 use view::prelude::*;
 
 use vote_view::open::Vote;
 use vote_view::who::{self, Who};
-
-use super::standing;
 
 /// `votes` are those open for it, alone or among other changes, the one furthest along first, and
 /// `others` those for another core in its place.
@@ -25,7 +22,7 @@ pub enum Goes {
     /// The core itself, voted beside the `previous`th decision on what the nodes run.
     Core {
         previous: u64,
-        platforms: Vec<CorePlatform>,
+        platforms: Vec<Platform>,
         source: Option<Vec<u8>>,
     },
     /// A later protocol version, which the nodes execute already.
@@ -160,7 +157,7 @@ impl ByVote {
         platforms
             .iter()
             .flat_map(|platform| [&platform.node, &platform.halo])
-            .map(|binary| binary.blob.clone())
+            .map(|binary| schedule_view::code_id(&binary.blob))
             .collect()
     }
 }
@@ -175,9 +172,9 @@ impl Goes {
                     ..
                 },
                 Motion::CoreUpdate(update),
-            ) => update.read().is_some_and(|update| {
-                update.previous == *previous && standing::named(&update.platforms) == *offered
-            }),
+            ) => update
+                .read()
+                .is_some_and(|update| update.previous == *previous && update.platforms == *offered),
             (
                 Self::Version {
                     runs,
@@ -247,7 +244,7 @@ impl Goes {
         };
         Some(CoreUpdate {
             previous: *previous,
-            platforms: standing::platforms(platforms)?,
+            platforms: platforms.clone(),
             source: Later(source.clone().map(Open::carried)),
         })
     }

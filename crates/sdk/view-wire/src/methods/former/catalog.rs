@@ -63,9 +63,6 @@ pub struct Packed {
     pub len: u64,
 }
 
-/// The kind of a core binary's blob, as `op.put` names one [`chain.core`](super::ChainCore) offers.
-pub const CORE: &str = "core";
-
 /// The core the connected node's release channel offers: `node` is that node's key, `executes` the
 /// newest protocol version it runs itself, `commit` the build the offered binaries come from, as a
 /// node that runs it tells it (`sha1:<hex>`). `platforms` is empty where the channel has nothing

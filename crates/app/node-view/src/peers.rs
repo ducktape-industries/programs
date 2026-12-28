@@ -2,8 +2,8 @@
 //! lanes. Read to the last page at each head, the lanes only while a member's pane stands.
 use std::collections::BTreeMap;
 
-use view::methods::ChainTraffic;
-use view::methods::traffic::Ask;
+use node_wire::tells;
+use node_wire::traffic::Ask;
 use view::prelude::*;
 
 use crate::{log_refused, words};
@@ -85,7 +85,7 @@ async fn every_page(host: &Host, before: Seen, sums: bool) -> Result<Seen, Error
         ..Ask::default()
     };
     while ask.halo_limit > 0 || ask.peer_limit > 0 {
-        let page = host.ask::<ChainTraffic>(ask.clone()).await?;
+        let page = host.ask::<Tells<tells::Traffic>>(ask.clone()).await?;
         for row in page.halo.rows.iter().filter(|_| ask.halo_limit > 0) {
             let (out, into) = payload.entry(row.key.peer.clone()).or_default();
             *out += row.counts.bytes_sent;
