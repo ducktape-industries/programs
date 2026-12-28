@@ -1,12 +1,18 @@
-//! The notices as the device holds them, the newest first, with the list they are drawn in, and the
+//! The notices as the device holds them, the newest first, with the lines they are drawn in, and the
 //! time their ages are told at.
 use std::cmp::Reverse;
+use std::collections::BTreeSet;
 
 use view::methods::{HeldNotice, HeldNotices};
 use view::prelude::*;
 
+use crate::folds::{self, Fold, Line};
+
 pub(crate) struct Held {
     rows: Vec<HeldNotice>,
+    lines: Vec<Line>,
+    /// The folds whose reader has what they hold in sight.
+    open: BTreeSet<Fold>,
     pub(crate) list: ListState,
     /// Something was said of it: until then nobody knows whether there is a notice at all.
     is_heard: bool,
@@ -18,6 +24,8 @@ impl Default for Held {
     fn default() -> Self {
         Self {
             rows: Vec::new(),
+            lines: Vec::new(),
+            open: BTreeSet::new(),
             list: ListState::new(0, ListAlignment::Top, px(0.)),
             is_heard: false,
             is_whole_next: true,
@@ -31,7 +39,7 @@ impl Held {
     }
 
     pub(crate) fn hear(&mut self, item: HeldNotices) {
-        let held = self.ids();
+        let drawn = self.drawn();
         match std::mem::take(&mut self.is_whole_next) {
             true => self.rows = item.put,
             false => {
@@ -43,12 +51,38 @@ impl Held {
             }
         }
         self.rows.sort_by_key(|row| Reverse((row.at, row.id)));
-        self.list.follow_from_top(&held, &self.ids());
+        self.lay(&drawn);
         self.is_heard = true;
     }
 
-    fn ids(&self) -> Vec<u64> {
-        self.rows.iter().map(|row| row.id).collect()
+    /// Shows what the fold of the notice `id` holds, or puts it out of sight again.
+    pub(crate) fn fold(&mut self, id: u64) {
+        let notice = self.rows.iter().find(|row| row.id == id);
+        let Some(fold) = notice.and_then(Fold::of) else {
+            return;
+        };
+        let drawn = self.drawn();
+        if !self.open.remove(&fold) {
+            self.open.insert(fold);
+        }
+        self.lay(&drawn);
+    }
+
+    /// Lays the lines anew, the list keeping its place among those of the notices `drawn` until now.
+    fn lay(&mut self, drawn: &[u64]) {
+        self.lines = folds::lines(&self.rows, &self.open);
+        self.list.follow_from_top(drawn, &self.drawn());
+    }
+
+    fn drawn(&self) -> Vec<u64> {
+        self.lines
+            .iter()
+            .map(|line| self.rows[line.at].id)
+            .collect()
+    }
+
+    pub(crate) fn lines(&self) -> &[Line] {
+        &self.lines
     }
 
     pub(crate) fn is_heard(&self) -> bool {

@@ -1,5 +1,6 @@
 //! What a person reads and presses in the list, against a host that plays the device: what it holds,
 //! what it takes back, a press that opens one, and the list as its reader empties it.
+mod folds;
 mod screens;
 
 use view::methods::{ChainHeads, Framing, FramingGiven, Head, HeldNotice, HostPage};

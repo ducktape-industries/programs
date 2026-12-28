@@ -3387,6 +3387,15 @@ pub struct HeldNotice {
     /// Somebody rings them now.
     pub rings: bool,
 }
+impl HeldNotice {
+    /// The program and the item others may tell of with it, so that one line can stand for them all;
+    /// none where it is about nothing that has a name, or asks for its reader itself.
+    pub fn thing(&self) -> Option<(&str, &str)> {
+        let is_named = !self.item.is_empty() & !self.item_title.is_empty();
+        let asks = self.attention | self.waits | self.rings;
+        (is_named & !asks).then_some((&self.program, &self.item))
+    }
+}
 /// Which held notice opens, and where.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,

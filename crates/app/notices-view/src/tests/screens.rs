@@ -1,5 +1,5 @@
-//! The list under the bell and in a phone's tab, on a team's morning, read to its end and empty, for
-//! the design canvas.
+//! The list under the bell and in a phone's tab, on a team's morning, with a room's talk in one line
+//! and unfolded, read to its end and empty, for the design canvas.
 use view::Tint;
 use view::testing::{Screen, export_screens};
 
@@ -79,14 +79,40 @@ fn a_morning() -> Vec<HeldNotice> {
     ]
 }
 
+/// A morning on which three wrote in one room.
+fn a_talk() -> Vec<HeldNotice> {
+    let wrote = |id, body, ago| HeldNotice {
+        item: "general-id".into(),
+        item_title: "#general".into(),
+        ..said(id, "#general", body, ago)
+    };
+    let talk = [
+        wrote(9, "Mina: the build is green again", 2 * 60),
+        wrote(8, "Theo replied: I can take the release", 14 * 60),
+        read(wrote(7, "Ada replied: which branch?", 31 * 60)),
+    ];
+    let talk = talk.map(|notice| of("Chat", "messages-square", Tint::Blue, notice));
+    talk.into_iter()
+        .chain(a_morning().into_iter().skip(1))
+        .collect()
+}
+
 fn drawn(state: &str) -> TestAppContext {
     let rows = match state {
+        "talk" | "talk-open" | "phone-talk" | "phone-talk-open" => a_talk(),
         "empty" | "phone-empty" => Vec::new(),
         "read" => a_morning().into_iter().map(read).collect(),
         _ => a_morning(),
     };
+    let unfolds = |mut cx: TestAppContext| {
+        if state.ends_with("-open") {
+            cx.simulate_click("notice-fold-9");
+            cx.run_until_parked();
+        }
+        cx
+    };
     if !state.starts_with("phone") {
-        return under_the_bell(&rows).0;
+        return unfolds(under_the_bell(&rows).0);
     }
     let (mut cx, device) = opened();
     device.framing.send(Framing::default());
@@ -96,7 +122,7 @@ fn drawn(state: &str) -> TestAppContext {
         ..Session::default()
     });
     device.says(&mut cx, &rows, &[]);
-    cx
+    unfolds(cx)
 }
 
 const fn bell(name: &'static str, state: &'static str) -> Screen {
@@ -119,11 +145,15 @@ const fn phone(name: &'static str, state: &'static str, width: u32) -> Screen {
     }
 }
 
-const SCREENS: [Screen; 6] = [
+const SCREENS: [Screen; 10] = [
     bell("bell", "morning"),
+    bell("bell-talk", "talk"),
+    bell("bell-talk-open", "talk-open"),
     bell("bell-read", "read"),
     bell("bell-empty", "empty"),
     phone("phone", "phone", 390),
+    phone("phone-talk", "phone-talk", 390),
+    phone("phone-talk-open", "phone-talk-open", 390),
     phone("phone-narrow", "phone", 320),
     phone("phone-empty", "phone-empty", 390),
 ];

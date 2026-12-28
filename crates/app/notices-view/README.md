@@ -6,8 +6,11 @@ the bell on a computer and what a phone's Notifications tab shows.
 The device holds the notices, for it raises their banners and counts them, the words of a sealed room
 are read on it alone, and the list stands with no node in reach. It says each to this view as it comes,
 is read or goes (`notify.held`, `src/held.rs`). What is listed, in what order and in which words is
-decided here (`src/ui.rs`, `src/row.rs`), so a network changes it by shipping this program and no app. A
-press goes back to the device: `notify.open`, `notify.read`, `notify.clear`.
+decided here (`src/folds.rs`, `src/ui.rs`, `src/row.rs`), so a network changes it by shipping this
+program and no app. A press goes back to the device: `notify.open`, `notify.read`, `notify.clear`.
+
+The notices of one thing on one day stand in one line, that of the newest, which shows the others
+beneath it as its reader asks; what asks for its reader has a line of its own.
 
 The app seats the program that the view in the network's `sidebar` role names with `View::NOTICES`, where
 the network lists it (`ducktape-industries/notices` here). It carries a copy of this one for a

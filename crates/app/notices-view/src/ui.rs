@@ -214,7 +214,7 @@ fn rows(
         cx.notify();
     });
     let (rows, made) = design::rows(ROWS, words::NAME, &view.stand, held, moved);
-    let rows = rows.consumes_keys(arrows(made.stands_at(), view.held.rows().len()));
+    let rows = rows.consumes_keys(arrows(made.stands_at(), view.held.lines().len()));
     let (its_ladder, its_theme) = (*ladder, *theme);
     let paint = cx.processor(move |view: &mut Notices, at: usize, _, cx| {
         let row = row::row(view, at, &made, &its_ladder, &its_theme, cx);

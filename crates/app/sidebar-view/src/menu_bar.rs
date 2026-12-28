@@ -96,16 +96,7 @@ fn needing(held: &[HeldNotice]) -> NoticeMenuPart {
     }
 }
 
-/// What is unread of one thing, or of the notice itself where it is about none or asks for the reader.
-fn is_about(one: &HeldNotice, other: &HeldNotice) -> bool {
-    let of = |notice: &HeldNotice| {
-        let is_of_a_thing = !notice.item.is_empty() & !notice.item_title.is_empty();
-        is_of_a_thing & !notice.attention
-    };
-    let is_the_same = (&one.program, &one.item) == (&other.program, &other.item);
-    of(one) & of(other) & is_the_same
-}
-
+/// What is unread of each thing, or of the notice itself where it is about none.
 fn unread(held: &[HeldNotice]) -> NoticeMenuPart {
     let mut things: Vec<(&HeldNotice, u32)> = Vec::new();
     for notice in held {
@@ -113,17 +104,19 @@ fn unread(held: &[HeldNotice]) -> NoticeMenuPart {
             continue;
         }
         let stands_for = notice.count.max(1);
-        let thing = (things.iter_mut()).find(|(newest, _)| is_about(newest, notice));
-        match thing {
+        let thing = notice.thing();
+        let is_told = |of: &HeldNotice| of.thing().is_some_and(|told| thing == Some(told));
+        let told = things.iter_mut().find(|(newest, _)| is_told(newest));
+        match told {
             Some((_, count)) => *count += stands_for,
             None => things.push((notice, stands_for)),
         }
     }
     let rows = things.into_iter().take(THINGS_SHOWN);
     let rows = rows.map(|(newest, count)| {
-        let words = match is_about(newest, newest) {
-            true => &newest.item_title,
-            false => &newest.title,
+        let words = match newest.thing() {
+            Some(_) => &newest.item_title,
+            None => &newest.title,
         };
         NoticeMenuRow {
             count,

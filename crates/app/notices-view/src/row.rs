@@ -1,11 +1,14 @@
-//! One notice in the list: under a pointer its dot, its program's icon and three short lines; under a
-//! finger its program's tile, and the words with more room. The heading of its day stands over the
-//! first row of that day, where a pointer is, so a row and what heads it come and go as one.
+//! One line of the list: under a pointer its notice's dot, its program's icon and three short lines;
+//! under a finger its program's tile, and the words with more room. One that stands over others of the
+//! same thing says how many, and those are drawn beneath it with what is their own alone. The heading
+//! of a day stands over its first line, where a pointer is, so a line and what heads it come and go as
+//! one.
 use view::design::{self, Ladder, Presses, Rows, space};
 use view::methods::HeldNotice;
 use view::prelude::*;
 use view::{Div, FontWeight, Hsla, Rems, Stateful};
 
+use crate::folds::{Line, Stands};
 use crate::{Emptying, Notices, emptied, ui, words};
 
 /// The round ground a pointer's row draws its program's icon on, and the icon's side.
@@ -15,24 +18,33 @@ const POINTER_DOT: Rems = design::rem(5.);
 const TILE: Rems = design::rem(32.);
 const TOUCH_DOT: Rems = design::rem(8.);
 
-/// What the presses of each row do, the last row's last one letting go of what was read, where the
-/// list has no foot to say it at.
+/// What the presses of each row do: the second of one that stands over others shows them, and the last
+/// row's last lets go of what was read, where the list has no foot to say it at.
 pub(crate) fn presses(view: &Notices, ladder: &Ladder, cx: &mut Context<Notices>) -> Vec<Presses> {
-    let rows = view.held.rows();
+    let (rows, lines) = (view.held.rows(), view.held.lines());
     let clears = ui::clears_in_the_last_row(view, ladder);
-    let rows = rows.iter().enumerate().map(|(at, notice)| {
-        let id = notice.id;
+    let presses = lines.iter().enumerate().map(|(at, line)| {
+        let id = rows[line.at].id;
         let open = cx.listener(move |view: &mut Notices, click: &ClickEvent, window, cx| {
             view.open(id, click, window, cx);
         });
         let presses = Presses::of(id.to_string()).press(open);
-        if !clears | (at + 1 < rows.len()) {
+        let presses = match line.stands {
+            Stands::Over { .. } => {
+                let fold = cx.listener(move |view: &mut Notices, _: &ClickEvent, _, cx| {
+                    view.fold(id, cx);
+                });
+                presses.press(fold)
+            }
+            Stands::Alone | Stands::Beneath { .. } => presses,
+        };
+        if !clears | (at + 1 < lines.len()) {
             return presses;
         }
         let clear = cx.listener(|view: &mut Notices, _: &ClickEvent, _, cx| view.clear_read(cx));
         presses.press(clear)
     });
-    rows.collect()
+    presses.collect()
 }
 
 pub(crate) fn row(
@@ -43,14 +55,20 @@ pub(crate) fn row(
     theme: &Theme,
     cx: &mut Context<Notices>,
 ) -> Option<Stateful<Div>> {
-    let rows = view.held.rows();
-    let notice = rows.get(at)?;
+    let (rows, lines) = (view.held.rows(), view.held.lines());
+    let line = *lines.get(at)?;
+    let notice = &rows[line.at];
     let id = notice.id;
-    let above = at.checked_sub(1).map(|above| rows[above].at);
-    let said = words::heard(notice);
-    let face = match ladder.touch {
-        true => tall_face(notice, ladder, theme),
-        false => face(notice, ladder, theme),
+    let above = at.checked_sub(1).map(|above| rows[lines[above].at].at);
+    let below = lines.get(at + 1).map(|below| below.stands);
+    let is_folds_end = !matches!(below, Some(Stands::Beneath { .. }));
+    let said = words::heard(notice, line.is_read);
+    let face = match (line.stands, ladder.touch) {
+        (Stands::Beneath { newest }, _) => {
+            slim_face(notice, &rows[newest].title, is_folds_end, ladder, theme)
+        }
+        (_, true) => tall_face(notice, line, ladder, theme),
+        (_, false) => face(notice, line, ladder, theme),
     };
     let face = design::pressed(face.id(format!("notice-{id}")), ladder)
         .when(!ladder.touch, |face| {
@@ -59,12 +77,20 @@ pub(crate) fn row(
         .when(made.is_lit(at), |face| face.bg(theme.hover))
         .aria_label(said.clone())
         .aria_description(described(notice, cx));
-    let is_last = at + 1 == rows.len();
+    let folds = match line.stands {
+        Stands::Over { more, is_open } => {
+            let turns = turns(notice, more, is_open, ladder, theme);
+            Some(made.press(at, 1, turns, Role::Button))
+        }
+        Stands::Alone | Stands::Beneath { .. } => None,
+    };
+    let last_press = 1 + usize::from(folds.is_some());
+    let is_last = at + 1 == lines.len();
     let clear = (is_last & ui::clears_in_the_last_row(view, ladder)).then(|| {
         let clear = ui::act("notices-clear", None, words::CLEAR_READ, ladder, theme)
             .text_color(theme.muted)
             .px(space::BLOCK);
-        made.press(at, 1, clear, Role::Button)
+        made.press(at, last_press, clear, Role::Button)
     });
     let leaves = match view.emptying {
         Emptying::From(first) => Some(emptied::leaves(at.saturating_sub(first))),
@@ -80,7 +106,14 @@ pub(crate) fn row(
         .when(!ladder.touch, |row| {
             row.children(day_over(notice, above, ladder, theme, cx))
         })
-        .child(made.press(at, 0, face, Role::Button))
+        .child(
+            div()
+                .when(is_folds_end, |line| {
+                    line.border_b_1().border_color(theme.border)
+                })
+                .child(made.press(at, 0, face, Role::Button))
+                .children(folds),
+        )
         .children(clear)
         .when_some(leaves, Stateful::motion);
     Some(made.row(at, said, row))
@@ -165,16 +198,63 @@ fn on_one_line(text: &str) -> String {
 }
 
 /// How a title reads: its weight and ink, while it is unread and after.
-fn title_reads(notice: &HeldNotice, theme: &Theme) -> (FontWeight, Hsla) {
-    match notice.read {
+fn title_reads(line: Line, theme: &Theme) -> (FontWeight, Hsla) {
+    match line.is_read {
         true => (FontWeight::NORMAL, theme.muted),
         false => (FontWeight::MEDIUM, theme.foreground),
     }
 }
 
-fn face(notice: &HeldNotice, ladder: &Ladder, theme: &Theme) -> Div {
-    let (weight, ink) = title_reads(notice, theme);
-    let unread = (!notice.read).then(|| dot(POINTER_DOT, theme.foreground));
+/// Where the words of a line begin.
+fn words_begin(ladder: &Ladder) -> Rems {
+    match (ladder.touch, ladder.narrow) {
+        (false, _) => space::SM + space::SM + space::MD + GROUND + space::MD,
+        (true, false) => space::BLOCK + TILE + space::LG,
+        (true, true) => space::BLOCK,
+    }
+}
+
+/// What a line that stands over others says of them: how many there are, or that they go again.
+fn turns(
+    notice: &HeldNotice,
+    more: usize,
+    is_open: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let thing = &notice.item_title;
+    let (says, heard) = match is_open {
+        true => (words::LESS.to_owned(), words::less_heard(thing)),
+        false => (words::more(more), words::more_heard(more, thing)),
+    };
+    let turns = div()
+        .id(format!("notice-fold-{}", notice.id))
+        .w_full()
+        .flex()
+        .items_center()
+        .gap(space::XS)
+        .min_h(ladder.hit)
+        .pl(words_begin(ladder))
+        .pr(space::BLOCK)
+        .mb(space::XXS)
+        .text_type(match ladder.touch {
+            true => ladder.secondary,
+            false => ladder.caption,
+        })
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme.muted)
+        .when(!ladder.touch, |turns| {
+            turns.hover(|turns| turns.text_color(theme.foreground))
+        })
+        .aria_label(heard)
+        .aria_expanded(is_open)
+        .child(says)
+        .child(design::drop_mark(is_open, GLYPH));
+    design::pressed(turns, ladder)
+}
+
+fn face(notice: &HeldNotice, line: Line, ladder: &Ladder, theme: &Theme) -> Div {
+    let (weight, ink) = title_reads(line, theme);
     let count = (notice.count > 1).then(|| {
         in_figures(div(), ladder, theme)
             .flex_none()
@@ -207,10 +287,7 @@ fn face(notice: &HeldNotice, ladder: &Ladder, theme: &Theme) -> Div {
         div()
             .truncate()
             .text_type(ladder.secondary)
-            .text_color(match notice.read {
-                true => theme.muted,
-                false => theme.foreground,
-            })
+            .text_color(ink)
             .child(on_one_line(&notice.body))
     });
     div()
@@ -219,17 +296,8 @@ fn face(notice: &HeldNotice, ladder: &Ladder, theme: &Theme) -> Div {
         .pl(space::SM)
         .pr(space::BLOCK)
         .py(space::MD)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(
-            div()
-                .w(space::SM)
-                .h(GROUND)
-                .flex_none()
-                .flex()
-                .items_center()
-                .children(unread),
-        )
+        .when(is_over(line), |face| face.pb(space::XXS))
+        .child(unread_mark(line.is_read, theme).h(GROUND))
         .child(
             div()
                 .size(GROUND)
@@ -257,8 +325,87 @@ fn face(notice: &HeldNotice, ladder: &Ladder, theme: &Theme) -> Div {
         )
 }
 
-fn tall_face(notice: &HeldNotice, ladder: &Ladder, theme: &Theme) -> Div {
-    let (weight, ink) = title_reads(notice, theme);
+fn is_over(line: Line) -> bool {
+    matches!(line.stands, Stands::Over { .. })
+}
+
+/// What a notice says that the newest of its thing, titled `over`, does not.
+fn own_words(notice: &HeldNotice, over: &str) -> String {
+    let title = &notice.title;
+    let body = on_one_line(&notice.body);
+    match (title == over, body.is_empty()) {
+        (_, true) => title.clone(),
+        (true, false) => body,
+        (false, false) => format!("{title}: {body}"),
+    }
+}
+
+/// A notice beneath the newest of its thing, on the thread that hangs from that one's icon.
+fn slim_face(
+    notice: &HeldNotice,
+    over: &str,
+    is_folds_end: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let ink = match notice.read {
+        true => theme.muted,
+        false => theme.foreground,
+    };
+    let thread = |side: Rems| {
+        div()
+            .w(side)
+            .flex_none()
+            .self_stretch()
+            .flex()
+            .justify_center()
+            .when(is_folds_end, |thread| thread.pb(space::SM))
+            .child(div().w(px(1.)).h_full().bg(theme.border))
+    };
+    let words = design::one_line(design::beside(div()), ladder)
+        .py(space::SM)
+        .text_type(ladder.secondary)
+        .text_color(ink)
+        .child(own_words(notice, over));
+    let line = div().w_full().flex().items_center();
+    let came = came(notice);
+    match ladder.touch {
+        false => line
+            .gap(space::MD)
+            .pl(space::SM)
+            .pr(space::BLOCK)
+            .child(unread_mark(notice.read, theme))
+            .child(thread(GROUND))
+            .child(words)
+            .child(in_figures(div(), ladder, theme).child(design::aged("age", came, words::age))),
+        true => design::wraps(line, ladder)
+            .min_h(ladder.hit)
+            .gap_x(space::LG)
+            .px(space::BLOCK)
+            .children((!ladder.narrow).then(|| thread(TILE)))
+            .child(words)
+            .child(
+                div()
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(design::aged("age", came, words::ago)),
+            )
+            .children((!notice.read).then(|| dot(TOUCH_DOT, theme.accent))),
+    }
+}
+
+/// The room a pointer's line keeps at its start for the dot of what is unread.
+fn unread_mark(is_read: bool, theme: &Theme) -> Div {
+    div()
+        .w(space::SM)
+        .flex_none()
+        .flex()
+        .items_center()
+        .children((!is_read).then(|| dot(POINTER_DOT, theme.foreground)))
+}
+
+fn tall_face(notice: &HeldNotice, line: Line, ladder: &Ladder, theme: &Theme) -> Div {
+    let (weight, ink) = title_reads(line, theme);
     let [ground, on_it] = theme.tile(notice.tint);
     let tile = div()
         .size(TILE)
@@ -297,8 +444,7 @@ fn tall_face(notice: &HeldNotice, ladder: &Ladder, theme: &Theme) -> Div {
         .gap(space::LG)
         .px(space::BLOCK)
         .py(space::MD)
-        .border_b_1()
-        .border_color(theme.border)
+        .when(is_over(line), |face| face.pb(space::XXS))
         .children((!ladder.narrow).then_some(tile))
         .child(
             div()
@@ -316,5 +462,5 @@ fn tall_face(notice: &HeldNotice, ladder: &Ladder, theme: &Theme) -> Div {
                 )
                 .children(body),
         )
-        .children((!notice.read).then(|| dot(TOUCH_DOT, theme.accent)))
+        .children((!line.is_read).then(|| dot(TOUCH_DOT, theme.accent)))
 }

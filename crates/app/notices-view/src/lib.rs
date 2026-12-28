@@ -1,8 +1,9 @@
 //! The list of the notices this device holds for a person on this network: what the app seats under
 //! its bell and in a phone's Notifications tab. The device holds the notices and says each as it
-//! comes, is read or goes (`held.rs`); this view decides what is listed and how (`ui.rs`, `row.rs`),
-//! and hands every press back to the device.
+//! comes, is read or goes (`held.rs`); this view decides what is listed and how (`folds.rs`, `ui.rs`,
+//! `row.rs`), and hands every press back to the device.
 mod emptied;
+mod folds;
 mod held;
 mod row;
 mod ui;
@@ -177,6 +178,11 @@ impl Notices {
             false => LinkPlace::Here,
         };
         cx.host().notify::<NotifyOpen>(OpenHeld { id, place });
+    }
+
+    fn fold(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.held.fold(id);
+        cx.notify();
     }
 
     fn read_all(&mut self, cx: &mut Context<Self>) {

@@ -9,6 +9,7 @@ pub(crate) const ALL_READ: Words = Words::new("All read", "모두 읽음");
 pub(crate) const CLEAR_READ: Words = Words::new("Clear read", "읽은 알림 지우기");
 pub(crate) const CLEARED: Words =
     Words::new("Read notifications cleared", "읽은 알림을 지웠습니다");
+pub(crate) const LESS: Words = Words::new("Show less", "접기");
 pub(crate) const SETTINGS: Words = Words::new("Notification settings", "알림 설정");
 pub(crate) const TODAY: Words = Words::new("Today", "오늘");
 pub(crate) const EARLIER: Words = Words::new("Earlier", "이전");
@@ -68,10 +69,26 @@ pub(crate) fn ago(now: u64, at: u64) -> String {
     }
 }
 
-/// A notice's title as a screen reader says it.
-pub(crate) fn heard(notice: &HeldNotice) -> String {
+/// What the line under the newest of a thing's notices says, which shows the `more` others.
+pub(crate) fn more(more: usize) -> String {
+    says!(format!("{more} more"), format!("{more}개 더 보기"))
+}
+
+pub(crate) fn more_heard(more: usize, thing: &str) -> String {
+    says!(
+        format!("{more} more in {thing}"),
+        format!("{more}개 더 보기, {thing}")
+    )
+}
+
+pub(crate) fn less_heard(thing: &str) -> String {
+    says!(format!("Show less in {thing}"), format!("접기, {thing}"))
+}
+
+/// A notice's title as a screen reader says it, `is_read` with all its line stands for.
+pub(crate) fn heard(notice: &HeldNotice, is_read: bool) -> String {
     let title = &notice.title;
-    match notice.read {
+    match is_read {
         true => title.clone(),
         false => says!(format!("Unread. {title}"), format!("읽지 않음. {title}")),
     }
