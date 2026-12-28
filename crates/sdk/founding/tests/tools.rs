@@ -243,6 +243,8 @@ const KEPT_FOR_OLDER: &[(&str, &str, &str)] = &[
     ("conversations", "DropWatches", KEPT_WATCH),
     ("files", "DropWatch", KEPT_WATCH),
     ("forge", "DropWatch", KEPT_WATCH),
+    ("model", "Hand", HARNESS_OF_BEFORE),
+    ("model", "WaysHanded", HARNESS_OF_BEFORE),
     (
         "programs",
         "ScheduleTold",
@@ -261,6 +263,7 @@ const KEPT_FOR_OLDER: &[(&str, &str, &str)] = &[
     ("secrets", "Stored", VAULT_OF_BEFORE),
     ("secrets", "Waiting", VAULT_OF_BEFORE),
 ];
+const HARNESS_OF_BEFORE: &str = "a harness built while model still handed work to a program, such as release 434 of duckpond's stable: it says that it may send both, and a network leaves it behind where model reads neither";
 const VAULT_OF_BEFORE: &str = "the vault of a build before the query Sealed, which a node runs until the build after it loads there: it asks for waiting values by this and has to be refused them";
 const KEPT_WATCH: &str = "a network that ran before the subscriptions role, whose programs kept a watch there: harness, task";
 const LETTERS: &str = "the letters between linked networks, which carry the whole of Op as it grew";

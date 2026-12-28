@@ -341,6 +341,11 @@ impl Program for Model {
     LinkGlances(ctx, ask::LinkGlances(asked)) => {
         store::glance::answer(ctx, asked, |path| glance(ctx, path))
     },
+    WaysHanded(ctx, _) => Ok(PageResponse {
+        height: ctx.env().height,
+        items: Vec::new(),
+        next: None,
+    }),
     LiveFeed(ctx, request) => feeds::live_feed(ctx, &request.requester, &request.delivery),
     MayHear(ctx, request) => {
         feeds::may_hear(ctx, request.call, request.turn, &request.node, request.key)
@@ -356,6 +361,7 @@ impl Program for Model {
 }
 
 impl Awaiting for Model {
+    #[allow(deprecated)]
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         halo_queue::signed_by_an_account_or_node(&ctx)?;
         match op {
@@ -453,6 +459,9 @@ impl Awaiting for Model {
             Op::Opener { node, key, sealed } => opener(&ctx, node, key, sealed),
             Op::Order { provider, name, at } => reorder(&ctx, (provider, name), at),
             Op::Ahead { provider, name, of } => ahead(&ctx, (provider, name), &of),
+            Op::Hand { .. } => Err(invalid(
+                "model runs no program and hands no work to one: an agent that may use a computer runs one there",
+            )),
             Op::Unroutable { provider } => unroutable(&ctx, &provider).await,
             Op::Holds {
                 account,
@@ -1826,6 +1835,7 @@ fn sealed(ctx: &QueryCtx, node: &[u8], page: &PageRequest) -> Result<PageRespons
         })
 }
 
+#[allow(deprecated)]
 pub fn describe(op: &Op) -> describe::Description {
     use contract::sign_in::Joining;
     use describe::{Value, field};
@@ -1891,6 +1901,10 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Ahead { provider, name, of } => (
             format!("Ask {provider} account {name} before {of}"),
+            Vec::new(),
+        ),
+        Op::Hand { .. } => (
+            "Hand work to a program, which model refuses".to_owned(),
             Vec::new(),
         ),
         Op::Rejoin { .. } => (

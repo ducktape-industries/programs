@@ -17,7 +17,7 @@ answer it. Shapes: `../contract`; the placed code: `../halo`.
 | `Order`, `Ahead` | a member of the network's owners group; refused while ownership names none |
 | `Opener { node, .. }` | another node model is placed on, or the owner of `node`; `node` itself only while no node model runs on holds an opener key and the validators' vote names none |
 | `Request`, `RequestFor` | a program, as a call it awaits |
-| `Hand` | a program, as a call it awaits. `owner` is the word of whoever asks: say it is the account whose task the work is |
+| `Hand` | nobody: it is always refused, and only its shape is left, for a harness built while model still handed work to a provider's own program |
 | `Withdraw`, `Rejoin` | the program that asked the call |
 | `Report` | the node the call names |
 | `Checked`, `Holds`, `Lapsed`, `ReportLogin` | the node the account is on |

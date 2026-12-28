@@ -1,10 +1,13 @@
 //! The model extension's ops: the accounts of one network pool, each added sealed to a node model
 //! runs on and kept ready, lapsed or failed by that node, a model call harness asks in the harness
 //! wire, and the answers, events, ends, limits and usage reads nodes send back.
+#![allow(deprecated)]
+
 mod asks;
 mod evidence;
 mod examples;
 pub mod feed;
+pub mod handed;
 pub mod login;
 pub mod sign_in;
 mod standstill;
@@ -238,13 +241,20 @@ pub enum Op {
         name: String,
         of: String,
     },
+    #[deprecated(note = "model runs no program and hands no work to one")]
+    #[tool_op(ends = at_once, description = "Refused: model runs no program and hands no work to one.", returns = crate::handed::Done)]
+    Hand {
+        owner: u64,
+        work: crate::handed::Work,
+        delivery: Delivery,
+    },
     #[tool_op(ends = later, description = "Start the sign-in of a plan (Claude, ChatGPT), to add an account by it (new: a way that Ways lists with plan true, and what people call the account) or to sign in again one that lapsed (again: its name in Status; it keeps its label and its place). The node that will hold the login opens the page, which is this op's end and stands in SignIns too. Whoever has the login signs in there, and FinishSignIn takes what the page gives back. The account belongs to whoever signs this op. So for a person's account, new or lapsed, name yourself as helper and ask them through approvals to sign it; then read SignIns with them as the opener, give them the page, and finish it with the code they bring you. node is where the login will be held: left out, the account's own node, or the only one model runs on. Each opener's eight newest sign-ins are kept, and an older one is let go. Answers the sign-in's number.", returns = u64, example = crate::examples::open_sign_in)]
     OpenSignIn {
         provider: String,
         account: sign_in::Joining,
         node: Option<Vec<u8>>,
         helper: Option<u64>,
-    } = 38,
+    },
     #[tool_op(ends = later, description = "Give back what a sign-in's page came to: the code it showed or, where it went on to an address of the signer's own computer that opens nothing, that whole address. From the sign-in's opener or helper alone. Its end is the node's word: the account is ready, or why it is not. A code its provider did not take leaves the page open, and signing in there once more gives another. The code is public here and worth nothing to anyone else, since the node trades it with a secret of its own.", example = crate::examples::finish_sign_in)]
     FinishSignIn { number: u64, returned: String },
     #[tool_op(ends = at_once, description = "The node of a sign-in alone, with its own key, says how it went on: its page, the account made and sealed to this node, why a code was not taken while the page still gives another, or why it is over. A sign-in let go meanwhile is ignored.", example = crate::examples::report_sign_in)]
@@ -407,9 +417,16 @@ pub enum Query {
     #[ask(Reply::LinkGlances(::store::glance::Glances))]
     #[tool_query(description = "What stands now, for whoever reads it, at what a reader's links name, a page at a time: with an empty path, the accounts whose access lapsed, which the one who added each signs in again, as the few words that fit beside this program's name, whether a person's hand is wanted (due), something goes on (works) or neither (rests), and the accounts the words count; null for every other path and when there is nothing to say. An omitted limit returns one reference.", example = crate::asks::link_glances)]
     LinkGlances(::store::glance::LinkGlances),
+    #[ask(Reply::WaysHanded(PageResponse<crate::sign_in::Offered>))]
+    #[deprecated(note = "model hands no work to a program, so no account is added for it")]
+    #[tool_query(description = "Always empty: model hands no work to a program.")]
+    WaysHanded {
+        languages: Vec<String>,
+        page: PageRequest,
+    },
     #[ask(Reply::SignIns(Vec<crate::sign_in::SignIn>))]
     #[tool_query(description = "The sign-ins an account opened with OpenSignIn, the newest first and eight at most: each one's number, who may finish it beside its opener, the node and the account it is for, and its stage. Open holds the page to sign in on and, once a code was refused, why; signed_in names the account it became, whose own state is in Status.", example = crate::asks::sign_ins)]
-    SignIns { opener: u64 } = 27,
+    SignIns { opener: u64 },
     #[ask(Reply::Login(Option<crate::login::Login>))]
     #[tool_query(description = "What AskLogin last asked of an account: the key it is answered to and, once its node answered, the login's email as an age file to that key, or why its provider named none; null where nobody asked.", example = crate::asks::login)]
     Login { provider: String, name: String },
@@ -464,7 +481,8 @@ pub enum Reply {
     Unreached(PageResponse<Unreached>),
     WaysIn(PageResponse<crate::sign_in::Offered>),
     LinkGlances(::store::glance::Glances),
-    SignIns(Vec<crate::sign_in::SignIn>) = 27,
+    WaysHanded(PageResponse<crate::sign_in::Offered>),
+    SignIns(Vec<crate::sign_in::SignIn>),
     Login(Option<crate::login::Login>),
     Panels(Vec<abi::open::Open<notifications_contract::Panel>>),
     Standstill(Option<Open<crate::Standstill>>),

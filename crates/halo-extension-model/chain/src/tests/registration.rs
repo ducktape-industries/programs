@@ -199,3 +199,31 @@ fn a_late_node_report_does_not_ready_a_replacement_on_the_same_node() {
     took(&chain, NODE, "anthropic", "team", State::Ready).unwrap();
     assert_eq!(one_account(&chain).account.state, State::Ready);
 }
+
+#[allow(deprecated)]
+#[test]
+fn work_for_a_program_is_refused_whoever_hands_it_over_and_no_way_to_it_is_listed() {
+    let chain = chain();
+    let hand = Op::Hand {
+        owner: account_of(&chain, OWNER_KEY),
+        work: crate::handed::Work {
+            prompt: "Name each test that depends on the time of day.".into(),
+            model: "gemini-4-hydrogen-high".into(),
+            code: None,
+        },
+        delivery: Delivery::Whole,
+    };
+    let sender = Origin::Signed(OWNER_KEY.to_vec());
+    let by_a_person = chain.submit(sender.clone(), PROGRAM, &hand).unwrap_err();
+    assert_eq!(by_a_person.code, code::INVALID_INPUT);
+    chain.submit(sender, HARNESS, &Fake::Call(hand)).unwrap();
+    assert!(answers(&chain, HARNESS)[0].is_err());
+    let ways = Query::WaysHanded {
+        languages: Vec::new(),
+        page: PageRequest::every(),
+    };
+    let Reply::WaysHanded(listed) = chain.query(PROGRAM, &ways).unwrap() else {
+        panic!("WaysHanded answers WaysHanded");
+    };
+    assert!(listed.items.is_empty());
+}

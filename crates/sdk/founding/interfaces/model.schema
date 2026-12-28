@@ -677,6 +677,29 @@
       }
     ],
     [
+      "Code",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "remote",
+                "String"
+              ],
+              [
+                "node",
+                "Option<String>"
+              ],
+              [
+                "commit",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Counts",
       {
         "struct": {
@@ -775,6 +798,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Done",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "answer",
+                "String"
+              ],
+              [
+                "patch",
+                "String"
+              ],
+              [
+                "not_done",
+                "Vec<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2549,6 +2595,11 @@
               "Op__Ahead"
             ],
             [
+              37,
+              "Hand",
+              "Op__Hand"
+            ],
+            [
               38,
               "OpenSignIn",
               "Op__OpenSignIn"
@@ -2747,6 +2798,29 @@
               [
                 "returned",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Hand",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "work",
+                "Work"
+              ],
+              [
+                "delivery",
+                "Delivery"
               ]
             ]
           }
@@ -3334,6 +3408,26 @@
               1,
               "Some",
               "(u64, Reading)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Code>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Code"
             ]
           ]
         }
@@ -5506,6 +5600,11 @@
               "Query__LinkGlances"
             ],
             [
+              26,
+              "WaysHanded",
+              "Query__WaysHanded"
+            ],
+            [
               27,
               "SignIns",
               "Query__SignIns"
@@ -5952,6 +6051,25 @@
       }
     ],
     [
+      "Query__WaysHanded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "languages",
+                "Vec<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__WaysIn",
       {
         "struct": {
@@ -6241,6 +6359,11 @@
               25,
               "LinkGlances",
               "Reply__LinkGlances"
+            ],
+            [
+              26,
+              "WaysHanded",
+              "Reply__WaysHanded"
             ],
             [
               27,
@@ -6582,6 +6705,18 @@
       }
     ],
     [
+      "Reply__WaysHanded",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Offered>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__WaysIn",
       {
         "struct": {
@@ -6839,6 +6974,10 @@
               [
                 "AddMany",
                 "Vec<Registration>"
+              ],
+              [
+                "Hand",
+                "Done"
               ],
               [
                 "OpenSignIn",
@@ -8407,6 +8546,29 @@
               [
                 "answered_at",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Work",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "prompt",
+                "String"
+              ],
+              [
+                "model",
+                "String"
+              ],
+              [
+                "code",
+                "Option<Code>"
               ]
             ]
           }
