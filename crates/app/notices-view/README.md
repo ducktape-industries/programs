@@ -1,0 +1,27 @@
+# notices-view
+
+The list of the notices a device holds for its person on a network, the newest first: what opens under
+the bell on a computer and what a phone's Notifications tab shows.
+
+The device holds the notices, for it raises their banners and counts them, the words of a sealed room
+are read on it alone, and the list stands with no node in reach. It says each to this view as it comes,
+is read or goes (`notify.held`, `src/held.rs`). What is listed, in what order and in which words is
+decided here (`src/ui.rs`, `src/row.rs`), so a network changes it by shipping this program and no app. A
+press goes back to the device: `notify.open`, `notify.read`, `notify.clear`.
+
+The app seats the program that the view in the network's `sidebar` role names with `View::NOTICES`, where
+the network lists it (`ducktape-industries/notices` here). It carries a copy of this one for a
+network that names none, so the list is never missing; after a change here that a phone or a computer
+on such a network should have too, the app's copy is built again (`assets/notices/README.md` in the
+app's repository).
+
+To list notices another way, start from this crate and name yours in your sidebar's view: a view
+whose manifest asks for `Capability::Notify` and `Capability::Host` and follows `WatchNotifyHeld`. Where
+the app did not seat it as the list, in a pane, an embed or an app from before `notify.held`, it hears
+nothing and says where the notifications are.
+
+Two layouts, told by how the app frames it: under the bell it stands as tall as what it holds, up to
+the room there is (`FrameLayout::Fit`), and in a phone's tab it fills its place (`FrameLayout::Fill`). Out
+of sight it follows nothing, for a console keeps it seated behind its closed bell; shown again, it hears
+everything anew (`Notices::shown`). An age is told by the device's clock, which each notice was dated
+with, and moves on with the chain's time (`src/held.rs`, `Clock`).

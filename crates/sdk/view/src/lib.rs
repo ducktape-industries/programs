@@ -215,6 +215,7 @@ pub struct Manifested {
     pub places: &'static [Place],
     pub shortcuts: &'static [Shortcut],
     pub starts: &'static str,
+    pub notices: &'static str,
 }
 
 /// A place inside a view the app offers by itself: the route the shell hands as `host.route` when it
@@ -249,6 +250,7 @@ impl Manifested {
             places: V::PLACES,
             shortcuts: V::SHORTCUTS,
             starts: V::STARTS,
+            notices: V::NOTICES,
         }
     }
 
@@ -271,6 +273,7 @@ impl Manifested {
             places: &[],
             shortcuts: &[],
             starts: "",
+            notices: "",
         }
     }
 
@@ -358,7 +361,7 @@ impl Manifested {
         }
         len += 1;
         let line = shortcuts::Line { out: None, at: len };
-        line.write(self.shortcuts) + 1 + self.starts.len() + 1
+        line.write(self.shortcuts) + 1 + self.starts.len() + 1 + self.notices.len() + 1
     }
 
     pub const fn bytes<const N: usize>(&self) -> [u8; N] {
@@ -496,6 +499,12 @@ impl Manifested {
         );
         at = put(&mut out, at, self.starts.as_bytes());
         at = put(&mut out, at, b"\n");
+        assert!(
+            self.notices.is_empty() || wire::manifest::is_start(self.notices),
+            "NOTICES is a link path of one line with no space or comma (@owner/name)"
+        );
+        at = put(&mut out, at, self.notices.as_bytes());
+        at = put(&mut out, at, b"\n");
         assert!(at == N);
         out
     }
@@ -506,7 +515,7 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 24);
+const _: () = assert!(wire::manifest::LINES.len() == 25);
 
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()

@@ -13,7 +13,7 @@ pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved shows there like any other shape. `targets`, `hosts`, `stills` and `acts`
 /// are places nothing is written in or read from any more: views built earlier wrote there.
-pub const LINES: [&str; 24] = [
+pub const LINES: [&str; 25] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -38,6 +38,7 @@ pub const LINES: [&str; 24] = [
     "places",
     "shortcuts",
     "starts",
+    "notices",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -242,6 +243,13 @@ pub fn starts(text: &str) -> Option<String> {
 
 pub const fn is_start(path: &str) -> bool {
     is_place_word(path)
+}
+
+/// The link path of the view that lists the person's notices on a network, which the view in its
+/// `sidebar` role names: a program (`@owner/name`) the network lists. None has the app seat its own.
+pub fn notices(text: &str) -> Option<String> {
+    let line = text.split('\n').nth(24).unwrap_or_default();
+    is_start(line).then(|| line.to_owned())
 }
 
 #[cfg(feature = "manifest")]

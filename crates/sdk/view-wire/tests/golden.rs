@@ -1675,6 +1675,58 @@ fn every_method() -> Vec<Sampled> {
             },
             (),
         ),
+        exchange::<methods::WatchNotifyHeld>(
+            (),
+            methods::HeldNotices {
+                now: 1_798_000_060,
+                put: vec![methods::HeldNotice {
+                    id: 41,
+                    program: "chat".into(),
+                    name: "Chat".into(),
+                    icon: "icons/message-circle.svg".into(),
+                    tint: Tint::Blue,
+                    title: "chief mentioned you".into(),
+                    body: "in #engineering".into(),
+                    link: "duck://testnet-0a1b2c3d/chat/engineering/12".into(),
+                    item: "engineering".into(),
+                    item_title: "engineering".into(),
+                    thread: Some(9),
+                    seq: Some(309674),
+                    at: 1_798_000_000,
+                    count: 2,
+                    read: false,
+                    attention: true,
+                    waits: true,
+                    rings: true,
+                }],
+                gone: vec![40],
+            },
+        ),
+        exchange::<methods::NotifyOpen>(
+            methods::OpenHeld {
+                id: 41,
+                place: methods::LinkPlace::Window,
+            },
+            (),
+        ),
+        exchange::<methods::NotifyRead>(methods::HeldRead::All, ()),
+        exchange::<methods::NotifyRead>(methods::HeldRead::These(vec![41]), ()),
+        exchange::<methods::NotifyClear>(vec![40, 41], ()),
+        exchange::<methods::SetNotifyMenu>(
+            methods::NoticeMenu {
+                parts: vec![methods::NoticeMenuPart {
+                    title: "Unread".into(),
+                    rows: vec![methods::NoticeMenuRow {
+                        opens: Some(41),
+                        words: "engineering".into(),
+                        tip: "chief mentioned you: in #engineering".into(),
+                        count: 2,
+                        since: Some(1_798_000_000),
+                    }],
+                }],
+            },
+            (),
+        ),
         exchange::<methods::SetSlotTrails>(
             methods::SlotTrails {
                 rows: vec![methods::Trail {

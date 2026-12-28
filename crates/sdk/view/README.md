@@ -2237,7 +2237,9 @@ the app's Settings opens there too, and leads to only where it is named; route a
 comma, or the build fails); then `SHORTCUTS`, one JSON list or empty for none
 (`manifest::shortcuts`, since level 112: "The person's shortcuts" above); then `STARTS`, the link path a network's first
 window opens while the view's program fills the `sidebar` role, or empty for none
-(`manifest::starts`, since level 118; a host before it opens rooms by itself); the line list is
+(`manifest::starts`, since level 118; a host before it opens rooms by itself); then `NOTICES`, the view that lists
+the person's notices on that network, as `@owner/name`, or empty for none (`manifest::notices`, since level 119, read of the
+same view; a host before it draws a list of its own); the line list is
 `manifest::LINES`, part of `schema.txt`).
 
 `export_view!(View, dress)` exports a view that several crates draw differently: `dress` is a

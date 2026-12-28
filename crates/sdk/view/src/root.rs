@@ -67,6 +67,9 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     /// The link path a network's first window opens, where this view is the network's sidebar
     /// (`wire::manifest::starts`).
     const STARTS: &'static str = "";
+    /// The link path of the view that lists the reader's notices, where this view is the network's
+    /// sidebar (`wire::manifest::notices`).
+    const NOTICES: &'static str = "";
     /// The `<capability>` halves of the method kinds this view asks
     /// through, and the only ones the host lets it reach: a method whose
     /// capability is not here is refused `undeclared_capability`, by the

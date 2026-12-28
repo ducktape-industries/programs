@@ -51,6 +51,15 @@ pub const NOD: Nod = Nod {
 };
 
 impl Nod {
+    /// The head down, as a turn about its middle and a move after it in shares of the side.
+    pub fn done(self) -> (f32, [f32; 2]) {
+        let (sin, cos) = (self.turns * std::f32::consts::TAU).sin_cos();
+        let [x, y] = self.neck.map(|at| at - 0.5);
+        let carried = [cos * x - sin * y, sin * x + cos * y];
+        (self.turns, [x - carried[0], y - carried[1] + self.sinks])
+    }
+
+    /// What puts back up a head that is down.
     pub fn undone(self) -> (f32, [f32; 2]) {
         let (sin, cos) = (self.turns * std::f32::consts::TAU).sin_cos();
         let neck = self.neck.map(|at| at - 0.5);
@@ -79,6 +88,19 @@ mod tests {
             let back = [x + by[0], y + by[1]];
             let far = |axis: usize| (back[axis] - at[axis]).abs();
             assert!(far(0) < 1e-5 && far(1) < 1e-5, "{at:?} {back:?}");
+        }
+    }
+
+    #[test]
+    fn a_nod_done_puts_every_point_where_a_turn_about_the_neck_does() {
+        let (turns, by) = NOD.done();
+        for at in [[0.1, 0.2], [0.5, 0.5], [0.9, 0.7]] {
+            let [x, y] = turned(at, NOD.neck, NOD.turns);
+            let down = [x, y + NOD.sinks];
+            let [x, y] = turned(at, [0.5, 0.5], turns);
+            let done = [x + by[0], y + by[1]];
+            let far = |axis: usize| (done[axis] - down[axis]).abs();
+            assert!(far(0) < 1e-5 && far(1) < 1e-5, "{at:?} {done:?}");
         }
     }
 }

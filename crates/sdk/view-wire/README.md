@@ -216,7 +216,7 @@ Only the app knows its windows, who is signed in, and what the person came from.
 | `host.float` | The view's pane in a window of its own, over others. |
 | `host.unfloat` | The pane back where it was. |
 | `host.placement` | Where the pane is now. |
-| `host.pages` | The app's own pages a person may look for by name, such as those of its settings. |
+| `host.pages` | The app's own pages a person may look for by name, such as those of its settings. `notifications` is the one where they choose what may notify them. |
 | `host.show` | One of the app's own places, or a page `host.pages` named. |
 | `host.widget` | A command to a part of the drawn tree: scroll here, take the keyboard. |
 
@@ -540,12 +540,44 @@ the field, so its text is an ask of its own, under a number no other ever has: i
 while the session waits, and one `slot.found` with that number answers it, once every program has
 answered. The app draws the rows beside its own and beside those `slot.findable` holds.
 
+### The person's notices
+
+The device holds the notices: its banners, its badge and its waking come from them, the words of a sealed
+room are read on it alone, and they stand with no node in reach. Which of them are listed, in what order
+and how the list looks is the network's to say.
+
+| Name | What it does |
+|---|---|
+| `notify.held` | Every notice this device holds for the person on this network, then what came, changed or went. |
+| `notify.open` | One opened, as a press on its banner opens it, and read. |
+| `notify.read` | Some, or all, read without opening them. |
+| `notify.clear` | Some let go of. |
+| `notify.menu` | What the app's item in the computer's menu bar lists of them. |
+
+At wire level 119 the list under the app's bell and in a phone's Notifications tab is a view's. The app
+seats the one the network's `sidebar` view names (`notices`, "What a view declares"), and the copy it
+carries, built from `crates/app/notices-view`, where a network names none or lists none by that name. It
+keeps the view running behind a closed bell, so a view follows nothing while `host.visible` says it is
+not on screen. Under the bell the view stands at its own height up to the room there is
+(`FrameLayout::Fit`); in a phone's tab it fills its place, its own head row included.
+
+These words are of every program, so the seated view and the notifier of the program in the `sidebar`
+role are the only two answered: `unknown_request` to any other view, that program's own among them, and
+to the listing view itself in a pane or an embed. A notice about another network, or about the device's
+keys there, is told to that network's list alone. `HeldNotice` names no tag, since a view's own tags may
+hold what only that view should read. The app keeps doing what only it can: it raises and takes down a
+notice's banner, counts the badge, folds a notice into the one it takes over, and lets go of what was
+read a week ago.
+
+The three acts are heard at a press and at no other time. `notify.read` with `HeldRead::All` also marks
+what the person's other devices show and this one has not taken in yet.
+
 ### The program in the `sidebar` role
 
 The app works for networks whose programs it never heard of, so whatever takes knowing one is done
 by a program of that network. Which one is the network's to say: the one in its `sidebar` role. Its
 view stands in the app's place above, and its notifier runs on every connected network, whichever is
-in front, and does five things for the app. A network may seat any program there, and one that leaves
+in front, and does seven things for the app. A network may seat any program there, and one that leaves
 a thing out has an app without it and nothing broken: the app offers only what is answered.
 
 | Name | What it does |
@@ -571,6 +603,14 @@ a thing out has an app without it and nothing broken: the app offers only what i
 - **It says whom the person can ask, and asks them** (level 118). `slot.askable` is whole each time,
   and until it comes, or while it says `Nobody`, the search window offers no Ask. A question on
   `slot.questions` ends in a `duck://` link the app opens.
+- **Its view names the list of the person's notices** (level 119), in its manifest (`notices`): "The
+  person's notices", above.
+- **It says what the computer's menu bar lists** (level 119). It hears `notify.held` as that list does
+  and answers with `notify.menu`: rows under headings, in the order they stand, each naming the notice a
+  press opens. The app draws them, tells how long ago one came as the menu opens, and ends them with a
+  row of its own that opens the whole list, which is all there is until something is said. An app on a
+  device with no menu bar leaves `notify.menu` out of `host.methods`, and a notifier that finds it
+  missing follows nothing for it.
 - **It posts reports** (level 118) where this network reads them, and says where that is. A stopped
   view offers to report itself only where a notifier follows `slot.reports`.
 
@@ -1214,6 +1254,12 @@ they change. What it leaves out, as every host before 112 leaves out all of them
 the view declares.
 
 ## What a view declares
+
+At wire level 119 the view of the program in the network's `sidebar` role names the view that lists the
+person's notices on that network: its manifest's `notices` line is a listed view's `@owner/name`
+(`manifest::notices`; "The person's notices" above says how it is seated). A manifest without the line,
+or naming a view the network does not list, has the app seat the one it carries, and a host before level
+119 reads the line past and draws a list of its own.
 
 At wire level 118 the view of the program in the network's `sidebar` role says what a new window on
 that network opens first: its manifest's `starts` line is a link path without `duck://` and the

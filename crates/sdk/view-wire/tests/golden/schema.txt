@@ -104,16 +104,21 @@ live.tracks None String -> Watching
 microphone.chime None Option<String> -> ()
 microphone.devices None () -> AudioDevices
 notify.change None NoticeOfChange -> Delivery
+notify.clear None Vec<u64> -> ()
 notify.ended None EndedAnswer -> ()
 notify.endings None () -> TitleAsked
 notify.filed None FiledNotice -> Delivery
 notify.folder_list None FolderAnswer -> ()
 notify.folder_lists None () -> FolderAsked
+notify.held None () -> HeldNotices
 notify.item_of None ItemsOfAnswer -> ()
 notify.items_of None () -> TitleAsked
 notify.list None ListAnswer -> ()
 notify.lists None () -> ListAsked
+notify.menu None NoticeMenu -> ()
+notify.open None OpenHeld -> ()
 notify.post None Notification -> Delivery
+notify.read None HeldRead -> ()
 notify.seen None String -> ()
 notify.seen_all None () -> ()
 notify.title None TitleAnswer -> ()
@@ -367,6 +372,11 @@ Haptic__Touch = Struct { fields: Empty }
 Head = Struct { fields: NamedFields([("height", "u64"), ("time", "u64"), ("id", "[u8; 32]")]) }
 Held = Enum { tag_width: 1, variants: [(0, "Now", "Held__Now"), (1, "Ended", "Held__Ended")] }
 HeldEnd = Struct { fields: NamedFields([("call", "Call"), ("answer", "Result<Submitted, Error>")]) }
+HeldNotice = Struct { fields: NamedFields([("id", "u64"), ("program", "String"), ("name", "String"), ("icon", "String"), ("tint", "Tint"), ("title", "String"), ("body", "String"), ("link", "String"), ("item", "String"), ("item_title", "String"), ("thread", "Option<u64>"), ("seq", "Option<u64>"), ("at", "u64"), ("count", "u32"), ("read", "bool"), ("attention", "bool"), ("waits", "bool"), ("rings", "bool")]) }
+HeldNotices = Struct { fields: NamedFields([("now", "u64"), ("put", "Vec<HeldNotice>"), ("gone", "Vec<u64>")]) }
+HeldRead = Enum { tag_width: 1, variants: [(0, "All", "HeldRead__All"), (1, "These", "HeldRead__These")] }
+HeldRead__All = Struct { fields: Empty }
+HeldRead__These = Struct { fields: UnnamedFields(["Vec<u64>"]) }
 Held__Ended = Struct { fields: UnnamedFields(["HeldEnd"]) }
 Held__Now = Struct { fields: NamedFields([("holding", "Vec<Call>"), ("ended", "Vec<HeldEnd>")]) }
 HostCalls = Struct { fields: NamedFields([("kind", "String"), ("micros", "Samples")]) }
@@ -444,6 +454,9 @@ NoticeCounts = Struct { fields: NamedFields([("counts", "Vec<NoticeCount>")]) }
 NoticeKind = Enum { tag_width: 1, variants: [(0, "Notice", "NoticeKind__Notice"), (1, "Call", "NoticeKind__Call")] }
 NoticeKind__Call = Struct { fields: Empty }
 NoticeKind__Notice = Struct { fields: Empty }
+NoticeMenu = Struct { fields: NamedFields([("parts", "Vec<NoticeMenuPart>")]) }
+NoticeMenuPart = Struct { fields: NamedFields([("title", "String"), ("rows", "Vec<NoticeMenuRow>")]) }
+NoticeMenuRow = Struct { fields: NamedFields([("opens", "Option<u64>"), ("words", "String"), ("tip", "String"), ("count", "u32"), ("since", "Option<u64>")]) }
 NoticeNews = Enum { tag_width: 1, variants: [(0, "New", "NoticeNews__New"), (1, "Received", "NoticeNews__Received"), (2, "Past", "NoticeNews__Past")] }
 NoticeNews__New = Struct { fields: Empty }
 NoticeNews__Past = Struct { fields: Empty }
@@ -452,6 +465,7 @@ NoticeOfChange = Struct { fields: NamedFields([("seq", "u64"), ("fresh", "bool")
 NoticeTold = Struct { fields: NamedFields([("seq", "u64"), ("news", "NoticeNews"), ("notice", "Notification"), ("item", "String"), ("title", "String")]) }
 Notification = Struct { fields: NamedFields([("title", "String"), ("body", "String"), ("tag", "String"), ("link", "String"), ("kind", "NoticeKind"), ("until", "u64"), ("end_link", "String"), ("attention", "bool"), ("retired_answers", "Vec<NoticeAnswer>")]) }
 Offered = Struct { fields: NamedFields([("id", "String"), ("title", "String"), ("summary", "String"), ("roles", "Vec<String>"), ("view", "bool"), ("founded", "bool"), ("required", "bool"), ("needs", "Vec<String>"), ("needed_by", "Vec<String>"), ("code", "String"), ("code_len", "u64"), ("params", "Vec<u8>")]) }
+OpenHeld = Struct { fields: NamedFields([("id", "u64"), ("place", "LinkPlace")]) }
 Option<(f32, f32)> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "(f32, f32)")] }
 Option<Block> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Block")] }
 Option<Call> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Call")] }
@@ -677,6 +691,7 @@ Vec<Findable> = Sequence { length_width: 4, length_range: 0..=4294967295, elemen
 Vec<FolderRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "FolderRow" }
 Vec<HaloRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HaloRow" }
 Vec<HeldEnd> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HeldEnd" }
+Vec<HeldNotice> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HeldNotice" }
 Vec<HostCalls> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HostCalls" }
 Vec<HostPage> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HostPage" }
 Vec<ItemOf> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ItemOf" }
@@ -685,6 +700,8 @@ Vec<Namespace> = Sequence { length_width: 4, length_range: 0..=4294967295, eleme
 Vec<NewBlob> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NewBlob" }
 Vec<NoticeAnswer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NoticeAnswer" }
 Vec<NoticeCount> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NoticeCount" }
+Vec<NoticeMenuPart> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NoticeMenuPart" }
+Vec<NoticeMenuRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NoticeMenuRow" }
 Vec<Offered> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Offered" }
 Vec<Packed> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Packed" }
 Vec<PartRead> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PartRead" }
@@ -2620,6 +2637,7 @@ doorless
 places
 shortcuts
 starts
+notices
 
 # refusals: every code a host refuses a method with
 unknown_request

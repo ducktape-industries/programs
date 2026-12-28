@@ -1,7 +1,8 @@
 //! What the sidebar does with no view drawn: files each notice of the reader's with the host
 //! (`notify.filed`), in the words of the program that reported it, new only while no device received
-//! it; finds in the network's programs what a person types in the app's search (`finding`); and does
-//! what they press in the app for this network (`errands`).
+//! it; finds in the network's programs what a person types in the app's search (`finding`); does what
+//! they press in the app for this network (`errands`); and says what the computer's menu bar lists of
+//! the notices it holds (`menu_bar`).
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::{join_all, try_join};
@@ -19,6 +20,7 @@ use view::{Notifier, store};
 
 use crate::errands::{self, Errands};
 use crate::finding::{Finder, Finds, Sought, look_for};
+use crate::menu_bar::{self, MenuBar};
 use crate::model::{tells, told_the_person};
 
 #[cfg(test)]
@@ -35,7 +37,8 @@ pub(crate) fn shown_key(account: u64) -> String {
 }
 
 /// Sidebar's notifier: the reader of the session's account, and what that account looks for, with what
-/// was told to be found; and what is asked beside that, each being answered or answered already.
+/// was told to be found; what is asked beside that, each being answered or answered already; and what
+/// the computer's menu bar lists.
 #[derive(Default)]
 pub struct SidebarNotices {
     reader: Option<Reader>,
@@ -45,6 +48,7 @@ pub struct SidebarNotices {
     asks: Vec<SlotAsk>,
     answers: BTreeMap<u64, Task<()>>,
     pub(crate) errands: Errands,
+    pub(crate) menu_bar: MenuBar,
 }
 
 impl Finds for SidebarNotices {
@@ -196,6 +200,7 @@ impl Notifier for SidebarNotices {
         })
         .detach();
         errands::follow(cx);
+        menu_bar::follow(cx);
         Self::default()
     }
 }

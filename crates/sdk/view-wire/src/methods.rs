@@ -2428,7 +2428,9 @@ methods! {
     /// decodes it and joins the segments with `/`, so `forge%3Aweb%3A3/42`
     /// arrives as `forge:web:3/42`. A segment is nonempty, not `.` or `..`,
     /// and holds no `/` and no control character; the whole route is at most
-    /// 256 bytes. A link that mounted the view is its first item.
+    /// 256 bytes. A link that mounted the view is its first item. An empty route names no link: the
+    /// person pressed the door the view stands behind, on it already or not (a phone's tab of its own
+    /// that shows a view, from level 119), and the view shows its first place from the top.
     ///
     /// A conversations link to a resource whose type the view's manifest
     /// takes ([`crate::manifest::takes`]) has no segment of the view's own: it
@@ -2885,6 +2887,16 @@ methods! {
     SlotSend, "slot.send", 118, SlotOp, Submitted;
     /// `slot.done`: how a question or a report ended, by its key. One that ended already is let go. `unknown_request` before.
     EndSlotErrand, "slot.done", 118, SlotDone, ();
+    /// `notify.held`: a subscription to every notice this device holds for the person on this network, read or not: all of them at subscribe, then what came or changed and which went ([`HeldNotices`]). They carry the words of every program, so two hear it: the view the app seats as the person's list, there alone, which the network's sidebar names ([`crate::manifest::notices`]), and the notifier of the program in the `sidebar` role. `unknown_request` to any other view, that program's own among them, and before.
+    WatchNotifyHeld, "notify.held", 119, (), HeldNotices;
+    /// `notify.open`: opens a held notice as a press on its banner does, and reads it: its link, or the page of the app it is about, or nothing where it leads nowhere. At a press, else `needs_gesture`; `malformed_request` for one no longer held; `unknown_request` as `notify.held`.
+    NotifyOpen, "notify.open", 119, OpenHeld, ();
+    /// `notify.read`: held notices read without opening them, their banners down. At a press, else `needs_gesture`; one no longer held is passed over; `unknown_request` as `notify.held`.
+    NotifyRead, "notify.read", 119, HeldRead, ();
+    /// `notify.clear`: the held notices named let go of, their banners down; an unread one is read first. At a press, else `needs_gesture`; one no longer held is passed over; `unknown_request` as `notify.held`.
+    NotifyClear, "notify.clear", 119, Vec<u64>, ();
+    /// `notify.menu`: what the app's item in the computer's menu bar lists of the held notices, whole each time ([`NoticeMenu`]). The app draws it, opens the notice a row names and says how long it stood as the menu opens; until it is said, the menu has the app's own row for all notices alone. From the notifier that hears `notify.held`, else `unknown_request`; a device with no such item does not list it in `host.methods`, and takes it for nothing.
+    SetNotifyMenu, "notify.menu", 119, NoticeMenu, ();
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how
@@ -3323,6 +3335,109 @@ pub struct FiledNotice {
 pub struct UnfiledNotices {
     pub account: u64,
     pub tag: String,
+}
+/// The held notices that came or changed since the last item, whole each, and the ids of those that
+/// went. The first item has every one. `now` is the device's clock as the item was said, in Unix
+/// seconds, which each [`HeldNotice::at`] was read off.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct HeldNotices {
+    pub now: u64,
+    pub put: Vec<HeldNotice>,
+    pub gone: Vec<u64>,
+}
+/// A notice this device holds for the person, as its row stands: a later notice about the same thing
+/// takes the row over, at the top of `at`, and `count` says how many it stands for.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct HeldNotice {
+    pub id: u64,
+    /// The program it is filed under, empty for the app's own, and what the app calls it and draws
+    /// its tile with, as [`SlotFace`] says.
+    pub program: String,
+    pub name: String,
+    pub icon: String,
+    #[serde(default)]
+    pub tint: crate::manifest::Tint,
+    pub title: String,
+    pub body: String,
+    /// The `duck://` link it opens, empty where it leads to a page of the app or nowhere.
+    pub link: String,
+    /// What it is about in that program's `host.showing` grammar and what that is called, each empty
+    /// where nobody said.
+    pub item: String,
+    pub item_title: String,
+    /// The thread of `item`'s conversation it is in, by its root's `seq`.
+    pub thread: Option<u64>,
+    /// The change of the notifications role's record it tells, as [`FiledNotice::seq`]; none for the
+    /// app's own.
+    pub seq: Option<u64>,
+    /// When it came, in Unix seconds.
+    pub at: u64,
+    pub count: u32,
+    pub read: bool,
+    /// Filed as needing the person ([`Notification::attention`]).
+    pub attention: bool,
+    /// It needs them still.
+    pub waits: bool,
+    /// Somebody rings them now.
+    pub rings: bool,
+}
+/// Which held notice opens, and where.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct OpenHeld {
+    pub id: u64,
+    pub place: LinkPlace,
+}
+/// Which held notices are read.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum HeldRead {
+    /// Every one, and what of this network the person's other devices show that this one has not
+    /// taken in yet.
+    #[default]
+    All,
+    These(Vec<u64>),
+}
+/// What the computer's menu bar lists of the held notices, part by part from the top, a line between
+/// two of them. A part of no title has no heading.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NoticeMenu {
+    pub parts: Vec<NoticeMenuPart>,
+}
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NoticeMenuPart {
+    pub title: String,
+    pub rows: Vec<NoticeMenuRow>,
+}
+/// One row: `words`, one short line; `tip`, the whole of it, said as the pointer rests there; and at
+/// its end how many it stands for (`count`, 0 for none) or how long since `since` (Unix seconds).
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NoticeMenuRow {
+    /// The held notice a press opens; none opens the list of all of them.
+    pub opens: Option<u64>,
+    pub words: String,
+    pub tip: String,
+    pub count: u32,
+    pub since: Option<u64>,
 }
 /// Whom the person can ask on a network.
 #[derive(

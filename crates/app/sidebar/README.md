@@ -21,6 +21,12 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   for any other change: the places a view shows on its way there, and every change after it. A host
   before level 54 refuses it `unknown_request`, and one before level 76 names no visit.
 - `slot.close`: the view closes every pane of its network, in any window, that shows an item.
+- `notify.held` and `notify.menu` (level 119, the notifier): the notices this device holds, of which the
+  notifier picks what the computer's menu bar lists (`menu_bar.rs`): whoever rings the reader, then what
+  waits for them, three rows between them and one that says how many more; then what is unread, a row
+  for each thing it is about, four of them. Pressing one opens its newest notice. The list of them all,
+  under the bell and in a phone's Notifications tab, is `ducktape-industries/notices`
+  (`crates/app/notices-view`), which the view names in its manifest (`View::NOTICES`).
 - `slot.unread` (level 65): the items the notification centre holds unread notices about on this
   network, each with its program, its title, how many are unread and when the newest was posted.
   The sidebar's notifier reads the reader's notices in the notifications record (on a first run `Head`
@@ -731,6 +737,7 @@ The draw only reads, and lowers again only the rows of which something shown mov
 - `titles.rs`: the titles and the endings asked of each program, which of them a pane's view wrote,
   what was told last on this device, the labels asked where nothing told a title,
   what each app on Desk or in Workspace is called, and the icons.
+- `menu_bar.rs`: what the notifier has the computer's menu bar list of the notices this device holds.
 - `menu.rs`: what is over the lines, a menu, a name being written or what Tidy asks, which `asking.rs`
   holds and draws. `offered.rs` is who may tidy, as harness answers it. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.
 - `read.rs`: each item pressed until what it holds is read. `involved.rs`: where each place was read.

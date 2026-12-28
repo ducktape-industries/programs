@@ -260,8 +260,12 @@ mod tests {
         );
         assert!(manifest.targets.is_empty());
         assert_eq!(manifest.level(), crate::wire::WIRE_LEVEL);
+        let after_root = (crate::wire::manifest::LINES.iter().rev())
+            .take_while(|line| **line != "root")
+            .count();
+        let unsaid = "\n".repeat(after_root);
         assert!(
-            text.ends_with("\nnone\n\n\n13\n\n\n\n\n\n\n\n\n\n\n\n\n"),
+            text.ends_with(&format!("\nnone\n\n\n13\n{unsaid}")),
             "{text:?}"
         );
         assert!(crate::wire::manifest::creates(text).is_empty());

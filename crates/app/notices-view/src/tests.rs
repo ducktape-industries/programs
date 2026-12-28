@@ -1,0 +1,397 @@
+//! What a person reads and presses in the list, against a host that plays the device: what it holds,
+//! what it takes back, a press that opens one, and the list as its reader empties it.
+mod screens;
+
+use view::methods::{ChainHeads, Framing, FramingGiven, Head, HeldNotice, HostPage};
+use view::testing::{StreamSender, TestAppContext};
+use view::wire;
+
+use super::*;
+
+/// Noon of a day in 2026, in Unix seconds.
+const NOON: u64 = 1_798_459_200;
+const HOUR: u64 = 3_600;
+
+pub(crate) struct Device {
+    held: StreamSender<WatchNotifyHeld>,
+    heads: StreamSender<ChainHeads>,
+    framing: StreamSender<FramingGiven>,
+    visible: StreamSender<HostVisible>,
+    pages: StreamSender<WatchHostPages>,
+    session: StreamSender<HostSession>,
+    route: StreamSender<HostRoute>,
+    view: Entity<Notices>,
+}
+
+fn opened() -> (TestAppContext, Device) {
+    let mut cx = TestAppContext::new();
+    cx.host().handle::<NotifyOpen>(|_| Ok(()));
+    cx.host().handle::<NotifyRead>(|_| Ok(()));
+    cx.host().handle::<NotifyClear>(|_| Ok(()));
+    cx.host().handle::<HostShow>(|_| Ok(()));
+    let device = Device {
+        held: cx.host().stream(),
+        heads: cx.host().stream::<ChainHeads>(),
+        framing: cx.host().stream(),
+        visible: cx.host().stream(),
+        pages: cx.host().stream(),
+        session: cx.host().stream(),
+        route: cx.host().stream(),
+        view: cx.open::<Notices>(),
+    };
+    cx.run_until_parked();
+    (cx, device)
+}
+
+/// The view as it stands under a bell, holding `rows`.
+fn under_the_bell(rows: &[HeldNotice]) -> (TestAppContext, Device) {
+    let (mut cx, device) = opened();
+    device.framing.send(Framing {
+        layout: FrameLayout::Fit,
+        ..Framing::default()
+    });
+    let pages = vec![HostPage {
+        key: SETTINGS.into(),
+        name: "Notifications".into(),
+        beside: String::new(),
+    }];
+    device.pages.send(HostPages { pages });
+    device.says(&mut cx, rows, &[]);
+    (cx, device)
+}
+
+impl Device {
+    fn says(&self, cx: &mut TestAppContext, put: &[HeldNotice], gone: &[u64]) {
+        self.held.send(HeldNotices {
+            now: NOON,
+            put: put.to_vec(),
+            gone: gone.to_vec(),
+        });
+        cx.run_until_parked();
+    }
+
+    fn is_at(&self, cx: &mut TestAppContext, time: u64) {
+        self.heads.send(Head {
+            time,
+            ..Head::default()
+        });
+        cx.run_until_parked();
+    }
+}
+
+fn notice(id: u64, title: &str, at: u64) -> HeldNotice {
+    HeldNotice {
+        id,
+        program: "ducktape-industries/chat".into(),
+        name: "Chat".into(),
+        icon: "icons/messages-square.svg".into(),
+        title: title.into(),
+        body: "The build is green".into(),
+        link: format!("duck://testnet-0a1b2c3d/@ducktape-industries/chat/general/{id}"),
+        at,
+        count: 1,
+        ..HeldNotice::default()
+    }
+}
+
+fn read(notice: HeldNotice) -> HeldNotice {
+    HeldNotice {
+        read: true,
+        ..notice
+    }
+}
+
+fn places(cx: &TestAppContext, said: &[&str]) -> Vec<Option<usize>> {
+    let texts = cx.texts();
+    let place = |said: &&str| texts.iter().position(|text| text == said);
+    said.iter().map(place).collect()
+}
+
+/// Whether the row of a notice goes out of the list before the reader's eyes.
+fn goes(cx: &TestAppContext, id: u64) -> bool {
+    let row = cx.interactivity(&format!("notice-row-{id}"));
+    row.motion
+        .as_ref()
+        .is_some_and(|motion| motion.exit.is_some())
+}
+
+#[test]
+fn nothing_is_drawn_until_the_device_said_what_it_holds() {
+    let (mut cx, device) = opened();
+    device.framing.send(Framing::default());
+    cx.run_until_parked();
+    assert!(cx.texts().is_empty(), "{:?}", cx.texts());
+    device.says(&mut cx, &[], &[]);
+    assert!(cx.has_text("No new notifications"));
+}
+
+#[test]
+fn the_newest_stands_first_under_its_day() {
+    let (cx, _device) = under_the_bell(&[
+        read(notice(1, "ada replied", NOON - 26 * HOUR)),
+        notice(3, "grace mentioned you", NOON - 120),
+        notice(2, "kevin replied", NOON - 3 * HOUR),
+    ]);
+    let said = [
+        "2 unread",
+        "Today",
+        "grace mentioned you",
+        "2m",
+        "kevin replied",
+        "3h",
+        "Earlier",
+        "ada replied",
+        "Yesterday",
+        "Clear read",
+        "Notification settings",
+    ];
+    let places = places(&cx, &said);
+    assert!(places.iter().all(Option::is_some), "{:?}", cx.texts());
+    assert!(places.is_sorted(), "{:?}", cx.texts());
+    let label = |key: &str| cx.interactivity(key).aria.label.clone();
+    assert_eq!(
+        label("notice-3").as_deref(),
+        Some("Unread. grace mentioned you")
+    );
+    assert_eq!(label("notice-1").as_deref(), Some("ada replied"));
+}
+
+#[test]
+fn what_came_changed_or_went_is_all_the_device_says_after() {
+    let (mut cx, device) = under_the_bell(&[
+        notice(1, "ada replied", NOON - 60),
+        notice(2, "kevin replied", NOON - 120),
+    ]);
+    let again = HeldNotice {
+        count: 3,
+        ..notice(2, "kevin replied again", NOON)
+    };
+    device.says(&mut cx, &[again], &[1]);
+    assert!(cx.has_text("kevin replied again") & cx.has_text("3"));
+    assert!(!cx.has_text("ada replied") & !cx.has_text("kevin replied"));
+}
+
+#[test]
+fn a_press_opens_it_here_and_with_the_secondary_key_in_a_window() {
+    let (mut cx, _device) = under_the_bell(&[notice(7, "ada replied", NOON)]);
+    cx.simulate_click("notice-7");
+    cx.simulate_command_keys(true);
+    cx.simulate_click_with(
+        "notice-7",
+        view::Modifiers {
+            platform: true,
+            ..view::Modifiers::default()
+        },
+    );
+    cx.run_until_parked();
+    let places = [LinkPlace::Here, LinkPlace::Window];
+    let opened = places.map(|place| OpenHeld { id: 7, place });
+    assert_eq!(cx.host().requests::<NotifyOpen>(), opened);
+}
+
+#[test]
+fn it_follows_nothing_out_of_sight_and_begins_again_in_it() {
+    let (mut cx, device) = under_the_bell(&[
+        notice(1, "ada replied", NOON - 60),
+        notice(2, "kevin replied", NOON - 120),
+    ]);
+    device.visible.send(false);
+    cx.run_until_parked();
+    assert!(!device.held.subscribed() & !device.heads.subscribed());
+    device.visible.send(true);
+    cx.run_until_parked();
+    assert!(device.held.subscribed() & device.heads.subscribed());
+    assert!(cx.has_text("ada replied"), "what was held stands meanwhile");
+    device.says(&mut cx, &[notice(2, "kevin replied", NOON - 120)], &[]);
+    assert!(
+        !cx.has_text("ada replied"),
+        "gone while it was out of sight"
+    );
+}
+
+#[test]
+fn a_list_seated_out_of_sight_has_what_is_held_as_it_is_first_seen() {
+    let (mut cx, device) = opened();
+    device.visible.send(false);
+    device.framing.send(Framing {
+        layout: FrameLayout::Fit,
+        ..Framing::default()
+    });
+    cx.run_until_parked();
+    device.says(&mut cx, &[notice(1, "ada replied", NOON - 60)], &[]);
+    assert!(cx.has_text("ada replied"));
+    assert!(!device.held.subscribed() & !device.heads.subscribed());
+}
+
+#[test]
+fn an_age_moves_with_the_chain_from_the_time_the_device_said() {
+    let (mut cx, device) = under_the_bell(&[notice(1, "ada replied", NOON - 120)]);
+    let years_behind = 1_000_000_000_000;
+    device.is_at(&mut cx, years_behind);
+    assert!(cx.has_text("2m"), "{:?}", cx.texts());
+    device.is_at(&mut cx, years_behind + 3 * 60_000);
+    assert!(cx.has_text("5m"), "{:?}", cx.texts());
+}
+
+#[test]
+fn every_notice_is_read_at_once() {
+    let (mut cx, device) = under_the_bell(&[notice(1, "ada replied", NOON)]);
+    cx.simulate_click("notices-read-all");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<NotifyRead>(), [HeldRead::All]);
+    assert!(cx.heard().iter().any(|said| said.contains("All read")));
+    device.says(&mut cx, &[read(notice(1, "ada replied", NOON))], &[]);
+    assert!(cx.find("notices-read-all").is_none());
+}
+
+#[test]
+fn a_list_read_to_its_end_goes_row_by_row_and_the_duck_comes() {
+    let rows = [1, 2].map(|id| read(notice(id, "ada replied", NOON - id)));
+    let (mut cx, device) = under_the_bell(&rows);
+    assert!(!goes(&cx, 1), "nothing goes before it is let go of");
+    cx.simulate_click("notices-clear");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<NotifyClear>(), [vec![1, 2]]);
+    assert!(goes(&cx, 1) & goes(&cx, 2));
+    device.says(&mut cx, &[], &[1, 2]);
+    assert!(cx.has_text("I’ll be here."));
+    assert!(cx.find("notices-duck-nods").is_some());
+    device.visible.send(false);
+    device.visible.send(true);
+    cx.run_until_parked();
+    device.says(&mut cx, &[], &[]);
+    assert!(cx.find("notices-duck-nods").is_none(), "it nods once");
+}
+
+#[test]
+fn what_is_unread_stays_as_the_rest_is_let_go_of() {
+    let (mut cx, _device) = under_the_bell(&[
+        notice(1, "ada replied", NOON),
+        read(notice(2, "kevin replied", NOON - 60)),
+    ]);
+    cx.simulate_click("notices-clear");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<NotifyClear>(), [vec![2]]);
+    assert!(!goes(&cx, 1));
+}
+
+#[test]
+fn what_still_waits_for_its_reader_stays_though_it_was_read() {
+    let waits = HeldNotice {
+        waits: true,
+        ..read(notice(1, "Approve the release", NOON))
+    };
+    let done = read(notice(2, "kevin replied", NOON - 60));
+    let (mut cx, device) = under_the_bell(&[waits, done]);
+    cx.simulate_click("notices-clear");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<NotifyClear>(), [vec![2]]);
+    device.says(&mut cx, &[], &[2]);
+    assert!(
+        cx.find("notices-clear").is_none(),
+        "nothing is left to clear"
+    );
+}
+
+#[test]
+fn a_phone_says_whose_notices_they_are_and_lets_go_of_them_at_the_end() {
+    let (mut cx, device) = opened();
+    device.framing.send(Framing::default());
+    device.session.send(Session {
+        connected: true,
+        chain_id: "duckpond#725bcad1".into(),
+        ..Session::default()
+    });
+    device.says(
+        &mut cx,
+        &[
+            notice(1, "ada replied", NOON - 120),
+            read(notice(2, "kevin replied", NOON - 26 * HOUR)),
+        ],
+        &[],
+    );
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(cx.has_text("duckpond · 1 unread"), "{:?}", cx.texts());
+    assert!(cx.has_text("2m ago") & cx.has_text("yesterday"));
+    assert!(!cx.has_text("Today") & !cx.has_text("Notification settings"));
+    cx.simulate_click("notices-clear");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<NotifyClear>(), [vec![2]]);
+}
+
+/// A window made as low as a person likes, or drawn at the largest text, has no room for it all.
+#[test]
+fn an_empty_list_scrolls_between_its_head_and_its_foot() {
+    let (cx, _device) = under_the_bell(&[]);
+    let scrolls = Some(wire::gpui::Overflow::Scroll);
+    assert_eq!(cx.style("notices-rows").overflow.y, scrolls);
+    let shrinks = |key: &str| cx.style(key).flex_shrink != Some(0.);
+    assert!(shrinks("notices-rows") & !shrinks("notices-quiet") & !shrinks("notices-foot"));
+    let scrolled = cx.node("notices-rows").children();
+    let inside = |key: &str| scrolled.iter().any(|node| node.key() == Some(key));
+    assert!(inside("notices-quiet") & !inside("notices-foot"));
+}
+
+#[test]
+fn the_apps_page_of_what_may_notify_is_offered_where_it_has_one() {
+    let (mut cx, device) = under_the_bell(&[]);
+    cx.simulate_click("notices-settings");
+    cx.run_until_parked();
+    let page = Place::Page("notifications".into());
+    assert_eq!(cx.host().requests::<HostShow>(), [page]);
+    device.pages.send(HostPages::default());
+    cx.run_until_parked();
+    assert!(cx.find("notices-settings").is_none());
+}
+
+#[test]
+fn the_door_it_stands_behind_brings_it_to_its_newest() {
+    let (mut cx, device) = opened();
+    device.framing.send(Framing::default());
+    let rows: Vec<HeldNotice> = (1..=40)
+        .map(|id| notice(id, "ada replied", NOON - 60 * id))
+        .collect();
+    device.says(&mut cx, &rows, &[]);
+    let list = device.view.read(|view| view.held.list.clone());
+    list.scroll_to(ListOffset {
+        item_ix: 20,
+        offset_in_item: px(4.),
+    });
+    device.route.send(String::new());
+    cx.run_until_parked();
+    assert_eq!(list.logical_scroll_top(), ListOffset::default());
+}
+
+#[test]
+fn where_the_app_does_not_seat_it_as_the_list_it_says_where_the_list_is() {
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .refuse::<WatchNotifyHeld>(refusal::UNKNOWN_REQUEST, "no such request");
+    let framing = cx.host().stream::<FramingGiven>();
+    cx.open::<Notices>();
+    framing.send(Framing::default());
+    cx.run_until_parked();
+    assert!(cx.has_text("Your notifications aren’t listed here"));
+    assert!(cx.has_text("They are under the bell, or in the Notifications tab on a phone."));
+}
+
+#[test]
+fn it_speaks_korean() {
+    let (mut cx, device) = under_the_bell(&[]);
+    cx.simulate_locale(&["ko-KR"]);
+    device.says(&mut cx, &[read(notice(1, "ada", NOON - 120))], &[]);
+    let left = cx.left_in_english(&["ada", "The build is green", "Chat"]);
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn an_age_says_its_day_once_it_is_another() {
+    let now = NOON * 1_000;
+    let ages = [10, 90, 3 * HOUR, 13 * HOUR, 40 * HOUR, 70 * HOUR];
+    let said = ages.map(|ago| words::age(now, now - ago * 1_000));
+    assert_eq!(said, ["now", "1m", "3h", "Yesterday", "2d", "3d"]);
+    let said = ages.map(|ago| words::ago(now, now - ago * 1_000));
+    let ago = ["now", "1m ago", "3h ago", "yesterday", "2d ago", "3d ago"];
+    assert_eq!(said, ago);
+}

@@ -242,6 +242,12 @@ summary = "a board to draw and lay things out on"
 needs = ["ducktape-industries/files"]
 
 [[programs]]
+id = "ducktape-industries/notices"
+view = "notices_view"
+title = "Notifications"
+summary = "the list under the app's bell and in a phone's Notifications tab"
+
+[[programs]]
 id = "ducktape-industries/spotlight"
 view = "spotlight_view"
 title = "Spotlight"
