@@ -39,6 +39,7 @@ pub fn asks_to(grant: Capability) -> &'static str {
         Capability::Shell => "Run any command as the person who opened the app there",
         Capability::Screen => "See the screen",
         Capability::Input => "Move the mouse and type",
+        Capability::Loopback => "Call the servers that listen only inside that computer",
         Capability::Other(_) => "Do something too new to name here",
     }
 }

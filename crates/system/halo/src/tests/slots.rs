@@ -13,8 +13,8 @@ use super::{
     placements_on, registered,
 };
 use crate::{
-    Capability, Grants, Halo, Hosting, MAX_PAGE, Op, Open, PROGRAM, Placement, PlacementId,
-    ProgramPlacers, Query, Removed, Reply, Running, Runs, Terms, Unrunnable,
+    Capability, Genesis, Grants, Halo, Hosting, MAX_PAGE, Op, Open, PROGRAM, Placement,
+    PlacementId, ProgramPlacers, Query, Removed, Reply, Running, Runs, Terms, Unrunnable,
 };
 
 pub(super) const DEPLOYER: u8 = 30;
@@ -191,9 +191,9 @@ pub(super) fn rule(
         .map(drop)
 }
 
-fn but_shell() -> Vec<Capability> {
+fn a_new_nodes() -> Vec<Capability> {
     (Capability::BY_DEFAULT.into_iter())
-        .filter(|grant| *grant != Capability::Shell)
+        .filter(|grant| ![Capability::Shell, Capability::Loopback].contains(grant))
         .collect()
 }
 
@@ -376,7 +376,8 @@ fn a_place_refused_for_a_grant_its_owner_keeps_back_says_how_it_is_allowed_and_t
 }
 
 #[test]
-fn a_new_node_takes_every_default_grant_but_shell_and_only_its_owner_places_until_it_attaches() {
+fn a_new_node_takes_the_default_grants_its_owner_need_not_give_and_only_they_place_until_it_attaches()
+ {
     let chain = placed();
     owned_by(&chain, 20, OPERATOR);
     let node = listed(&chain, 20).unwrap();
@@ -385,8 +386,8 @@ fn a_new_node_takes_every_default_grant_but_shell_and_only_its_owner_places_unti
         Some(Hosting {
             node,
             chain_places: false,
-            allowed: but_shell(),
-            takes: but_shell(),
+            allowed: a_new_nodes(),
+            takes: a_new_nodes(),
         })
     );
     assert_eq!(hosting(&chain, 29), None);
@@ -883,7 +884,12 @@ fn until_an_upgrade_seeds_it_a_node_listed_before_owners_switched_it_reads_as_be
     use halo_contract::tables::OWNER_GRANTS;
     let chain = placed();
     owned_by(&chain, 20, OPERATOR);
-    let told = vec![Capability::Http, Capability::Process, Capability::Lane];
+    let told = vec![
+        Capability::Http,
+        Capability::Process,
+        Capability::Lane,
+        Capability::Loopback,
+    ];
     describe(&chain, 20, told).unwrap();
     let store = chain.host(PROGRAM);
     store
@@ -936,7 +942,7 @@ fn a_leaving_node_takes_its_slots_terms_and_rulings_with_it_and_a_claim_keeps_th
     assert_eq!((machine(&chain, 20), hosting(&chain, 20)), (None, None));
     registered(&chain, 20);
     let fresh = hosting(&chain, 20).unwrap();
-    assert_eq!((fresh.chain_places, fresh.allowed), (false, but_shell()));
+    assert_eq!((fresh.chain_places, fresh.allowed), (false, a_new_nodes()));
     place(&chain, DEPLOYER, 20, "egress").unwrap();
 }
 
@@ -1534,6 +1540,148 @@ fn an_optional_grant_is_handed_only_where_the_owner_allows_and_the_computer_name
     };
     enacted(&chain, &cleared).unwrap();
     assert_eq!(optional(&chain, "egress"), Vec::new());
+}
+
+fn offered_loopback(chain: &MockChain, program: &str) -> Result<(), Error> {
+    let offered = Op::ChangeOptional {
+        program: program.into(),
+        add: vec![Capability::Loopback],
+        remove: Vec::new(),
+    };
+    enacted(chain, &offered)
+}
+
+fn egress_with_loopback() -> Vec<Capability> {
+    vec![Capability::Http, Capability::Lane, Capability::Loopback]
+}
+
+#[test]
+fn a_program_has_loopback_only_where_the_computers_owner_allows_it_and_placed_the_program() {
+    let chain = placed();
+    let own = vec![Capability::Http, Capability::Lane];
+    hosted(&chain, 20);
+    hosted(&chain, 21);
+    describe(&chain, 20, own.clone()).unwrap();
+    describe(&chain, 21, egress_with_loopback()).unwrap();
+    assert_eq!(hosting(&chain, 21).unwrap().takes, own);
+    offered_loopback(&chain, "egress").unwrap();
+    allow(&chain, OPERATOR_KEY, 20, egress_with_loopback()).unwrap();
+    let voted = Op::PlaceOn {
+        node: key(20),
+        program: "egress".into(),
+        folder: None,
+    };
+    for refused in [
+        place(&chain, DEPLOYER, 20, "egress"),
+        enacted(&chain, &voted),
+    ] {
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+        let ask = format!("Ask account {OPERATOR} to send this op");
+        assert!(refused.message.ends_with(&ask), "{refused}");
+    }
+    place(&chain, DEPLOYER, 21, "egress").unwrap();
+    assert_eq!(placement(&chain, 0).unwrap().grants, own);
+    place(&chain, OPERATOR_KEY, 20, "egress").unwrap();
+    assert_eq!(
+        placement(&chain, 1).unwrap().grants,
+        own,
+        "the computer has not told that it can"
+    );
+    describe(&chain, 20, egress_with_loopback()).unwrap();
+    assert_eq!(placement(&chain, 1).unwrap().grants, egress_with_loopback());
+    allow(&chain, OPERATOR_KEY, 20, own.clone()).unwrap();
+    assert_eq!(placement(&chain, 1).unwrap().grants, own);
+}
+
+#[test]
+fn no_grants_row_names_loopback_neither_by_a_vote_nor_at_a_founding() {
+    let chain = placed();
+    let before = grants_of(&chain, "egress");
+    let needing = Grants {
+        grants: egress_with_loopback(),
+        targets: Vec::new(),
+    };
+    let refused = enacted(&chain, &granting("egress", Some(needing.clone()))).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert!(refused.message.contains("ChangeOptional"), "{refused}");
+    assert_eq!(grants_of(&chain, "egress"), before);
+    let mut founded = MockChain::default();
+    founded.seat::<Halo>(PROGRAM);
+    let genesis = Genesis {
+        lanes: Vec::new(),
+        grants: vec![("egress".into(), needing)],
+        optional: Vec::new(),
+        for_owners: Vec::new(),
+    };
+    let refused = founded.init(PROGRAM, &genesis).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+}
+
+fn compute_with_loopback() -> Vec<Capability> {
+    [founded_grants(), vec![Capability::Loopback]].concat()
+}
+
+#[test]
+fn a_vote_that_offers_loopback_takes_away_what_the_chain_placed_where_an_owner_allows_it() {
+    let (chain, once) = hosting_a_hearer();
+    describe(&chain, 20, compute_with_loopback()).unwrap();
+    allow(&chain, OPERATOR_KEY, 20, compute_with_loopback()).unwrap();
+    hosted(&chain, 21);
+    place(&chain, DEPLOYER, 21, "compute").unwrap();
+    attach(&chain, OPERATOR_KEY, 20, false).unwrap();
+    told(&chain);
+    offered_loopback(&chain, "compute").unwrap();
+    assert_eq!(told(&chain), [once]);
+    assert_eq!(placement(&chain, 0), None);
+    let elsewhere = placement(&chain, 2).unwrap();
+    assert_eq!(
+        (elsewhere.node, elsewhere.grants),
+        (key(21), founded_grants())
+    );
+    place(&chain, OPERATOR_KEY, 20, "compute").unwrap();
+    assert_eq!(
+        placement(&chain, 3).unwrap().grants,
+        compute_with_loopback()
+    );
+    let taken_back = Op::ChangeOptional {
+        program: "compute".into(),
+        add: Vec::new(),
+        remove: vec![Capability::Loopback],
+    };
+    enacted(&chain, &taken_back).unwrap();
+    offered_loopback(&chain, "compute").unwrap();
+    assert_eq!(
+        placement(&chain, 3).unwrap().grants,
+        compute_with_loopback()
+    );
+}
+
+#[test]
+fn an_owner_who_allows_loopback_gives_it_to_no_program_somebody_else_placed_and_it_goes_with_them()
+{
+    let (chain, once) = hosting_a_hearer();
+    offered_loopback(&chain, "compute").unwrap();
+    describe(&chain, 20, Capability::ALL.to_vec()).unwrap();
+    assert!(told(&chain).is_empty());
+    let allowed = Op::ChangeAllowed {
+        node: key(20),
+        add: vec![Capability::Loopback],
+        remove: Vec::new(),
+    };
+    let taken = took(&chain, OPERATOR_KEY, &allowed).unwrap();
+    assert_eq!(taken, all_of(&[0]));
+    assert_eq!(told(&chain), std::slice::from_ref(&once));
+    assert!(placement(&chain, 1).is_some());
+    place(&chain, OPERATOR_KEY, 20, "compute").unwrap();
+    assert_eq!(
+        placement(&chain, 2).unwrap().grants,
+        compute_with_loopback()
+    );
+    assert!(told(&chain).is_empty());
+    owned_by(&chain, 20, STRANGER);
+    assert_eq!(placement(&chain, 2).unwrap().grants, founded_grants());
+    assert_eq!(told(&chain), [once]);
 }
 
 fn grants_of(chain: &MockChain, program: &str) -> Option<Grants> {

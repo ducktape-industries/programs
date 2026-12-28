@@ -76,14 +76,27 @@ pub(crate) fn seed(
     ctx: &ExecCtx,
     grants: Vec<(String, Grants)>,
     optional: Vec<(String, Vec<Capability>)>,
-) {
+) -> Result<(), Error> {
     for (program, row) in grants {
+        needs_none_of_an_owners(&program, &row)?;
         GRANTS.put(ctx, &program, &ordered(row));
     }
     for (program, mut offered) in optional {
         offered.sort();
         offered.dedup();
         OPTIONAL.put(ctx, &program, &offered);
+    }
+    Ok(())
+}
+
+fn needs_none_of_an_owners(program: &str, row: &Grants) -> Result<(), Error> {
+    let given = its_owners_alone(&row.grants);
+    match given.is_empty() {
+        true => Ok(()),
+        false => Err(invalid(format!(
+            "each computer's owner alone gives {} there, so no program needs it of every computer: {program} names it with ChangeOptional and runs without it where it isn't given",
+            names(&given)
+        ))),
     }
 }
 
@@ -106,6 +119,7 @@ pub(crate) fn set_grants(
         GRANTS.remove(ctx, &program);
         return Ok(());
     };
+    needs_none_of_an_owners(&program, &grants)?;
     let grants = ordered(grants);
     let needed = GRANTS.get(ctx, &program)?.unwrap_or_default().grants;
     let mut refusing = Vec::new();
@@ -160,12 +174,49 @@ pub(crate) fn set_optional(
     })?;
     grants.sort();
     grants.dedup();
-    let before = running_with(ctx, &program)?;
+    let mut before = running_with(ctx, &program)?;
     match grants.is_empty() {
         true => OPTIONAL.remove(ctx, &program),
         false => OPTIONAL.put(ctx, &program, &grants),
     }
+    for (key, id) in slots_for(ctx, &program)? {
+        let Some(on) = node(ctx, &key)? else {
+            continue;
+        };
+        if let Some(slot) = slot_past_its_owner(ctx, &on, id)? {
+            remove(ctx, &key, id, &slot.program)?;
+            before.retain(|(ran_on, _)| *ran_on != key);
+        }
+    }
     told_of_less(ctx, &program, before)
+}
+
+fn past_its_owner(
+    ctx: &QueryCtx,
+    node: &Node,
+    program: &str,
+    by: AccountNumber,
+) -> Result<Vec<Capability>, Error> {
+    let its_owner_places_it = node.owner == Some(by);
+    let allowed = its_owners_alone(&owner_grants(ctx, &node.key)?);
+    if its_owner_places_it | allowed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut given = optional(ctx, &ctx.runs_as(program)?)?;
+    given.retain(|grant| allowed.contains(grant));
+    Ok(given)
+}
+
+fn slot_past_its_owner(
+    ctx: &QueryCtx,
+    node: &Node,
+    id: PlacementId,
+) -> Result<Option<Slot>, Error> {
+    let Some(slot) = stands(ctx, id)? else {
+        return Ok(None);
+    };
+    let given = past_its_owner(ctx, node, &slot.program, slot.by)?;
+    Ok((!given.is_empty()).then_some(slot))
 }
 
 pub(crate) fn optional(ctx: &QueryCtx, program: &str) -> Result<Vec<Capability>, Error> {
@@ -261,7 +312,7 @@ pub(crate) fn accepts(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Capability>, Er
 pub(crate) fn owner_grants(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Capability>, Error> {
     match OWNER_GRANTS.get(ctx, &node.to_vec())? {
         Some(grants) => Ok(grants),
-        None => accepts(ctx, node),
+        None => Ok(without_the_owners_word(accepts(ctx, node)?)),
     }
 }
 
@@ -283,9 +334,20 @@ fn placers_of(ctx: &QueryCtx, program: &str) -> Result<Option<u64>, Error> {
 }
 
 fn new_node_grants() -> Vec<Capability> {
-    (Capability::BY_DEFAULT.into_iter())
-        .filter(|grant| *grant != Capability::Shell)
-        .collect()
+    let mut grants = without_the_owners_word(Capability::BY_DEFAULT.to_vec());
+    grants.retain(|grant| *grant != Capability::Shell);
+    grants
+}
+
+fn without_the_owners_word(mut grants: Vec<Capability>) -> Vec<Capability> {
+    grants.retain(|grant| !grant.is_its_owners_alone());
+    grants
+}
+
+fn its_owners_alone(grants: &[Capability]) -> Vec<Capability> {
+    let mut given = grants.to_vec();
+    given.retain(|grant| grant.is_its_owners_alone());
+    given
 }
 
 pub(crate) fn terms_for(node: &[u8], callers: Vec<AccountNumber>) -> Terms {
@@ -661,6 +723,7 @@ fn owned_by(ctx: &ExecCtx, node: Node, owner: AccountNumber) -> Result<(), Error
     if !owned {
         if let Some(before) = node.owner {
             OWNED.remove(ctx, &(before, node.key.clone()));
+            gives_no_more(ctx, &node.key)?;
         }
         for (id, _, _) in needs_on(ctx, &node.key)? {
             SET_ASIDE.remove(ctx, &id);
@@ -673,6 +736,13 @@ fn owned_by(ctx: &ExecCtx, node: Node, owner: AccountNumber) -> Result<(), Error
         ..node
     };
     listed_as(ctx, &node)
+}
+
+fn gives_no_more(ctx: &ExecCtx, key: &Vec<u8>) -> Result<(), Error> {
+    let before = takes(ctx, key)?;
+    let allowed = without_the_owners_word(owner_grants(ctx, key)?);
+    OWNER_GRANTS.put(ctx, key, &allowed);
+    told_there_of_less(ctx, key, &before)
 }
 
 fn listed_as(ctx: &ExecCtx, now: &Node) -> Result<(), Error> {
@@ -793,12 +863,16 @@ pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(
     for (told, _) in UNRUNNABLE.scan(ctx, UNRUNNABLE.prefix_of(&key))? {
         UNRUNNABLE.remove(ctx, &told);
     }
-    let now = takes(ctx, &key)?;
-    for (_, program, _) in needs_on(ctx, &key)? {
-        let had = runs_with(ctx, &program, &before)?;
+    told_there_of_less(ctx, &key, &before)
+}
+
+fn told_there_of_less(ctx: &ExecCtx, key: &[u8], before: &[Capability]) -> Result<(), Error> {
+    let now = takes(ctx, key)?;
+    for (_, program, _) in needs_on(ctx, key)? {
+        let had = runs_with(ctx, &program, before)?;
         let has = runs_with(ctx, &program, &now)?;
         if !missing(&had, &has).is_empty() {
-            tell(ctx, &key, &program)?;
+            tell(ctx, key, &program)?;
         }
     }
     Ok(())
@@ -922,7 +996,9 @@ pub(crate) fn allow(
     let now = takes(ctx, &listed.key)?;
     let mut slots = Vec::new();
     for (id, program, needs) in needs_on(ctx, &listed.key)? {
-        if !runs(&needs, &grants) {
+        let past_them = slot_past_its_owner(ctx, &listed, id)?.is_some();
+        let stays = runs(&needs, &grants) && !past_them;
+        if !stays {
             remove(ctx, &listed.key, id, &program)?;
             slots.push(id);
             continue;
@@ -1252,9 +1328,18 @@ pub(crate) fn may_place(
     if program.is_empty() {
         return Err(invalid("a slot names the program whose live code it runs"));
     }
-    match acts_as(ctx, &listed, program)? {
-        Some(acting) => Ok((listed, acting)),
-        None => Err(not_to_place(ctx, &listed, program)?),
+    let Some(acting) = acts_as(ctx, &listed, program)? else {
+        return Err(not_to_place(ctx, &listed, program)?);
+    };
+    let given = past_its_owner(ctx, &listed, program, acting.by())?;
+    match given.is_empty() {
+        true => Ok((listed, acting)),
+        false => Err(unauthorized(format!(
+            "node {}'s owner allows {} there, which {program} is offered and only a program they place themselves has, so the owner alone places it: {}",
+            abi::hex(&listed.key),
+            names(&given),
+            ask_its_owner(ctx, listed.owner, "this op")?
+        ))),
     }
 }
 
@@ -1521,7 +1606,7 @@ pub(crate) fn owners_seeded(ctx: &ExecCtx, size: u64) -> Result<bool, Error> {
     for (key, _) in rows {
         let unseeded = OWNER_GRANTS.get(ctx, &key)?.is_none();
         if unseeded {
-            OWNER_GRANTS.put(ctx, &key, &accepts(ctx, &key)?);
+            OWNER_GRANTS.put(ctx, &key, &owner_grants(ctx, &key)?);
         }
         let unswitched = CHAIN_PLACES.get(ctx, &key)?.is_none();
         if unswitched {

@@ -221,6 +221,11 @@
               "Capability__Input"
             ],
             [
+              10,
+              "Loopback",
+              "Capability__Loopback"
+            ],
+            [
               255,
               "Other",
               "Capability__Other"
@@ -247,6 +252,14 @@
     ],
     [
       "Capability__Lane",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Loopback",
       {
         "struct": {
           "fields": "empty"

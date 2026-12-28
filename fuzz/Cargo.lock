@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=d83b38657a4c16a320a4b11a8b23fde0daa9c166#d83b38657a4c16a320a4b11a8b23fde0daa9c166"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=43aeffa4ea6f523901e7dfb169de83dbb4dced17#43aeffa4ea6f523901e7dfb169de83dbb4dced17"
 dependencies = [
  "borsh",
  "sha2",
@@ -65,7 +65,7 @@ dependencies = [
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=d83b38657a4c16a320a4b11a8b23fde0daa9c166#d83b38657a4c16a320a4b11a8b23fde0daa9c166"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=43aeffa4ea6f523901e7dfb169de83dbb4dced17#43aeffa4ea6f523901e7dfb169de83dbb4dced17"
 dependencies = [
  "abi",
  "borsh",
@@ -110,7 +110,7 @@ dependencies = [
 [[package]]
 name = "borsh-json"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=d83b38657a4c16a320a4b11a8b23fde0daa9c166#d83b38657a4c16a320a4b11a8b23fde0daa9c166"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=43aeffa4ea6f523901e7dfb169de83dbb4dced17#43aeffa4ea6f523901e7dfb169de83dbb4dced17"
 dependencies = [
  "abi",
  "borsh",
@@ -363,7 +363,7 @@ dependencies = [
 [[package]]
 name = "gitcore"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=d83b38657a4c16a320a4b11a8b23fde0daa9c166#d83b38657a4c16a320a4b11a8b23fde0daa9c166"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=43aeffa4ea6f523901e7dfb169de83dbb4dced17#43aeffa4ea6f523901e7dfb169de83dbb4dced17"
 dependencies = [
  "miniz_oxide",
  "sha1-checked",
@@ -692,7 +692,7 @@ dependencies = [
 [[package]]
 name = "node-wire"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=d83b38657a4c16a320a4b11a8b23fde0daa9c166#d83b38657a4c16a320a4b11a8b23fde0daa9c166"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=43aeffa4ea6f523901e7dfb169de83dbb4dced17#43aeffa4ea6f523901e7dfb169de83dbb4dced17"
 dependencies = [
  "abi",
  "borsh",

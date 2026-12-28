@@ -87,12 +87,12 @@ impl Described for Ops {
             ),
             op(
                 "Register",
-                "List the signing key as a node and ask an account to claim it as its owner; listed already, the owner stays until the asked account claims it, and it keeps its since. A new node takes every default grant but shell and does not let the chain place on it, until its owner says otherwise with Allow and Attach.",
+                "List the signing key as a node and ask an account to claim it as its owner; listed already, the owner stays until the asked account claims it, and it keeps its since. A new node takes every default grant but shell and loopback and does not let the chain place on it, until its owner says otherwise with Allow and Attach.",
                 Op::Register { owner: 15 },
             ),
             op(
                 "RegisterInvited",
-                "List the signing key as a node by the invite it brought (identity's InviteNode), as a computer does itself when somebody runs on it the line that invite is in. Where the person it is for made it, the computer is theirs at once and its key gets its account, named name, in the same op, which uses the invite up. Where somebody else made it, an agent of theirs too, the computer asks: it stands in Asking under name until they claim it, and that claim uses the invite up. name is what the computer calls itself, 1 to 255 bytes. invite is the invite's key and proof its secret's Ed25519 signature, under identity's INVITE_NAMESPACE, over InviteUse { network, the Ed25519 scheme, the signing key }. It is refused whole, saying why, where no such invite stands, where it was made for a person, where the proof does not verify and where another account owns the node; it, or the claim, where the key held an account before, so none comes to anybody with something running on it. The new owner's computer takes every default grant but shell, does not let the chain in, and starts what ForOwners says starts by itself, with the grants that needs.",
+                "List the signing key as a node by the invite it brought (identity's InviteNode), as a computer does itself when somebody runs on it the line that invite is in. Where the person it is for made it, the computer is theirs at once and its key gets its account, named name, in the same op, which uses the invite up. Where somebody else made it, an agent of theirs too, the computer asks: it stands in Asking under name until they claim it, and that claim uses the invite up. name is what the computer calls itself, 1 to 255 bytes. invite is the invite's key and proof its secret's Ed25519 signature, under identity's INVITE_NAMESPACE, over InviteUse { network, the Ed25519 scheme, the signing key }. It is refused whole, saying why, where no such invite stands, where it was made for a person, where the proof does not verify and where another account owns the node; it, or the claim, where the key held an account before, so none comes to anybody with something running on it. The new owner's computer takes every default grant but shell and loopback, does not let the chain in, and starts what ForOwners says starts by itself, with the grants that needs.",
                 Op::RegisterInvited {
                     name: "shed".into(),
                     invite: vec![9; 32],
@@ -116,7 +116,7 @@ impl Described for Ops {
             ),
             op(
                 "PlaceOn",
-                "Run a program's live code on a listed node within the program's grants row: its owner, or, on a node its owner attached, the program's placers or the validators' vote. A slot its owner places takes calls only from the owner, and only from a want naming the node's own label node=<key hex>. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none). Refused when the program has no grants row, or when the node takes none of a grant the row names (its owner's grants within what its computer can do), saying why where the computer told (Lacks). A second PlaceOn of the same program on that node keeps its id and terms, and one naming the folder it runs in already changes nothing. Where the sender both owns the node and is admitted by the chain there, it places for the chain. To place it for some accounts alone, send PlaceFor.",
+                "Run a program's live code on a listed node within the program's grants row: its owner, or, on a node its owner attached, the program's placers or the validators' vote. A slot its owner places takes calls only from the owner, and only from a want naming the node's own label node=<key hex>. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none). Refused when the program has no grants row, or when the node takes none of a grant the row names (its owner's grants within what its computer can do), saying why where the computer told (Lacks). A second PlaceOn of the same program on that node keeps its id and terms, and one naming the folder it runs in already changes nothing. Where the sender both owns the node and is admitted by the chain there, it places for the chain. Where the owner allows loopback and the program is offered it (Optional), the owner alone places it. To place it for some accounts alone, send PlaceFor.",
                 Op::PlaceOn {
                     node: node_key(),
                     program: "ducktape-industries/compute".into(),
@@ -146,7 +146,7 @@ impl Described for Ops {
             ),
             op(
                 "Optional",
-                "Name the grants a program's halo code is handed beyond the ones its grants row names, on each node that takes them, or none to clear them: the validators' vote only. A node that takes none of them still runs the code with its own grants. ChangeOptional adds and takes back one and leaves the rest.",
+                "Name the grants a program's halo code is handed beyond the ones its grants row names, on each node that takes them, or none to clear them: the validators' vote only. A node that takes none of them still runs the code with its own grants. loopback, the right to call the servers that listen only inside a computer, is offered here and never in Grants: the program is handed it only where the computer's owner allows it and placed the program. Where an owner allows it and somebody else placed the program, offering it takes that slot away, and the program hears so (Hears). ChangeOptional adds and takes back one and leaves the rest.",
                 Op::Optional {
                     program: "ducktape-industries/workspace".into(),
                     grants: vec![Capability::Screen, Capability::Input],
@@ -154,7 +154,7 @@ impl Described for Ops {
             ),
             op(
                 "Grants",
-                "Set a program's grants row, or none to clear it: the grants its node code is handed and the other programs, by name, its node signature may reach besides its own. The validators' vote only. A node runs a slot only while its program has a row, and every node the program runs on must take every grant named. Clearing is refused while the program still runs in a slot. ChangeGrants adds and takes off one and leaves the rest.",
+                "Set a program's grants row, or none to clear it: the grants its node code is handed and the other programs, by name, its node signature may reach besides its own. The validators' vote only. A node runs a slot only while its program has a row, and every node the program runs on must take every grant named. Clearing is refused while the program still runs in a slot. No row names loopback, which each computer's owner gives or doesn't: Optional offers it. ChangeGrants adds and takes off one and leaves the rest.",
                 Op::Grants {
                     program: "ducktape-industries/compute".into(),
                     grants: Some(Grants {
@@ -165,7 +165,7 @@ impl Described for Ops {
             ),
             op(
                 "Allow",
-                "Replace the whole list of grants a node takes, shell included: its owner only, and one it leaves out is taken back. To add one, send ChangeAllowed. A node takes the grants its owner allows that its computer can do; a slot whose code needs a grant its owner no longer allows is taken away, and the answer names each one. ChangeAllowed leaves the rest as it is.",
+                "Replace the whole list of grants a node takes, shell included: its owner only, and one it leaves out is taken back. To add one, send ChangeAllowed. A node takes the grants its owner allows that its computer can do; a slot whose code needs a grant its owner no longer allows is taken away, and the answer names each one. ChangeAllowed leaves the rest as it is, and says what loopback does.",
                 Op::Allow {
                     node: node_key(),
                     grants: vec![Capability::Process, Capability::Workdir, Capability::Submit],
@@ -243,7 +243,7 @@ impl Described for Ops {
             ),
             op(
                 "ChangeAllowed",
-                "Add grants to those a node takes and take some back, and leave the rest as they are: its owner only. One allowed already, or not allowed, changes nothing. As with Allow, a slot whose code needs a grant its owner no longer allows is taken away, and the answer names each one.",
+                "Add grants to those a node takes and take some back, and leave the rest as they are: its owner only. Adding loopback lets each program the owner placed there that is offered it (Optional) call the servers that listen only inside that computer, whatever they are, and takes away the slot of one that is offered it and that somebody else placed, for the owner to place anew; nobody but the owner gives it, and it goes when the computer changes hands. One allowed already, or not allowed, changes nothing. As with Allow, a slot whose code needs a grant its owner no longer allows is taken away, and the answer names each one.",
                 Op::ChangeAllowed {
                     node: node_key(),
                     add: vec![Capability::Shell],
