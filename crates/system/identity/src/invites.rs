@@ -7,9 +7,7 @@ use store::{Map, Set};
 
 use crate::refusals::sent_by;
 use crate::rules::{account, add_key, create, person_of};
-use crate::{
-    ComputerInvite, Consent, Control, INVITE_NAMESPACE, InviteUse, JOIN, NodeInvite, line,
-};
+use crate::{ComputerInvite, Consent, Control, JOIN, NodeInvite, invite_proven, line};
 use crate::{PageRequest, PageResponse};
 use identity_contract::tables::INVITES;
 
@@ -166,23 +164,7 @@ fn spent(
     let Some(maker) = INVITES.get(ctx, &invite)? else {
         return Err(standing_none());
     };
-    let bound = InviteUse {
-        network: ctx.env().chain_id.clone(),
-        scheme,
-        key,
-    };
-    let proven = ctx.verify(
-        Scheme::Ed25519,
-        invite.clone(),
-        INVITE_NAMESPACE,
-        bound.preimage(),
-        proof,
-    )?;
-    if !proven {
-        return Err(unauthorized(
-            "the invite's proof does not verify: sign this key with the secret the invite text carries",
-        ));
-    }
+    invite_proven(ctx, &invite, scheme, key, proof)?;
     gone(ctx, maker, invite);
     Ok(())
 }

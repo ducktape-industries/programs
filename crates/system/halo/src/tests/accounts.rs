@@ -8,17 +8,23 @@ use identity::Identity;
 use super::waiting::after_a_round_of_every_place;
 use super::{Roster, as_key, key};
 use crate::placements::INVITED;
-use crate::{Capability, Genesis, Grants, Halo, NODES, Node, Op, PROGRAM, Query, Reply, Writes};
+use crate::{
+    Capability, Genesis, Grants, Halo, LONGEST_COMPUTER_NAME, NODES, Node, Op, PROGRAM, Query,
+    Reply, Writes,
+};
 
 const OWNER: u8 = 60;
 const NODE: u8 = 70;
 const LEAVING: u8 = 71;
 
 fn seated(mut chain: MockChain) -> MockChain {
-    let identity = chain.seat::<Identity>(identity::PROGRAM);
-    identity.borrow_mut().verifier = Some(Box::new(|_, _, namespace, message, signature| {
-        signature == [namespace, message].concat()
-    }));
+    chain.seat::<Identity>(identity::PROGRAM);
+    for program in [identity::PROGRAM, PROGRAM] {
+        let host = chain.host(program);
+        host.borrow_mut().verifier = Some(Box::new(|_, _, namespace, message, signature| {
+            signature == [namespace, message].concat()
+        }));
+    }
     let halo = abi::kernel::identity::Ask::RegisterProgram {
         program: PROGRAM.into(),
     };
@@ -289,13 +295,17 @@ fn asks(chain: &MockChain, account: u64) -> Vec<crate::Asking> {
 }
 
 fn comes_invited(chain: &MockChain, node: u8, proves: u8) -> Result<(), Error> {
+    comes_invited_as(chain, node, proves, "shed")
+}
+
+fn comes_invited_as(chain: &MockChain, node: u8, proves: u8, name: &str) -> Result<(), Error> {
     let bound = identity::InviteUse {
         network: b"net".to_vec(),
         scheme: Scheme::Ed25519,
         key: key(proves),
     };
     let register = Op::RegisterInvited {
-        name: "shed".into(),
+        name: name.into(),
         invite: INVITE.to_vec(),
         proof: [identity::INVITE_NAMESPACE, &bound.preimage()].concat(),
     };
@@ -437,21 +447,34 @@ fn a_node_somebody_elses_line_brought_is_its_owners_only_once_they_say_so_and_br
 }
 
 #[test]
-fn a_node_whose_line_was_withdrawn_or_that_never_proved_it_is_not_let_in_by_a_yes() {
+fn a_node_whose_line_was_withdrawn_is_not_let_in_by_a_yes() {
     let chain = seated(founded());
     let owner = person(&chain, OWNER);
     person(&chain, STRANGER);
     invites_for(&chain, STRANGER, Some(owner));
-    comes_invited(&chain, LEAVING, NODE).unwrap();
-    assert_eq!(
-        claimed(&chain, LEAVING).unwrap_err().code,
-        code::UNAUTHORIZED,
-        "it read the line and holds no secret of it"
-    );
     comes_invited(&chain, NODE, NODE).unwrap();
     withdraws(&chain, STRANGER);
     assert_eq!(claimed(&chain, NODE).unwrap_err().code, code::NOT_FOUND);
     assert_eq!(owned(&chain, owner), Vec::<Vec<u8>>::new());
+}
+
+#[test]
+fn a_node_that_asks_by_a_line_holds_its_secret_and_leaves_a_name_no_longer_than_a_computers() {
+    let chain = seated(founded());
+    let owner = person(&chain, OWNER);
+    person(&chain, STRANGER);
+    invites_for(&chain, STRANGER, Some(owner));
+    let names = [LONGEST_COMPUTER_NAME, LONGEST_COMPUTER_NAME + 1].map(|long| "n".repeat(long));
+    let [longest, longer] = &names;
+    let unproven = comes_invited(&chain, NODE, LEAVING).unwrap_err();
+    assert_eq!(unproven.code, code::UNAUTHORIZED);
+    for no_computers in [longer.as_str(), " "] {
+        let refused = comes_invited_as(&chain, NODE, NODE, no_computers).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT);
+    }
+    assert_eq!(asks(&chain, owner), Vec::new());
+    comes_invited_as(&chain, NODE, NODE, longest).unwrap();
+    assert_eq!(asks(&chain, owner)[0].name.as_ref(), Some(longest));
 }
 
 #[test]

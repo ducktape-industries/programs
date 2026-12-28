@@ -3,7 +3,7 @@
 //! The ops a key sends before it has an account, and those a computer sends as itself, are let past
 //! it and stand in `PAST_THE_FIRST_LINE` with why. An op let past that is not there fails here, and
 //! so does an op or a carrier act that leaves a row without standing under `leaves`, whose program
-//! bounds those rows.
+//! bounds how many of those rows there are and how long each is.
 
 use std::collections::BTreeSet;
 
@@ -15,7 +15,7 @@ use borsh_json::{Interface, encode, examples, spelled, variant_example, variants
 use program::{Env, MockChain, OF_NO_ACCOUNT, Origin, Program};
 use serde_json::Value;
 
-use super::{NODE, Offer, founded, offers, puts_back, register, rows_of, start};
+use super::{FOUNDER, NODE, Offer, account, founded, offers, puts_back, register, rows_of, start};
 
 const STRANGER: [u8; 32] = [9; 32];
 
@@ -120,6 +120,7 @@ fn closed() -> (MockChain, Vec<Offer>) {
         start(&mut chain, &left_out, &[]);
         every.push(left_out);
     }
+    line_that_asks(&chain);
     let closing = valset::Op::Vote(valset::Motion::Queries {
         policy: valset::QueryPolicy::Closed,
     });
@@ -127,6 +128,23 @@ fn closed() -> (MockChain, Vec<Offer>) {
         .submit(Origin::Signed(NODE.to_vec()), valset::PROGRAM, &closing)
         .unwrap();
     (chain, every)
+}
+
+/// Stands an invite for a computer that asks its owner first, under the key halo's example of
+/// `RegisterInvited` brings, so that op is judged by its proof here and not by a missing invite.
+fn line_that_asks(chain: &MockChain) {
+    let brings = |(_, bytes): (String, Vec<u8>)| match abi::decode(&bytes).unwrap() {
+        halo::Op::RegisterInvited { invite, .. } => Some(invite),
+        _ => None,
+    };
+    let somebody_elses = account(chain) - 1;
+    let invite = identity::Op::InviteNode {
+        key: ops(halo::PROGRAM).into_iter().find_map(brings),
+        owner: Some(somebody_elses),
+    };
+    chain
+        .submit(Origin::Signed(FOUNDER.to_vec()), identity::PROGRAM, &invite)
+        .unwrap();
 }
 
 fn ops(program: &str) -> Vec<(String, Vec<u8>)> {

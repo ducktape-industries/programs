@@ -3,8 +3,8 @@
 //! or the vote place within its grants row. A slot answers its program's live code in programs.
 use ::program::kernel::error_from;
 use ::program::{
-    Error, ExecCtx, MessageId, Outcome, QueryCtx, Range, already_exists, invalid, not_found,
-    unauthorized, unexpected_reply, wrong_state,
+    Error, ExecCtx, MessageId, Outcome, QueryCtx, Range, Scheme, already_exists, invalid,
+    not_found, unauthorized, unexpected_reply, wrong_state,
 };
 
 use abi::BlobId;
@@ -13,15 +13,15 @@ use abi::open::Open;
 use abi::role::halo::Code;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use halo_contract::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, STARTS_AGAIN, UNRUNNABLE};
-use identity_contract::{AccountNumber, AsksAccount as _};
+use identity_contract::{AccountNumber, AsksAccount as _, invite_proven};
 use store::{Item, Map, Set};
 
 use crate::coordinators::KEY;
 use crate::owners::{self, FOR_OWNERS, OWNERS_SLOTS};
 use crate::{
-    Asking, Capability, Grants, HEARS, Hosting, MAX_PAGE, NODES, Node, Op, PLACED_FOR, Placement,
-    PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs, Slot, TERMS, Terms,
-    Unrunnable, Writes, node_label,
+    Asking, Capability, Grants, HEARS, Hosting, LONGEST_COMPUTER_NAME, MAX_PAGE, NODES, Node, Op,
+    PLACED_FOR, Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs,
+    Slot, TERMS, Terms, Unrunnable, Writes, node_label,
 };
 use crate::{open_slots, waiting};
 
@@ -569,7 +569,9 @@ pub(crate) fn register_invited(
     proof: Vec<u8>,
 ) -> Result<(), Error> {
     let key = ctx.env().signer()?;
+    names_a_computer(&name)?;
     let made = whose(ctx, invite.clone())?;
+    invite_proven(ctx, &invite, Scheme::Ed25519, key.clone(), proof.clone())?;
     let node = row_asking(ctx, key.clone(), made.owner)?;
     let is_anothers = node.owner.is_some_and(|owner| owner != made.owner);
     if is_anothers {
@@ -593,6 +595,17 @@ pub(crate) fn register_invited(
         owners::started(ctx, &key, made.owner)?;
     }
     used_up(ctx, key, came_by)
+}
+
+fn names_a_computer(name: &str) -> Result<(), Error> {
+    let is_one = !name.trim().is_empty() && name.len() <= LONGEST_COMPUTER_NAME;
+    match is_one {
+        true => Ok(()),
+        false => Err(invalid(format!(
+            "a computer calls itself by 1 to {LONGEST_COMPUTER_NAME} bytes, not {}",
+            name.len()
+        ))),
+    }
 }
 
 fn used_up(ctx: &ExecCtx, key: Vec<u8>, came_by: Invited) -> Result<(), Error> {

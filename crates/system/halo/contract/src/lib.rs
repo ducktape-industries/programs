@@ -24,6 +24,10 @@ pub const PROGRAM: &str = "halo";
 /// waited longest, since any key lists itself.
 pub const WAITING_PLACES: u64 = 32_768;
 
+/// How many bytes a computer calls itself by at most, as many as a host name has: it says so before
+/// any account answers for it.
+pub const LONGEST_COMPUTER_NAME: usize = 255;
+
 pub fn asks_to(grant: Capability) -> &'static str {
     match grant {
         Capability::Http => "Call out to the web",

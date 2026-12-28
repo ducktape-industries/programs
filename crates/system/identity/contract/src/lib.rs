@@ -2,6 +2,7 @@
 //! and crosspond send it and the queries it answers.
 mod acting;
 pub mod examples;
+mod invites;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mock;
 pub mod name;
@@ -19,6 +20,7 @@ use abi::open::{Later, Open};
 pub use abi::{AccountNumber, FOREIGN};
 pub use acting::{account_of, by_itself, name_and_number, nobody_signs_for};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use invites::invite_proven;
 use program::{BlobId, Scheme};
 pub use program::{Ownership, Party};
 pub use store::{PageRequest, PageResponse, PageRows};
