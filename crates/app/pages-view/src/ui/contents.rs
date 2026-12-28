@@ -122,6 +122,7 @@ fn headings(entries: &[Entry], read: Option<BlockId>, cx: Cx, k: &Kit) -> Statef
             .role(Role::Link)
             .focusable()
             .map(|entry| design::one_line(entry, &k.ladder))
+            .flex_none()
             .py(space::XXS)
             .pl(indent)
             .border_l_2()
@@ -536,6 +537,15 @@ mod tests {
         assert!(!unfolded(&cx));
         mouse_moves_on_the_rail(&mut cx);
         assert!(unfolded(&cx));
+    }
+
+    #[test]
+    fn a_heading_keeps_its_height_in_contents_longer_than_their_pane() {
+        let mut cx = TestAppContext::new();
+        opened(&mut cx, 1800.);
+        for heading in ["pages-contents-2", "pages-contents-4", "pages-contents-5"] {
+            assert_eq!(cx.style(heading).flex_shrink, Some(0.), "{heading}");
+        }
     }
 
     fn width_of(cx: &TestAppContext, key: &str) -> Option<view::Length> {

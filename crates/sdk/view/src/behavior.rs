@@ -237,11 +237,12 @@ pub struct ModalOverlay {
 /// technology announces it. An open modal has a name: an empty `label`
 /// panics, where the host would draw the modal as no dialog at all.
 ///
-/// `base` sits under `id` whether or not a modal is open: the host keeps a
-/// list's scroll and a field's state by the ids above it, so a modal
-/// opening must not move the base to a new path. With no modal it is a
-/// plain full-size container; the overlay's style, backdrop and dismiss
-/// apply only while one is open.
+/// `base` sits under `id` in one [`wire::Node::Overlay`] whether or not a modal is open. The host
+/// keeps a list's scroll and a field's state by the ids above it, so a modal opening must not move
+/// the base to a new path; and a node that changes its kind is sent again with all it holds, so a
+/// modal coming and going costs what the modal holds and never what the base does. With no modal
+/// the overlay fills what it stands in and hears nothing: its name, its style, its backdrop and its
+/// dismiss are the modal's.
 pub fn modal_overlay(
     id: impl Into<ElementId>,
     label: impl Into<String>,
@@ -266,6 +267,8 @@ pub fn modal_overlay(
 }
 
 impl ModalOverlay {
+    /// With no modal, `base` is as tall as what it holds. The host lays out every overlay at its
+    /// parent's height, so it is a container until a modal opens, and is sent again as one does.
     pub fn fit_base(mut self, fit: bool) -> Self {
         self.fit_base = fit;
         self
@@ -294,22 +297,26 @@ impl Element for ModalOverlay {
     }
 
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
-        let Some(modal) = self.modal else {
-            let base = div().id(self.id);
-            let base = match self.fit_base {
-                true => base.w_full().flex_initial().min_h_0().flex().flex_col(),
-                false => base.size_full(),
-            };
-            return Element::lower(Box::new(base.child(self.base)), lowering);
+        let is_open = self.modal.is_some();
+        if self.fit_base & !is_open {
+            let base = div().id(self.id).w_full().flex_initial().min_h_0();
+            let base = base.flex().flex_col().child(self.base);
+            return Element::lower(Box::new(base), lowering);
+        }
+        let style = match is_open {
+            true => self.style.bg(self.backdrop),
+            false => StyleRefinement::default().size_full(),
         };
+        let label = is_open.then_some(self.label);
+        let on_dismiss = self.on_dismiss.filter(|_| is_open);
+        let children = std::iter::once(self.base).chain(self.modal);
         wire::Node::Overlay {
             id: wire_id(self.id),
-            label: Some(self.label.into_string()),
-            style: lowering.style(&self.style.bg(self.backdrop)),
-            on_dismiss: self
-                .on_dismiss
+            label: label.map(String::from),
+            style: lowering.style(&style),
+            on_dismiss: on_dismiss
                 .map(|listener| lowering.route(crate::slots::Kind::Dismiss, listener)),
-            children: vec![lowering.lower(self.base), lowering.lower(modal)],
+            children: children.map(|child| lowering.lower(child)).collect(),
         }
     }
 }

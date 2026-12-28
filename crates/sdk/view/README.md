@@ -328,6 +328,11 @@ field that holds the keyboard over what its tree draws in place (app
 under that field. A `deferred`, an `anchored`, a `modal_overlay`'s modal or a
 sheet anywhere in the tree keeps that field in its place, under them.
 
+A `modal_overlay` is one node whether its modal is open or not (but for `fit_base(true)`, below), so
+a modal that opens or closes costs what the modal holds, however much stands under it. A view that
+shows a layer some other way keeps to the same: a node that changes its kind, or moves a level up or
+down, is sent again with all it holds, and the app takes every part of it in anew.
+
 A `modal_overlay`'s modal that fills it, such as a photo seen whole, says `.full_bleed(FullBleed {
 dark })` when its ground should be the whole of a phone's screen: the phone takes it on under the
 clock and the home bar and pads it by what it went over, so what it lays out stands where it did.
@@ -401,7 +406,8 @@ thread column covers the whole room. A frame that does not say it keeps what flo
 inside its own box, so content embedded in a document never draws over the document around
 it; a host before level 80 keeps every frame so. In a fitted column,
 `modal_overlay(..).fit_base(true)` keeps the closed wrapper in that column as a shrinkable
-item instead of giving it a height of 100%. Pointer and scroll go to the view under the
+item instead of giving it a height of 100%, and sends what it holds again as a modal opens and
+as it closes. Pointer and scroll go to the view under the
 pointer, keys to the focused one, and a press inside the frame moves focus in. The inner view
 runs under its own manifest, so the piece needs no capability. A host before level 46 draws
 nothing for it: `Hosted::draws(NodeKind::Embed)` says which. The embedder may hand the framed view bytes

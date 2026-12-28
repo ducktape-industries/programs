@@ -2,6 +2,7 @@ use view::methods::StoreSet;
 
 use super::left::{Chain, PLANS, at_plans_of, goes_to, line_id, quiet, seated};
 use super::*;
+use crate::more;
 
 const SHORT: u64 = 100;
 const LONG: u64 = 3_000;
@@ -204,4 +205,31 @@ fn a_page_drawn_again_as_it_stands_draws_as_much_of_a_long_one_as_of_a_short_one
         cx.update(pages, |_, _, cx| cx.notify());
         cx.run_until_parked();
     });
+}
+
+/// How many bytes the frames that the last act drew took.
+fn sent(cx: &TestAppContext) -> usize {
+    cx.reports().iter().map(|tick| tick.bytes).sum()
+}
+
+#[test]
+fn the_more_menu_opens_and_closes_over_a_long_page_as_over_a_short_one() {
+    let [short, long] = [SHORT, LONG].map(|lines| {
+        let (mut cx, _, _) = at_plans_of(lines);
+        cx.simulate_resize(1400., 900.);
+        cx.simulate_click(more::BUTTON);
+        let pressed = sent(&cx);
+        cx.simulate_bounds(more::ANCHOR, (900., 10.), (32., 32.));
+        let opened = sent(&cx);
+        assert!(cx.find(more::MENU).is_some());
+        cx.simulate_dismiss(more::OVERLAY);
+        assert!(cx.find(more::MENU).is_none());
+        [pressed, opened, sent(&cx)]
+    });
+    for (short, long) in std::iter::zip(short, long) {
+        assert!(
+            long.abs_diff(short) < 100,
+            "bytes sent of a short page and a long one: {short} {long}"
+        );
+    }
 }

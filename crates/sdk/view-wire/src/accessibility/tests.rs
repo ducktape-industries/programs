@@ -170,7 +170,7 @@ fn named_trees_pass_and_unlabeled_clickables_are_reported() {
                 label: Some(String::new()),
                 style: StyleId(0),
                 on_dismiss: None,
-                children: vec![],
+                children: vec![text("base"), text("dialog")],
             },
         ],
     );
@@ -250,13 +250,13 @@ fn a_roled_control_overlay_or_picture_nothing_names_fails() {
             label: Some("  ".into()),
             style: StyleId(0),
             on_dismiss: None,
-            children: vec![],
+            children: vec![text("base"), text("dialog")],
         },
     );
 }
 
 #[test]
-fn a_named_control_overlay_and_picture_pass() {
+fn a_named_control_overlay_and_picture_and_an_overlay_with_no_modal_pass() {
     passes(el(
         "close",
         labelled(control(Role::Button), "Close"),
@@ -269,6 +269,13 @@ fn a_named_control_overlay_and_picture_pass() {
         style: StyleId(0),
         on_dismiss: Some(1),
         children: vec![text("base"), text("dialog")],
+    });
+    passes(Node::Overlay {
+        id: ElementIdWire::Name("ask".into()),
+        label: None,
+        style: StyleId(0),
+        on_dismiss: None,
+        children: vec![text("base")],
     });
 }
 

@@ -218,17 +218,59 @@ fn a_modal_opening_leaves_its_base_where_it_was() {
         crate::Lowering::new(&mut window, &mut app).lower(overlay)
     };
     let (closed, open) = (lower(false), lower(true));
-    assert!(
-        matches!(open, wire::Node::Overlay { .. }),
-        "open: an overlay"
-    );
-    assert_eq!(closed.key(), Some("overlay"), "closed: under the same id");
-    assert!(
-        !matches!(closed, wire::Node::Overlay { .. }),
-        "closed: no modal layer"
-    );
+    let wire::Node::Overlay {
+        label: None,
+        on_dismiss: None,
+        children,
+        ..
+    } = &closed
+    else {
+        panic!("closed: an overlay that is no dialog")
+    };
+    assert_eq!(children.len(), 1, "closed: no modal");
     let path = list_path(&closed).expect("the base's list");
     assert_eq!(list_path(&open), Some(path));
+}
+
+#[derive(Default, serde::Deserialize, serde::Serialize)]
+struct Asks {
+    lines: usize,
+    open: bool,
+}
+
+impl View for Asks {
+    const NAME: &'static str = "Asks";
+}
+
+impl Render for Asks {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let lines = (0..self.lines).map(|line| format!("line {line}"));
+        let modal = self.open.then(|| div().child("Sure?"));
+        modal_overlay("asks", "Sure?", div().children(lines), modal)
+    }
+}
+
+#[test]
+fn a_modal_that_opens_and_closes_sends_itself_and_none_of_its_base() {
+    let [short, long] = [10, 1_000].map(|lines| {
+        let mut cx = TestAppContext::new();
+        let view = cx.open::<Asks>();
+        let mut draws = |open| -> Vec<(usize, usize)> {
+            cx.update(&view, |view, _, cx| {
+                (view.lines, view.open) = (lines, open);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let ticks = cx.reports().iter();
+            ticks.map(|tick| (tick.patches, tick.bytes)).collect()
+        };
+        draws(false);
+        [true, false].map(draws)
+    });
+    assert_eq!(
+        short, long,
+        "patches and bytes, as it opens and as it closes"
+    );
 }
 
 #[test]

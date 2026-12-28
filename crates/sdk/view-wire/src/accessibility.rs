@@ -20,8 +20,8 @@ pub struct Fault {
 pub enum FaultKind {
     /// Interactive, and says nothing about what it is (AX-001).
     NoRole,
-    /// An interactive node with a role, an overlay, or a roled picture,
-    /// that nothing names (AX-002, AX-007, AX-008).
+    /// An interactive node with a role, an overlay's modal, or a roled
+    /// picture, that nothing names (AX-002, AX-007, AX-008).
     Unnamed,
     /// A text field or editor without a label (AX-003).
     UnlabeledInput,
@@ -252,9 +252,12 @@ fn rules(step: &Step<'_>, duplicate: bool, claimed: &mut bool) -> Rules {
         role.is_none()
     });
     let pictured = matches!(node, Node::Image { .. } | Node::Svg { .. });
+    let is_a_dialog = match node {
+        Node::Overlay { children, .. } => children.len() > 1,
+        node => matches!(node, Node::Sheet { .. }),
+    };
     rules.check(
-        ((interactive || pictured) && role.is_some())
-            || matches!(node, Node::Overlay { .. } | Node::Sheet { .. }),
+        ((interactive || pictured) && role.is_some()) || is_a_dialog,
         Unnamed,
         || name().is_none(),
     );
