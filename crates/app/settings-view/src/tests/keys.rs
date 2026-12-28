@@ -114,7 +114,7 @@ fn this_device_leads_the_keys_and_the_rest_keep_identitys_order() {
 }
 
 #[test]
-fn a_keys_sheet_copies_it_whole() {
+fn a_keys_sheet_tells_its_fingerprint_and_copies_it_whole() {
     for touch in [false, true] {
         let mut cx = holding(three_keys(), Vec::new());
         if touch {
@@ -123,6 +123,7 @@ fn a_keys_sheet_copies_it_whole() {
         cx.host().handle::<ClipboardWrite>(|_| Ok(()));
         cx.simulate_click("settings/key/01/more");
         cx.run_until_parked();
+        assert!(cx.find("settings/key-sheet/fingerprint").is_some());
         cx.simulate_click("settings/key-sheet/copy");
         cx.run_until_parked();
         assert_eq!(cx.host().requests::<ClipboardWrite>(), ["01"]);

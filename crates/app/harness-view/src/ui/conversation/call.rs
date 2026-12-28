@@ -1,9 +1,9 @@
 //! A call in the record: what it did on one line and what it took on another, and, unfolded in its
 //! place, what was sent and what came back by the fields each has. A press on either opens it whole.
 use serde_json::Value;
-use view::design::{fonts, rem, space};
+use view::design::{fonts, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Rems, Stateful};
+use view::{Div, FontWeight, Stateful};
 
 use super::Look;
 use crate::Agents;
@@ -18,7 +18,8 @@ const LINES: usize = 4;
 const PLAIN: usize = 10;
 const ACROSS: usize = 240;
 const NAME: usize = 14;
-const LETTER: f64 = 7.;
+/// How wide a letter of the data face is, in its size.
+const LETTER: f32 = 0.6;
 
 /// An unfolded call, as far as it is read.
 #[derive(Clone, PartialEq)]
@@ -246,7 +247,8 @@ impl Table<'_> {
 
     fn fields(fields: &serde_json::Map<String, Value>, look: &Look) -> Div {
         let longest = fields.keys().map(|name| name.chars().count()).max();
-        let across: Rems = rem(longest.unwrap_or(0).min(NAME) as f64 * LETTER);
+        let letters = longest.unwrap_or(0).min(NAME) as f32;
+        let across = look.ladder.code.size * (letters * LETTER) + space::HAIR;
         let rows = fields.iter().take(FIELDS).map(|(name, value)| {
             let value = clipped(&said(value), LINES);
             div()

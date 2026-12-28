@@ -190,8 +190,7 @@ pub(crate) fn add_computer(
 const DEVICE_INVITE_CODE: f32 = 336.;
 const DEVICE_INVITE_WORDS: view::Rems = design::rem(260.);
 
-/// Invites' device invite: make one, and the one made with its copy and its withdraw.
-pub(crate) fn device_invite(
+fn invite_maker(
     view: &Settings,
     cx: &mut Context<Settings>,
     theme: &Theme,
@@ -200,14 +199,6 @@ pub(crate) fn device_invite(
     let make = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.make_device_invite(cx));
     let device = &view.device;
     let network = words::network(&view.session);
-    let shown = meeting_view::ui::Shown {
-        chain: &view.session.chain_id,
-        reader: view.session.account,
-        ladder,
-        theme,
-    };
-    let missing = meeting_view::ui::missing(&view.meeting, network, shown, cx)
-        .map(|missing| missing.pb(design::space::XL));
     let (title, about, kind) = match view.meeting.leads_nobody() {
         true => (
             say!(make_invite_anyway),
@@ -220,7 +211,7 @@ pub(crate) fn device_invite(
             design::Kind::Primary,
         ),
     };
-    let row = design::setting_row(
+    design::setting_row(
         "settings/device-invite/make",
         title,
         about,
@@ -240,8 +231,39 @@ pub(crate) fn device_invite(
         .enabled((device.out.is_none() & !view.meeting.is_reading()) | device.makes()),
         ladder,
         theme,
-    );
+    )
+}
+
+/// Invites' device invite: make one, and the one made with its copy and its withdraw.
+pub(crate) fn device_invite(
+    view: &Settings,
+    cx: &mut Context<Settings>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let device = &view.device;
+    let network = words::network(&view.session);
+    let shown = meeting_view::ui::Shown {
+        chain: &view.session.chain_id,
+        reader: view.session.account,
+        ladder,
+        theme,
+    };
+    let missing = meeting_view::ui::missing(&view.meeting, network, shown, cx)
+        .map(|missing| missing.pb(design::space::XL));
+    let row = match device.makes_none {
+        true => design::setting_row(
+            "settings/device-invite/makes-none",
+            say!(invite_person_or_device),
+            say!(this_device_makes_no_invites),
+            div(),
+            ladder,
+            theme,
+        ),
+        false => invite_maker(view, cx, theme, ladder),
+    };
     let problem = (device.refused(InvitePart::Made))
+        .filter(|_| !device.makes_none)
         .map(|said| refusal_line("device-invite", said, theme).my(design::space::SM));
     let made = (device.made.as_ref()).map(|made| {
         let is_going_by_us = device.withdraws(&made.invite.key);
@@ -541,7 +563,7 @@ fn column(id: impl Into<String>) -> Stateful<Div> {
 }
 
 fn problem(key: &str, form: &Form, empty: &str, theme: &Theme) -> Option<Stateful<Div>> {
-    let problem = form.problem.as_ref()?;
+    let problem = form.problem()?;
     Some(refusal_line(key, &words::problem_text(problem, empty), theme).my(design::space::SM))
 }
 

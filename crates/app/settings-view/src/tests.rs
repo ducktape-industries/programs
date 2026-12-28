@@ -137,6 +137,12 @@ fn respond(cx: &TestAppContext) {
             q => known(&[(12, identity::Ownership::Owner)], q),
         })
     });
+    cx.host().handle::<view::methods::InviteDevice>(|_| {
+        Ok(view::methods::DeviceInvite {
+            key: vec![0x6b; 32],
+            text: invites::LINK.into(),
+        })
+    });
     policies::owning(cx);
     rings::kept(cx, &[]);
     meeting::names(cx, vec![meeting::server("relay.example.org:9100")]);

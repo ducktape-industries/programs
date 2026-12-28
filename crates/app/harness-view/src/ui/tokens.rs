@@ -597,7 +597,7 @@ impl State {
         made: &Rows,
         look: &Look,
         cx: &mut Context<State>,
-    ) -> Stateful<Div> {
+    ) -> Div {
         let is_told_of = self.pieces.ready().is_none_or(|pieces| {
             let whole = self.shown().map(|used| used.span);
             let is_told = Some(pieces.span) == self.picked().or(whole);
@@ -620,14 +620,11 @@ impl State {
             false => rem(look.sizes.side + 12.) + look.sizes.face,
         };
         div()
-            .id("stats-unfolded")
-            .w_full()
             .flex()
             .flex_col()
             .pl(under_the_name)
             .pr(side)
             .pb(space::SM)
-            .motion(design::folds())
             .child(within)
     }
 
@@ -674,13 +671,14 @@ impl State {
                 is_open,
             };
             let name = line.name.clone();
+            let held = is_open.then(|| self.unfolded(at, agent, &made, look, cx));
             let row = div()
                 .id(format!("{}-row", line_id(agent)))
                 .flex()
                 .flex_col()
                 .motion(design::reorders())
                 .child(line.drawn(at, &made, look, cx))
-                .children(is_open.then(|| self.unfolded(at, agent, &made, look, cx)));
+                .child(design::unfolded("stats-unfolded", held));
             rows.push(made.row(at, name, row));
         }
         Some(section.child(list.flex().flex_col().children(rows)))

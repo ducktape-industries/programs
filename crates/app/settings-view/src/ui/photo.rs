@@ -72,7 +72,7 @@ pub(crate) fn presses(
 }
 
 fn refused(id: &str, form: &Form, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
-    let problem = form.problem.as_ref()?;
+    let problem = form.problem()?;
     let line = div()
         .id(id.to_owned())
         .text_type(ladder.secondary)

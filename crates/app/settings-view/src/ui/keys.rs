@@ -7,6 +7,7 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::Settings;
 use crate::queries::{Key, Seat};
+use crate::state::Form;
 use crate::words;
 
 const SHEET: &str = "settings/key-sheet";
@@ -167,7 +168,7 @@ pub(crate) fn sheet(
                 .map(|at| line("added", words::added(at), theme.muted)),
         )
         .child(lettered("key", words::signs_with(key)))
-        .children(this.then(|| lettered("fingerprint", words::fingerprint(&key.key))))
+        .child(lettered("fingerprint", words::fingerprint(&key.key)))
         .children(said.map(|said| line("said", said, theme.danger)));
     let whole = hex.clone();
     let copy = cx.listener(move |_: &mut Settings, _: &ClickEvent, _, cx| {
@@ -196,7 +197,7 @@ pub(crate) fn sheet(
         .danger()
         .busy(busy)
     });
-    let refused = form.and_then(|form| form.problem.as_ref()).map(|problem| {
+    let refused = form.and_then(Form::problem).map(|problem| {
         let refused = line("refused", words::problem_text(problem, ""), theme.danger);
         design::alerted(refused)
             .px(design::space::BLOCK)

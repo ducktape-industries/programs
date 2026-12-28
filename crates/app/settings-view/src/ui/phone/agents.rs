@@ -293,7 +293,7 @@ fn actions(
     });
     let photo_refused = view
         .photo_stopped(number)
-        .and_then(|form| form.problem.as_ref())
+        .and_then(|form| form.problem())
         .map(|problem| {
             let why = words::problem_text(problem, "");
             refusal("photo-refused", why, ladder, theme).px(design::space::BLOCK)
@@ -379,7 +379,7 @@ fn actions(
             .danger()
             .busy(revoking),
         )
-        .children(view.agent_standing.problem.as_ref().map(|problem| {
+        .children(view.agent_standing.problem().map(|problem| {
             let why = words::problem_text(problem, "");
             refusal("standing-refused", why, ladder, theme).px(design::space::BLOCK)
         }))

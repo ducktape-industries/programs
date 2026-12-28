@@ -53,7 +53,7 @@ struct Reader {
 #[serde(default)]
 pub struct Email {
     route: Route,
-    /// Whether the list that stands beside a thread is the archive.
+    /// Whether the list is the archive, which a thread or a letter opened from it keeps beside it.
     lists_archive: bool,
     /// What is written and not sent, by the route it is written at.
     drafts: BTreeMap<String, Draft>,
@@ -203,6 +203,7 @@ impl Email {
         (self.inbox, self.talk) = (None, None);
         self.addresses = Reread::default();
         self.read_addresses(cx);
+        self.open_page(cx);
     }
 
     fn read_addresses(&mut self, cx: &mut Context<Self>) {
@@ -395,6 +396,22 @@ impl Email {
         cx.notify();
     }
 
+    /// Holds what the page of the route is drawn from, whoever is seated and however it came up.
+    fn open_page(&mut self, cx: &mut Context<Self>) {
+        self.lists_archive = match self.route {
+            Route::Archive(_) => true,
+            Route::Thread(..) | Route::Write(..) => self.lists_archive,
+            Route::First | Route::AddAddress | Route::Inbox(_) | Route::People(_) => false,
+        };
+        if self.route.writes() {
+            self.drafts.entry(self.route.path()).or_default();
+        }
+        if self.route == Route::AddAddress {
+            self.read_domains(cx);
+        }
+        self.open_places(cx);
+    }
+
     /// Opens the list and the thread the route is at, and leaves those it is not.
     fn open_places(&mut self, cx: &mut Context<Self>) {
         let at = self.at().filter(|mailbox| self.reads(mailbox));
@@ -437,24 +454,13 @@ impl Email {
 
     fn go(&mut self, route: Route, cx: &mut Context<Self>) {
         self.refused = None;
-        let is_same_address = route.mailbox() == self.route.mailbox();
-        self.lists_archive = match route {
-            Route::Archive(_) => true,
-            Route::Thread(..) | Route::Write(..) => self.lists_archive && is_same_address,
-            Route::First | Route::AddAddress | Route::Inbox(_) | Route::People(_) => false,
-        };
+        self.lists_archive &= route.mailbox() == self.route.mailbox();
         if route != self.route {
             (self.picking, self.taking_off) = (None, None);
             self.route = route;
             self.drafts.retain(|_, draft| !draft.is_untouched());
         }
-        if self.route.writes() {
-            self.drafts.entry(self.route.path()).or_default();
-        }
-        if self.route == Route::AddAddress {
-            self.read_domains(cx);
-        }
-        self.open_places(cx);
+        self.open_page(cx);
         self.name_place(cx);
         cx.notify();
     }

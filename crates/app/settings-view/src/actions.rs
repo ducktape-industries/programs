@@ -181,7 +181,7 @@ impl Settings {
         }
         let name = self.create_account.text.text().trim().to_string();
         if name.is_empty() {
-            self.create_account.problem = Some(Problem::Empty);
+            self.create_account.stops(Problem::Empty);
             cx.notify();
             return;
         }
@@ -193,7 +193,7 @@ impl Settings {
         let creating = cx.hear(ended(cx.host(), op), |view: &mut Self, ended, cx| {
             if let Some(said) = design::ended(&ended) {
                 view.create_account.sending = None;
-                view.create_account.problem = Some(Problem::Refused(said));
+                view.create_account.stops(Problem::Refused(said));
             }
             cx.notify();
         });
@@ -240,11 +240,8 @@ impl Settings {
 
     pub(crate) fn begin_rename(&mut self, number: u64, cx: &mut Context<Self>) {
         let name = self.agent_name(number).unwrap_or_default();
-        self.rename_agent.entry(number).or_insert_with(|| Form {
-            text: TextField::new(name.clone()),
-            opened: name,
-            ..Form::default()
-        });
+        let renames = self.rename_agent.entry(number);
+        renames.or_insert_with(|| Form::holding(name));
         cx.notify();
     }
 
@@ -252,7 +249,7 @@ impl Settings {
         let form = self.rename_agent.entry(number).or_default();
         let name = form.text.text().trim().to_string();
         if name.is_empty() {
-            form.problem = Some(Problem::Empty);
+            form.stops(Problem::Empty);
             cx.notify();
             return;
         }
@@ -320,8 +317,8 @@ impl Settings {
             return;
         }
         answering.listing = false;
-        answering.pick.problem = None;
-        answering.form.problem = None;
+        answering.pick.drops_its_problem();
+        answering.form.drops_its_problem();
         let unchanged = self
             .agent(number)
             .is_some_and(|agent| agent.ownership == ownership);
@@ -349,11 +346,11 @@ impl Settings {
         if answering.busy() {
             return;
         }
-        answering.pick.problem = None;
+        answering.pick.drops_its_problem();
         let form = &mut answering.form;
         let typed = form.text.text().trim().to_string();
         if typed.is_empty() {
-            form.problem = Some(Problem::Empty);
+            form.stops(Problem::Empty);
             cx.notify();
             return;
         }
@@ -397,7 +394,7 @@ impl Settings {
             Ok(Found::Several) => Problem::SeveralAccounts,
             Err(refusal) => Problem::Refused(design::sentence(&refusal)),
         };
-        form.problem = Some(problem);
+        form.stops(problem);
         cx.notify();
     }
 
@@ -433,8 +430,8 @@ impl Settings {
         if answering.busy() {
             return;
         }
-        answering.pick.problem = None;
-        answering.form.problem = None;
+        answering.pick.drops_its_problem();
+        answering.form.drops_its_problem();
         let landed = match &op {
             Op::AnswerParty {
                 party, answered, ..
@@ -474,7 +471,7 @@ impl Settings {
     pub(crate) fn submit_create_agent(&mut self, cx: &mut Context<Self>) {
         let name = self.create_agent.text.text().trim().to_string();
         if name.is_empty() {
-            self.create_agent.problem = Some(Problem::Empty);
+            self.create_agent.stops(Problem::Empty);
             cx.notify();
             return;
         }
@@ -527,7 +524,7 @@ impl Settings {
             .and_then(|bytes| abi::decode::<Op>(&bytes).ok())
             .filter(|op| matches!(op, Op::AddKey { consent, .. } if mine(consent.account)));
         let Some(op) = op else {
-            self.agent_key.problem = Some(Problem::NotAKeyRequest);
+            self.agent_key.stops(Problem::NotAKeyRequest);
             cx.notify();
             return;
         };
@@ -575,7 +572,7 @@ impl Settings {
             match design::ended(&ended) {
                 None => sent.text.reset(""),
                 Some(_) if ended.is_declined() => {}
-                Some(said) => sent.problem = Some(Problem::Refused(said)),
+                Some(said) => sent.stops(Problem::Refused(said)),
             }
             if let Ended::Applied(output) = &ended {
                 view.results.say(landed);
@@ -619,6 +616,8 @@ impl Settings {
         });
         self.device = DeviceInviting {
             standing: self.device.standing.take(),
+            makes_none: self.device.makes_none,
+            _asks: self.device._asks.take(),
             out: Some(InviteWrite {
                 withdraws: None,
                 _sending: making,
@@ -648,6 +647,14 @@ impl Settings {
 
     fn read_device_invites(&mut self, cx: &mut Context<Self>) {
         let maker = (self.session.account).filter(|_| self.section == Section::Invites);
+        self.device._asks = maker.map(|_| {
+            let made = cx.host().ask::<InviteDevice>(());
+            cx.hear(made, |view: &mut Self, made, cx| {
+                let refused = made.err().map(|refusal| refusal.code);
+                view.device.makes_none = refused.as_deref() == Some(refusal::INVITE_UNSUPPORTED);
+                cx.notify();
+            })
+        });
         self.device.standing = maker.map(|maker| {
             Paged::new(
                 move |reading, after| {

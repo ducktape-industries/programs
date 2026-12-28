@@ -141,6 +141,15 @@ impl Desk {
         self.cx.run_until_parked();
     }
 
+    /// The same person on another network, with the page they were on still up.
+    fn moves_to(&mut self, chain: &str) {
+        self.cx.host().stream::<HostSession>().send(Session {
+            chain_id: chain.to_owned(),
+            ..self.net.session()
+        });
+        self.cx.run_until_parked();
+    }
+
     fn block_at(&mut self, time: u64) {
         let head = Head {
             time,
@@ -528,6 +537,22 @@ fn what_a_new_letter_lacks_is_said_beside_it_and_nothing_goes_out() {
     desk.clicks("email-send");
     desk.sees("\"mina\" isn't an address.");
     assert_eq!(desk.ask(Query::Mail { mail: 1 }), Reply::Mail(None));
+}
+
+#[test]
+fn a_page_left_up_on_one_network_comes_up_on_the_next() {
+    let mut desk = Desk::with_an_address();
+    desk.goes("add");
+    desk.moves_to("another-1");
+    desk.sees("You read it first. Add the others who answer it on the next page.");
+    desk.goes("1/new");
+    desk.moves_to("another-2");
+    desk.cx.simulate_input("email-text", "Here it is.");
+    desk.clicks("email-send");
+    desk.sees("Say whom it goes to.");
+    desk.goes("1/archive");
+    desk.moves_to("another-3");
+    desk.sees("Nothing in the archive");
 }
 
 #[test]

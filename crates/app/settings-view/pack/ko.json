@@ -807,6 +807,10 @@
     "This device agreed to remove it · {agreed} of {needed}",
     "이 기기는 빼는 데 동의했습니다 · {needed}대 중 {agreed}대"
   ],
+  "this_device_makes_no_invites": [
+    "This device can’t make invites. Make one in the Ducktape app on another phone or computer of yours.",
+    "이 기기에서는 초대를 만들 수 없습니다. 내 다른 휴대폰이나 컴퓨터의 Ducktape 앱에서 만들어 주세요."
+  ],
   "this_device_signs_with_this": [
     "This device signs with this key. Removing it signs this device out of your account.",
     "이 기기는 이 키로 서명합니다. 빼면 이 기기는 내 계정에서 로그아웃됩니다."

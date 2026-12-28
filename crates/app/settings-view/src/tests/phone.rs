@@ -473,6 +473,7 @@ fn a_created_agent_closes_its_sheet() {
     cx.host()
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.simulate_input("settings/agents/create/name", "Bot");
+    assert!(!cx.has_text("Enter an agent name."), "{:?}", cx.texts());
     cx.simulate_click("settings/agents/create/submit");
     cx.run_until_parked();
     assert_eq!(

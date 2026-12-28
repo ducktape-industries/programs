@@ -86,6 +86,21 @@ fn an_agent_unfolds_what_its_tokens_went_to_and_each_opens_where_it_is() {
 }
 
 #[test]
+fn an_agent_unfolds_from_a_fold_that_stood_closed() {
+    let (mut cx, _) = seated(working(), EDDY);
+    let atlas = format!("stats-agent-{ATLAS}");
+    let held = |cx: &TestAppContext| {
+        let row = cx.node(&format!("{atlas}-row"));
+        let mut parts = row.children().iter();
+        let fold = parts.find(|part| part.key() == Some("stats-unfolded"));
+        fold.expect("the fold stands").children().len()
+    };
+    assert_eq!(held(&cx), 0, "{:?}", cx.texts());
+    press(&mut cx, &atlas);
+    assert_eq!(held(&cx), 1, "{:?}", cx.texts());
+}
+
+#[test]
 fn an_agents_figures_open_its_metrics_on_the_same_range() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     in_order(

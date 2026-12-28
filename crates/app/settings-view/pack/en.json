@@ -222,6 +222,7 @@
     "revoke": "Revoke",
     "suspend": "Suspend",
     "suspend_stops_it_acting_until": "Suspend stops it acting until you resume it. Revoke stops it for good.",
+    "this_device_makes_no_invites": "This device can’t make invites. Make one in the Ducktape app on another phone or computer of yours.",
     "this_device_signs_with_this": "This device signs with this key. Removing it signs this device out of your account.",
     "type_name_to_confirm": "Type {name} to confirm",
     "who_agent_answers": "Who {agent} answers",

@@ -85,6 +85,8 @@ impl meeting_view::Meets for Settings {
 pub(crate) struct DeviceInviting {
     pub(crate) made: Option<MadeInvite>,
     pub(crate) standing: Option<Paged<Vec<u8>, Settings>>,
+    pub(crate) makes_none: bool,
+    pub(crate) _asks: Option<Task<()>>,
     pub(crate) out: Option<InviteWrite>,
     pub(crate) withdrawn: Option<Vec<u8>>,
     pub(crate) problem: Option<InviteRefused>,
@@ -282,7 +284,7 @@ impl Answering {
     }
 
     pub(crate) fn stopped(&self) -> &Form {
-        match self.pick.problem {
+        match self.pick.problem() {
             Some(_) => &self.pick,
             None => &self.form,
         }
@@ -400,10 +402,20 @@ pub(crate) struct Form {
     pub(crate) opened: String,
     #[serde(skip)]
     pub(crate) sending: Option<Task<()>>,
-    pub(crate) problem: Option<Problem>,
+    problem: Option<Problem>,
+    #[serde(default)]
+    stopped_at: String,
 }
 
 impl Form {
+    pub(crate) fn holding(text: String) -> Self {
+        Self {
+            text: TextField::new(text.clone()),
+            opened: text,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn busy(&self) -> bool {
         self.sending.is_some()
     }
@@ -411,6 +423,21 @@ impl Form {
     pub(crate) fn sends(&mut self, sending: Task<()>) {
         self.sending = Some(sending);
         self.problem = None;
+    }
+
+    pub(crate) fn stops(&mut self, problem: Problem) {
+        self.problem = Some(problem);
+        self.stopped_at = self.text.text();
+    }
+
+    pub(crate) fn drops_its_problem(&mut self) {
+        self.problem = None;
+    }
+
+    /// Why the last write stopped, while the field still holds what it stopped at.
+    pub(crate) fn problem(&self) -> Option<&Problem> {
+        let problem = self.problem.as_ref();
+        problem.filter(|_| self.text.text() == self.stopped_at)
     }
 }
 

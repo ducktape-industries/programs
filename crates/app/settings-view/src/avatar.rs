@@ -47,7 +47,7 @@ impl Settings {
         }
         [&self.change_photo, &self.remove_photo]
             .into_iter()
-            .find(|form| form.problem.is_some())
+            .find(|form| form.problem().is_some())
     }
 
     pub(crate) fn change_photo(&mut self, number: u64, cx: &mut Context<Self>) {
@@ -75,18 +75,18 @@ impl Settings {
                 Ok(None) => {}
                 Ok(Some(bytes)) => match Photo::decode(&bytes) {
                     Some(photo) => view.photo = Some(photo),
-                    None => view.change_photo.problem = Some(Problem::NotAPicture),
+                    None => view.change_photo.stops(Problem::NotAPicture),
                 },
                 Err(refusal) => {
                     let said = design::sentence(&refusal);
-                    view.change_photo.problem = Some(Problem::Refused(said));
+                    view.change_photo.stops(Problem::Refused(said));
                 }
             }
             cx.notify();
         });
         self.photo_of = Some(number);
         self.change_photo.sends(reading);
-        self.remove_photo.problem = None;
+        self.remove_photo.drops_its_problem();
         cx.notify();
     }
 
@@ -132,7 +132,7 @@ impl Settings {
             avatar: None,
         };
         self.photo_of = Some(number);
-        self.change_photo.problem = None;
+        self.change_photo.drops_its_problem();
         let set = ended(cx.host(), op);
         self.set_avatar(set, |view| &mut view.remove_photo, say!(photo_removed), cx);
     }
@@ -152,7 +152,7 @@ impl Settings {
                     view.photo = None;
                     view.results.say(landed);
                 }
-                Some(said) => sent.problem = Some(Problem::Refused(said)),
+                Some(said) => sent.stops(Problem::Refused(said)),
             }
             cx.notify();
         });
@@ -163,7 +163,7 @@ impl Settings {
     pub(crate) fn cancel_photo(&mut self, cx: &mut Context<Self>) {
         if !self.change_photo.busy() {
             self.photo = None;
-            self.change_photo.problem = None;
+            self.change_photo.drops_its_problem();
         }
         cx.notify();
     }

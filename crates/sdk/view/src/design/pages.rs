@@ -446,6 +446,7 @@ struct Opens {
 pub const BACK: Words = crate::sentences::back;
 const TITLE_ROOM: Rems = rem(60.);
 const TITLE_WAY: Pixels = px(60.);
+const TITLE_ASIDE: Pixels = px(30.);
 const TITLE_BOX: Rems = rem(36.);
 const TITLE_DOWN: Rems = rem(10.);
 const THE_PHONES_MORE: usize = 1;
@@ -568,6 +569,7 @@ impl IntoElement for Page {
                 let own_after = usize::from(self.mark.is_some()) + self.trailing.len();
                 let controls_after = own_after + THE_PHONES_MORE;
                 let title = shrinking(
+                    page_part_key(&id, "heading-room"),
                     titled(&id, self.title, self.opens, &ladder, &theme),
                     of.clone(),
                     (controls_before, controls_after),
@@ -744,7 +746,9 @@ fn title_to_come(id: &ElementId, title: SharedString, role: Type, theme: &Theme)
         .motion(super::shows_if_it_lasts())
 }
 
+/// The title goes past the controls before it rises into their line, so it crosses none of them.
 fn shrinking(
+    room: ElementId,
     heading: Stateful<Div>,
     of: Option<ElementId>,
     (controls_before, controls_after): (usize, usize),
@@ -752,21 +756,30 @@ fn shrinking(
 ) -> Stateful<Div> {
     let control = ladder.hit + space::XXS;
     let past = |controls: usize| space::SM * 2. + control * controls as f32;
+    let margins = StyleRefinement::default()
+        .left(space::BLOCK)
+        .right(space::BLOCK);
     let big = StyleRefinement::default()
         .top(ladder.header + TITLE_DOWN)
-        .left(space::BLOCK)
-        .right(space::BLOCK)
         .text_size(ladder.big_title.size);
-    heading
+    let heading = heading
         .absolute()
+        .left_0()
+        .right_0()
         .top((ladder.header - TITLE_BOX) * 0.5)
-        .left(past(controls_before))
-        .right(past(controls_after))
         .h(TITLE_BOX)
         .line_height(TITLE_BOX)
         .text_size(ladder.title.size)
         .font_weight(FontWeight::MEDIUM)
-        .motion(super::motion::settles(of, TITLE_WAY, big))
+        .motion(super::motion::settles(of.clone(), TITLE_WAY, big));
+    div()
+        .id(room)
+        .absolute()
+        .top_0()
+        .left(past(controls_before))
+        .right(past(controls_after))
+        .motion(super::motion::settles(of, TITLE_ASIDE, margins))
+        .child(heading)
 }
 
 fn marked(words: impl Styled + IntoElement, mark: Option<AnyElement>) -> AnyElement {
@@ -1157,10 +1170,10 @@ mod tests {
                 page.shrinks("agents-list").0
             });
             let title_row = &node.children()[0];
-            let heading = (title_row.children().iter())
-                .find(|child| child.key() == Some("agents-heading"))
+            let room = (title_row.children().iter())
+                .find(|child| child.key() == Some("agents-heading-room"))
                 .unwrap_or_else(|| panic!("{row}: the title is laid out in its row: {node:?}"));
-            let motion = heading.interactivity().and_then(|i| i.motion.clone());
+            let motion = room.interactivity().and_then(|i| i.motion.clone());
             let at_rest = motion
                 .and_then(|motion| motion.follows?.pose.style)
                 .unwrap_or_else(|| panic!("{row}: the title follows the scroll"));
@@ -1171,13 +1184,26 @@ mod tests {
                 let each = ladder.hit + space::XXS;
                 Some((space::SM * 2. + each * controls as f32).into())
             };
-            let small = styles[heading.style().expect("styled")].clone();
+            let small = styles[room.style().expect("styled")].clone();
             assert_eq!(
                 sides(&small),
                 (past(before), past(after)),
                 "{row}, scrolled"
             );
         }
+    }
+
+    #[test]
+    fn a_title_that_shrinks_is_past_the_controls_before_its_letters_reach_them() {
+        let ladder = super::super::TOUCH;
+        let way = f32::from(TITLE_ASIDE) / f32::from(TITLE_WAY);
+        let reached = |from: Rems, to: Rems| from + (to - from) * way;
+        let under = ladder.header + TITLE_DOWN;
+        let beside = (ladder.header - TITLE_BOX) * 0.5;
+        let size = reached(ladder.big_title.size, ladder.title.size);
+        let letters = reached(under, beside) + (TITLE_BOX - size) * 0.5;
+        let controls = (ladder.header + ladder.avatar.side) * 0.5;
+        assert!(letters.0 >= controls.0, "{letters:?} over {controls:?}");
     }
 
     #[test]

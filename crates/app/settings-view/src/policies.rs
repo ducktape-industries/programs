@@ -30,10 +30,7 @@ pub(crate) struct OpenSheet {
 
 impl OpenSheet {
     fn new(sheet: PolicySheet, named: Option<&str>) -> Self {
-        let name = Form {
-            text: TextField::new(named.unwrap_or_default().to_owned()),
-            ..Form::default()
-        };
+        let name = Form::holding(named.unwrap_or_default().to_owned());
         Self {
             sheet,
             named: named.unwrap_or_default().to_owned(),
@@ -121,20 +118,20 @@ impl OpenSheet {
         }
         let typed = self.person.text.text().trim().to_string();
         if typed.is_empty() {
-            self.person.problem = Some(Problem::Empty);
+            self.person.stops(Problem::Empty);
             return cx.notify();
         }
         let looking = cx.land(find(cx.host(), typed), |open, found, cx| {
             open.person.sending = None;
-            open.person.problem = match found {
-                Ok(Found::Party(party, _)) => {
-                    open.add(party);
-                    None
+            match found {
+                Ok(Found::Party(party, _)) => open.add(party),
+                Ok(Found::Nobody) => open.person.stops(Problem::NoSuchAccount),
+                Ok(Found::Several) => open.person.stops(Problem::SeveralAccounts),
+                Err(refusal) => {
+                    let said = design::sentence(&refusal);
+                    open.person.stops(Problem::Refused(said));
                 }
-                Ok(Found::Nobody) => Some(Problem::NoSuchAccount),
-                Ok(Found::Several) => Some(Problem::SeveralAccounts),
-                Err(refusal) => Some(Problem::Refused(design::sentence(&refusal))),
-            };
+            }
             cx.notify();
         });
         self.person.sends(looking);
@@ -281,7 +278,7 @@ impl Settings {
             (editing, !open.form.text.text().trim().is_empty())
         });
         if !is_named {
-            return self.on_policy_sheet(cx, |open, _| open.form.problem = Some(Problem::Empty));
+            return self.on_policy_sheet(cx, |open, _| open.form.stops(Problem::Empty));
         }
         let holdings = self.holdings.ready();
         let policy = editing.and_then(|id| holdings.and_then(|held| held.policy(id)));
@@ -359,14 +356,13 @@ impl Settings {
         };
         open.update(cx, |open, cx| {
             open.form.sending = None;
-            open.form.problem = Some(Problem::Refused(said));
+            open.form.stops(Problem::Refused(said));
             cx.notify();
         });
     }
 }
 
 pub(crate) fn problem_text(form: &Form, empty: &str) -> Option<String> {
-    form.problem
-        .as_ref()
+    form.problem()
         .map(|problem| words::problem_text(problem, empty))
 }

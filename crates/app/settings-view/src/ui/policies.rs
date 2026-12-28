@@ -147,8 +147,11 @@ fn policy_row(
             theme,
         )))
         .child(
-            design::row_words(design::row_title(title, ladder, theme))
-                .child(design::row_caption(caption, ladder, theme)),
+            design::row_words(design::caption_lines(
+                design::row_title(title, ladder, theme),
+                ladder,
+            ))
+            .child(design::row_caption(caption, ladder, theme)),
         )
         .when(policy.retired, |row| row.opacity(0.6));
     let settled = built_in || policy.switched_to.is_some();

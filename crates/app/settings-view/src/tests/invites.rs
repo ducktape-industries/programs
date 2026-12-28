@@ -81,6 +81,26 @@ fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
 }
 
 #[test]
+fn a_device_that_makes_no_invites_says_so_and_offers_no_button() {
+    for touch in [false, true] {
+        let mut cx = fixture("ready", false);
+        cx.simulate_touch(touch);
+        let unsupported = view::methods::refusal::INVITE_UNSUPPORTED;
+        cx.host()
+            .refuse::<InviteDevice>(unsupported, "A browser can't make an invite.");
+        cx.simulate_click(match touch {
+            true => "settings/strip/invites",
+            false => "settings/nav/invites",
+        });
+        cx.run_until_parked();
+        assert!(!shows(&cx, "button"), "{:?}", cx.texts());
+        let says = "This device can’t make invites. Make one in the Ducktape app on another phone or computer of yours.";
+        assert!(cx.has_text(says), "{:?}", cx.texts());
+        assert!(cx.has_text("Unused invites"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
 fn an_older_hosts_text_stands_as_itself() {
     let (cx, _) = made("duck-device-invite:example");
     assert!(shows(&cx, "text") && !shows(&cx, "code"));

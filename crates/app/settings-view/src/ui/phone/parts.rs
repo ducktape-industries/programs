@@ -27,8 +27,7 @@ pub(super) fn name_input(
 }
 
 pub(super) fn problem_of(form: &Form, empty: &str) -> Option<String> {
-    form.problem
-        .as_ref()
+    form.problem()
         .map(|problem| words::problem_text(problem, empty))
 }
 

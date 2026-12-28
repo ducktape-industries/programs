@@ -165,7 +165,9 @@ one row for both and never asks which app it is in.
 The title of a page that `shrinks` is laid out in the row itself, not in what
 the controls leave of it. At rest it stands under the row in the page's margin,
 where the rows below start, whatever controls there are and whoever put them
-there; once small it stands after all of them, the phone's `←` counted.
+there; once small it stands after all of them, the phone's `←` counted. On its
+way it goes to the side first and rises into their line after, so it crosses
+none of them wherever the scroll stops.
 
 A scroller is as wide as its page under a finger, whose bar lies over the edge
 of what scrolls and is drawn while that moves. Under a pointer the bar stands
