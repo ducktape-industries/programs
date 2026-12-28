@@ -1,10 +1,10 @@
 //! The workspace extension's placed code without a halo: each tool's reading and printing, what it
-//! follows, and a background command and a stop against a fake host.
+//! follows, and a background command, a stop and a search against a fake host.
 use abi::BlobId;
 use abi::role::halo::{
     self, BlobsAsk, BlobsPut, Capability, Contents, Ended, Event, FOLLOW, FollowAsk, Found, Heads,
     Lock, LockAsk, PLACEMENT, Placement, ProcessAsk, QueryAsk, Rows, SUBMIT, Started, Waited,
-    WorkdirAsk,
+    Walked, WorkdirAsk,
 };
 use blob::contract::{Op as Blobs, Released};
 use contract::{Answer, Calling, Delivery, Op, PICTURE, Picture, Told, Tool, Want, stream};
@@ -20,6 +20,7 @@ use crate::ask::{self, Asked};
 use crate::files;
 use crate::hosted::Shell;
 use crate::long;
+use crate::many;
 use crate::runs;
 use crate::search::{self, Around, Mode};
 use crate::{WorkspaceHalo, claims_followed, claims_moved};
@@ -581,6 +582,7 @@ struct Computer {
     said: Vec<Op>,
     runs_on: Option<u64>,
     file: Option<String>,
+    folder: Option<tempfile::TempDir>,
     locks: Vec<Vec<u8>>,
     takes: Vec<u8>,
     ends_unanswered: bool,
@@ -679,6 +681,16 @@ impl Computer {
                 exit_code: None,
                 signal: Some(9),
             })),
+            ProcessAsk::RunIn { argv, .. } => {
+                let mut command = std::process::Command::new(&argv[0]);
+                let output = command.args(&argv[1..]).output().unwrap();
+                abi::encode(&Ended {
+                    exit_code: output.status.code(),
+                    signal: None,
+                    stdout: output.stdout,
+                    stderr: output.stderr,
+                })
+            }
             other => panic!("{other:?}"),
         };
         self.asked.push(ask);
@@ -688,6 +700,14 @@ impl Computer {
     fn filed(&mut self, ask: WorkdirAsk) -> Result<Vec<u8>, program::Error> {
         let at = |path: String| format!("/w/21/{path}");
         match ask {
+            WorkdirAsk::WalkWithin { after, limit, .. } => {
+                let folder = self.folder.as_ref().unwrap();
+                Ok(abi::encode(&a_page_of(folder.path(), after, limit)))
+            }
+            WorkdirAsk::ReadWithin { path, .. } if self.folder.is_some() => {
+                let bytes = std::fs::read(&path).map_err(|_| program::not_found("no file"))?;
+                Ok(abi::encode(&Contents { path, bytes }))
+            }
             WorkdirAsk::ReadWithin { path, .. } => {
                 let text = self.file.clone();
                 let bytes = text.ok_or_else(|| program::not_found("no file"))?;
@@ -1451,4 +1471,112 @@ fn a_text_a_call_reads_stands_in_its_answer_and_puts_no_blob() {
     };
     let response: halo::http::Response = abi::decode(output).unwrap();
     assert_eq!(response.body, b"     1\tone\n     2\ttwo\n");
+}
+
+fn a_page_of(folder: &std::path::Path, after: Option<u64>, limit: u64) -> Walked {
+    let entries = std::fs::read_dir(folder).unwrap();
+    let mut paths: Vec<_> = entries.map(|entry| entry.unwrap().path()).collect();
+    paths.sort();
+    let after = after.unwrap_or(0);
+    let left = &paths[usize::try_from(after).unwrap()..];
+    let page = &left[..left.len().min(usize::try_from(limit).unwrap())];
+    Walked {
+        files: page
+            .iter()
+            .map(|path| Found {
+                path: path.display().to_string(),
+                modified_ms: 0,
+            })
+            .collect(),
+        next: (page.len() < left.len()).then(|| after + page.len() as u64),
+    }
+}
+
+fn searched(folder: tempfile::TempDir, pattern: &str) -> (String, usize) {
+    let grep = Tool::Grep {
+        pattern: pattern.into(),
+        path: None,
+        glob: None,
+        ignore_case: None,
+        output_mode: Some("content".into()),
+        before: None,
+        after: None,
+        context: None,
+        multiline: None,
+    };
+    let mut computer = Computer {
+        calls: vec![call(4, 11, grep, Delivery::Whole)],
+        folder: Some(folder),
+        ..Computer::default()
+    };
+    computer.is_handed(4);
+    let [
+        Op::Answer {
+            answer: Answer::Output(output),
+            ..
+        },
+    ] = &computer.said[..]
+    else {
+        panic!("a search is answered once: {:?}", computer.said);
+    };
+    let response: halo::http::Response = abi::decode(output).unwrap();
+    let starts_a_process =
+        |target: &&String| [halo::WORKDIR, halo::PROCESS].contains(&target.as_str());
+    let started = computer.asked_in_turn.iter().filter(starts_a_process);
+    let said = String::from_utf8(response.body).unwrap();
+    (said, started.count())
+}
+
+#[test]
+fn a_search_of_a_thousand_files_starts_a_few_processes_and_says_every_match() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = |number: usize| folder.path().join(format!("{number:0>200}"));
+    for number in 0..1000 {
+        std::fs::write(path(number), format!("line\nhit {number}\n")).unwrap();
+    }
+    let lines: String = [7, 500, 999]
+        .map(|number| format!("{}:2:hit {number}\n", path(number).display()))
+        .concat();
+    let (said, started) = searched(folder, "^hit (7|500|999)$");
+    assert_eq!(said, lines);
+    assert!(started < 10, "{started} processes for 1000 files");
+}
+
+#[test]
+fn a_search_reads_a_file_longer_than_a_command_prints_and_every_file_beside_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let at = |name: &str| folder.path().join(name);
+    let long_line = format!("{}\n", "x".repeat(1 << 20));
+    let long = long_line.repeat(1 + many::MOST_BYTES_PRINTED / long_line.len());
+    for (name, text) in [
+        ("a", "hit".to_owned()),
+        ("b", String::new()),
+        ("c it's \"two\"\nlines %s", "hit\n".to_owned()),
+        ("d", format!("{long}hit\n")),
+        ("e", "hit\nbinary\0\nhit\n".to_owned()),
+        ("g", "hit\n".to_owned()),
+    ] {
+        std::fs::write(at(name), text).unwrap();
+    }
+    std::os::unix::fs::symlink(at("gone"), at("f")).unwrap();
+    let long_lines = long.matches('\n').count();
+    let hit = |name: &str, line: usize| format!("{}:{line}:hit\n", at(name).display());
+    let lines = [
+        hit("a", 1),
+        hit("c it's \"two\"\nlines %s", 1),
+        hit("d", long_lines + 1),
+        hit("e", 1),
+        hit("g", 1),
+    ]
+    .concat();
+    let (said, _) = searched(folder, "^hit$");
+    assert_eq!(said, lines);
+}
+
+#[test]
+fn a_search_whose_command_ended_before_it_printed_every_file_is_refused() {
+    let paths = ["/w/a".to_owned(), "/w/b".to_owned()];
+    let refused = many::parted(4, &paths, b"\x004 /w/a\0one").unwrap_err();
+    assert_eq!(refused.status, 500);
+    assert!(refused.error.contains("/w/b"), "{}", refused.error);
 }

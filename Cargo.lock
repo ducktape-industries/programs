@@ -5298,6 +5298,7 @@ dependencies = [
  "serde",
  "serde_json",
  "store",
+ "tempfile",
  "workspace",
 ]
 

@@ -87,11 +87,16 @@ fn utf8(path: &str, bytes: Vec<u8>) -> Result<String, Refused> {
     })
 }
 
-async fn read_file(ctx: &Ctx, shell: &Shell, path: String) -> Result<Contents, Refused> {
+pub(crate) async fn read_file(ctx: &Ctx, shell: &Shell, path: String) -> Result<Contents, Refused> {
     hosted::workdir(ctx, &shell.read(path)).await
 }
 
-async fn ran(ctx: &Ctx, shell: &Shell, tool: &str, args: &[&str]) -> Result<Vec<u8>, Refused> {
+pub(crate) async fn ran(
+    ctx: &Ctx,
+    shell: &Shell,
+    tool: &str,
+    args: &[&str],
+) -> Result<Vec<u8>, Refused> {
     let argv = std::iter::once(tool)
         .chain(args.iter().copied())
         .map(str::to_owned)

@@ -27,3 +27,4 @@ workspace = { path = "../chain" }
 [dev-dependencies]
 halo-contract = { path = "../../system/halo/contract" }
 store = { path = "../../sdk/store" }
+tempfile = { workspace = true }

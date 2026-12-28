@@ -49,6 +49,15 @@ an agent at work whole: of 736 shell answers in one conversation half were under
 
 The files are the agent's to remove, as everything in its folder is.
 
+## How a search reads
+
+`grep` matches as ripgrep does, in the placed code: the computer needs no `rg`, only `sh`, `cat` and
+`head`. One command, run in the agent's reach, prints as many of the files as 16 MiB holds, each after
+its path, and a file longer than that is read alone. A process starts for every ask of the host, so the
+time a search takes goes by what the files hold and not by how many there are. A command that fails, or
+ends before it printed every file it was given, refuses the search; a file that can't be read is passed
+over, as ripgrep passes it over.
+
 ## Pictures
 
 No answer carries a picture's bytes, since a block would. The node puts them as blobs of a bundle of its

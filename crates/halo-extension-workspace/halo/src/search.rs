@@ -1,6 +1,6 @@
 //! `grep` and `glob` as ripgrep answers them: the files the host's walk lists (it honours
-//! .gitignore and skips hidden files), each read and matched here, the lines printed as ripgrep's
-//! standard and summary printers print them.
+//! .gitignore and skips hidden files), read many at once and matched here, the lines printed as
+//! ripgrep's standard and summary printers print them.
 use abi::role::halo::{Contents, Found, Walked};
 use program::Ctx;
 use regex::{Regex, RegexBuilder};
@@ -8,8 +8,9 @@ use regex::{Regex, RegexBuilder};
 use crate::answer::{Refused, Whole};
 use crate::hosted::{self, Shell};
 use crate::long;
+use crate::many::Unread;
 
-const WALK_PAGE: u64 = 1000;
+const WALK_PAGE: u64 = 100_000;
 
 async fn walked(
     ctx: &Ctx,
@@ -177,20 +178,19 @@ pub(crate) async fn grep(
     let files = walked(ctx, shell, args.path, args.glob).await?;
     let mut out = String::new();
     let mut grouped = false;
-    for file in files {
-        let read = shell.read(file.path.clone());
-        let Ok(Contents { bytes, .. }) = hosted::workdir::<Contents>(ctx, &read).await else {
-            continue;
-        };
-        let lines = matched_lines(&searched(&bytes), &regex, multiline);
-        let count = lines.iter().filter(|(_, matched)| *matched).count();
-        if count == 0 {
-            continue;
-        }
-        match mode {
-            Mode::Content => printed(&file.path, &lines, around, &mut out, &mut grouped),
-            Mode::Files => out.push_str(&format!("{}\n", file.path)),
-            Mode::Count => out.push_str(&format!("{}:{count}\n", file.path)),
+    let mut unread = Unread::of(call, files.into_iter().map(|file| file.path).collect());
+    while let Some(files) = unread.next(ctx, shell).await? {
+        for Contents { path, bytes } in files {
+            let lines = matched_lines(&searched(&bytes), &regex, multiline);
+            let count = lines.iter().filter(|(_, matched)| *matched).count();
+            if count == 0 {
+                continue;
+            }
+            match mode {
+                Mode::Content => printed(&path, &lines, around, &mut out, &mut grouped),
+                Mode::Files => out.push_str(&format!("{path}\n")),
+                Mode::Count => out.push_str(&format!("{path}:{count}\n")),
+            }
         }
     }
     let said = match out.is_empty() {
