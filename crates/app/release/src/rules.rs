@@ -397,17 +397,6 @@ fn keep_notes(ctx: &ExecCtx, released: &Released) {
     }
 }
 
-pub(crate) fn from_their_release(peer: &Peer, what: &str) -> Result<(), Error> {
-    if peer.speaks_for_its_network {
-        return Ok(());
-    }
-    let role = <release_protocol::Op as protocol::Protocol>::ROLE;
-    Err(unauthorized(format!(
-        "link {} {what} only through the program filling {role} there, not by a plain Send from its account {}",
-        peer.link, peer.account
-    )))
-}
-
 pub(crate) struct Subscribing {
     pub(crate) link: LinkId,
     pub(crate) channel: String,
@@ -841,7 +830,6 @@ fn in_hand(state: &State) -> bool {
 }
 
 pub(crate) fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result<Taken, Error> {
-    from_their_release(peer, "tells releases here")?;
     let key = (peer.link, released.channel.clone());
     if !FOLLOWS.has(ctx, &key) {
         return Err(unauthorized(format!(
@@ -1021,10 +1009,8 @@ fn said_of_one(delivery: Delivery) -> Origin {
 
 pub(crate) fn own_releases(
     ctx: &ExecCtx,
-    peer: &Peer,
     codes: Vec<crate::BlobId>,
 ) -> Result<Vec<Vec<Issued>>, Error> {
-    from_their_release(peer, "asks which release a code is")?;
     within_a_page(&codes)?;
     if !has_walked(ctx, CODES_BY_CHANNEL)? {
         return Err(wrong_state(

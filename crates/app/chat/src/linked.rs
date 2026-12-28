@@ -721,13 +721,7 @@ impl messaging_protocol::Messaging for crate::Chat {
         seats: Seats,
     ) -> Result<(), Error> {
         let from = FromAfar::sent_by(ctx, peer, room)?;
-        match peer.speaks_for_its_network {
-            true => seats_from(ctx, &from.room, from.link, seats),
-            false => Err(unauthorized(format!(
-                "who is seated there crosses only from the program filling {} there, not from one of its accounts",
-                Wire::ROLE
-            ))),
-        }
+        seats_from(ctx, &from.room, from.link, seats)
     }
 
     fn news(ctx: &ExecCtx, peer: &protocol::Peer, room: String, news: News) -> Result<(), Error> {
@@ -740,7 +734,6 @@ impl messaging_protocol::Messaging for crate::Chat {
         room: String,
         sealed: Sealed,
     ) -> Result<(), Error> {
-        crate::sealing::from_its_network(peer)?;
         let from = FromAfar::sent_by(ctx, peer, room)?;
         let write = Carried::Sealed {
             thread: sealed.thread.map(|root| from.id_here(root)),

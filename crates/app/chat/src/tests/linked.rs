@@ -781,11 +781,8 @@ fn only_whoever_may_rename_a_channel_links_it_and_only_to_an_open_link() {
     write(&chain, ADA, &post("general", "a1", "hi", None)).unwrap();
 }
 
-#[test]
-fn a_write_from_another_network_lands_only_in_a_channel_linked_to_that_network() {
-    let chain = chain();
-    let hello = |room: &str, id: &str| from_afar(room, id, "hello from there");
-    let notify = |room: &str| Wire::Notify {
+fn notifying(room: &str) -> Wire {
+    Wire::Notify {
         room: room.into(),
         message_id: "n1".into(),
         thread: None,
@@ -798,10 +795,16 @@ fn a_write_from_another_network_lands_only_in_a_channel_linked_to_that_network()
             detail: "exit code 1".into(),
             concerns: Vec::new(),
         },
-    };
+    }
+}
+
+#[test]
+fn a_write_from_another_network_lands_only_in_a_channel_linked_to_that_network() {
+    let chain = chain();
+    let hello = |room: &str, id: &str| from_afar(room, id, "hello from there");
     let unlinked = afar(&chain, CHIEF, &hello("quiet", "q1"));
     assert_eq!(code_of(unlinked), code::UNAUTHORIZED);
-    let notice = afar(&chain, CHIEF, &notify("quiet"));
+    let notice = afar(&chain, CHIEF, &notifying("quiet"));
     assert_eq!(code_of(notice), code::UNAUTHORIZED);
     let other = afar(&chain, STRANGER, &hello("general", "g1"));
     assert_eq!(code_of(other), code::UNAUTHORIZED);
@@ -813,7 +816,7 @@ fn a_write_from_another_network_lands_only_in_a_channel_linked_to_that_network()
         assert!(!held(&chain, &id), "{id} was stored");
     }
     afar(&chain, CHIEF, &hello("general", "g2")).unwrap();
-    afar(&chain, CHIEF, &notify("general")).unwrap();
+    afar(&chain, CHIEF, &notifying("general")).unwrap();
     assert!(held(&chain, &copy_id(LINK, "n1")));
     let unlink = Op::Link {
         channel_id: "general".into(),
@@ -1591,6 +1594,12 @@ fn an_account_there_seats_nobody_and_a_members_only_room_seats_whom_its_owner_se
     their_chat(&chain, &theirs).unwrap();
     assert!(!seated(&chain, "general", CHIEF));
     assert!(!seated(&chain, "general", DEV));
+    for unseated in [from_afar("general", "m1", "hello"), notifying("general")] {
+        let refused = afar(&chain, CHIEF, &unseated);
+        assert_eq!(code_of(refused), code::UNAUTHORIZED, "{unseated:?}");
+    }
+    assert!(!held(&chain, &copy_id(LINK, "m1")));
+    assert!(!held(&chain, &copy_id(LINK, "n1")));
     let owners = Op::SetMembership {
         channel_id: "general".into(),
         principal: Principal::Account(CHIEF),
@@ -1598,6 +1607,8 @@ fn an_account_there_seats_nobody_and_a_members_only_room_seats_whom_its_owner_se
     };
     chain.submit(signed(ADA), crate::PROGRAM, &owners).unwrap();
     assert!(seated(&chain, "general", CHIEF));
+    afar(&chain, CHIEF, &notifying("general")).unwrap();
+    assert!(held(&chain, &copy_id(LINK, "n1")));
 }
 
 const LANDED_AT: [u8; 32] = [0x5a; 32];

@@ -3,7 +3,7 @@
 //! asked for once and held here.
 use ::program::{
     AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted, invalid, not_found,
-    unauthorized, unexpected_reply,
+    unexpected_reply,
 };
 use crosspond_contract::Carrying;
 use profile_protocol::{Answer, Entry as Shown, Value as Told};
@@ -89,12 +89,6 @@ pub(crate) fn linked(ctx: &ExecCtx, link: Option<LinkId>) -> Result<(), Error> {
 }
 
 pub(crate) fn told(ctx: &ExecCtx, peer: &Peer, theirs: Shown) -> Result<Shown, Error> {
-    if !peer.speaks_for_its_network {
-        return Err(unauthorized(format!(
-            "link {} tells its profile only through the program filling {PORT} there, not by a plain Send from its account {}",
-            peer.link, peer.account
-        )));
-    }
     if theirs.name != LOGO {
         return Ok(Shown::untaken(theirs.name));
     }

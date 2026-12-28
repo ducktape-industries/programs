@@ -38,3 +38,43 @@ fn a_user_of_another_network_writes_only_through_the_resources_program() {
     talk.ok(&ROOM_PROGRAM, relay);
     assert_eq!(talk.message(2).author, AFAR);
 }
+
+#[test]
+fn a_user_of_another_network_leaves_no_notice_where_it_may_not_post() {
+    let mut talk = Talk::with_room(Posting::Asked);
+    let relay = |write| Op::Relay {
+        resource: room(GENERAL),
+        author: AFAR,
+        write,
+    };
+    let posted = relay(crate::Carried::Post {
+        thread: None,
+        message_id: "rooms:1:c1".into(),
+        blocks: parse_message("over the link"),
+    });
+    let noticed = relay(crate::Carried::Notify {
+        thread: None,
+        message_id: "rooms:1:n1".into(),
+        notice: crate::Notice {
+            kind: "pod".into(),
+            group: "builds-1".into(),
+            subject: "pod builds-1".into(),
+            link: None,
+            status: crate::message::Status::Failed,
+            detail: "exit code 1".into(),
+            concerns: Vec::new(),
+        },
+        text: None,
+    });
+    for write in [&posted, &noticed] {
+        let refused = talk.refused(&ROOM_PROGRAM, write.clone());
+        assert_eq!(refused, code::UNAUTHORIZED, "{write:?}");
+    }
+    talk.rooms_do(RoomsOp::Seat {
+        id: GENERAL.into(),
+        who: AFAR,
+        member: true,
+    });
+    talk.ok(&ROOM_PROGRAM, noticed);
+    assert_eq!(talk.message(1).author, AFAR);
+}

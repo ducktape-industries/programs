@@ -60,6 +60,10 @@ mod echo {
                 vec![leaked(&first), leaked(&record::<Op>())]
             })
         }
+
+        fn is_an_accounts_word(&self) -> bool {
+            matches!(self, Op::Shout(_))
+        }
     }
 
     pub trait Echo {
@@ -88,20 +92,13 @@ fn leaked(schema: &BorshSchemaContainer) -> &'static [u8] {
 const FROM_ITS_ROLE: u64 = 5;
 const FROM_ONE_OF_ITS_ACCOUNTS: u64 = 6;
 
-fn said_by(speaks_for_its_network: bool) -> String {
-    match speaks_for_its_network {
-        true => "its network".to_owned(),
-        false => "one of its accounts".to_owned(),
-    }
-}
-
 struct Speaker;
 
 impl Echo for Speaker {
     fn ping(_: &ExecCtx, peer: &Peer, n: u8) -> Result<Answer, Error> {
         assert_eq!((peer.link, peer.account, peer.here), (LINK, THEIRS, HERE));
         match n {
-            0 => Ok(Answer::Said(said_by(peer.speaks_for_its_network))),
+            0 => Ok(Answer::Said("nothing".to_owned())),
             n => Ok(Answer::Done(n.wrapping_add(peer.version[0]))),
         }
     }
@@ -203,7 +200,7 @@ fn an_answer_outside_its_version_is_refused() {
     assert_eq!(refused.code, code::INVALID_INPUT);
     assert!(host.take_output().is_empty());
     let said = delivered(&host, SECOND, &Op::Ping(0));
-    assert_eq!(said, Ok(Answer::Said(said_by(true))));
+    assert_eq!(said, Ok(Answer::Said("nothing".to_owned())));
 }
 
 #[test]
@@ -315,11 +312,15 @@ fn a_record_reads_back_as_itself_and_names_its_version() {
 }
 
 #[test]
-fn a_peer_speaks_for_its_network_as_crosspond_answers_whatever_the_bytes_claim() {
-    let said = |message| delivered_as(&foreign(), message, SECOND, &Op::Ping(0));
-    assert_eq!(said(FROM_ITS_ROLE), Ok(Answer::Said(said_by(true))));
-    let claimed = said(FROM_ONE_OF_ITS_ACCOUNTS);
-    assert_eq!(claimed, Ok(Answer::Said(said_by(false))));
+fn an_account_says_only_what_the_protocol_gives_accounts_whatever_the_bytes_claim() {
+    let said = |message, op: &Op| delivered_as(&foreign(), message, SECOND, op);
+    let shout = Op::Shout("hi".to_owned());
+    for message in [FROM_ITS_ROLE, FROM_ONE_OF_ITS_ACCOUNTS] {
+        assert_eq!(said(message, &shout), Ok(Answer::Said("hi".to_owned())));
+    }
+    assert_eq!(said(FROM_ITS_ROLE, &Op::Ping(7)), Ok(Answer::Done(9)));
+    let refused = said(FROM_ONE_OF_ITS_ACCOUNTS, &Op::Ping(7)).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
 }
 
 #[test]

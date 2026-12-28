@@ -35,10 +35,10 @@ impl release_protocol::Release for Release {
 
     fn origins(
         ctx: &ExecCtx,
-        peer: &Peer,
+        _: &Peer,
         codes: Vec<crate::BlobId>,
     ) -> Result<Vec<Vec<release_protocol::Issued>>, Error> {
-        rules::own_releases(ctx, peer, codes)
+        rules::own_releases(ctx, codes)
     }
 
     fn bundled(ctx: &ExecCtx, peer: &Peer, bundled: Bundled) -> Result<(), Error> {

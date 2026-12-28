@@ -63,11 +63,16 @@ A delivery runs only when crosspond runs it for an account of another network (t
 the envelope's version (`unsupported` for one it does not speak, naming those it does), checks the op against that
 version's record before the method runs and the answer after it (`invalid_input` for bytes outside
 it), and hands the method the `Peer`: the link, their account there, the account identity issued them
-here, the version, and `speaks_for_its_network`: whether the program filling the protocol's role
-there sent it (a `SendFor`), or one of its accounts by itself (a plain `Send`). crosspond answers
-that from the packet it proved (its `Delegated`), never the bytes handed over: a packet to another
-port the same program fills may hold any bytes, a `Delivered { via, op }` among them. A method that
-takes what only the other network itself may say, such as who sits in its rooms, checks it.
+here and the version.
+
+Any account of another network can `Send` to the port, beside the program filling the role there,
+which sends with `SendFor`. The entry refuses an op that program did not send (`unauthorized`) before
+its method runs, so no method has to ask. The ops an account may say by itself, since they are its own
+word and not its network's, are the ones the protocol names in `Protocol::is_an_accounts_word`, which
+names none unless a protocol says otherwise: messaging names a post, a notice, an edit, a delete and a
+reaction. Who sent an op crosspond answers from the packet it proved (its `Delegated`), never the bytes
+handed over: a packet to another port the same program fills may hold any bytes, a
+`Delivered { via, op }` among them.
 
 ## Sending
 Nobody asks first whether the other end implements a protocol: an op is sent, and the network it

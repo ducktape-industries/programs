@@ -12,7 +12,7 @@ use scheduler_contract::run_apart;
 
 use super::ends::{Work, ends, starts};
 use super::{keep_anchored, offered_link, proven, standing, steward, unopened_offer};
-use crate::admit::{hex, named};
+use crate::admit::{dialed, hex};
 use crate::light;
 use crate::state::{INTRODUCTION, LinkRow, REACHING};
 use crate::walk::{Sought, Walked, walk};
@@ -153,7 +153,7 @@ fn checked(
         };
         light::held(&checked.header.root, &key, &value, &proof, &place)?;
         match place {
-            Place::Halos => relays = named(proven::read(&place, &value)?)?,
+            Place::Halos => relays = dialed(proven::read(&place, &value)?)?,
             _ => meeting = Some(proven::read(&place, &value)?),
         }
     }

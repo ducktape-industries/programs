@@ -4,7 +4,7 @@
 use ::program::{Error, ExecCtx, QueryCtx};
 
 use super::{open_link, put_taken, since, stand};
-use crate::admit::named;
+use crate::admit::dialed;
 use crate::placed::{behind, epoch_passed, told_last};
 use crate::state::{
     GENESIS, MEETS, PEER_READS, RELAYED, RELAYS, REPORTED, SPOKE, STANDS, STANDS_FROM, TAKEN, WROTE,
@@ -65,10 +65,12 @@ pub(super) fn reads(ctx: &ExecCtx, id: LinkId, level: u8) -> Result<(), Error> {
     }
 }
 
-pub(super) fn met(ctx: &ExecCtx, id: LinkId, meeting: Coordinators) -> Result<(), Error> {
+/// The other network's own halo holds its list to a page, so one kept here is no longer either.
+pub(super) fn met(ctx: &ExecCtx, id: LinkId, mut meeting: Coordinators) -> Result<(), Error> {
     let kept = MEETS.get(ctx, &id)?;
     let newer = kept.is_none_or(|kept| meeting.sequence > kept.sequence);
     if newer {
+        meeting.list.truncate(abi::role::halo::MAX_PAGE as usize);
         MEETS.put(ctx, &id, &meeting);
     }
     Ok(())
@@ -85,6 +87,6 @@ pub(super) fn relayed(
         return Ok(());
     }
     RELAYED.put(ctx, &id, &height);
-    RELAYS.put(ctx, &id, &named(halos)?);
+    RELAYS.put(ctx, &id, &dialed(halos)?);
     Ok(())
 }

@@ -129,6 +129,52 @@ fn what_the_other_network_reads_and_where_it_meets_are_taken_of_rows_that_have_g
 }
 
 #[test]
+fn of_more_computers_than_a_page_the_first_are_kept_and_what_came_beside_them_lands() {
+    let chain = linked();
+    let halos: Vec<Relay> = (0..=crate::MAX_PAGE)
+        .map(|at| relay(u8::try_from(at).unwrap(), "halo.there.example:9100"))
+        .collect();
+    let meeting = Coordinators {
+        sequence: 3,
+        list: (0..=abi::role::halo::MAX_PAGE)
+            .map(|at| Coordinator {
+                key: vec![4; 32],
+                at: format!("relay{at}.there.example:9100"),
+            })
+            .collect(),
+    };
+    let rows = proving(vec![
+        (commitment_key(THERE_LINK, 1), abi::encode(&post(1))),
+        (halos_key(), abi::encode(&halos)),
+        (meeting_key(), abi::encode(&meeting)),
+    ]);
+    take(&chain, rows).unwrap();
+    assert_eq!(posts(&chain).len(), 1);
+    let relays = ask(
+        &chain,
+        &Query::Relays {
+            after: None,
+            limit: None,
+        },
+        |reply| match reply {
+            Reply::Relays { relays, .. } => Some(relays),
+            _ => None,
+        },
+    );
+    let kept = halos[..crate::MAX_PAGE as usize].to_vec();
+    assert_eq!(relays, vec![(LINK, kept)]);
+    let meets = ask(&chain, &Query::Meets { link: LINK }, |reply| match reply {
+        Reply::Meeting(meeting) => Some(meeting),
+        _ => None,
+    });
+    let kept = Coordinators {
+        sequence: 3,
+        list: meeting.list[..abi::role::halo::MAX_PAGE as usize].to_vec(),
+    };
+    assert_eq!(meets, Some(kept));
+}
+
+#[test]
 fn an_end_says_what_it_reads_once_the_other_does_and_not_for_every_row_it_takes() {
     let said_after = |key: Vec<u8>, value: Vec<u8>| {
         let chain = linked();

@@ -1,9 +1,7 @@
 //! A sealed direct room between two networks: what conversations tells of the group this network
 //! orders goes to the other in crosspond/messaging, as its posts do, and what that network tells of
 //! its own group is handed to conversations, from the program filling the role there alone.
-use ::program::{
-    Error, ExecCtx, ProgramId, QueryCtx, code, invalid, kernel, unauthorized, unexpected_reply,
-};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, code, invalid, kernel, unexpected_reply};
 use abi::Refusal;
 use abi::open::Open;
 use conversations_contract::foreign::{home, is_a_person, issued};
@@ -11,7 +9,7 @@ use conversations_contract::{Block, News, NewsTold, SEALED, Undone};
 use crosspond_contract as role;
 use identity_contract::RequireAccount as _;
 use messaging_protocol::Op as Wire;
-use protocol::{Peer, Protocol as _};
+use protocol::Peer;
 
 use crate::delivery::{self, Sent};
 use crate::discussed::{CONVERSATIONS, ROOM, resource};
@@ -171,18 +169,7 @@ fn send(
     }
 }
 
-pub(crate) fn from_its_network(peer: &Peer) -> Result<(), Error> {
-    match peer.speaks_for_its_network {
-        true => Ok(()),
-        false => Err(unauthorized(format!(
-            "what a sealed direct room holds crosses only from the program filling {} there, not from one of its accounts",
-            Wire::ROLE
-        ))),
-    }
-}
-
 pub(crate) fn hear(ctx: &ExecCtx, peer: &Peer, room: &str, news: News) -> Result<(), Error> {
-    from_its_network(peer)?;
     let Some((ours, link, _)) = foreign_dm_peers(room) else {
         return Err(invalid(format!(
             "#{room} is no direct room: two networks seal only a direct room together"

@@ -254,7 +254,7 @@ pub(crate) fn relay(
             let thread = thread_of(thread)?;
             let blocks = noticed(ctx, notice, text)?;
             rules::id("message_id", &message_id)?;
-            crate::opened::opened(ctx, &root_key)?;
+            crate::opened::may_post(ctx, &root_key, author)?;
             let thread = rooted(ctx, &root_key, thread)?;
             place(ctx, author, root_key, message_id, blocks, thread, false)?;
             Ok(())

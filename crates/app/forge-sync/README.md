@@ -36,6 +36,8 @@ stopped for a newer one or by the mirror's end.
 
 ## A pack, on the forge being mirrored
 
+Every message between two forges is taken only from the forge-sync of the network that sends it, never from an account there by itself. A link whose port is open may copy any repository here, as everyone on this network may.
+
 `Repo` answers a repository's hash and head, and `Refs` answers forge's `RefsAfter` a page at a time, its `after` and `next` being ref names.
 
 `Pack` names a repository forge holds, at most 64 wants and 64 haves. It is refused while forge-sync is placed on no node, since nothing would build it. Each link has one live pack per repository. A new ask takes the last one's place, whose asker is told `Unpackable`. So a linked network cannot grow this forge's state or its halo's work by asking more, and every ask it was answered `Packing` gets an end.

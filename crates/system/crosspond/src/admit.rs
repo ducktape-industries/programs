@@ -90,6 +90,14 @@ pub(crate) fn named(mut relays: Vec<Relay>) -> Result<Vec<Relay>, Error> {
     Ok(relays)
 }
 
+/// This network's halos dial every halo another network proves, so of a longer list they keep the
+/// first page.
+pub(crate) fn dialed(halos: Vec<Relay>) -> Result<Vec<Relay>, Error> {
+    let mut halos = named(halos)?;
+    halos.truncate(crate::MAX_PAGE as usize);
+    Ok(halos)
+}
+
 pub(crate) fn paired_already(pairing: &Pairing) -> Error {
     let (network, peer, _) = pairing;
     already_exists(format!(
@@ -168,7 +176,7 @@ pub(crate) fn admitted(
     };
     light::opened(&header.root, peer, &expected, &opened)?;
     light::named_halos(&header.root, &halos, &halos_proof)?;
-    let relays = named(halos)?;
+    let relays = dialed(halos)?;
     row.trusted = trusted;
     row.header = Some(header);
     let pairing = (row.network, peer, pinned(ctx, &row.trusted.validators));

@@ -693,14 +693,36 @@ fn a_letter_names_what_it_wants_and_reads_back_whole() {
     }
 }
 
+struct Pairs;
+
+const PAIRING: [u8; 32] = [6; 32];
+
+impl program::Program for Pairs {
+    const NAME: &'static str = "pairs";
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &program::QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl program::Awaiting for Pairs {
+    async fn execute(ctx: program::Ctx, (): ()) -> Result<(), Error> {
+        crate::served::pairings(&ctx, 7, &PAIRING, [1; 32], FAR).await
+    }
+}
+
 fn locked_first<P: program::Awaiting>(
     name: &str,
+    held: &[u8],
     lock: abi::role::halo::Lock,
 ) -> (program::MockHost, program::awaiting::Step) {
     let host = program::MockHost::placed();
     let exec = host.exec(program::MockHost::env(name));
     let program::awaiting::Step::Parked(parked) = program::awaiting::start::<P>(exec, &[]) else {
-        panic!("a stream from a linked network takes its link's lock before it reads a byte");
+        panic!("a stream takes its lock before it reads a byte");
     };
     let calls = host.take_calls();
     assert_eq!(calls.len(), 1);
@@ -709,7 +731,7 @@ fn locked_first<P: program::Awaiting>(
     assert_eq!(
         asked,
         abi::role::halo::LockAsk::Take {
-            name: b"served/5".to_vec()
+            name: held.to_vec()
         }
     );
     let env = program::MockHost::env(name);
@@ -733,13 +755,20 @@ fn finishes(host: &program::MockHost, step: program::awaiting::Step, name: &str)
 
 #[test]
 fn an_older_relays_second_stream_is_finished_unread_while_the_first_holds_the_link() {
-    let (host, step) = locked_first::<Serves>("serves", abi::role::halo::Lock::Busy);
+    let (host, step) = locked_first::<Serves>("serves", b"served/5", abi::role::halo::Lock::Busy);
     finishes(&host, step, "serves");
 }
 
 #[test]
+fn whoever_asks_to_pair_holds_up_only_its_own_next_stream() {
+    let its_own = [b"pairing/".as_slice(), &PAIRING].concat();
+    let (host, step) = locked_first::<Pairs>("pairs", &its_own, abi::role::halo::Lock::Busy);
+    finishes(&host, step, "pairs");
+}
+
+#[test]
 fn an_older_relays_stream_that_ends_unasked_gives_its_link_back_and_is_finished() {
-    let (host, step) = locked_first::<Serves>("serves", abi::role::halo::Lock::Taken);
+    let (host, step) = locked_first::<Serves>("serves", b"served/5", abi::role::halo::Lock::Taken);
     let program::awaiting::Step::Parked(parked) = step else {
         panic!("a stream that holds its link reads its first ask");
     };

@@ -269,7 +269,7 @@ impl Described for Ops {
             ),
             op(
                 "Halos",
-                "Name the halos that may speak for this network on its links, each by its node key and the halo address it is reached at (empty for one reached only by a punch). A named halo speaks while halo's placements say it runs crosspond, and stops when it does not; Hosts lists both facts. Running crosspond is not enough to be one: a halo that speaks can end this network's fetches and stop a link's letters. Linked networks learn the ones that speak and reach this network there. Sorted, once each by key. The validators' vote, or the holder it named.",
+                "Name the halos that may speak for this network on its links, each by its node key and the halo address it is reached at (empty for one reached only by a punch). A named halo speaks while halo's placements say it runs crosspond, and stops when it does not; Hosts lists both facts. Running crosspond is not enough to be one: a halo that speaks can end this network's fetches and stop a link's letters. Linked networks learn the ones that speak and reach this network there, at the first 64 by key where there are more. Sorted, once each by key. The validators' vote, or the holder it named.",
                 Op::Halos {
                     halos: vec![Relay {
                         key: vec![3; 32],

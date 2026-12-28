@@ -25,15 +25,13 @@ pub struct Envelope {
 }
 
 /// Who a delivery comes from: the link, their account on their network, the account identity
-/// issued them here, the version they wrote in, and whether crosspond answers that the program
-/// filling the protocol's role there sent it, which alone speaks for its network.
+/// issued them here, and the version they wrote in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Peer {
     pub link: LinkId,
     pub account: AccountNumber,
     pub here: AccountNumber,
     pub version: Version,
-    pub speaks_for_its_network: bool,
 }
 
 /// A protocol, by its wire op: the role the op crosses a link to, the answer to it, and each
@@ -46,6 +44,12 @@ pub trait Protocol: BorshSerialize + BorshDeserialize + BorshSchema {
     type Answer: BorshSerialize + BorshDeserialize + BorshSchema;
 
     fn records() -> &'static [&'static [u8]];
+
+    /// Whether any account of the other network may say this op by itself, as a post is its author's.
+    /// Every other op is that network's own word, taken only from the program filling the role there.
+    fn is_an_accounts_word(&self) -> bool {
+        false
+    }
 }
 
 /// A protocol crate's `take` for one program that implements it.
@@ -221,11 +225,7 @@ pub fn unheard(envelope: &Envelope, spoken: &[(&str, &[Version])]) -> Error {
     )
 }
 
-fn peer_of<P: Protocol>(
-    ctx: &ExecCtx,
-    here: AccountNumber,
-    version: Version,
-) -> Result<Peer, Error> {
+fn peer_of(ctx: &ExecCtx, here: AccountNumber, version: Version) -> Result<Peer, Error> {
     use identity_contract::{Kind, Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     match ctx.query::<Query, Reply>(&identity, &Query::Profile { number: here })? {
@@ -235,7 +235,6 @@ fn peer_of<P: Protocol>(
                 account,
                 here,
                 version,
-                speaks_for_its_network: crosspond_contract::delegated(ctx, P::ROLE)?.is_some(),
             }),
             _ => Err(unauthorized(format!(
                 "account {here} is no account of another network"
@@ -244,6 +243,20 @@ fn peer_of<P: Protocol>(
         Reply::Profile(None) => Err(not_found(format!("no account {here}"))),
         other => Err(unexpected_reply(&identity, "Profile", &other)),
     }
+}
+
+/// Refuses an op its sender may not say. Who sent it is crosspond's answer, from the packet it proved,
+/// never what the bytes claim.
+fn said_by_whom_it_is_for<P: Protocol>(ctx: &ExecCtx, peer: &Peer, op: &P) -> Result<(), Error> {
+    if op.is_an_accounts_word() || crosspond_contract::delegated(ctx, P::ROLE)?.is_some() {
+        return Ok(());
+    }
+    Err(unauthorized(format!(
+        "link {} says this only through the program filling {} there, not by a plain Send from its account {}",
+        peer.link,
+        P::ROLE,
+        peer.account
+    )))
 }
 
 pub fn take<P: Protocol>(
@@ -255,7 +268,8 @@ pub fn take<P: Protocol>(
     let record = written_in::<P>(&envelope.version)?;
     fits(record, OP, &envelope.op)?;
     let op: P = abi::decode(&envelope.op).map_err(program::kernel::error_from)?;
-    let peer = peer_of::<P>(ctx, here, envelope.version)?;
+    let peer = peer_of(ctx, here, envelope.version)?;
+    said_by_whom_it_is_for(ctx, &peer, &op)?;
     let answered = abi::encode(&run(ctx, &peer, op)?);
     fits(record, ANSWER, &answered)?;
     ctx.set_return_data(answered);

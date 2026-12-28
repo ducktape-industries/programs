@@ -495,7 +495,7 @@ pub fn relays_news(
 ) -> Result<bool, Error> {
     let kept = crate::state::RELAYED.row_of(ctx, program, &link)?;
     let newer = kept.is_none_or(|kept| kept < height);
-    Ok(newer && relays_of(ctx, program, link)? != crate::admit::named(halos.to_vec())?)
+    Ok(newer && relays_of(ctx, program, link)? != crate::admit::dialed(halos.to_vec())?)
 }
 
 pub fn moved(
@@ -523,7 +523,7 @@ pub fn moved(
     light::held(&root, &halos.key, &halos.value, &halos.proof, Place::Halos)?;
     let halos: Vec<Relay> = abi::open::read(&halos.value).unwrap_or_default();
     match relays_news(ctx, program, link, *height, &halos)? {
-        true => crate::admit::named(halos),
+        true => crate::admit::dialed(halos),
         false => relays_of(ctx, program, link),
     }
 }

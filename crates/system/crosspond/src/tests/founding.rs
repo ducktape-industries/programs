@@ -5,7 +5,7 @@ use commonware_cryptography::Digestible as _;
 use super::*;
 use crate::queries::{genesis, offered};
 use crate::rules::{closing::close, open_offered, take_genesis};
-use crate::state::{BEGINNING, GENESIS, HOME, LINKS, OPENED, PORTS, RELAYS};
+use crate::state::{BEGINNING, DOOR, GENESIS, HOME, LINKS, OPENED, PORTS, RELAYS};
 
 const FOUNDED: u64 = 1_700_000_000_000;
 
@@ -267,6 +267,13 @@ fn held_at(height: u64) -> Env {
         sender: Some(::program::Principal::Account(ALICE)),
         ..env_at(height)
     }
+}
+
+#[test]
+fn a_founded_network_lets_no_other_link_with_it_by_itself() {
+    let host = newborn();
+    Crosspond::init(&host.exec(env_at(0)), &[]).unwrap();
+    assert_eq!(DOOR.get(&host.query(env_at(0))).unwrap(), None);
 }
 
 #[test]

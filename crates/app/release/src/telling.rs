@@ -10,8 +10,7 @@ use release_protocol::{Answer, Bundled, Released};
 use scheduler_contract::{again_next_block, run_apart};
 
 use crate::rules::{
-    PAGE, blob_ids, channel_name, crosspond, from_crosspond, from_their_release, open, own_account,
-    told_as,
+    PAGE, blob_ids, channel_name, crosspond, from_crosspond, open, own_account, told_as,
 };
 use crate::state::{
     ANSWERS, BUNDLES, CARRIES, CAUGHT_UP_TO, IDLE_FOLLOWERS, PUBLISHED, Place, SUBSCRIBERS,
@@ -69,7 +68,6 @@ pub(crate) fn every_follower_has_its_place(ctx: &QueryCtx) -> Result<(), Error> 
 }
 
 pub(crate) fn followed(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error> {
-    from_their_release(peer, "follows a channel here")?;
     channel_name(&channel)?;
     let follower = (channel, peer.link);
     SUBSCRIBERS.insert(ctx, &follower);
@@ -82,7 +80,6 @@ pub(crate) fn followed(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<()
 }
 
 pub(crate) fn unfollowed(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error> {
-    from_their_release(peer, "stops following a channel here")?;
     let follower = (channel, peer.link);
     let page_under_way = TOLD_TO
         .get(ctx, &follower)?

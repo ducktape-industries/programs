@@ -12,8 +12,8 @@ use store::{PageRequest, PageResponse};
 
 use crate::composing::{Composed, composed};
 use crate::rules::{
-    PAGE, arrival, ask_what_it_replaces, came_from, code_under, from_their_release, is_the_votes,
-    move_to, origin_of, puts_code_alone, standing_of, where_a_set_lands,
+    PAGE, arrival, ask_what_it_replaces, came_from, code_under, is_the_votes, move_to, origin_of,
+    puts_code_alone, standing_of, where_a_set_lands,
 };
 use crate::state::{COMING, FOLLOWS, PENDING, Pending, SAID_OF};
 use crate::{Arrival, Coming, Op, State};
@@ -80,7 +80,6 @@ fn count(numbers: &mut BTreeSet<u64>, n: u64, is_one: bool) {
 }
 
 pub(crate) fn bundled(ctx: &ExecCtx, peer: &Peer, bundled: Bundled) -> Result<(), Error> {
-    from_their_release(peer, "says what goes together here")?;
     let key = (peer.link, bundled.channel);
     if !FOLLOWS.has(ctx, &key) {
         let (link, channel) = key;

@@ -1197,13 +1197,16 @@ another op's `owed`, only ends it, after which each conversation that made one c
 and is asked for what it still owes; one whose own turn gave up stays as it is until `Retry` or new
 input. A wake
 continues the agent's one current thread,
-whoever wrote it (a user of a linked network too, named `name@link (account N)`) and wherever
+whoever wrote it (a user of a linked network too, named `harbor/mina (account N)`) and wherever
 (any channel, direct message or chat thread; the input names its author and its place and
 gives the message's text from its blocks, each link as Markdown `[text](url)`, as the chat read
 tools, search snippets and a repass brief give it too, and the model answers each where it came
 from), when identity says the agent hears its
 author (`identity_contract::Query::Hears`: its manager always, anyone else as its `Answers`
-allows, a user of a linked network included, being an account identity issued them).
+allows, a user of a linked network included, being an account identity issued them). What such a guest
+gets of an agent is the agent's judgement: the manual tells it to talk and to write down what is reported,
+and to leave anything more until an account of this network that may do it itself asks for it. No program holds an agent to that, since its ops go as its own account whoever it heard, so an
+agent whose rights nobody outside may come near is kept from hearing them (identity's `NarrowTo`).
 A notice whose `link` names a message the agent may read gives that message's text after its
 own, with its author and place, so an agent told of a post hears what it says.
 A direct message from an author it doesn't hear reaches none of the agent's conversations:

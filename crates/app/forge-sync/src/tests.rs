@@ -4,7 +4,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use ::program::{
-    AccountNumber, Env, Error, MessageId, MockHost, Outcome, Principal, Program, code, not_found,
+    AccountNumber, Cause, Env, Error, MessageId, MockHost, Outcome, Principal, Program, code,
+    not_found,
 };
 use abi::Roles;
 use abi::role::halo::Placement;
@@ -13,7 +14,7 @@ use forge_contract::{Bounds, Received, RefDecided, Repo, Settings};
 use forge_sync_protocol::{Answer, Code, PAGE, Ref};
 use identity_contract::mock::HostIdentity;
 use identity_contract::{Kind, Profile};
-use protocol::{Envelope, Peer, Protocol, Version};
+use protocol::{Delivered, Envelope, Peer, Protocol, Version};
 
 use crate::{BlobId, ForgeSync, HashKind, Mirror, Op, PROGRAM, Pack, Query, Reply, Syncing};
 
@@ -21,6 +22,7 @@ const HOLDER: AccountNumber = 21;
 const STRANGER: AccountNumber = 99;
 const OWN: AccountNumber = 900;
 const HERE: AccountNumber = abi::FOREIGN | 4;
+const THEIRS: AccountNumber = 40;
 const LINK: u64 = 3;
 const OTHER_LINK: u64 = 4;
 const LOCAL: &str = "upstream-programs";
@@ -35,6 +37,8 @@ const OTHER_NODE: [u8; 32] = [6; 32];
 const FIRST: BlobId = BlobId::Sha256([7; 32]);
 const SECOND: BlobId = BlobId::Sha256([8; 32]);
 const LEN: u64 = 5;
+const BY_ITS_ROLE: u64 = 6;
+const BY_AN_ACCOUNT: u64 = 7;
 const BOUNDS: Bounds = Bounds {
     max_objects: 100,
     max_delta_depth: 8,
@@ -186,6 +190,9 @@ fn forge_role(world: &World, env: &Env, request: &[u8]) -> Result<Vec<u8>, Error
 fn crosspond_role(world: &World, request: &[u8]) -> Result<Vec<u8>, Error> {
     use crosspond_contract::{Link, Query, Reply};
     let reply = match decoded::<Query>(request)? {
+        Query::Delegated { message, .. } => {
+            Reply::Delegated((message == BY_ITS_ROLE).then_some(LINK))
+        }
         Query::Heard { .. } => Reply::Spoken(Some(world.spoken.clone())),
         Query::Link { .. } => Reply::Link(Some(Link {
             network: [9; 32],
@@ -263,11 +270,21 @@ fn host() -> (MockHost, Shared) {
         spoken: forge_sync_protocol::Op::VERSIONS.to_vec(),
     }));
     let host = MockHost::default();
-    host.identity(vec![Profile {
-        number: OWN,
-        name: "forge-sync".to_owned(),
-        kind: Kind::System(PROGRAM.into()),
-    }]);
+    host.identity(vec![
+        Profile {
+            number: OWN,
+            name: "forge-sync".to_owned(),
+            kind: Kind::System(PROGRAM.into()),
+        },
+        Profile {
+            number: HERE,
+            name: "sealpond/forge-sync".to_owned(),
+            kind: Kind::Foreign {
+                link: LINK,
+                account: THEIRS,
+            },
+        },
+    ]);
     {
         let mut mock = host.borrow_mut();
         mock.siblings
@@ -315,11 +332,34 @@ fn applied(host: &MockHost, target: &str, seq: u64, output: Vec<u8>) {
 fn peer() -> Peer {
     Peer {
         link: LINK,
-        account: 40,
+        account: THEIRS,
         here: HERE,
         version: *forge_sync_protocol::Op::VERSIONS.last().unwrap(),
-        speaks_for_its_network: false,
     }
+}
+
+fn comes_over_the_link(
+    host: &MockHost,
+    message: u64,
+    op: &forge_sync_protocol::Op,
+) -> Result<(), Error> {
+    let envelope = Envelope {
+        version: peer().version,
+        op: abi::encode(op),
+    };
+    let delivered_op = Delivered {
+        via: Some(forge_sync_protocol::Op::ROLE.to_owned()),
+        op: abi::encode(&envelope),
+    };
+    let env = Env {
+        cause: Cause::Message(MessageId {
+            program: CROSSPOND.into(),
+            seq: message,
+        }),
+        ..delivered()
+    };
+    let entry = ForgeSync::CROSSPOND.unwrap();
+    host.attempt(|| (entry.run)(&host.exec(env), HERE, &abi::encode(&delivered_op)))
 }
 
 struct Sent {
@@ -1468,6 +1508,57 @@ fn an_asker_heard_in_no_version_is_told_its_pack_as_the_version_it_wrote_in_has_
         let as_one = matches!(pack, forge_sync_protocol::Op::Packed { ask: 5, .. });
         assert_eq!(as_one, whole, "{pack:?}");
     }
+}
+
+#[test]
+fn only_the_other_networks_forge_sync_asks_for_a_pack_and_says_what_became_of_one() {
+    use forge_sync_protocol::Op as Wire;
+    let (host, _) = host();
+    packing(&host);
+    let syncing = mirror(&host);
+    let theirs = ask_pack(&host, REPO, 5).unwrap();
+    let theirs = (theirs, pack_row(&host, theirs));
+    sent(&host);
+    let pack = |ask| Wire::Pack {
+        repo: REPO.into(),
+        wants: vec![oid('a')],
+        haves: Vec::new(),
+        ask,
+    };
+    let said = [
+        Wire::Repo { repo: REPO.into() },
+        Wire::Refs {
+            repo: REPO.into(),
+            after: None,
+            limit: 1,
+        },
+        pack(6),
+        Wire::Packed {
+            ask: 3,
+            pack: code_of(FIRST),
+        },
+        Wire::Parts {
+            ask: 3,
+            parts: vec![code_of(FIRST)],
+        },
+        Wire::Unpackable {
+            ask: 3,
+            why: "gone".into(),
+        },
+        Wire::LetGo {
+            repo: REPO.into(),
+            ask: 5,
+        },
+    ];
+    for op in &said {
+        let refused = comes_over_the_link(&host, BY_AN_ACCOUNT, op).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED, "{op:?}");
+    }
+    assert_eq!(mirror(&host).state, syncing.state);
+    assert_eq!(pack_row(&host, theirs.0), theirs.1);
+    let parts = &said[4];
+    comes_over_the_link(&host, BY_ITS_ROLE, parts).unwrap();
+    assert_ne!(mirror(&host).state, syncing.state);
 }
 
 #[test]

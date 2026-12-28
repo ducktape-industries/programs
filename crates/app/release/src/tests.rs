@@ -678,14 +678,6 @@ fn peer(account: AccountNumber) -> Peer {
         account,
         here: HERE,
         version: version(),
-        speaks_for_its_network: true,
-    }
-}
-
-fn plain(account: AccountNumber) -> Peer {
-    Peer {
-        speaks_for_its_network: false,
-        ..peer(account)
     }
 }
 
@@ -979,21 +971,16 @@ fn a_release_carries_the_length_its_code_is_held_at_whatever_its_op_says() {
 }
 
 #[test]
-fn only_the_other_networks_release_follows_or_unfollows_here() {
+fn a_network_follows_here_until_it_unfollows() {
     let host = host();
-    let plain_follow = followed(&host, &plain(THEIRS)).unwrap_err();
-    assert_eq!(plain_follow.code, code::UNAUTHORIZED);
-    assert!(subscribers(&host).is_empty());
     followed(&host, &peer(THEIRS)).unwrap();
-    let plain_unfollow = unfollowed(&host, &plain(STRANGER)).unwrap_err();
-    assert_eq!(plain_unfollow.code, code::UNAUTHORIZED);
     assert_eq!(subscribers(&host), [LINK]);
     unfollowed(&host, &peer(THEIRS)).unwrap();
     assert!(subscribers(&host).is_empty());
 }
 
 #[test]
-fn a_release_is_taken_only_through_the_other_networks_release() {
+fn a_release_is_taken_only_of_a_channel_followed_here() {
     let host = host();
     let unfollowed = arrive(
         &host,
@@ -1012,12 +999,6 @@ fn a_release_is_taken_only_through_the_other_networks_release() {
         Reply::Follows(page) => assert_eq!(page.items[0].state, Following::Following),
         other => panic!("{other:?}"),
     }
-    let plain_send = arrive(
-        &host,
-        &plain(THEIRS),
-        released(STABLE, chat(NEW, Params::Kept)),
-    );
-    assert_eq!(plain_send.unwrap_err().code, code::UNAUTHORIZED);
     let taken = arrive(
         &host,
         &peer(THEIRS),
@@ -2700,12 +2681,10 @@ fn publishes_on_both(host: &MockHost) -> Issues {
 }
 
 #[test]
-fn a_publisher_says_which_release_of_its_own_a_code_is_to_the_other_networks_release_alone() {
+fn a_publisher_says_which_release_of_its_own_a_code_is() {
     let host = host();
     let said = publishes_on_both(&host);
     assert_eq!(is_asked_of_published_and_live(&host, &peer(THEIRS)), said);
-    let refused = is_asked_of_published_and_live(&host, &plain(THEIRS)).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
 }
 
 #[test]

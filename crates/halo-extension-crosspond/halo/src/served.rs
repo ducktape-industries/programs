@@ -161,14 +161,14 @@ pub(crate) fn names(ctx: &Ctx, link: LinkId, from: &[u8]) -> Result<bool, Error>
     Ok(relays_of(ctx, link)?.iter().any(|relay| relay.key == from))
 }
 
-async fn pairings(
+pub(crate) async fn pairings(
     ctx: &Ctx,
     stream: StreamId,
     from: &[u8],
     network: NetworkId,
     peer: LinkId,
 ) -> Result<(), Error> {
-    let name = b"pairing".to_vec();
+    let name = [b"pairing/".as_slice(), from].concat();
     if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
         return hosted::finish(ctx, stream).await;
     }

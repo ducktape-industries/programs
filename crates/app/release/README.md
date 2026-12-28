@@ -113,10 +113,8 @@ nothing. It carries no signature.
 
 ## Following
 
-A plain `Send` from any account of another network reaches a protocol port too, so release takes
-`Follow`, `Unfollow`, `Origins` and a release only through `crosspond/release` on the other end: crosspond
-answers whether the program filling that role there sent a packet
-(`Peer::speaks_for_its_network`). `Follow { link, channel, auto, ring }` sends `Follow { channel }` from release's
+What another network's release says is taken only from the program filling `crosspond/release` there,
+never from an account of that network by itself, as for every protocol (`crates/sdk/protocol`). `Follow { link, channel, auto, ring }` sends `Follow { channel }` from release's
 own account, whatever is known of what that network speaks: one with no program in the role refuses
 it, and `Follows` says `Refused` with its reason. A release that arrives before the follow's answer
 is taken: the channel's row is kept from the moment it is asked. Nothing asks another network which channels it publishes, so the one everybody

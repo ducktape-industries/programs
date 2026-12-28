@@ -5,7 +5,7 @@ use crosspond::Crosspond;
 use crosspond_contract::{CertificateKind, Relay};
 use identity_contract::mock::Profiles as _;
 use programs::{Genesis, Holder, NOTICE, Programs};
-use protocol::Envelope;
+use protocol::{Delivered, Envelope};
 
 use super::*;
 use crate::{PageRequest, Wanted};
@@ -223,13 +223,67 @@ fn told(chain: &MockChain, n: u64, what: What) -> Result<Vec<u8>, Error> {
     says(chain, &release_protocol::Op::Released(released))
 }
 
-fn says(chain: &MockChain, op: &release_protocol::Op) -> Result<Vec<u8>, Error> {
-    let envelope = Envelope {
+fn written(op: &release_protocol::Op) -> Vec<u8> {
+    abi::encode(&Envelope {
         version: version(),
         op: abi::encode(op),
-    };
+    })
+}
+
+fn says(chain: &MockChain, op: &release_protocol::Op) -> Result<Vec<u8>, Error> {
     let role = release_protocol::Op::ROLE;
-    crosspond_rig::delegated::run(chain, OPENED, role, THEIR_RELEASE, abi::encode(&envelope))
+    crosspond_rig::delegated::run(chain, OPENED, role, THEIR_RELEASE, written(op))
+}
+
+fn an_account_says(chain: &MockChain, op: &release_protocol::Op) -> Result<Vec<u8>, Error> {
+    let claims = Delivered {
+        via: Some(release_protocol::Op::ROLE.to_owned()),
+        op: written(op),
+    };
+    chain.submit_acting(CROSSPOND, THEIR_RELEASE, PROGRAM, &claims)
+}
+
+#[test]
+fn nothing_of_the_protocol_is_taken_from_an_account_of_the_other_network() {
+    use release_protocol::{Bundled, Op as Wire};
+    let chain = founded();
+    let newer = code(&chain, 1);
+    let tells = Released {
+        n: 1,
+        ..released(
+            STABLE,
+            What::Program {
+                name: CHAT.into(),
+                code: newer.clone(),
+                params: Params::Kept,
+            },
+        )
+    };
+    let channel = || STABLE.to_owned();
+    let said = [
+        Wire::Follow { channel: channel() },
+        Wire::Unfollow { channel: channel() },
+        Wire::Released(tells.clone()),
+        Wire::Origins {
+            codes: vec![newer.blob],
+        },
+        Wire::Bundled(Bundled {
+            channel: channel(),
+            note: String::new(),
+        }),
+        Wire::ReleasedWithChecksum {
+            released: tells,
+            validators: vec![vec![1; 32]],
+            checksum: [0; 32],
+        },
+    ];
+    for op in said {
+        let refused = an_account_says(&chain, &op).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED, "{op:?}");
+    }
+    let taken = told_release(&chain, 1, &newer).unwrap();
+    let taken: Answer = abi::decode(&taken).unwrap();
+    assert_eq!(taken, Answer::Arrival(Taken::Announced));
 }
 
 fn stands(chain: &MockChain, n: u64) -> State {

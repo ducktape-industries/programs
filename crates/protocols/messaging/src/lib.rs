@@ -21,6 +21,17 @@ impl Protocol for Op {
     fn records() -> &'static [&'static [u8]] {
         RECORDS
     }
+
+    fn is_an_accounts_word(&self) -> bool {
+        match self {
+            Op::Post { .. }
+            | Op::Notify { .. }
+            | Op::Edit { .. }
+            | Op::Delete { .. }
+            | Op::React { .. } => true,
+            Op::Seats { .. } | Op::News { .. } | Op::Sealed { .. } => false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
