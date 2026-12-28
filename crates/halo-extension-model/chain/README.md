@@ -50,6 +50,14 @@ it and is told which login it is. Every step is an op or a query that an agent, 
 Models screen send alike. `Ways` (`WaysIn` in a reader's language) and `WaysHanded` list what each
 provider offers, with `plan` telling a login from a key.
 
+A node model runs on holds the account. On a network founded without an AI account that is none yet, so a
+computer's owner starts model there first; until then the refusal of `OpenSignIn` or `AddKey` says this op:
+
+```
+ducktape query halo '{"nodes_of": {"owner": 15, "after": null, "limit": null}}'
+ducktape op --land halo '{"place_on": {"node": "<node>", "program": "ducktape-industries/model"}}'
+```
+
 ### By a plan's sign-in
 
 1. `OpenSignIn { provider, account, node, helper }` answers the sign-in's number. `account` is `new`,

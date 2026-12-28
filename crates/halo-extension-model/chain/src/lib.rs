@@ -576,8 +576,9 @@ fn register(
 ) -> Result<Vec<Registration>, Error> {
     if halo_queue::placed_on(ctx, &node)?.is_none() {
         return Err(wrong_state(format!(
-            "model is not placed on node {}: an account is added to a node that runs it",
-            abi::hex(&node)
+            "model is not placed on node {}, and an account is added to a node that runs it: {}",
+            abi::hex(&node),
+            sign_ins::starting(ctx, &abi::hex(&node), false)
         )));
     }
     panels::register(ctx);

@@ -113,13 +113,29 @@ fn holds(provider: &str, placed: &Placement) -> bool {
     provider != handed::PROVIDER || placed.grants.contains(&Grant::Shell)
 }
 
+/// What a node still needs from its owner before model can hold an account there. Placing it where it
+/// already runs changes nothing.
+pub(super) fn starting(ctx: &QueryCtx, node: &str, shell: bool) -> String {
+    let program = &ctx.env().program;
+    let place = format!(
+        r#"places model there with halo's PlaceOn, {{"place_on":{{"node":"{node}","program":"{program}"}}}}"#
+    );
+    match shell {
+        true => format!(
+            r#"its owner allows the shell with halo's ChangeAllowed, {{"change_allowed":{{"node":"{node}","add":["shell"],"remove":[]}}}}, and {place}"#
+        ),
+        false => format!("its owner {place}"),
+    }
+}
+
 fn node_for(
     ctx: &QueryCtx,
     provider: &str,
     named: Option<Vec<u8>>,
     before: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, Error> {
-    let model = match provider == handed::PROVIDER {
+    let shell = provider == handed::PROVIDER;
+    let model = match shell {
         true => "model with the grant shell",
         false => "model",
     };
@@ -131,8 +147,9 @@ fn node_for(
         return match runs(&node)? {
             true => Ok(node),
             false => Err(wrong_state(format!(
-                "node {} does not run {model}: halo's SlotsOf lists the nodes model runs on",
-                abi::hex(&node)
+                "node {} does not run {model}. Name one that does, as halo's SlotsOf lists them, or {}",
+                abi::hex(&node),
+                starting(ctx, &abi::hex(&node), shell)
             ))),
         };
     }
@@ -156,7 +173,8 @@ fn node_for(
     }
     match nodes.as_slice() {
         [] => Err(wrong_state(format!(
-            "no node runs {model}, so none can hold this login"
+            "no node runs {model}, so none can hold this login yet. On a node, as halo's NodesOf lists a person's, {}",
+            starting(ctx, "<its key>", shell)
         ))),
         [node] => Ok(node.clone()),
         several => {

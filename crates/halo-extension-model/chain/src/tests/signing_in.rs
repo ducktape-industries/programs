@@ -286,7 +286,49 @@ fn a_node_left_out_is_the_only_one_that_can_hold_the_login_and_else_is_asked_for
         .submit(owner_signed(OWNER_KEY), PROGRAM, &needs_a_shell)
         .unwrap_err();
     assert_eq!(none.code, code::WRONG_STATE);
-    assert!(none.message.contains("shell"), "{none}");
+    assert!(none.message.contains(r#""add":["shell"]"#), "{none}");
+}
+
+#[test]
+fn where_model_runs_nowhere_an_account_is_refused_with_the_op_its_nodes_owner_starts_it_by() {
+    let chain = chain();
+    for node in [NODE, OTHER, RIVAL] {
+        unplaced(&chain, node);
+    }
+    let submitted = |op: &Op| chain.submit(owner_signed(OWNER_KEY), PROGRAM, op);
+    let place = |node: &str| {
+        format!(r#"halo's PlaceOn, {{"place_on":{{"node":"{node}","program":"{PROGRAM}"}}}}"#)
+    };
+    let sign_in = open_op(claude("Team"), None, None);
+    let nowhere = submitted(&sign_in).unwrap_err();
+    assert_eq!(nowhere.code, code::WRONG_STATE);
+    assert!(nowhere.message.contains(&place("<its key>")), "{nowhere}");
+    let here = submitted(&open_op(claude("Team"), Some(NODE), None)).unwrap_err();
+    let new = Joining::New {
+        way: "anthropic-key".into(),
+        label: "Team key".into(),
+    };
+    let key = key_op(new, NODE);
+    let sealed = submitted(&key).unwrap_err();
+    for refused in [here, sealed] {
+        assert_eq!(refused.code, code::WRONG_STATE);
+        assert!(
+            refused.message.contains(&place(&abi::hex(&NODE))),
+            "{refused}"
+        );
+    }
+
+    let started = halo::Op::PlaceOn {
+        node: NODE.to_vec(),
+        program: PROGRAM.into(),
+        folder: None,
+    };
+    chain
+        .submit(owner_signed(OWNER_KEY), halo::PROGRAM, &started)
+        .unwrap();
+    submitted(&key).unwrap();
+    submitted(&sign_in).unwrap();
+    assert_eq!(told(&chain, NODE).len(), 1);
 }
 
 #[test]
