@@ -53,12 +53,13 @@ once a block writes what it read, so what holds now needs the chain's tip as wel
 - Forge's `main` is this repository's one branch of record, and `.forge/workflows` says what holds it
   (docs/development.md § Building). A change opened or given a new head runs `lint.toml` (rustfmt,
   clippy, the lock files of `examples` and `fuzz`, the licenses and names every crate states), so its
-  author sees a red before anyone reviews it. Forge's merge line runs it again on the change's squash,
-  with `gates.toml` (every crate's tests), each a required status, before it lands. That squash is the
-  commit `main` then holds, so a commit of `main` has passed them. What it has not passed yet is the wasm
-  build: a push to `main` runs `reproducible.toml` (every program and view built and packed as the founding
-  does, with the fast profile), `guide.toml` and `vendored.toml`, one run of each at a time, which goes on to
-  its end even when a newer push lands. Release bytes are built once where they ship, by a deploy's
+  author sees a red before anyone reviews it. Forge's merge line runs `gates.toml` (every crate's tests) on
+  the change's squash, and `lint.toml` only where the change's head did not pass it: what passed there stands
+  for the squash. Both are required statuses. That squash is the commit `main` then holds, so a commit of
+  `main` has passed the tests. What it has not passed yet is a lint that only the merge breaks and the wasm
+  build: a push to `main` runs `lint.toml`, `reproducible.toml` (every program and view built and packed as
+  the founding does, with the fast profile), `guide.toml` and `vendored.toml`, one run of each at a time, which
+  goes on to its end even when a newer push lands. Release bytes are built once where they ship, by a deploy's
   `make wasm-program`, which builds the programs it names and no other, and by each release's pack.
   Every job that builds runs cargo as `target-used cargo` and ends with `target-used sweep`, so its cache
   line keeps only the units its build used. Other checks run as compute runs, by whoever lands a change.

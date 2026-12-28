@@ -252,7 +252,7 @@ rots unrun:
 
 | Workflow | When | What |
 |---|---|---|
-| `lint` | each head of a change, and the merge line | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), every word of a crate that speaks two languages in both (`tools/check-tongues.py`), the tests' runner (`tools/beside-test.py`), what tells whether a crate is made of the same in two checkouts (`tools/made-of-test.py`), no test that names a hosted network's node, the `Cargo.lock` of `examples` and `fuzz` up to date, clippy over every crate, as its tests build it and as it ships, and view-wire's golden samples, so a variant appended with none is red here |
+| `lint` | each head of a change, a push to main, and the merge line where a change's head did not pass it | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), every word of a crate that speaks two languages in both (`tools/check-tongues.py`), the tests' runner (`tools/beside-test.py`), what tells whether a crate is made of the same in two checkouts (`tools/made-of-test.py`), no test that names a hosted network's node, the `Cargo.lock` of `examples` and `fuzz` up to date, clippy over every crate, as its tests build it and as it ships, and, where a change touches what view-wire is made of, its golden samples, so a variant appended with none is red here |
 | `gates` | the merge line, once on each change's squash | every crate's tests, each test program as soon as it is built, eight at once, until one fails (`tools/beside.py`), every program's interface as committed and view-wire's samples as main's wrote them among them |
 | `vendored` | a push to main, one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
 | `reproducible` | a push to main, one run at a time, then the newest that waited | every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`), then every artifact built a second time to the same bytes (`make wasm-reproducible`) |
@@ -264,7 +264,8 @@ change and main merge and a branch opened earlier lacks a new script. It is no j
 twenty minutes. One that builds what another job builds already is a step of that job. A new job's `runs-on` is `["check"]`: all it leaves is pass or fail, so every
 build computer takes it, one with faulty memory included. A job a push to main starts, as those of `vendored`,
 `reproducible` and `guide`, asks for `["after-landing"]` in its place: no merge waits for it, while every change in line
-waits for the `merge` machines below, so it goes to the others. A job whose output ships or is committed asks for
+waits for the `merge` machines below, so it goes to the others. `lint` keeps `["check"]` on a push too: it is
+the job a change's heads run, and the build that run keeps is the one the next heads start from. A job whose output ships or is committed asks for
 `["pods"]` instead, and that computer never takes it. A job the merge line runs for minutes asks for
 `["merge"]` in place of `check`, as those of `gates` do: every change behind a landing waits for its
 slowest job, and compute hands a run to the machine with the most places free, however fast that machine is. So a
