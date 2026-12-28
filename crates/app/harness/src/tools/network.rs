@@ -3,15 +3,14 @@
 //! apply, which the nodes alone know.
 use ::program::{AccountNumber, Error, ExecCtx, HashKind, Principal, QueryCtx, code, invalid};
 use egress_contract::{self as egress, http};
-use identity_contract::{self as role, Category, Kind, Profile, Standing};
+use identity_contract::{self as role, Category, Kind, Profile, Standing, name_and_number};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use store::PageRequest;
 
 use super::service::whole;
-use super::{
-    LISTED, Names, Run, Seat, Tool, cursor_schema, next, object, page, principal, unexpected,
-};
+use super::{LISTED, Run, Seat, Tool, cursor_schema, next, object, page, principal, unexpected};
 use crate::PART;
 
 const NODE: &str = "node";
@@ -19,17 +18,9 @@ const ACTIVITY: &str = "/activity";
 const REFUSAL: u8 = 5;
 const REFUSED: u8 = 3;
 
-fn managers<'k>(ctx: &QueryCtx, kinds: impl Iterator<Item = &'k Kind>) -> Names {
-    let managers: Vec<Principal> = kinds
-        .filter_map(|kind| match kind {
-            Kind::Program { manager, .. } => Some(Principal::Account(*manager)),
-            Kind::User | Kind::System(_) | Kind::Foreign { .. } => None,
-        })
-        .collect();
-    Names::of(ctx, &managers)
-}
+type Called = BTreeMap<AccountNumber, String>;
 
-fn kind(ctx: &QueryCtx, names: &Names, kind: &Kind) -> Value {
+fn kind(called: &Called, kind: &Kind) -> Value {
     match kind {
         Kind::User => json!("user"),
         Kind::Program {
@@ -53,7 +44,8 @@ fn kind(ctx: &QueryCtx, names: &Names, kind: &Kind) -> Value {
                 Some(script) => format!(", its script calls program {}", script.calls),
                 None => String::new(),
             };
-            let manager = names.words(ctx, &Principal::Account(*manager));
+            let named = called.get(manager).map_or("", String::as_str);
+            let manager = name_and_number(named, *manager);
             json!(format!(
                 "program account, {what} managed by {manager}, {standing}{run}"
             ))
@@ -73,22 +65,20 @@ fn is_the_agent(agent: AccountNumber, number: AccountNumber, said: &Value) -> Va
     }
 }
 
-fn accounts<'k>(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    found: impl Iterator<Item = (AccountNumber, &'k str, &'k Kind)> + Clone,
-) -> Vec<Value> {
-    let names = managers(ctx, found.clone().map(|(_, _, kind)| kind));
-    found
-        .map(|(number, name, of)| {
-            let kind = is_the_agent(agent, number, &kind(ctx, &names, of));
-            json!({ "number": number, "name": name, "kind": kind })
-        })
-        .collect()
-}
-
-fn read(profile: &Profile) -> (AccountNumber, &str, &Kind) {
-    (profile.number, &profile.name, &profile.kind)
+fn accounts(ctx: &QueryCtx, agent: AccountNumber, found: &[Profile]) -> Result<Vec<Value>, Error> {
+    let managers = found.iter().filter_map(|profile| match profile.kind {
+        Kind::Program { manager, .. } => Some(manager),
+        Kind::User | Kind::System(_) | Kind::Foreign { .. } => None,
+    });
+    let named = found.iter().map(|profile| profile.number).chain(managers);
+    let called = crate::agents::names_of(ctx, named.collect())?;
+    let said = |profile: &Profile| {
+        let kind = kind(&called, &profile.kind);
+        let name = called.get(&profile.number);
+        let kind = is_the_agent(agent, profile.number, &kind);
+        json!({ "number": profile.number, "name": name, "kind": kind })
+    };
+    Ok(found.iter().map(said).collect())
 }
 
 fn ask(ctx: &ExecCtx, agent: AccountNumber, query: role::Query) -> Result<role::Reply, Error> {
@@ -143,7 +133,7 @@ impl Tool for Accounts {
         };
         match ask(ctx, seat.agent, asked)? {
             role::Reply::Profiles { profiles, next } => Ok(Run::Done(json!({
-                "accounts": accounts(ctx, seat.agent, profiles.iter().map(read)),
+                "accounts": accounts(ctx, seat.agent, &profiles)?,
                 "next": next.map(|number| number.to_string()),
             }))),
             other => Err(unexpected("identity", "Profiles", &other)),
@@ -170,12 +160,14 @@ fn named(
         other => return Err(unexpected("identity", "Named", &other)),
     };
     let faces = found.items.iter().filter_map(|face| face.read());
-    let faces: Vec<_> = faces.collect();
-    let found_here = faces
-        .iter()
-        .map(|face| (face.number, face.name.as_str(), &face.kind));
+    let profiles = faces.map(|face| Profile {
+        number: face.number,
+        name: face.name,
+        kind: face.kind,
+    });
+    let profiles: Vec<Profile> = profiles.collect();
     Ok(Run::Done(json!({
-        "accounts": accounts(ctx, agent, found_here),
+        "accounts": accounts(ctx, agent, &profiles)?,
         "next": next(&found.next),
     })))
 }
@@ -206,9 +198,10 @@ impl Tool for Account {
                 number: args.number,
             },
         )? {
-            role::Reply::Profile(found) => Ok(Run::Done(
-                json!({ "account": accounts(ctx, seat.agent, found.iter().map(read)).pop() }),
-            )),
+            role::Reply::Profile(found) => {
+                let account = accounts(ctx, seat.agent, found.as_slice())?.pop();
+                Ok(Run::Done(json!({ "account": account })))
+            }
             other => Err(unexpected("identity", "Profile", &other)),
         }
     }

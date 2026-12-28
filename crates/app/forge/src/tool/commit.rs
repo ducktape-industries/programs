@@ -17,7 +17,7 @@ use gitcore::merge::{Base, Clash, Conflict};
 use gitcore::walk::merge_bases;
 use gitcore::wire::pktline::{self, Pkt};
 use gitcore::{Hash, Kind, Link, Mode, Object, Oid, Signature, Tree, TreeEntry, pack};
-use identity_contract::AccountNumber;
+use identity_contract::{AccountNumber, CallsAccount as _};
 use serde_json::{Value, json};
 
 use super::{ask, commit_of, every, named, revision};
@@ -247,15 +247,7 @@ fn rebuilt(
 }
 
 fn signature(ctx: &ExecCtx, account: AccountNumber) -> Result<Signature, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let profile = match ctx.query::<Query, Reply>(identity, &Query::Profile { number: account })? {
-        Reply::Profile(profile) => profile,
-        other => return Err(unexpected_reply(identity, "Profile", &other)),
-    };
-    let name: String = profile
-        .map(|profile| profile.name)
-        .unwrap_or_default()
+    let name: String = (ctx.called(account)?)
         .chars()
         .filter(|c| !matches!(c, '<' | '>') && !c.is_control())
         .collect();

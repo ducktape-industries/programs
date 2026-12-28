@@ -9,11 +9,11 @@ use ::program::{
 };
 use abi::Refusal;
 use crosspond_contract as role;
-use identity_contract::FOREIGN;
+use identity_contract::{CallsAccount as _, FOREIGN};
 use messaging_protocol::{Chunk, Edit, File, Named, Notified, Op as Wire, Post, Sealed, Seats};
 use protocol::Protocol as _;
 
-use conversations_contract::foreign::{foreign_profile, issued};
+use conversations_contract::foreign::issued;
 use conversations_contract::message::{Attachment, every_block};
 use conversations_contract::{Block, Carried, Mark, News, Notice, Span, Writing, Written};
 pub use conversations_contract::{foreign_of, is_foreign};
@@ -164,7 +164,7 @@ pub(crate) fn direct_peer(
     account: AccountNumber,
     counterpart: AccountNumber,
 ) -> Result<Direct, Error> {
-    let Some((link, theirs, name)) = foreign_profile(ctx, counterpart)? else {
+    let Some((link, theirs)) = foreign_of(ctx, counterpart)? else {
         return Err(invalid(format!(
             "account {counterpart} is no account of another network: open a direct room with it by CreateDmChannel"
         )));
@@ -183,7 +183,7 @@ pub(crate) fn direct_peer(
             link,
             channel_id: crate::foreign_dm_channel_id(theirs, account, peer_link),
         },
-        name: format!("{}/{name}", row.name),
+        name: ctx.called(counterpart)?,
     })
 }
 

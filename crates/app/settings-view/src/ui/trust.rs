@@ -1,6 +1,7 @@
 //! The Account pane's sections under the keys, as both designs draw them: running the network,
 //! whom the reader blocks, and deleting the account, with the dialog that asks for its name.
 use trust_view::Dialog;
+use view::accounts::Principal;
 use view::design::{Kind, Ladder, space};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -133,8 +134,9 @@ fn blocked(
         ladder,
         theme,
     )];
-    section.extend(blocked.rows().iter().flat_map(|(account, card)| {
+    section.extend(blocked.rows().iter().flat_map(|(account, _)| {
         let account = *account;
+        let name = view.accounts.names().spoken(&Principal::Account(account));
         let unblock =
             cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.unblock(account, cx));
         let id = format!("settings/blocked/{account}/unblock");
@@ -151,13 +153,13 @@ fn blocked(
         let row = row(format!("settings/blocked/{account}"), ladder, theme)
             .child(design::face(face, ladder.avatar, theme))
             .child(design::row_words(design::row_title(
-                card.name.clone(),
+                name.clone(),
                 ladder,
                 theme,
             )))
             .child(
                 design::button(id, trust_view::words::UNBLOCK, ladder, theme, unblock)
-                    .named(words::acts_on(&trust_view::words::UNBLOCK, &card.name))
+                    .named(words::acts_on(&trust_view::words::UNBLOCK, &name))
                     .kind(Kind::Outline)
                     .enabled(!trust.is_busy(account)),
             )

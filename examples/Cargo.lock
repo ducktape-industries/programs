@@ -1414,7 +1414,6 @@ dependencies = [
  "abi",
  "borsh",
  "borsh-json",
- "crosspond-contract",
  "design",
  "ducklink",
  "error",

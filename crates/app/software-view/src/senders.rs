@@ -47,8 +47,8 @@ pub fn titled(network: &str, channel: &str) -> String {
 }
 
 pub async fn name(host: &Host, link: LinkId) -> Result<String, Error> {
-    let row = host.query(crosspond_contract::ask::Link { link }).await?;
-    Ok(row.map_or_else(|| say!(link_link, link), |row| row.name))
+    let called = host.query(crosspond_contract::ask::Called { link }).await?;
+    Ok(called.unwrap_or_else(|| say!(link_link, link)))
 }
 
 async fn sender(host: &Host, follow: Follow) -> Result<Sender, Error> {

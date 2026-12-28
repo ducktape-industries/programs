@@ -8,7 +8,7 @@ use crate::{
 };
 use ::program::preview::{Preview, PreviewBody, first_lines};
 use ::program::{Error, QueryCtx, unexpected_reply};
-use identity_contract::CallsAccount as _;
+use identity_contract::{CallsAccount as _, face_of};
 
 /// The message `seq` of a resource's conversation, for a program whose own links name one: read as `reader`, or as
 /// whoever the program itself is asked for. None where it is gone or not theirs to read.
@@ -133,7 +133,7 @@ fn first_of(text: &str) -> &str {
 pub fn naming_mentions(ctx: &QueryCtx, blocks: &[Block]) -> Result<Vec<Block>, Error> {
     let mentioned: BTreeSet<AccountNumber> = crate::attributed::mentioned(blocks).collect();
     let names = (mentioned.into_iter())
-        .map(|number| Ok((number, name_of(ctx, number)?)))
+        .map(|number| Ok((number, ctx.called(number)?)))
         .collect::<Result<BTreeMap<_, _>, Error>>()?;
     Ok(with_names(blocks, &names))
 }
@@ -163,29 +163,11 @@ fn naming(span: Span, names: &BTreeMap<AccountNumber, String>) -> Span {
     }
 }
 
-pub fn name_of(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
-    match crate::foreign_handle(ctx, number)? {
-        Some(handle) => Ok(handle),
-        None => ctx.called(number),
-    }
-}
-
 pub fn author_name(ctx: &QueryCtx, author: &Principal) -> Result<String, Error> {
     Ok(author_names(ctx, author)?.author(author))
 }
 
 fn author_names(ctx: &QueryCtx, author: &Principal) -> Result<Names, Error> {
-    let mut profiles = Vec::new();
-    if let Some(number) = author.account() {
-        let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-        if let identity_contract::Reply::Profile(Some(profile)) = ctx
-            .query::<identity_contract::Query, identity_contract::Reply>(
-                &identity,
-                &identity_contract::Query::Profile { number },
-            )?
-        {
-            profiles.push(profile);
-        }
-    }
-    Ok(Names::from_roster(profiles))
+    let face = author.account().map(|number| face_of(ctx, number));
+    Ok(Names::of(face.transpose()?.flatten()))
 }

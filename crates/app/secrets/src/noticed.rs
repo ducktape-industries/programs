@@ -1,7 +1,7 @@
 //! What secrets tells the notifications role: an account that it was let read a secret, until it is
 //! let out again, with the words of that notice; and of each ask the owner notice it kept before its
 //! owner answered it as a choice, withdrawn once, and the words an ask is told in.
-use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, invalid, unexpected_reply};
+use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, unexpected_reply};
 use identity_contract::CallsAccount as _;
 use notifications_contract::{
     Actor, Change, Noted, Object, Reason, Report, Source, Strength, Words, WordsAsk, for_the_seat,
@@ -104,15 +104,6 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     let item = crate::secret_tail(owner, &name);
     let program = &ctx.env().program;
     Ok(Some(Words::of(program, &item, name, title, secret.label)))
-}
-
-pub(crate) fn name_of(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
-    let asked = identity_contract::Query::Get { number };
-    match ctx.query(identity_contract::PROGRAM, &asked)? {
-        identity_contract::Reply::Account(Some(account)) => Ok(account.card.name),
-        identity_contract::Reply::Account(None) => Ok(format!("account {number}")),
-        _ => Err(invalid("identity answered Get with another reply")),
-    }
 }
 
 pub(crate) fn title(asker: &str, row: &AskRow) -> String {

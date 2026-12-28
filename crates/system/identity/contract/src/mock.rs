@@ -5,12 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use abi::kernel::identity::Read as Asked;
+use abi::open::Later;
 use program::{Acts, Book, Error, IdentityAnswers, MockChain, ProgramId};
 use store::{PageResponse, PageRows};
 
 use crate::{
-    Account, AccountNumber, Card, Category, Control, Crossing, Face, Key, Kind, Nature, Profile,
-    Query, Reference, Reply, Sort, Standing, name,
+    Account, AccountNumber, Card, Category, Control, Crossing, Face, Key, Kind, LinkId, Nature,
+    Profile, Query, Reference, Reply, Sort, Standing, name,
 };
 
 /// Who holds what, for a host with no identity program seated: each key the account it holds,
@@ -224,7 +225,7 @@ pub fn found(accounts: &[Face], query: &Query) -> Option<Reply> {
             let chosen =
                 |face: &&Face| !face.revoked && (*programs || Sort::of(&face.kind).is_somebody());
             let chosen = accounts.iter().filter(chosen).cloned();
-            let found = name::found(chosen, starts, |face| face.name.clone());
+            let found = name::found(chosen, starts);
             Some(in_one_page(found.into_iter()))
         }
         Query::Among { sort, .. } => Some(in_one_page(sorted(accounts, *sort).cloned())),
@@ -308,6 +309,20 @@ struct Moderated {
     blocks: BTreeSet<(AccountNumber, AccountNumber)>,
     operators: BTreeSet<AccountNumber>,
     natures: BTreeMap<AccountNumber, Nature>,
+    homes: BTreeMap<LinkId, String>,
+}
+
+impl Moderated {
+    fn face(&self, profile: Profile) -> Face {
+        let home = match profile.kind {
+            Kind::Foreign { link, .. } => self.homes.get(&link).cloned(),
+            Kind::User | Kind::Program { .. } | Kind::System(_) => None,
+        };
+        Face {
+            home: Later(home),
+            ..Face::from(profile)
+        }
+    }
 }
 
 fn answer(
@@ -371,7 +386,7 @@ fn answer(
         | Query::Among { .. }
         | Query::Count { .. }) => {
             let faces: Vec<Face> = (every(book, profiles).into_iter())
-                .map(Face::from)
+                .map(|profile| moderated.face(profile))
                 .collect();
             found(&faces, &asked).expect("a question for some accounts")
         }
@@ -476,6 +491,7 @@ pub trait Profiles {
     fn block(&self, by: AccountNumber, account: AccountNumber);
     fn operate(&self, account: AccountNumber);
     fn nature(&self, account: AccountNumber, nature: Nature);
+    fn home(&self, link: LinkId, called: &str);
 }
 
 impl Profiles for MockChain {
@@ -512,6 +528,12 @@ impl Profiles for MockChain {
         let held = profiled(self);
         held.moderated.borrow_mut().natures.insert(account, nature);
     }
+
+    fn home(&self, link: LinkId, called: &str) {
+        let held = profiled(self);
+        let homes = &mut held.moderated.borrow_mut().homes;
+        homes.insert(link, called.to_owned());
+    }
 }
 
 /// The identity role over a fixed roster, seated as a [`program::MockHost`]'s sibling.
@@ -539,7 +561,7 @@ impl HostIdentity for program::MockHost {
         let moderated = Moderated {
             blocks: blocks.iter().copied().collect(),
             operators: operators.iter().copied().collect(),
-            natures: BTreeMap::new(),
+            ..Moderated::default()
         };
         let answer: program::Sibling = Box::new(move |_, request| {
             answer(&roster.book(), &roster.profiles, &moderated, None, request)

@@ -2,10 +2,10 @@
 //! its frames and what it is forming now (`Record`), and harness keeps and shows them as its own
 //! but runs no model turn for them.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, wrong_state};
-use identity_contract::{AccountNumber, Kind, Profile, Standing};
+use identity_contract::{AccountNumber, Face, Kind, Standing, face_of};
 use store::Set;
 
-use crate::agents::{Agent, profile, thread};
+use crate::agents::{Agent, thread};
 use crate::conversations::{Opening, open};
 use crate::gate::Act;
 use crate::state::{TALLIES, THREADS, TOPICS};
@@ -22,16 +22,16 @@ pub(crate) fn keeps_conversations(ctx: &QueryCtx, number: AccountNumber) -> bool
     EXTERNAL_AGENTS.has(ctx, &number)
 }
 
-fn keeper(profile: Profile) -> (Agent, Standing) {
-    let (manager, standing) = match profile.kind {
+fn keeper(face: Face) -> (Agent, Standing) {
+    let (manager, standing) = match face.kind {
         Kind::Program {
             manager, standing, ..
         } => (manager, standing),
-        Kind::User | Kind::Foreign { .. } | Kind::System(_) => (profile.number, Standing::Active),
+        Kind::User | Kind::Foreign { .. } | Kind::System(_) => (face.number, Standing::Active),
     };
     let agent = Agent {
-        number: profile.number,
-        name: profile.name,
+        number: face.number,
+        name: face.called(),
         manager,
         path: String::new(),
     };
@@ -42,10 +42,10 @@ pub(crate) fn set_up(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Lis
     if !keeps_conversations(ctx, number) {
         return Ok(None);
     }
-    let Some(profile) = profile(ctx, number)? else {
+    let Some(face) = face_of(ctx, number)? else {
         return Ok(None);
     };
-    let (agent, standing) = keeper(profile);
+    let (agent, standing) = keeper(face);
     Ok(Some(ListedSetup {
         agent: agent.number,
         manager: agent.manager,
@@ -66,10 +66,10 @@ pub(crate) fn open_external(
     place: String,
     topic: String,
 ) -> Result<(), Error> {
-    let Some(profile) = profile(ctx, number)? else {
+    let Some(face) = face_of(ctx, number)? else {
         return Err(not_found(format!("no account {number}")));
     };
-    let (agent, _) = keeper(profile);
+    let (agent, _) = keeper(face);
     if !crate::gate::sent_by_agent(ctx, number) {
         crate::gate::stewarded(ctx, number, None, Act::Run)?;
     }

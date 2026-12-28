@@ -33,8 +33,8 @@ pub(crate) async fn link_names(
 ) -> Result<BTreeMap<LinkId, String>, Error> {
     let mut named = BTreeMap::new();
     for link in links {
-        if let Some(row) = host.query(crosspond_contract::ask::Link { link }).await? {
-            named.insert(link, row.name);
+        if let Some(called) = host.query(crosspond_contract::ask::Called { link }).await? {
+            named.insert(link, called);
         }
     }
     Ok(named)

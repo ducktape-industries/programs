@@ -3,6 +3,7 @@
 use crate::UnansweredCall;
 use crate::envelope::{Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 use ::program::Principal;
+use identity_contract::name_and_number;
 
 pub fn heard_words(items: &[HeardInput]) -> String {
     let told: Vec<String> = items.iter().map(told_words).collect();
@@ -93,8 +94,7 @@ fn named_words(named: &Named) -> String {
 
 fn who(author: &Principal, name: &str) -> String {
     match author {
-        Principal::Account(number) if name.is_empty() => quoted(&format!("account {number}")),
-        Principal::Account(number) => quoted(&format!("{name} (account {number})")),
+        Principal::Account(number) => quoted(&name_and_number(name, *number)),
         Principal::Root => "network".to_owned(),
     }
 }

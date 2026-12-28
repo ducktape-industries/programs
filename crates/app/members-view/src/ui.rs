@@ -419,7 +419,7 @@ fn member_row(
         .when(!selected, |row| {
             row.hover(move |style| style.bg(theme.surface))
         })
-        .aria_label(row.name.clone())
+        .aria_label(row.called())
         .aria_description(if me {
             format!("{} · {kind}", say!(you))
         } else {
@@ -439,7 +439,7 @@ fn member_row(
                 .child(
                     design::one_line(div(), ladder)
                         .when(dim, |name| name.text_color(theme.muted))
-                        .child(row.name.clone()),
+                        .child(row.called()),
                 )
                 .when(me, |line| {
                     line.child(
@@ -688,7 +688,7 @@ fn head(
     let explorer = explorer_account(face.number);
     let dm = view.dm_link(face);
     let bio = whole.and_then(|row| row.bio.clone());
-    let called = view.called(face);
+    let called = face.called();
     let names = [numbered.as_str()]
         .into_iter()
         .chain(its_manager.as_deref());

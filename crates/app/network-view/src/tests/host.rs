@@ -41,6 +41,8 @@ pub const SEALGARDEN: u64 = 4;
 pub const HARBOR: [u8; 32] = [9; 32];
 pub const WHY: &str = "the node at https://harbor.example refused the proof: HTTP 502";
 pub const READER: u64 = 21;
+/// Somebody of sealpond's who goes by the name of one of this network's people.
+pub const AFAR: u64 = identity::FOREIGN + 15;
 const PEOPLE: [&str; 5] = ["Eddy", "Kevin", "Mina", "Orthory", "Sam"];
 const TEN_BLOCKS_IN_AT_3_40_PM: u64 = 56_400_000;
 
@@ -587,6 +589,13 @@ fn person(net: &Net, number: u64) -> identity::Profile {
     match number {
         1..=5 => named(PEOPLE[number as usize - 1].into(), identity::Kind::User),
         RELEASE => named("release".into(), identity::Kind::User),
+        AFAR => {
+            let kind = identity::Kind::Foreign {
+                link: SEALPOND,
+                account: 15,
+            };
+            named("Orthory".into(), kind)
+        }
         101.. => {
             let node = identity::Kind::Program {
                 manager: net.manager(number as usize - 101),
@@ -598,6 +607,12 @@ fn person(net: &Net, number: u64) -> identity::Profile {
         }
         _ => named("tech".into(), identity::Kind::User),
     }
+}
+
+fn face(net: &Net, number: u64) -> identity::Face {
+    let mut face = identity::Face::from(person(net, number));
+    face.home.0 = (number == AFAR).then(|| "sealpond".into());
+    face
 }
 
 /// The sixth validator's key and any after it are on no account.
@@ -623,7 +638,11 @@ fn identity_answers(cx: &TestAppContext, held: Held) {
                 Reply::Resolved(references.iter().map(of).collect())
             }
             Ask::OfProgram { program } => Reply::Number((program == RELEASER).then_some(RELEASE)),
-            Ask::Profile { number } => Reply::Profile(Some(person(&held.borrow(), number))),
+            Ask::Faces { accounts } => {
+                let net = held.borrow();
+                let faces = accounts.into_iter().map(|number| face(&net, number));
+                Reply::Faces(faces.map(|face| Some(face.into())).collect())
+            }
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -632,7 +651,7 @@ fn identity_answers(cx: &TestAppContext, held: Held) {
 fn release_answers(cx: &TestAppContext, held: Held) {
     cx.host().handle::<Query<Crosspond>>(|query| {
         let link = match query {
-            crosspond::Query::Link { link } => link,
+            crosspond::Query::Called { link } => link,
             crosspond::Query::To { .. } => {
                 let links = Vec::new();
                 return Ok(crosspond::Reply::Linked { links, next: None });
@@ -663,23 +682,11 @@ fn release_answers(cx: &TestAppContext, held: Held) {
             }
             query => panic!("unexpected query: {query:?}"),
         };
-        let name = match link {
+        let called = match link {
             SEALPOND => "sealpond",
             _ => "sealgarden",
         };
-        Ok(crosspond::Reply::Link(Some(crosspond::Link {
-            network: [2; 32],
-            peer: Some(link),
-            name: name.into(),
-            epoch_length: EPOCH,
-            trusted: 0,
-            header: None,
-            next_in: 1,
-            next_out: 1,
-            refused: None,
-            closed: false,
-            validators: Vec::new(),
-        })))
+        Ok(crosspond::Reply::Called(Some(called.into())))
     });
     cx.host().handle::<NamedQuery>(move |asked| {
         use release::{Query as Ask, Reply};

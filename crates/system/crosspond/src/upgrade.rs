@@ -4,8 +4,9 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
+use crate::called::call_older;
 use crate::rules::{note_open_links, take_home};
-use crate::state::{OPEN_NOTED, OPEN_TO};
+use crate::state::{BY_CALLED, CALLED_HERE, CALLED_WHOLE, OPEN_NOTED, OPEN_TO};
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("open links by network", |ctx, _| {
@@ -17,6 +18,11 @@ pub(crate) const MOVES: &[Move] = &[
         take_home(ctx)?;
         Ok(moves::more(false))
     }),
+    Move::new("what each linked network is called here", |ctx, _| {
+        Ok(moves::more(!call_older(ctx, 100)?))
+    })
+    .whole_at(CALLED_WHOLE.table(), |ctx| CALLED_WHOLE.begun(ctx))
+    .refilling(&[CALLED_HERE.table(), BY_CALLED.table()]),
     Move::new("requests served let go", |ctx, after| {
         Ok(moves::clear(ctx, &["served/", "servings/"], after, 200))
     })

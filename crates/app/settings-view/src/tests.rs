@@ -127,9 +127,6 @@ fn respond(cx: &TestAppContext) {
                     next: None,
                 })
             }
-            identity::Query::Profile { number: 9 } => {
-                identity::Reply::Profile(Some(policies::ada()))
-            }
             identity::Query::Invites { maker: 7, .. } => {
                 identity::Reply::Invites(identity::PageResponse {
                     height: 42,
@@ -1502,9 +1499,6 @@ fn answering(ownership: identity::Ownership) -> (TestAppContext, Answers) {
                     items: vec![scout()],
                     next: None,
                 })
-            }
-            identity::Query::Profile { number } => {
-                identity::Reply::Profile(directory.iter().find(|p| p.number == number).cloned())
             }
             q => knows(&directory, &[(12, read.borrow().clone())], q),
         })

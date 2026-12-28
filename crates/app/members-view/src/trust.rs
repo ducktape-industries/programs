@@ -113,7 +113,7 @@ impl Members {
 /// What the reader may do about them, all at once when all of it is known. They come after the
 /// buttons that stand from the start, so the head puts them where they move none of those.
 pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
-    let name = view.called(row);
+    let name = row.called();
     let is_known = view.moderation.between.is_read() & !name.is_empty();
     let is_offered = view.may_act_on(row) & is_known;
     if !is_offered {
@@ -239,7 +239,7 @@ pub(crate) fn told(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let name = view.called(row);
+    let name = row.called();
     let blocked = view.blocks(row).then(|| words::blocked(&name));
     let suspended = (view.suspended(row)).then(|| words::suspended(&name, view.network()));
     let lines: Vec<String> = blocked.into_iter().chain(suspended).collect();

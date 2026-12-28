@@ -129,7 +129,6 @@ impl Program for FakeIdentity {
         query: identity_contract::Query,
     ) -> Result<identity_contract::Reply, Error> {
         match query {
-            identity_contract::Query::Get { .. } => Ok(identity_contract::Reply::Account(None)),
             identity_contract::Query::Profile { number } => {
                 let user = identity_contract::Profile {
                     number,
@@ -138,7 +137,11 @@ impl Program for FakeIdentity {
                 };
                 Ok(identity_contract::Reply::Profile(Some(user)))
             }
-            other => panic!("{other:?}"),
+            asked => {
+                let name = |number| format!("account {number}");
+                let faces = identity_contract::mock::people(name, &asked);
+                Ok(faces.unwrap_or_else(|| panic!("{asked:?}")))
+            }
         }
     }
 }

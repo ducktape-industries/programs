@@ -196,6 +196,21 @@ fn an_account_another_comes_to_manage_is_announced_as_it_moves_and_only_then() {
 }
 
 #[test]
+fn a_manager_of_a_linked_network_is_announced_by_its_networks_name_too() {
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    let agent = create_agent(&store, ALICE, "Scout");
+    let afar = super::foreign::issue(&store, 1, 18, "Alice");
+    let hand = Op::SetManager {
+        account: agent,
+        manager: afar,
+    };
+    let told = heard(&store, signed(&store, ALICE), hand);
+    let said: Vec<&str> = told.iter().map(|told| told.text.as_str()).collect();
+    assert_eq!(said, ["there/Alice manages Scout now"]);
+}
+
+#[test]
 fn accounts_revoked_together_are_each_announced_once() {
     let store = memory();
     let alice = create(&store, ALICE, "Alice");

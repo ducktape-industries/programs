@@ -47,10 +47,10 @@ pub fn is_a_person(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error>
     }
 }
 
-pub fn foreign_profile(
+pub fn foreign_of(
     ctx: &QueryCtx,
     number: AccountNumber,
-) -> Result<Option<(LinkId, AccountNumber, String)>, Error> {
+) -> Result<Option<(LinkId, AccountNumber)>, Error> {
     if !is_foreign(number) {
         return Ok(None);
     }
@@ -58,26 +58,12 @@ pub fn foreign_profile(
     let asked = identity_contract::Query::Profile { number };
     match ctx.query::<identity_contract::Query, identity_contract::Reply>(&identity, &asked)? {
         identity_contract::Reply::Profile(Some(profile)) => Ok(match profile.kind {
-            Kind::Foreign { link, account } => Some((link, account, profile.name)),
+            Kind::Foreign { link, account } => Some((link, account)),
             _ => None,
         }),
         identity_contract::Reply::Profile(None) => Ok(None),
         other => Err(unexpected_reply(&identity, "Profile", &other)),
     }
-}
-
-pub fn foreign_of(
-    ctx: &QueryCtx,
-    number: AccountNumber,
-) -> Result<Option<(LinkId, AccountNumber)>, Error> {
-    Ok(foreign_profile(ctx, number)?.map(|(link, account, _)| (link, account)))
-}
-
-pub fn foreign_handle(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<String>, Error> {
-    let Some((link, _, name)) = foreign_profile(ctx, number)? else {
-        return Ok(None);
-    };
-    role::called(ctx, link, &name).map(Some)
 }
 
 pub fn issued(

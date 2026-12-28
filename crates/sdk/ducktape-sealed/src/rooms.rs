@@ -120,7 +120,7 @@ impl<N: Net> Person<N> {
             accounts: accounts.into_iter().collect(),
         };
         let faces = self.hand.query(asked).await?.into_iter().flatten();
-        let named = faces.filter_map(|face| face.read().map(|face| (face.number, face.name)));
+        let named = faces.filter_map(|face| face.read().map(|face| (face.number, face.called())));
         Ok(named.collect())
     }
 

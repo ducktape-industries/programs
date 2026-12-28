@@ -131,10 +131,8 @@ fn people(asked: identity::Query) -> identity::Reply {
             items: vec![vec![0x5a; 32]],
             next: None,
         }),
-        Ask::Profile { number: MAYA } => Reply::Profile(Some(person(MAYA, "Maya"))),
-        Ask::Profile { number: ADA } => Reply::Profile(Some(policies::ada())),
         Ask::Resolve { references } => Reply::Resolved(vec![Some(ADA); references.len()]),
-        asked => known(&[], asked),
+        asked => knows(&[person(MAYA, "Maya")], &[], asked),
     }
 }
 

@@ -2,10 +2,10 @@
 //! as its account's name, and an agent's conversation, at a place or by its number, as its topic,
 //! else its title.
 use ::program::{Error, QueryCtx};
+use identity_contract::face_of;
 use store::labels::{Labels, LinkPreviews};
 
 use crate::ThreadRow;
-use crate::agents::profile;
 use crate::queries::thread_at;
 use crate::sight::Sight;
 
@@ -53,5 +53,5 @@ fn titled(
             return Ok(Some(titled));
         }
     }
-    Ok(profile(ctx, agent)?.map(|profile| profile.name))
+    Ok(face_of(ctx, agent)?.map(|face| face.called()))
 }

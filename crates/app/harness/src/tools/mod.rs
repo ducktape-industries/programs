@@ -17,7 +17,7 @@ pub(crate) mod sign;
 mod thread;
 
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 pub(crate) const SETS_TOPIC: &str = <thread::Topic as Tool>::NAME;
 pub(crate) const OPENS_WORK: &str = <thread::Work as Tool>::NAME;
@@ -29,7 +29,7 @@ use ::program::{
 
 use crate::schema::Keeps;
 use abi::open::Open;
-use identity_contract::AccountNumber;
+use identity_contract::{AccountNumber, name_and_number};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -635,15 +635,8 @@ impl Names {
         ctx: &QueryCtx,
         principals: impl IntoIterator<Item = &'p Principal>,
     ) -> Names {
-        let here: BTreeSet<AccountNumber> = principals
-            .into_iter()
-            .filter_map(|principal| match principal {
-                Principal::Account(number) => Some(*number),
-                Principal::Root => None,
-            })
-            .filter(|number| !conversations_contract::is_foreign(*number))
-            .collect();
-        Names(crate::agents::names_of(ctx, here).unwrap_or_default())
+        let accounts = principals.into_iter().filter_map(Principal::account);
+        Names(crate::agents::names_of(ctx, accounts.collect()).unwrap_or_default())
     }
 
     pub(crate) fn said(&self, ctx: &QueryCtx, principal: &Principal) -> Value {
@@ -656,7 +649,7 @@ impl Names {
             Principal::Root => None,
         };
         match named {
-            Some((name, number)) => format!("{name} (account {number})"),
+            Some((name, number)) => name_and_number(name, *number),
             None => principal_words(ctx, principal),
         }
     }

@@ -46,10 +46,6 @@ fn named(cx: &TestAppContext) {
         let found = identity::mock::found(&faces(), &query);
         Ok(found.unwrap_or(identity::Reply::Account(None)))
     });
-    cx.host()
-        .handle::<Asked<crosspond_contract::Contract>>(|_| {
-            Ok(crosspond_contract::Reply::Link(None))
-        });
 }
 
 /// The owner's screen over readers each Offer and Withdraw changes, read again as a block `lands`.

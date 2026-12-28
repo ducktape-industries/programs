@@ -4210,8 +4210,33 @@
               44,
               "Untold",
               "Query__Untold"
+            ],
+            [
+              45,
+              "Called",
+              "Query__Called"
+            ],
+            [
+              46,
+              "LinkedAs",
+              "Query__LinkedAs"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Called",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4453,6 +4478,29 @@
             "named_fields": [
               [
                 "name",
+                "String"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkedAs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "called",
                 "String"
               ],
               [
@@ -5197,8 +5245,25 @@
               41,
               "Reaching",
               "Reply__Reaching"
+            ],
+            [
+              42,
+              "Called",
+              "Reply__Called"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Called",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
+            ]
+          }
         }
       }
     ],
@@ -6326,6 +6391,18 @@
                 "Reached"
               ],
               [
+                "called-here/",
+                "String"
+              ],
+              [
+                "by-called/",
+                "[u8; 32]"
+              ],
+              [
+                "called-here-whole",
+                "Reached"
+              ],
+              [
                 "paired/",
                 "u64"
               ],
@@ -7191,6 +7268,10 @@
               ],
               [
                 "the id its genesis block gives",
+                "()"
+              ],
+              [
+                "what each linked network is called here",
                 "()"
               ],
               [

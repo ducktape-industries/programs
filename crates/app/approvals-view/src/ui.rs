@@ -3,7 +3,6 @@
 use approvals_contract::headline;
 use view::accounts::{Names, Principal};
 use view::design::{Ladder, LinkCard, LinkShows, Nav, Page, space};
-use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -221,7 +220,6 @@ fn under_its_title(
     cx: &mut Context<Requests>,
 ) -> AnyElement {
     let names = view.names();
-    let wearer = view.accounts.faces().of(shown.asked.asker);
     let asks = &*shown.asked.asks;
     let whole = asks.is_told_whole_in_a_card(names);
     let signed = shown.signed(view.reader).filter(|_| whole);
@@ -256,7 +254,7 @@ fn under_its_title(
         .px(space::XS)
         .pb(space::XS)
         .children(under_the_headline(&shown.asked.why))
-        .child(by(wearer, &answered, ladder, theme))
+        .child(by(view, shown.asked.asker, &answered, ladder, theme))
         .children(refused(shown, ladder, theme))
         .children(origin(view, card, shown, ladder, theme, cx))
         .child(boxed("approval-op", theme).child(told))
@@ -345,7 +343,6 @@ fn alone(
         let said = declined.map_or_else(|| status.word.clone(), |said| design::capital(&said));
         design::status("approval-badge", said, tone(status.tone), theme).text_type(ladder.caption)
     });
-    let wearer = view.accounts.faces().of(shown.asked.asker);
     let standing = div()
         .flex()
         .flex_wrap()
@@ -354,7 +351,8 @@ fn alone(
         .gap_y(space::XS)
         .children(badge)
         .child(by(
-            wearer,
+            view,
+            shown.asked.asker,
             &standing(names, shown, view.reader),
             ladder,
             theme,
@@ -571,21 +569,26 @@ pub(crate) fn called(names: &Names, account: u64) -> String {
     names.member(&Principal::Account(account))
 }
 
-pub(crate) fn by(wearer: Wearer, rest: &str, ladder: &Ladder, theme: &Theme) -> Div {
-    let asked = format!("{}{rest}", words::asked_by(&wearer.name));
-    beside_its_face(wearer, ladder, theme).child(div().min_w_0().child(asked))
+pub(crate) fn asked_by(view: &Requests, asker: u64) -> String {
+    words::asked_by(&called(view.names(), asker))
+}
+
+pub(crate) fn by(view: &Requests, asker: u64, rest: &str, ladder: &Ladder, theme: &Theme) -> Div {
+    let asked = format!("{}{rest}", asked_by(view, asker));
+    beside_its_face(view, asker, ladder, theme).child(div().min_w_0().child(asked))
 }
 
 pub(crate) fn by_in_a_row(
-    wearer: Wearer,
+    view: &Requests,
+    asker: u64,
     from: Option<&str>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
     let from = from.map(|from| format!(" · {from}")).unwrap_or_default();
-    let asked = format!("{}{from}", words::asked_by(&wearer.name));
+    let asked = format!("{}{from}", asked_by(view, asker));
     let asked = design::one_line(div().flex_1().min_w_0(), ladder).child(asked);
-    beside_its_face(wearer, ladder, theme).child(asked)
+    beside_its_face(view, asker, ladder, theme).child(asked)
 }
 
 pub(crate) fn by_with_its_origin(
@@ -595,12 +598,12 @@ pub(crate) fn by_with_its_origin(
     theme: &Theme,
     cx: &Context<Requests>,
 ) -> Div {
-    let wearer = view.accounts.faces().of(asked.asker);
+    let asker = asked.asker;
     let Some(link) = &asked.from else {
-        return by(wearer, "", ladder, theme);
+        return by(view, asker, "", ladder, theme);
     };
     let origin = origin_said(view, link).map_or_else(|| view.origins.place(link), str::to_owned);
-    let said = format!("{} ·", words::asked_by(&wearer.name));
+    let said = format!("{} ·", asked_by(view, asker));
     let hovered = theme.foreground;
     let from = div()
         .id(format!("approval-from-{}", asked.n))
@@ -617,12 +620,13 @@ pub(crate) fn by_with_its_origin(
         .focusable()
         .on_click(open_beside(link, cx));
     let said = div().when(!ladder.narrow, Styled::flex_none).child(said);
-    design::wraps(beside_its_face(wearer, ladder, theme), ladder)
+    design::wraps(beside_its_face(view, asker, ladder, theme), ladder)
         .child(said)
         .child(from)
 }
 
-fn beside_its_face(wearer: Wearer, ladder: &Ladder, theme: &Theme) -> Div {
+fn beside_its_face(view: &Requests, account: u64, ladder: &Ladder, theme: &Theme) -> Div {
+    let wearer = view.accounts.faces().of(account);
     div()
         .flex()
         .min_w_0()

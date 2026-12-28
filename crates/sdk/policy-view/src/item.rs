@@ -677,15 +677,11 @@ pub enum Found {
 pub async fn find(host: Host, typed: String) -> Result<Found, Error> {
     let numbered = typed.strip_prefix('#').unwrap_or(&typed).parse::<u64>();
     if let Ok(number) = numbered {
-        return Ok(
-            match host
-                .query(identity_contract::ask::Profile { number })
-                .await?
-            {
-                Some(profile) => Found::Party(Party::Account(number), profile.name),
-                None => Found::Nobody,
-            },
-        );
+        let names = view::accounts::named(&host, [number]).await?;
+        return Ok(match names.faces().next() {
+            Some(face) => Found::Party(Party::Account(number), face.called()),
+            None => Found::Nobody,
+        });
     }
     let wanted = name::key(&typed);
     let starting = host

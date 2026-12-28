@@ -1,5 +1,5 @@
 //! Reading a network context's folder: its tree, its context.toml's sections and their texts.
-use ::program::{BlobId, Error, QueryCtx, code, unexpected_reply};
+use ::program::{BlobId, Error, Principal, QueryCtx, code, unexpected_reply};
 use identity_contract::{AccountNumber, Kind, Profile, Standing};
 
 use super::{ContextPiece as Piece, ContextTold as Told, MANIFEST};
@@ -161,7 +161,7 @@ fn entries(ctx: &QueryCtx, folder: &str) -> Result<Vec<(String, String)>, Error>
         let key = name.strip_suffix(".md").unwrap_or(name).to_owned();
         let said = text(ctx, &path)?.unwrap_or_default();
         let who = match key.parse::<AccountNumber>() {
-            Ok(number) => agent_name(ctx, number)?,
+            Ok(number) => crate::agents::name_of(ctx, &Principal::Account(number)),
             Err(_) => key.clone(),
         };
         entries.push((key, format!("{who}: {said}")));
@@ -201,12 +201,4 @@ pub(super) fn files(ctx: &QueryCtx, root: &str) -> Result<Vec<String>, Error> {
         }
     }
     Ok(files)
-}
-
-fn agent_name(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
-    let profile = crate::agents::profile(ctx, number)?;
-    Ok(match profile {
-        Some(profile) => format!("{} (account {number})", profile.name),
-        None => format!("account {number}"),
-    })
 }

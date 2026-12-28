@@ -525,7 +525,6 @@ fn waiting_row(
         .child(two_lines(design::beside(div()), ladder).child(said.clone()))
         .children(age);
     let stopped = stopped(view, &numbers);
-    let wearer = view.accounts.faces().of(first.asker);
     let does = does(names, waiting, group);
     let from = first.from.as_deref();
     let from = from.and_then(|link| view.origins.label(link));
@@ -535,7 +534,7 @@ fn waiting_row(
         stopped
             .iter()
             .map(|(_, said, _)| said.clone())
-            .chain([words::asked_by(&wearer.name)])
+            .chain([ui::asked_by(view, first.asker)])
             .chain(from.map(str::to_owned))
             .chain(since)
             .chain(does.iter().map(Does::heard)),
@@ -560,7 +559,7 @@ fn waiting_row(
         .child(why)
         .children(does.iter().map(|does| does.drawn(ladder, theme)))
         .children(stopped)
-        .child(ui::by_in_a_row(wearer, from, ladder, theme));
+        .child(ui::by_in_a_row(view, first.asker, from, ladder, theme));
     let words = design::pressed(words, ladder)
         .aria_label(said.clone())
         .aria_description(rest)
@@ -824,12 +823,12 @@ fn answered_row(
     let open = view.screen.request();
     let mut members = group.members.iter().map(|at| given[*at].asked.n);
     let opened = view.screen == to || members.any(|n| open == Some(n));
-    let wearer = view.accounts.faces().of(first.asked.asker);
+    let asker = first.asked.asker;
     let day = first.at.map(|at| day_of(at, lists.today));
     let said = headline(&group.why).to_owned();
     let named = design::heard([said.clone(), word]);
     let rest = design::heard(
-        [words::asked_by(&wearer.name), when.clone()]
+        [ui::asked_by(view, asker), when.clone()]
             .into_iter()
             .chain(day)
             .chain([does.clone()]),
@@ -856,7 +855,7 @@ fn answered_row(
                 .text_color(theme.muted)
                 .child(does),
         )
-        .child(ui::by(wearer, &format!(" · {when}"), ladder, theme));
+        .child(ui::by(view, asker, &format!(" · {when}"), ladder, theme));
     let row = design::pressed_row(row, ladder)
         .aria_label(named.clone())
         .aria_description(rest)

@@ -43,7 +43,6 @@ valset = { path = "../../system/valset" }
 programs = { path = "../../system/programs" }
 ownership = { path = "../../system/ownership" }
 chat = { path = "../chat" }
-crosspond-contract = { path = "../../system/crosspond/contract" }
 profile-contract = { path = "../profile/contract" }
 # `examples/members-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }

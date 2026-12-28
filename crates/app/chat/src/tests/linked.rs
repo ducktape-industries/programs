@@ -98,6 +98,7 @@ fn chain() -> MockChain {
     }
     let standing = Standing::Active;
     chain.nature(CHIEF, Nature::Agent { standing });
+    chain.home(LINK, "there");
     opened(chain)
 }
 
@@ -733,7 +734,10 @@ fn a_notice_names_whom_a_message_mentions_on_either_network() {
     else {
         panic!("Worded answers the notice");
     };
-    assert_eq!(worded.words.unwrap().body, "chief: @Bo ask @there/dev");
+    assert_eq!(
+        worded.words.unwrap().body,
+        "there/chief: @Bo ask @there/dev"
+    );
 }
 
 #[test]

@@ -2,6 +2,7 @@
 //! to answer, settled in the frame its approve or decline op applies, withdrawn when the ask goes or
 //! they pick the account that asks.
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, invalid};
+use identity_contract::CallsAccount as _;
 
 use crate::readers::asker_is_picked;
 use crate::state::CHOSEN;
@@ -69,7 +70,7 @@ pub(crate) fn ask(
         return Ok(());
     };
     let who = match row.by {
-        Some(account) => noticed::name_of(ctx, account)?,
+        Some(account) => ctx.called(account)?,
         None => "A device".to_owned(),
     };
     let target = approvals_contract::Target::Choice {

@@ -82,6 +82,7 @@ impl Told {
             being: None,
             answers: None,
             looks: Default::default(),
+            home: Default::default(),
         };
         Names::of(self.is_eddy_known.then_some(eddy))
     }

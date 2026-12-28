@@ -84,7 +84,7 @@ fn account_row(
     account: &Account,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let name = &account.card.name;
+    let name = view.called(account);
     let sent = list.sent_by(account.number);
     let face = design::face(view.wearer(account), design::size::AVATAR, theme);
     let kind = view.kind_of(account);
@@ -106,7 +106,7 @@ fn account_row(
         theme,
     )
     .child(face)
-    .child(div().flex_1().truncate().child(name.clone()))
+    .child(div().flex_1().truncate().child(name))
     .child(div().text_color(theme.muted).child(kind))
     .child(mono(format!("#{}", account.number)).text_color(theme.muted))
     .child(div().w(DEVICES_W).text_color(theme.muted).child(devices))
@@ -249,7 +249,7 @@ fn title(
     cx: Cx,
     theme: &Theme,
 ) -> impl IntoElement {
-    let name = &account.card.name;
+    let name = view.called(account);
     let about = say!(
         account_number_account_devices,
         number = account.number,
@@ -274,7 +274,7 @@ fn title(
                         .flex()
                         .items_center()
                         .gap(design::space::SM)
-                        .child(design::heading("explorer-title", name.clone(), 1, theme))
+                        .child(design::heading("explorer-title", name, 1, theme))
                         .children(blocked(page, &design::POINTER, theme)),
                 )
                 .child(

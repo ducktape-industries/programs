@@ -161,7 +161,7 @@ impl Node {
             programs_contract::PROGRAM => {
                 abi::encode(&programs_contract::Reply::Roles(MockHost::roles()))
             }
-            _ => abi::encode(&Answer::Account(None)),
+            _ => abi::encode(&Answer::Faces(vec![None])),
         }
     }
 

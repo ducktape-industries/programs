@@ -883,6 +883,10 @@
               [
                 "looks",
                 "Later<Vec<Open<Shown>>>"
+              ],
+              [
+                "home",
+                "Later<Option<String>>"
               ]
             ]
           }
@@ -1166,6 +1170,16 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Later<Option<String>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<String>"
+          ]
         }
       }
     ],
@@ -7138,7 +7152,7 @@
                 "Reached"
               ],
               [
-                "accounts-named",
+                "accounts-called",
                 "Reached"
               ],
               [
@@ -7698,7 +7712,11 @@
                 "()"
               ],
               [
-                "accounts by every part of their name",
+                "accounts by every part of what they are called",
+                "()"
+              ],
+              [
+                "mark of accounts by every part of their name let go",
                 "()"
               ],
               [

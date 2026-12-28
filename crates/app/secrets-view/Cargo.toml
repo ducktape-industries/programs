@@ -38,7 +38,5 @@ rides = "secrets"
 [dev-dependencies]
 secrets = { path = "../secrets" }
 identity = { path = "../../system/identity" }
-# a linked network the tests name an account of
-crosspond-contract = { path = "../../system/crosspond/contract" }
 # the vault node's key, made from a seed the test opens the sealed value with
 ed25519-dalek = { workspace = true }

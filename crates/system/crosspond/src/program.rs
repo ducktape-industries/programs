@@ -207,6 +207,15 @@ impl Program for Crosspond {
             Query::Reaching { network } => {
                 Ok(Reply::Reaching(crate::state::REACHING.get(ctx, &network)?))
             }
+            Query::Called { link } => Ok(Reply::Called(crate::called::called(ctx, link)?)),
+            Query::LinkedAs {
+                called,
+                after,
+                limit,
+            } => {
+                let (links, next) = crate::called::linked_as(ctx, &called, after, limit)?;
+                Ok(Reply::Linked { links, next })
+            }
         }
     }
 }

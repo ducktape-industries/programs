@@ -1,15 +1,13 @@
 //! A user of another network in chat's linked rooms, on a `MockChain` beside identity, access,
 //! conversations and a crosspond that answers from a fixed table: where they post, whose posts
 //! they edit, how `@name@network` resolves and how a view names them.
-use std::collections::{BTreeMap, BTreeSet};
-
 use ::program::{
     AccountNumber, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Roles, Scheme,
     code,
 };
 use conversations::{Address, Block, Mark, MsgRow, Resource};
 use crosspond_contract::{self as role, LinkId};
-use identity_contract::{FOREIGN, Kind, Profile};
+use identity_contract::CallsAccount as _;
 use messaging_protocol::{Named, Op as Wire};
 use protocol::{Delivered, Envelope, Protocol as _};
 
@@ -18,7 +16,7 @@ use crate::{Op, PageRequest, Peer, PostPolicy, Principal, Query, Reply};
 const ADA: &[u8] = &[0xad; 32];
 const BO: &[u8] = &[0xb0; 32];
 const LINK: LinkId = 1;
-const LINKS: &[(LinkId, &str)] = &[(LINK, "there"), (2, "pair"), (3, "pair")];
+const LINKS: &[(LinkId, &str)] = &[(LINK, "there"), (2, "pair"), (3, "pair-33333333")];
 
 struct Heard;
 
@@ -52,9 +50,14 @@ impl Program for Heard {
                     .find(|(id, _)| *id == link)
                     .map(|(_, name)| row(name)),
             ),
-            role::Query::Linked { name, .. } => role::Reply::Linked {
+            role::Query::Called { link } => role::Reply::Called(
+                (LINKS.iter())
+                    .find(|(id, _)| *id == link)
+                    .map(|(_, called)| (*called).to_owned()),
+            ),
+            role::Query::LinkedAs { called, .. } => role::Reply::Linked {
                 links: (LINKS.iter())
-                    .filter(|(_, held)| *held == name)
+                    .filter(|(_, held)| *held == called)
                     .map(|(id, _)| *id)
                     .collect(),
                 next: None,
@@ -68,6 +71,7 @@ impl Program for Heard {
             | role::Query::Ports
             | role::Query::Ported { .. }
             | role::Query::Links { .. }
+            | role::Query::Linked { .. }
             | role::Query::Relays { .. }
             | role::Query::Low { .. }
             | role::Query::Door
@@ -413,33 +417,36 @@ fn a_typed_name_at_a_linked_network_stays_text_unless_the_room_is_linked() {
 }
 
 #[test]
-fn a_view_names_a_foreign_account_by_its_name_at_its_link_and_tells_two_links_of_one_name_apart() {
-    let profile = |number, name: &str, kind| Profile {
-        number,
-        name: name.into(),
-        kind,
+fn a_view_and_a_program_name_a_foreign_account_by_what_its_network_is_called_here() {
+    let Afar { chain, chief, .. } = chain();
+    let op = ::identity::Op::Foreign {
+        link: 4,
+        account: 6,
+        name: "Ada".into(),
     };
-    let afar = |link, account| Kind::Foreign { link, account };
-    let names = conversations::view::Names::from_roster([
-        profile(1, "Ada", Kind::User),
-        profile(FOREIGN | 1, "chief", afar(1, 18)),
-        profile(FOREIGN | 2, "chief", afar(2, 18)),
-        profile(FOREIGN | 3, "sam", afar(3, 5)),
-        profile(FOREIGN | 4, "kim", afar(4, 6)),
-    ]);
-    assert_eq!(names.links(), BTreeSet::from([1, 2, 3, 4]));
-    let links: BTreeMap<LinkId, String> = (LINKS.iter())
-        .map(|(link, name)| (*link, (*name).to_owned()))
-        .collect();
-    let names = names.with_links(&links);
-    let name = |number| names.name(&Principal::Account(number)).map(str::to_owned);
-    assert_eq!(name(FOREIGN | 1).as_deref(), Some("there/chief"));
-    assert_eq!(name(FOREIGN | 2).as_deref(), Some("pair#2/chief"));
-    assert_eq!(name(FOREIGN | 3).as_deref(), Some("pair#3/sam"));
-    assert_eq!(name(FOREIGN | 4).as_deref(), Some("link 4/kim"));
-    let afar: Vec<_> = (1..=4).map(|n| names.afar(FOREIGN | n)).collect();
-    let held = [(1, 18), (2, 18), (3, 5), (4, 6)].map(Some);
-    assert_eq!(afar, held);
+    let crosspond = Origin::Program("crosspond".into());
+    chain.submit(crosspond, ::identity::PROGRAM, &op).unwrap();
+    let asked = ::identity::Query::OfForeign {
+        link: 4,
+        account: 6,
+    };
+    let ada_afar = number(&chain, &asked);
+    let accounts = vec![1, chief, ada_afar];
+    let faces = ::identity::Query::Faces {
+        accounts: accounts.clone(),
+    };
+    let ::identity::Reply::Faces(faces) = chain.query(::identity::PROGRAM, &faces).unwrap() else {
+        panic!("Faces answers faces");
+    };
+    let faces = faces.into_iter().flatten().filter_map(|face| face.read());
+    let names = conversations::view::Names::of(faces);
+    let ctx = chain.host(crate::PROGRAM).query(chain.env(crate::PROGRAM));
+    let called = ["Ada", "there/chief", "link 4/Ada"];
+    for (number, called) in accounts.into_iter().zip(called) {
+        assert_eq!(names.name(&Principal::Account(number)), Some(called));
+        assert_eq!(ctx.called(number).unwrap(), called);
+    }
+    assert_eq!(names.afar(chief), Some((LINK, 18)));
     assert_eq!(names.afar(1), None);
-    assert!(names.listed(&Principal::Account(FOREIGN | 1)));
+    assert!(names.listed(&Principal::Account(chief)));
 }

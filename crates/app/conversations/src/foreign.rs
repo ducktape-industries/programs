@@ -13,18 +13,18 @@ fn only<T: Copy>(held: &[T]) -> Option<T> {
     }
 }
 
-pub(crate) fn link_named(ctx: &QueryCtx, name: &str) -> Result<Option<LinkId>, Error> {
+pub(crate) fn link_called(ctx: &QueryCtx, called: &str) -> Result<Option<LinkId>, Error> {
     let Some(crosspond) = crosspond(ctx) else {
         return Ok(None);
     };
-    let asked = role::Query::Linked {
-        name: name.into(),
+    let asked = role::Query::LinkedAs {
+        called: called.into(),
         after: None,
         limit: Some(2),
     };
     match ask(ctx, &crosspond, &asked)? {
         role::Reply::Linked { links, .. } => Ok(only(&links)),
-        other => Err(unexpected_reply(&crosspond, "Linked", &other)),
+        other => Err(unexpected_reply(&crosspond, "LinkedAs", &other)),
     }
 }
 

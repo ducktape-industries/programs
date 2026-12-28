@@ -1147,10 +1147,9 @@ impl Agents {
     fn continue_create(&mut self, agent: u64, cx: &mut Context<Self>) {
         let host = cx.host();
         let named = async move {
-            let profile = host
-                .query(identity_contract::ask::Profile { number: agent })
-                .await?;
-            let calls = profile.as_ref().and_then(|profile| match &profile.kind {
+            let names = view::accounts::named(&host, [agent]).await?;
+            let face = names.faces().next().cloned();
+            let calls = face.as_ref().and_then(|face| match &face.kind {
                 identity_contract::Kind::Program {
                     script: Some(script),
                     ..
@@ -1164,12 +1163,12 @@ impl Agents {
                 }
                 None => false,
             };
-            Ok::<_, view::host::Error>((profile, harnessed))
+            Ok::<_, view::host::Error>((face, harnessed))
         };
         self.routing = Some(cx.land(named, move |view, read, cx| {
             view.routing = None;
             match read {
-                Ok((Some(profile), harnessed)) => match &profile.kind {
+                Ok((Some(face), harnessed)) => match &face.kind {
                     identity_contract::Kind::Program {
                         script: Some(_), ..
                     } if harnessed => view.go(Screen::Agent(agent), cx),
@@ -1178,10 +1177,9 @@ impl Agents {
                         category: identity_contract::Category::Agent,
                         script: None,
                         ..
-                    } if Some(*manager) == view.me => view.resume(agent, &profile.name, cx),
+                    } if Some(*manager) == view.me => view.resume(agent, &face.name, cx),
                     _ => {
-                        let name = &profile.name;
-                        let why = say!(name_isnt_agent_of_yours, name);
+                        let why = say!(name_isnt_agent_of_yours, name = face.called());
                         view.leads_nowhere(why, cx);
                     }
                 },

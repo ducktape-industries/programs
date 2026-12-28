@@ -7145,7 +7145,6 @@ dependencies = [
  "chat",
  "chat-contract",
  "conversations-contract",
- "crosspond-contract",
  "ducklink",
  "futures",
  "identity",
@@ -10517,7 +10516,6 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "approvals-contract",
- "crosspond-contract",
  "delivery",
  "ducklink",
  "ed25519-dalek",
@@ -12952,7 +12950,6 @@ dependencies = [
  "abi",
  "borsh",
  "borsh-json",
- "crosspond-contract",
  "design",
  "ducklink",
  "error",

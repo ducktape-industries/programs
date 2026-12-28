@@ -8,7 +8,7 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{AccountNumber, Category, Face, Kind, Profile, Standing};
+use identity_contract::{AccountNumber, Category, Face, Kind, Profile, Standing, name_and_number};
 use notifications_contract::{Actor, Change, Kind as Changed, Reason, Source};
 use store::PageRequest;
 
@@ -55,7 +55,7 @@ pub(crate) fn names_of(
             .iter()
             .flatten()
             .filter_map(|face| face.read())
-            .map(|face| (face.number, face.name.clone()))
+            .map(|face| (face.number, face.called()))
             .collect()),
         other => Err(unexpected_reply(identity, "Faces", &other)),
     }
@@ -786,9 +786,9 @@ struct Designation {
 }
 
 pub(crate) fn account_words(ctx: &QueryCtx, number: AccountNumber) -> String {
-    match conversations_contract::foreign_handle(ctx, number) {
-        Ok(Some(handle)) => format!("{handle} (account {number})"),
-        Ok(None) | Err(_) => format!("account {number}"),
+    match conversations_contract::is_foreign(number) {
+        true => name_of(ctx, &Principal::Account(number)),
+        false => format!("account {number}"),
     }
 }
 
@@ -801,29 +801,20 @@ pub(crate) fn sender_words(ctx: &ExecCtx) -> String {
 
 pub(crate) fn name_of(ctx: &QueryCtx, actor: &Principal) -> String {
     match actor {
-        Principal::Account(number) if conversations_contract::is_foreign(*number) => {
-            account_words(ctx, *number)
-        }
-        Principal::Account(number) => match profile(ctx, *number) {
-            Ok(Some(profile)) => format!("{} (account {number})", profile.name),
-            _ => format!("account {number}"),
-        },
+        Principal::Account(number) => name_and_number(&bare_name(ctx, actor), *number),
         Principal::Root => "the network".to_owned(),
     }
 }
 
 fn bare_name(ctx: &QueryCtx, actor: &Principal) -> String {
     match actor {
-        Principal::Account(number) if conversations_contract::is_foreign(*number) => {
-            match conversations_contract::foreign_handle(ctx, *number) {
-                Ok(Some(handle)) => handle,
-                Ok(None) | Err(_) => String::new(),
-            }
+        Principal::Account(number) => {
+            let named = names_of(ctx, BTreeSet::from([*number]));
+            named
+                .ok()
+                .and_then(|mut names| names.remove(number))
+                .unwrap_or_default()
         }
-        Principal::Account(number) => match profile(ctx, *number) {
-            Ok(Some(profile)) => profile.name,
-            _ => String::new(),
-        },
         Principal::Root => String::new(),
     }
 }
@@ -1483,9 +1474,8 @@ fn dropped(
     let mut reported = None;
     if let Some(row) = direct {
         let line = format!(
-            "agent {} (account {}) dropped a direct message from {from} in chat channel {}, message {}, as it doesn't answer them (identity: Hears):\n{}",
-            agent.name,
-            agent.number,
+            "agent {} dropped a direct message from {from} in chat channel {}, message {}, as it doesn't answer them (identity: Hears):\n{}",
+            name_and_number(&agent.name, agent.number),
             crate::rooms::room(&row),
             row.seq,
             crate::voices::text(ctx, agent.number, &row)?
@@ -1553,8 +1543,8 @@ fn not_delivered(
         ),
         status: conversations_contract::message::Status::Failed,
         detail: format!(
-            "{} (account {}) doesn't take messages from you (identity: Hears), so it never read this one",
-            agent.name, agent.number
+            "{} doesn't take messages from you (identity: Hears), so it never read this one",
+            name_and_number(&agent.name, agent.number)
         ),
         concerns: vec![author],
     };

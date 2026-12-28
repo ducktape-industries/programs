@@ -18,14 +18,10 @@ pub fn has_a_word(name: &str, starts: &str) -> bool {
     words(name).any(|rest| rest.starts_with(starts))
 }
 
-pub fn found(
-    faces: impl IntoIterator<Item = Face>,
-    starts: &str,
-    called: impl Fn(&Face) -> String,
-) -> Vec<Face> {
+pub fn found(faces: impl IntoIterator<Item = Face>, starts: &str) -> Vec<Face> {
     let starts = key(starts);
     let place = |face: &Face| {
-        let name = key(&called(face));
+        let name = key(&face.called());
         let mut words = words(&name).enumerate();
         let (at, rest) = words.find(|(_, rest)| rest.starts_with(&starts))?;
         Some((rest.to_owned(), at > 0, face.number))

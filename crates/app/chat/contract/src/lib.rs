@@ -14,7 +14,7 @@ use abi::open::Open;
 pub use arrivals::{JOINED, joined_by};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract::{Block, NewsTold, Undone};
-pub use conversations_contract::{foreign_handle, foreign_of, is_foreign};
+pub use conversations_contract::{foreign_of, is_foreign};
 pub use crosspond_contract::LinkId;
 pub use discussed::{
     ROOM, address_of_place, address_of_root_key, place, resource, resource as room, room_of,

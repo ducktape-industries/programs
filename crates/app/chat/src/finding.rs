@@ -140,7 +140,7 @@ fn with_those_named(
     for face in found.items.iter().filter_map(|face| face.read()) {
         let id = direct_room(account, &face);
         if CHANNELS.has(ctx, &id) {
-            let name = conversations_contract::name_of(ctx, face.number)?;
+            let name = face.called();
             rooms.push(RoomName { id, name });
         }
     }

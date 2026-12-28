@@ -381,6 +381,25 @@ fn a_vote_of_a_later_kind_is_shown_with_what_to_update_and_nothing_to_press_on_i
 }
 
 #[test]
+fn a_vote_never_names_somebody_of_a_linked_network_as_the_one_here_of_their_name() {
+    let lets_them_update = programs::Op::LetUpdate {
+        account: AFAR,
+        may: true,
+    };
+    let motion = part(abi::role::PROGRAMS, abi::encode(&lets_them_update)).motion();
+    let cx = open(Net {
+        waiting: vec![waits(&motion, vec![node_key(1)])],
+        asked: vec![request(&motion, AFAR, &[READER, ORTHORY])],
+        ..Net::default()
+    });
+    let title = "sealpond/Orthory may install new versions here by itself";
+    reads(&cx, &[title, "Asked by sealpond/Orthory"]);
+    let bare = ["Orthory may install", "Asked by Orthory"];
+    let is_bare = |text: &String| bare.iter().any(|bare| text.starts_with(bare));
+    assert!(!cx.texts().iter().any(is_bare), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_vote_that_waits_for_new_rules_says_when_its_people_are_asked() {
     let motion = new_core().motion();
     let cx = open(Net {

@@ -43,7 +43,10 @@ fn governed(operators: Vec<u64>, blocked: Vec<(u64, &'static str)>, touch: bool)
                 ))
             }
             identity::Query::Being { .. } => identity::Reply::Being(Some(identity::Being::Person)),
-            q => known(&[], q),
+            q => {
+                let named = blocked.iter().map(|(n, name)| person(*n, name));
+                knows(&named.collect::<Vec<_>>(), &[], q)
+            }
         })
     });
     cx.host()

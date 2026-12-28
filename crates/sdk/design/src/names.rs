@@ -28,7 +28,6 @@ pub struct Wants {
     pub afar: BTreeSet<(LinkId, AccountNumber)>,
     pub groups: BTreeSet<u64>,
     pub keys: BTreeSet<Vec<u8>>,
-    pub links: BTreeSet<LinkId>,
     pub logos: BTreeSet<LinkId>,
 }
 
@@ -37,6 +36,13 @@ pub struct Wants {
 pub struct Network<'a> {
     pub name: &'a str,
     pub logo: Option<&'a str>,
+}
+
+/// What an account of a linked network is called, and what its network is.
+#[derive(Clone, Debug, PartialEq)]
+struct Handle {
+    network: String,
+    called: String,
 }
 
 /// Whose a key is, as far as it is known.
@@ -55,10 +61,8 @@ pub struct Names {
     kept: Rc<BTreeMap<AccountNumber, Face>>,
     issued: Rc<BTreeMap<(LinkId, AccountNumber), Option<AccountNumber>>>,
     held: Rc<BTreeMap<Vec<u8>, Option<AccountNumber>>>,
-    links: Rc<BTreeMap<LinkId, Option<String>>>,
-    homes: Rc<BTreeMap<LinkId, String>>,
     logos: Rc<BTreeMap<LinkId, Option<String>>>,
-    handles: Rc<BTreeMap<AccountNumber, String>>,
+    handles: Rc<BTreeMap<AccountNumber, Handle>>,
     groups: Rc<BTreeMap<u64, Option<String>>>,
     whole: bool,
     wanted: Wanted<Wants>,
@@ -75,7 +79,6 @@ impl PartialEq for Names {
             && same(&self.issued, &other.issued)
             && same(&self.held, &other.held)
             && same(&self.handles, &other.handles)
-            && same(&self.homes, &other.homes)
             && same(&self.logos, &other.logos)
             && same(&self.groups, &other.groups)
     }
@@ -99,15 +102,6 @@ impl Names {
         Names::of(roster.into_iter().map(Face::from))
     }
 
-    pub fn with_links(mut self, links: &BTreeMap<LinkId, String>) -> Names {
-        let mut all = self.links();
-        all.extend(links.keys());
-        for link in all {
-            self.learn_link(link, links.get(&link).cloned());
-        }
-        self
-    }
-
     pub fn wanted(&self) -> Wanted<Wants> {
         self.wanted.clone()
     }
@@ -126,23 +120,14 @@ impl Names {
             }
         }
         Rc::make_mut(&mut self.read).extend(moved);
-        self.call_by_network();
+        self.call_those_afar();
         true
     }
 
     pub fn keep(&mut self, faces: impl IntoIterator<Item = Face>) {
         let faces = faces.into_iter().map(|face| (face.number, face));
         Rc::make_mut(&mut self.kept).extend(faces);
-        self.call_by_network();
-    }
-
-    pub fn learn_link(&mut self, link: LinkId, name: Option<String>) -> bool {
-        if self.links.get(&link) == Some(&name) {
-            return false;
-        }
-        Rc::make_mut(&mut self.links).insert(link, name);
-        self.call_by_network();
-        true
+        self.call_those_afar();
     }
 
     pub fn learn_logo(&mut self, link: LinkId, logo: Option<String>) -> bool {
@@ -195,32 +180,15 @@ impl Names {
         read.chain(kept.map(|(_, face)| face))
     }
 
-    pub fn links(&self) -> BTreeSet<LinkId> {
-        let afar = self.known().filter_map(user_afar);
-        afar.map(|(link, _, _)| link).collect()
-    }
-
-    fn call_by_network(&mut self) {
-        let mut sharing: BTreeMap<&str, usize> = BTreeMap::new();
-        for name in self.links.values().flatten() {
-            *sharing.entry(name.as_str()).or_default() += 1;
-        }
-        let homes = self.links.iter().map(|(link, name)| {
-            let home = match name {
-                Some(name) if sharing[name.as_str()] > 1 => format!("{name}#{link}"),
-                Some(name) => name.clone(),
-                None => format!("link {link}"),
-            };
-            (*link, home)
-        });
-        let homes: BTreeMap<LinkId, String> = homes.collect();
+    fn call_those_afar(&mut self) {
         let handles = self.known().filter_map(|face| {
-            let (link, _, number) = user_afar(face)?;
-            let home = homes.get(&link)?;
-            Some((number, format!("{home}/{}", face.name)))
+            let handle = Handle {
+                network: face.network()?,
+                called: face.called(),
+            };
+            Some((face.number, handle))
         });
         self.handles = Rc::new(handles.collect());
-        self.homes = Rc::new(homes);
     }
 
     pub fn faces(&self) -> impl Iterator<Item = &Face> {
@@ -311,16 +279,9 @@ impl Names {
         self.called(self.face(principal)?)
     }
 
-    pub fn called<'a>(&'a self, face: &'a Face) -> Option<&'a str> {
+    fn called<'a>(&'a self, face: &'a Face) -> Option<&'a str> {
         match user_afar(face) {
-            Some((link, _, number)) => match self.handles.get(&number) {
-                Some(handle) => Some(handle),
-                None if self.whole => Some(&face.name),
-                None => {
-                    self.wanted.note(|wants| wants.links.insert(link));
-                    None
-                }
-            },
+            Some((_, _, number)) => Some(&self.handles.get(&number)?.called),
             None => Some(&face.name),
         }
     }
@@ -338,8 +299,8 @@ impl Names {
     }
 
     pub fn home(&self, face: &Face) -> Option<Network<'_>> {
-        let (link, _, _) = user_afar(face)?;
-        let name = self.homes.get(&link)?;
+        let (link, _, number) = user_afar(face)?;
+        let name = &self.handles.get(&number)?.network;
         let logo = self.logos.get(&link);
         let unread = logo.is_none() & !self.whole;
         if unread {
@@ -436,6 +397,7 @@ mod tests {
     use std::task::{Context, Poll, Waker};
 
     use identity_contract::FOREIGN;
+    use program::abi::open::Later;
 
     use super::*;
 
@@ -530,25 +492,26 @@ mod tests {
     }
 
     #[test]
-    fn a_linked_networks_user_goes_by_its_network_once_that_is_named() {
-        let afar = |number, link| {
+    fn a_linked_networks_user_goes_by_what_identity_calls_its_network() {
+        let afar = |number, link, home: Option<&str>| {
             let kind = Kind::Foreign { link, account: 2 };
-            user(FOREIGN + number, "chief", kind)
+            let home = Later(home.map(str::to_owned));
+            Face {
+                home,
+                ..user(FOREIGN + number, "chief", kind)
+            }
         };
         let (one, two) = (
             Principal::Account(FOREIGN + 1),
             Principal::Account(FOREIGN + 2),
         );
         let mut names = Names::empty();
-        names.learn([(FOREIGN + 1, Some(afar(1, 1)))]);
-        assert_eq!(names.member(&one), "");
-        assert_eq!(names.links(), BTreeSet::from([1]));
-        names.learn_link(1, Some("pond".into()));
+        names.keep([afar(1, 1, None)]);
+        assert_eq!(names.member(&one), "link 1/chief");
+        names.learn([(FOREIGN + 1, Some(afar(1, 1, Some("pond"))))]);
+        names.learn([(FOREIGN + 2, Some(afar(2, 4, Some("pond-5b82d975"))))]);
         assert_eq!(names.member(&one), "pond/chief");
-        names.learn([(FOREIGN + 2, Some(afar(2, 4)))]);
-        names.learn_link(4, Some("pond".into()));
-        assert_eq!(names.member(&one), "pond#1/chief");
-        assert_eq!(names.member(&two), "pond#4/chief");
+        assert_eq!(names.member(&two), "pond-5b82d975/chief");
         assert_eq!(names.issued(4, 2), Some(FOREIGN + 2));
         let home = |names: &Names| names.network(&one).map(|home| home.logo.map(str::to_owned));
         assert_eq!(home(&names), Some(None));

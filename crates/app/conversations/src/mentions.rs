@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, QueryCtx};
+use identity_contract::CallsAccount as _;
 use identity_contract::name::key as name_key;
 
 use crate::origin::holders;
@@ -70,7 +71,7 @@ pub(crate) fn resolve_typed(
         }
     }
     for (network, names) in elsewhere {
-        let Some(link) = crate::foreign::link_named(ctx, &network)? else {
+        let Some(link) = crate::foreign::link_called(ctx, &network)? else {
             continue;
         };
         for name in names {
@@ -99,8 +100,8 @@ pub(crate) fn resolve_typed(
     });
     let mut unnamed = BTreeMap::new();
     for number in marked.difference(&nameable) {
-        let text = match crate::foreign::foreign_handle(ctx, *number)? {
-            Some(handle) => format!("@{handle}"),
+        let text = match crate::foreign::foreign_of(ctx, *number)? {
+            Some(_) => format!("@{}", ctx.called(*number)?),
             None => format!("<@{number}>"),
         };
         unnamed.insert(*number, text);

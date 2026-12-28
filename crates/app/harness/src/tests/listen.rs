@@ -201,7 +201,7 @@ impl Program for Heard {
             role::Query::Link { link } => role::Reply::Link((link == LINK).then(|| role::Link {
                 network: [0x22; 32],
                 peer: Some(7),
-                name: "there".into(),
+                name: "net".into(),
                 epoch_length: 4,
                 trusted: 0,
                 header: None,
@@ -211,6 +211,9 @@ impl Program for Heard {
                 closed: false,
                 validators: Vec::new(),
             })),
+            role::Query::Called { link } => {
+                role::Reply::Called((link == LINK).then(|| "net-22222222".to_owned()))
+            }
             role::Query::Heard { .. } => role::Reply::Spoken(None),
             other => return Err(::program::invalid(format!("not asked here: {other:?}"))),
         })
@@ -257,7 +260,7 @@ fn posted_there(chain: &MockChain, author: AccountNumber, id: &str, text: &str) 
 }
 
 #[test]
-fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_names_its_author() {
+fn a_post_from_a_network_named_like_this_one_wakes_only_whom_it_tags_and_names_its_author_apart() {
     let roles = MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
     let mut world = world_founded(PROGRAM, roles);
     world.chain.seat::<Heard>("crosspond");
@@ -271,7 +274,7 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
     let chain = &world.chain;
     let thread = listening(&world);
     block(chain, 4);
-    let chief = issue(chain, 18, "chief");
+    let posing = issue(chain, 18, "ada (account 1)");
     let link = chat::Op::Link {
         channel_id: "general".into(),
         peer: Some(chat::Peer {
@@ -280,18 +283,18 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
         }),
     };
     chain.submit(signed(ADA), chat::PROGRAM, &link).unwrap();
-    posted_there(chain, chief, "b0", "is this on?");
+    posted_there(chain, posing, "b0", "is this on?");
     assert_eq!(
         called(chain).len(),
         0,
         "an untagged post from there wakes no one"
     );
     let tagged = format!("<@{}> anyone here?", world.agent);
-    posted_there(chain, chief, "b1", &tagged);
+    posted_there(chain, posing, "b1", &tagged);
     assert_eq!(called(chain).len(), 1, "the post woke the agent");
     let heard = last_said(chain);
     let who = format!(
-        "heard owed=2 from=\"there/chief (account {chief})\" why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=3 time="
+        "heard owed=2 from=\"net-22222222/ada [account 1] (account {posing})\" why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=3 time="
     );
     assert!(heard.contains(&who), "{heard}");
     let words = format!("\n<@{}> anyone here?", world.agent);
@@ -303,7 +306,7 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
             _ => None,
         })
         .collect();
-    assert_eq!(authors.last(), Some(&Principal::Account(chief)));
+    assert_eq!(authors.last(), Some(&Principal::Account(posing)));
 }
 
 #[test]

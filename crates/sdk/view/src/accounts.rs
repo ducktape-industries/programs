@@ -87,7 +87,6 @@ pub struct Accounts {
     faces: Faces,
     questions: Vec<Question<AccountNumber>>,
     keys: Vec<Question<Vec<u8>>>,
-    links: BTreeMap<LinkId, Standing>,
     logos: BTreeMap<LinkId, Standing>,
     afar: BTreeMap<(LinkId, AccountNumber), Standing>,
     groups: BTreeMap<u64, Standing>,
@@ -110,11 +109,7 @@ impl Accounts {
         let mut accounts = Accounts::default();
         accounts.faces.portraits = Some(cx.new(Portraits::new));
         accounts.meet(last_shown(cx));
-        let (wanted, links) = (accounts.names().wanted(), accounts.names().links());
-        wanted.note(|wants| {
-            wants.links.extend(links);
-            true
-        });
+        let wanted = accounts.names().wanted();
         accounts.keeps = V::CAPABILITIES.contains(&Capability::Store);
         accounts.meeting = accounts.keeps.then(|| {
             let kept = crate::store::get::<Vec<Open<Face>>>(&cx.host(), KEPT);
@@ -139,9 +134,6 @@ impl Accounts {
                     ask_keys(view, wants.keys.into_iter().collect(), cx, shown);
                     for afar in wants.afar {
                         ask_afar(view, afar, cx, shown);
-                    }
-                    for link in wants.links {
-                        ask_link(view, link, cx, shown);
                     }
                     for link in wants.logos {
                         ask_logo(view, link, cx, shown);
@@ -287,26 +279,6 @@ fn ask_keys<V: View>(view: &mut V, fresh: Vec<Vec<u8>>, cx: &mut Context<V>, sho
     }
 }
 
-fn ask_link<V: View>(view: &mut V, link: LinkId, cx: &mut Context<V>, shown: Shown<V>) {
-    if (shown.of)(view).links.contains_key(&link) {
-        return;
-    }
-    let question = crosspond_contract::ask::Link { link };
-    let standing = cx.watch(question, move |view, answer, cx| {
-        let name = match answer {
-            Ok(row) => row.map(|row| row.name),
-            Err(refusal) => {
-                cx.log_refused("a linked network's name", &refusal);
-                None
-            }
-        };
-        if (shown.of)(view).faces.names.learn_link(link, name) {
-            shown.moved(view, cx);
-        }
-    });
-    (shown.of)(view).links.insert(link, standing);
-}
-
 fn ask_group<V: View>(view: &mut V, group: u64, cx: &mut Context<V>, shown: Shown<V>) {
     if (shown.of)(view).groups.contains_key(&group) {
         return;
@@ -389,10 +361,6 @@ pub async fn named(
         .await?;
     let faces = faces.into_iter().flatten().filter_map(|face| face.read());
     names.learn(faces.map(|face| (face.number, Some(face))));
-    for link in names.links() {
-        let row = host.query(crosspond_contract::ask::Link { link }).await?;
-        names.learn_link(link, row.map(|row| row.name));
-    }
     Ok(names)
 }
 
@@ -483,9 +451,8 @@ impl Found {
         if found(view).starts.as_deref() == Some(starts) {
             return;
         }
-        let names = of(view).names().clone();
         let held = found(view);
-        held.narrow(starts, &names);
+        held.narrow(starts);
         held.starts = Some(starts.to_owned());
         held.pages = 1;
         ask_found(view, cx, found, of);
@@ -512,13 +479,10 @@ impl Found {
         };
     }
 
-    fn narrow(&mut self, starts: &str, names: &Names) {
+    fn narrow(&mut self, starts: &str) {
         let before = self.starts.as_deref().map(name::key);
         self.whole &= before.is_some_and(|before| name::key(starts).starts_with(&before));
-        self.whole &= self.faces.iter().all(|face| names.called(face).is_some());
-        self.faces = name::found(std::mem::take(&mut self.faces), starts, |face| {
-            names.called(face).unwrap_or(&face.name).to_owned()
-        });
+        self.faces = name::found(std::mem::take(&mut self.faces), starts);
     }
 
     pub fn faces(&self) -> &[Face] {
@@ -611,8 +575,9 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use identity_contract::{Contract, FOREIGN, Face, Kind, PageRows, Profile, Query, Reply, mock};
+    use identity_contract::{Contract, FOREIGN, Face, Kind, Profile, Query, Reply, mock};
     use profile_contract::{BlobId, Bytes, LinkedLogo, Picture};
+    use program::abi::open::Later;
     use serde::{Deserialize, Serialize};
 
     use super::{Accounts, Found, KEPT, Open, Principal};
@@ -623,7 +588,6 @@ mod tests {
     use crate::{Context, Entity, IntoElement, ParentElement, Render, View, Window};
 
     type Identity = methods::Query<Contract>;
-    type Crosspond = methods::Query<crosspond_contract::Contract>;
     type Logos = methods::Query<profile_contract::Contract>;
     type People = Rc<RefCell<Vec<Face>>>;
 
@@ -679,30 +643,18 @@ mod tests {
     }
 
     fn chief_afar() -> Face {
-        Face::from(Profile {
+        let chief = Face::from(Profile {
             number: AFAR,
             name: "chief".into(),
             kind: Kind::Foreign {
                 link: 1,
                 account: 18,
             },
-        })
-    }
-
-    fn linked(name: &str) -> crosspond_contract::Reply {
-        crosspond_contract::Reply::Link(Some(crosspond_contract::Link {
-            network: [1; 32],
-            peer: Some(2),
-            name: name.into(),
-            epoch_length: 4,
-            trusted: 0,
-            header: None,
-            next_in: 1,
-            next_out: 1,
-            refused: None,
-            closed: false,
-            validators: Vec::new(),
-        }))
+        });
+        Face {
+            home: Later(Some("there".into())),
+            ..chief
+        }
     }
 
     fn people() -> People {
@@ -787,14 +739,12 @@ mod tests {
         let people = people();
         people.borrow_mut().push(chief_afar());
         serve(&left, &people);
-        left.host().handle::<Crosspond>(|_| Ok(linked("there")));
         left.host().handle::<StoreGet>(|_| Ok(None));
         left.open::<Keeper>();
         left.run_until_parked();
         let state = left.snapshot().unwrap();
         let mut cx = TestAppContext::new();
         cx.host().never::<Identity>();
-        cx.host().never::<Crosspond>();
         cx.host().never::<StoreGet>();
         cx.restore::<Keeper>(&state).unwrap();
         assert_eq!(cx.texts(), ["ada", "grace", "alan", "there/chief"]);
@@ -804,30 +754,19 @@ mod tests {
 
     #[test]
     fn a_person_afar_stays_found_as_their_name_after_their_networks_is_typed() {
-        for is_read in [true, false] {
-            let mut cx = TestAppContext::new();
-            cx.host().handle::<Identity>(|asked| match asked {
-                Query::Named { .. } => Ok(Reply::Found(PageRows {
-                    items: vec![chief_afar().into()],
-                    next: None,
-                })),
-                asked => mock::found(&[chief_afar()], &asked)
-                    .ok_or_else(|| Error::new("unasked", "the view asks nothing else")),
-            });
-            cx.host().handle::<Crosspond>(|_| Ok(linked("there")));
-            let door = cx.open::<Door>();
-            look(&mut cx, &door, "the");
-            assert_eq!(found(&door), [AFAR]);
-            if is_read {
-                show(&mut cx, &door, AFAR);
-                assert!(cx.has_text("there/chief"), "{:?}", cx.texts());
-            }
-            cx.host().never::<Identity>();
-            look(&mut cx, &door, "there/ch");
-            assert_eq!(!found(&door).is_empty(), is_read);
-            let is_loading = door.read(|door| door.found.is_loading());
-            assert_eq!(is_loading, !is_read, "nobody is said of a name not read");
+        let mut cx = TestAppContext::new();
+        serve(&cx, &Rc::new(RefCell::new(vec![chief_afar()])));
+        let door = cx.open::<Door>();
+        look(&mut cx, &door, "the");
+        assert_eq!(found(&door), [AFAR]);
+        cx.host().never::<Identity>();
+        for typed in ["there/ch", "there/chief"] {
+            look(&mut cx, &door, typed);
+            assert_eq!(found(&door), [AFAR], "{typed}");
         }
+        look(&mut cx, &door, "there/chiefs");
+        assert_eq!(found(&door), Vec::<u64>::new());
+        assert!(!door.read(|door| door.found.is_loading()));
     }
 
     #[test]
@@ -874,10 +813,6 @@ mod tests {
         ] {
             let mut cx = TestAppContext::new();
             serve(&cx, &Rc::new(RefCell::new(vec![chief_afar()])));
-            cx.host().handle::<Crosspond>(|asked| match asked {
-                crosspond_contract::Query::Link { link: 1 } => Ok(linked("there")),
-                asked => panic!("the linked network's name alone: {asked:?}"),
-            });
             cx.host().handle::<Logos>(move |asked| {
                 let profile_contract::Query::LinkedLogos { links } = asked else {
                     panic!("a linked network's logo alone: {asked:?}");

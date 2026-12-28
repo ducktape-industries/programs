@@ -851,26 +851,6 @@ fn one_page<T>(items: Vec<T>) -> PageResponse<T> {
     }
 }
 
-fn linked_to(link: u64) -> crosspond::Link {
-    let name = match link {
-        SEALPOND => "sealpond",
-        other => panic!("unexpected link: {other}"),
-    };
-    crosspond::Link {
-        network: [2; 32],
-        peer: Some(link),
-        name: name.into(),
-        epoch_length: 64,
-        trusted: 0,
-        header: None,
-        next_in: 1,
-        next_out: 1,
-        refused: None,
-        closed: false,
-        validators: Vec::new(),
-    }
-}
-
 fn release_answer(releases: &Releases, query: release::Query) -> Result<release::Reply, Error> {
     Ok(match query {
         release::Query::Latest { asker, .. } => {
@@ -905,7 +885,9 @@ fn release_answer(releases: &Releases, query: release::Query) -> Result<release:
 
 fn release_answers(cx: &TestAppContext, chain: Held) {
     cx.host().handle::<Asked<Crosspond>>(|query| match query {
-        crosspond::Query::Link { link } => Ok(crosspond::Reply::Link(Some(linked_to(link)))),
+        crosspond::Query::Called { link: SEALPOND } => {
+            Ok(crosspond::Reply::Called(Some("sealpond".into())))
+        }
         other => panic!("unexpected query: {other:?}"),
     });
     let held = chain.clone();

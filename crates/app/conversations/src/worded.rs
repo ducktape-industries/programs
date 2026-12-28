@@ -2,7 +2,7 @@
 //! conversation's name, who said it and what it says on one line, else the reason it was told for), and what it
 //! is made of (whose face, the text alone, its first picture and what a typed answer is posted as).
 //! A report's notice is in words alone: its number and who made it.
-use ::program::{Error, QueryCtx, unexpected_reply};
+use ::program::{Error, QueryCtx};
 use abi::open::{Later, Open};
 use identity_contract as role;
 use notifications_contract::{
@@ -169,7 +169,8 @@ fn reported(ctx: &QueryCtx, id: &str) -> Result<Option<Words>, Error> {
     let Some(label) = crate::reports::label(ctx, id)? else {
         return Ok(None);
     };
-    let by = named(ctx, report.by)?.map_or(format!("account {}", report.by), |by| by.name);
+    let by = role::face_of(ctx, report.by)?
+        .map_or_else(|| format!("account {}", report.by), |by| by.called());
     let resource = &report.resource;
     let what = match (
         report.seq,
@@ -196,25 +197,16 @@ fn reported(ctx: &QueryCtx, id: &str) -> Result<Option<Words>, Error> {
     }))
 }
 
-fn named(ctx: &QueryCtx, number: u64) -> Result<Option<role::Profile>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = role::Query::Profile { number };
-    match ctx.query::<role::Query, role::Reply>(&identity, &asked)? {
-        role::Reply::Profile(profile) => Ok(profile),
-        other => Err(unexpected_reply(&identity, "Profile", &other)),
-    }
-}
-
 fn told(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<Told>, Error> {
     let Some(number) = row.author.account() else {
         return Ok(None);
     };
-    let Some(profile) = named(ctx, number)? else {
+    let Some(face) = role::face_of(ctx, number)? else {
         return Ok(None);
     };
-    let by = match profile.kind {
+    let by = match face.kind {
         role::Kind::System(_) => None,
-        _ => Some(profile.name),
+        _ => Some(face.called()),
     };
     let text = text(ctx, row)?;
     Ok(Some(Told { by, text }))

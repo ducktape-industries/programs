@@ -32,7 +32,7 @@ fn said_by(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<SaidBy>, Erro
         other => return Err(unexpected_reply(target, "Faces", &other)),
     };
     Ok(face.and_then(|face| face.read()).map(|face| SaidBy {
-        name: face.name,
+        name: face.called(),
         face: face.avatar,
         agent: matches!(face.kind, Kind::Program { .. }),
     }))

@@ -77,6 +77,7 @@ chat unjoined-uninvolved how far an earlier walk that took such seats back got: 
 files lost/ head files whose object or chunk the network no longer had, asked by nobody: cleared by the walk "files that lost a chunk let go"
 identity removed/ each key and device entry that stopped acting, read by nobody (Departed counts them): cleared by the walk "log of removed keys let go"
 identity removed-head the last number of that log: cleared by the same walk "log of removed keys let go"
+identity accounts-named how far the walk that filled by-name/ with the names of linked networks' accounts before crosspond said what each network is called had come: cleared by the walk "mark of accounts by every part of their name let go"
 attribution to/ every change by the account it is about, which its notices answer: cleared by the walk "changes by account let go"
 attribution live/ what each account held of them, which its standing notices answer: cleared by the same walk "changes by account let go"
 attribution live-walk how far the walk that filled live/ had come: cleared by the same walk "changes by account let go"

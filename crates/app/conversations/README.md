@@ -195,8 +195,8 @@ stays text, and a name with any other character (a space) is picked, not typed.
 
 `@network/name`, `@name@network` and `@18@network` name a user of another network: the account
 identity issued under that name, if exactly one, or the one issued for account 18 there, over the
-link of that name. The network may be this one's own name (`Env.chain_id`): `@18@net` is `<@18>` here.
-A network name that no link or several links hold, or an account the place may not name, stays text.
+link to the network that crosspond calls so here (`LinkedAs`), which is how their names are shown. The network may be this one's own name (`Env.chain_id`): `@18@net` is `<@18>` here.
+A name that crosspond calls no network by, a network with several links, or an account the place may not name, stays text.
 
 `@channel`, `@all`, `@everyone`, `@here` and `@agents` (`RoomMention::words`) are read before any
 account's name and kept as `Mark::RoomMention(RoomMention)`, never as an account's mention, so none is a

@@ -453,6 +453,7 @@ fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow, since: u64) -> Result<(), Erro
     LINKED.insert(ctx, &(row.name.clone(), id));
     TO.insert(ctx, &(row.network, id));
     OPEN_TO.insert(ctx, &(row.network, id));
+    crate::called::call(ctx, row)?;
     put_link(ctx, id, row)?;
     SINCE.put(ctx, &id, &since);
     pin(ctx, id, row)

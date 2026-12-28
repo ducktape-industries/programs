@@ -5,12 +5,15 @@ use crate::placed::{rows_of_carriages, rows_of_halos, rows_of_link, rows_of_link
 
 const LINK: LinkId = 7;
 
-const WAKE_NO_RELAY: [&str; 53] = [
+const WAKE_NO_RELAY: [&str; 56] = [
     "asked-whole",
     "asked/",
     "beginning",
+    "by-called/",
     "by-name/",
     "by-network/",
+    "called-here-whole",
+    "called-here/",
     "called/",
     "cards/",
     "carriages/",

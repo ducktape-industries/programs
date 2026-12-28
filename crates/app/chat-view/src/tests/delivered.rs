@@ -326,29 +326,15 @@ fn a_post_the_other_network_took_names_that_network_beside_the_time_and_in_its_m
     );
 }
 
-fn link() -> crosspond::Link {
-    crosspond::Link {
-        network: [0x30; 32],
-        peer: Some(1),
-        name: "tls".into(),
-        epoch_length: 64,
-        trusted: 1,
-        header: None,
-        next_in: 0,
-        next_out: 0,
-        refused: None,
-        closed: false,
-        validators: Vec::new(),
-    }
-}
-
 #[test]
 fn a_post_names_its_network_only_where_crosspond_names_the_link_it_went_over() {
     let (mut cx, _view) = opened_with(|cx| {
         cx.host()
             .handle::<Ask<crosspond::Crosspond>>(|query| match query {
-                crosspond::Query::Link { link: 4 } => Ok(crosspond::Reply::Link(Some(link()))),
-                crosspond::Query::Link { .. } => Ok(crosspond::Reply::Link(None)),
+                crosspond::Query::Called { link: 4 } => {
+                    Ok(crosspond::Reply::Called(Some("tls".into())))
+                }
+                crosspond::Query::Called { .. } => Ok(crosspond::Reply::Called(None)),
                 query => panic!("unexpected crosspond query: {query:?}"),
             });
         answer_both(&cx.host(), |query| {

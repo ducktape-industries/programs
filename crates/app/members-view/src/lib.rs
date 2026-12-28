@@ -683,10 +683,6 @@ impl Members {
         listed.or_else(named).filter(|face| !face.revoked)
     }
 
-    fn called(&self, face: &Face) -> String {
-        self.names().called(face).unwrap_or_default().to_owned()
-    }
-
     fn numbered(&self, number: u64) -> String {
         if number < identity_contract::FOREIGN {
             return words::account(number);

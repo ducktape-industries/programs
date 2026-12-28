@@ -524,12 +524,22 @@ that ask before a program there asks for the first one.
 ## Showing a name and finding one
 
 A screen asks for the accounts it shows, by number: `Faces { accounts }` answers each one's name,
-picture, looks, kind, standing and what it is, without its keys. A person who types part of a name is
+picture, looks, kind, standing and what it is, without its keys. What an account is called is written
+in one place, `Face::called`, and everything that shows or says one takes it from there (a program
+through `ctx.called(n)`): an account of this network by its name, and one of a linked network by its
+network's name before its own, `harbor/mina`. The network's name is the face's `home`, asked of
+crosspond (`Called`), which gives no two networks one name and none of them this network's, so a
+`mina` of another network never reads as the `mina` here, whatever their network calls itself. Where
+crosspond calls it nothing, it is `link 4/mina`. Never show `name` alone of an account that may be a
+linked network's. A name with its number after it is written by `name_and_number` alone, `mina
+(account 9)`: round brackets in a name are written square there, so no name carries a number that
+reads as the network's.
+
+A person who types part of a name is
 answered by `Named { starts, programs, page }`, the accounts a word of whose name starts so, a page
 at a time, by that word; a revoked account is found by no name. In a script written without spaces
 every letter starts a word, so `철수` finds `김철수` (the words library's `starts`). An account of a linked
-network is found by what screens call it, its network's name and then its own (`harbor/mina`,
-crosspond's contract `called`), so by either. `LinksFound { text, page }`
+network is found by what it is called, `harbor/mina`, so by either part. `LinksFound { text, page }`
 (the contract `store::found`) answers the same accounts, called so and without the programs' own, here
 or on a linked network, as links with what each one is beside it. Nobody speaks to a program's own
 account, a resource's or a computer's, so those are found only where `programs` asks for them. A program that
@@ -546,7 +556,7 @@ all of them read a page at a time as it is scrolled.
 The rows an account is found by (`by-name/`, what is left of its name from each of its words on,
 `run-by/`, the program its script calls, and `among/`, its sort) are written with the account
 (`finding::keep`, the one writer of an account). A network whose accounts are older than those rows
-lists them as it is upgraded, a page a run, the names (`accounts-named`) apart from the rest
+lists them as it is upgraded, a page a run, the names (`accounts-called`) apart from the rest
 (`accounts-listed`); until the last page of each the finds it serves answer the same by reading every
 account.
 

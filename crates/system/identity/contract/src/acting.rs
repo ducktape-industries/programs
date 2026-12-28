@@ -26,12 +26,16 @@ pub fn by_itself(ctx: &QueryCtx) -> Result<bool, Error> {
     Ok(as_itself)
 }
 
+/// An account's name with its number after it, the one place that writes the two together. What
+/// stands in round brackets is the number the network gave: those in a name are written square, or a
+/// name that ends in another account's number would read as that account.
 pub fn name_and_number(name: &str, number: AccountNumber) -> String {
     let numbered = format!("account {number}");
-    match name.is_empty() || name == numbered {
-        true => numbered,
-        false => format!("{name} ({numbered})"),
+    if name.is_empty() | (name == numbered) {
+        return numbered;
     }
+    let name = name.replace(['(', '（'], "[").replace([')', '）'], "]");
+    format!("{name} ({numbered})")
 }
 
 pub fn nobody_signs_for(number: AccountNumber, kind: &Kind) -> Option<String> {
@@ -62,4 +66,12 @@ fn an_account_is_named_with_its_number_and_by_the_number_alone_where_it_has_no_n
     assert_eq!(name_and_number("Dana", 1), "Dana (account 1)");
     assert_eq!(name_and_number("", 1), "account 1");
     assert_eq!(name_and_number("account 1", 1), "account 1");
+}
+
+#[test]
+fn a_name_that_ends_in_a_number_of_its_own_is_not_read_as_that_account() {
+    for posing in ["ada (account 1)", "ada （account 1）"] {
+        let named = name_and_number(posing, 7);
+        assert_eq!(named, "ada [account 1] (account 7)");
+    }
 }

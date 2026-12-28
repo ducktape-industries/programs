@@ -40,7 +40,7 @@ pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElem
     };
     let kind = view.kind_of(account);
     let copy = copy_link(view, &Route::Account(number), cx, k);
-    let page = over("explorer-account", account.card.name.clone(), view, cx, k)
+    let page = over("explorer-account", view.called(account), view, cx, k)
         .caption(say!(account_number_in_text, number));
     let page = match view.dm_link(opened) {
         Some(link) => page.trailing(open_dm(link, k)),

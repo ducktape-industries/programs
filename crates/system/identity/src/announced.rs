@@ -6,6 +6,7 @@ use ::program::{Error, ExecCtx};
 use scheduler_contract::run_apart;
 use subscriptions_contract::{Announced, Op, seated};
 
+use crate::finding::called;
 use crate::rules::{shown, standing};
 use crate::{
     Account, AccountNumber, HANDED_OVER_KIND, HandedOver, Standing, StandingMoved,
@@ -46,8 +47,8 @@ pub(crate) fn telling_who_stops(
 }
 
 fn standing_moved(ctx: &ExecCtx, number: AccountNumber, now: Standing) -> Result<(), Error> {
-    let name = shown(ctx, number)?.map(|account| account.card.name);
-    let name = name.unwrap_or_default();
+    let name = shown(ctx, number)?.map(|account| called(ctx, &account));
+    let name = name.transpose()?.unwrap_or_default();
     let text = match now {
         Standing::Active => format!("{name} acts again"),
         Standing::Suspended => format!("{name} was suspended"),
@@ -68,8 +69,12 @@ fn standing_moved(ctx: &ExecCtx, number: AccountNumber, now: Standing) -> Result
 }
 
 /// Whoever listens above an account, to hear that it stops, listens above another from here on.
-pub(crate) fn handed_over(ctx: &ExecCtx, account: &Account, manager: &Account) {
-    let (number, name) = (account.number, &account.card.name);
+pub(crate) fn handed_over(
+    ctx: &ExecCtx,
+    account: &Account,
+    manager: &Account,
+) -> Result<(), Error> {
+    let (number, name) = (account.number, called(ctx, account)?);
     let moved = HandedOver {
         account: number,
         manager: manager.number,
@@ -79,11 +84,12 @@ pub(crate) fn handed_over(ctx: &ExecCtx, account: &Account, manager: &Account) {
         by: ctx.sender_account().ok(),
         text: match moved.manager == number {
             true => format!("{name} manages itself now"),
-            false => format!("{} manages {name} now", manager.card.name),
+            false => format!("{} manages {name} now", called(ctx, manager)?),
         },
         event: abi::encode(&moved),
     };
     announce(ctx, number, said);
+    Ok(())
 }
 
 struct Said {

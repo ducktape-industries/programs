@@ -309,8 +309,8 @@ async fn huddles_room(
 }
 
 fn called(names: &Names, account: u64) -> String {
-    let face = names.face(&view::accounts::Principal::Account(account));
-    face.map_or_else(|| say!(account_account, account), |face| face.name.clone())
+    let name = names.name(&view::accounts::Principal::Account(account));
+    name.map_or_else(|| say!(account_account, account), str::to_owned)
 }
 
 pub fn cents(billed_ms: u64) -> f64 {

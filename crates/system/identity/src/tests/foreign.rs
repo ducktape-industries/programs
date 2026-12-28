@@ -1,6 +1,6 @@
 use ::program::{BlobId, HashKind, Roles};
 use abi::open::Open;
-use identity_contract::{Being, Card, Crossing, FOREIGN, HomeCard, Nature, RoleKey};
+use identity_contract::{Being, Card, Crossing, FOREIGN, Face, HomeCard, Nature, RoleKey};
 use programs_contract::mock::Renamer;
 
 use super::*;
@@ -20,24 +20,12 @@ fn crosspond_sending_as(sender: Option<Principal>) -> Env {
 
 pub(super) fn links_are_named(store: &MockHost) {
     let link = |_: Env, request: &[u8]| {
-        let crosspond_contract::Query::Link { link } = abi::decode(request).unwrap() else {
-            panic!("identity asks what a link is called alone");
+        let crosspond_contract::Query::Called { link } = abi::decode(request).unwrap() else {
+            panic!("identity asks crosspond only what a linked network is called");
         };
-        let name = ["there", "elsewhere"].get(link as usize - 1);
-        let row = name.map(|name| crosspond_contract::Link {
-            network: [link as u8; 32],
-            peer: Some(link),
-            name: (*name).to_owned(),
-            epoch_length: 4,
-            trusted: 0,
-            header: None,
-            next_in: 1,
-            next_out: 1,
-            refused: None,
-            closed: false,
-            validators: Vec::new(),
-        });
-        Ok(abi::encode(&crosspond_contract::Reply::Link(row)))
+        let called = ["there", "elsewhere"].get(link as usize - 1);
+        let called = called.map(|called| (*called).to_owned());
+        Ok(abi::encode(&crosspond_contract::Reply::Called(called)))
     };
     let mut host = store.borrow_mut();
     host.siblings.insert(CROSSPOND.into(), Box::new(link));
@@ -181,6 +169,36 @@ fn a_person_of_a_linked_network_is_found_by_what_screens_call_them() {
         assert_eq!(found(&store, "there/eddy"), Vec::<u64>::new());
         assert_eq!(linked(&store, "there/ed"), ["there/edward"]);
     }
+}
+
+#[test]
+fn a_linked_account_is_shown_with_its_network_so_nobody_takes_it_for_the_one_here_of_its_name() {
+    let store = memory();
+    let here = create(&store, ALICE, "eddy");
+    let there = issue(&store, 1, 18, "eddy");
+    let unnamed = issue(&store, 3, 18, "eddy");
+    let accounts = vec![here, there, unnamed];
+    let Reply::Faces(faces) = asked(&store, Query::Faces { accounts }) else {
+        panic!("Faces answers faces");
+    };
+    let faces: Vec<Face> = (faces.into_iter().flatten())
+        .map(|face| face.read().unwrap())
+        .collect();
+    let homes: Vec<Option<&str>> = faces.iter().map(|face| face.home.0.as_deref()).collect();
+    assert_eq!(homes, [None, Some("there"), None]);
+    let called: Vec<String> = faces.iter().map(Face::called).collect();
+    assert_eq!(called, ["eddy", "there/eddy", "link 3/eddy"]);
+    let reader = Env {
+        roles: roles(),
+        ..env(Origin::Root, None, 100)
+    };
+    let paths = [here, there].map(|number| vec![number.to_string()]);
+    let labels = conformance::labels::read::<Identity>(&store, reader, &paths, 2);
+    let titles: Vec<Option<String>> = labels.into_iter().map(|(_, title)| title).collect();
+    assert_eq!(
+        titles,
+        ["eddy", "there/eddy"].map(|title| Some(title.to_owned()))
+    );
 }
 
 #[test]

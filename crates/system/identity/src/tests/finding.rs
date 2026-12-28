@@ -175,7 +175,7 @@ const LISTS: [&[u8]; 6] = [
     b"among/",
     b"among-count/",
     b"accounts-listed",
-    b"accounts-named",
+    b"accounts-called",
 ];
 
 pub(super) fn among(store: &MockHost, sort: Sort) -> Vec<u64> {
@@ -270,8 +270,7 @@ fn a_reader_that_narrows_those_found_lists_them_as_the_program_does() {
         let numbers = [vec![ada, kim], agents.to_vec()].concat();
         let every: Vec<Face> = faces(&store, &numbers).into_iter().flatten().collect();
         for starts in ["k", "K", "ki", "kim", "king", "l", "lee k", "nobody"] {
-            let narrowed =
-                identity_contract::name::found(every.clone(), starts, |face| face.name.clone());
+            let narrowed = identity_contract::name::found(every.clone(), starts);
             let narrowed: Vec<String> = narrowed.into_iter().map(|face| face.name).collect();
             assert_eq!(narrowed, found(&store, starts), "{starts}");
         }

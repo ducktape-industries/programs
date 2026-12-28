@@ -74,9 +74,6 @@ fn cards_where(
                     next: None,
                 })
             }
-            identity::Query::Profile { number: 9 } => {
-                identity::Reply::Profile(Some(policies::ada()))
-            }
             q => ungoverned(q),
         })
     });

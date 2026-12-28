@@ -39,12 +39,12 @@ pub(super) fn page(
     let (title, body) = match stand {
         Stand::Is(row) => {
             let whole = whole(view, (member, &read, row), cx, ladder, theme);
-            (Some(view.called(row)), whole)
+            (Some(row.called()), whole)
         }
         Stand::Coming => {
             let face = view.face(number);
             let coming = coming(view, face, cx, ladder, theme);
-            (face.map(|face| view.called(face)), coming)
+            (face.map(Face::called), coming)
         }
         Stand::Refused(refusal) => {
             let refused = crate::refused(refusal, cx, ladder, theme);

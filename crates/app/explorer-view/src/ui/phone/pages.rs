@@ -274,21 +274,15 @@ fn account_line(
     );
     let says = about.replace(" · ", ", ");
     let row = account_row(format!("explorer-account-{number}"), k);
-    let row = opens(
-        row,
-        account.card.name.clone(),
-        Route::Account(number),
-        cx,
-        k,
-    )
-    .aria_description(says)
-    .child(design::lead(design::face(
-        view.wearer(account),
-        k.ladder.avatar,
-        &k.theme,
-    )));
+    let row = opens(row, view.called(account), Route::Account(number), cx, k)
+        .aria_description(says)
+        .child(design::lead(design::face(
+            view.wearer(account),
+            k.ladder.avatar,
+            &k.theme,
+        )));
     let words = title_and_caption(
-        div().truncate().child(account.card.name.clone()),
+        div().truncate().child(view.called(account)),
         div()
             .truncate()
             .text_type(k.ladder.caption)

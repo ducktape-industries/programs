@@ -162,6 +162,7 @@ impl crate::Chat {
 #[cfg(test)]
 mod tests {
     use chat::{Category, Kind, Principal, Profile, Standing};
+    use identity_contract::Face;
 
     use super::*;
 
@@ -214,11 +215,9 @@ mod tests {
             link: 1,
             account: 18,
         };
-        let names = Names::from_roster([
-            profile(1, "ada", Kind::User),
-            profile(number, "chief", afar),
-        ])
-        .with_links(&std::collections::BTreeMap::from([(1, "there".to_owned())]));
+        let mut chief = Face::from(profile(number, "chief", afar));
+        chief.home.0 = Some("there".into());
+        let names = Names::of([profile(1, "ada", Kind::User).into(), chief]);
         let chief = Principal::Account(number);
         assert_eq!(names.name(&chief), Some("there/chief"));
         assert_eq!(names.mention(&chief), "@there/chief");

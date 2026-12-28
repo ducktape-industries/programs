@@ -14,16 +14,16 @@ pub fn mention_choices(
 ) -> Vec<MentionChoice> {
     let offered = names.known().filter(|face| is_offered(face, afar));
     let mut choices: Vec<MentionChoice> = offered
-        .filter_map(|face| {
+        .map(|face| {
             let why = reader.and_then(|reader| unanswered(face, reader));
             let home = names.home(face);
-            Some(MentionChoice {
+            MentionChoice {
                 hint: why.map(|why| say!(answers_why, why)),
                 offered: true,
                 network: home.map(|home| home.name.to_owned()),
                 logo: home.and_then(|home| home.logo).map(str::to_owned),
-                ..choice(face.number, names.called(face)?.to_owned())
-            })
+                ..choice(face.number, face.called())
+            }
         })
         .collect();
     choices.sort_by_cached_key(|choice| choice.label.to_lowercase());

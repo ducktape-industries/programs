@@ -316,8 +316,7 @@ impl Faces {
 
     /// The name account `account` goes by, once it is known.
     pub fn name(&self, account: AccountNumber) -> Option<&str> {
-        let face = self.names.face(&Principal::Account(account));
-        face.map(|face| face.name.as_str())
+        self.names.name(&Principal::Account(account))
     }
 
     pub fn of(&self, account: AccountNumber) -> Wearer {

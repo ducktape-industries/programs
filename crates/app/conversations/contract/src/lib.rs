@@ -55,7 +55,7 @@ pub use attached::AttachedIn;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_contract::LinkId;
 pub use drafts::{DraftWrite, KeptDraft};
-pub use foreign::{foreign_handle, foreign_of, is_foreign};
+pub use foreign::{foreign_of, is_foreign};
 pub use hearing::{Hearer, Hearing, Hears, Level};
 pub use identity_contract::{Category, FOREIGN, Kind, Profile, Standing};
 pub use index::{Place, SearchAt};
@@ -75,7 +75,7 @@ pub use names::Name;
 pub use parent::{ACTIVITY, activity_id, parent_activity};
 pub use previews::{
     author_name, first_line, linked_message_label, message_at, message_label, message_preview,
-    name_of, named_author, naming_mentions, said_by, with_names,
+    named_author, naming_mentions, said_by, with_names,
 };
 pub use queries::text_search_after;
 pub use quoted::this_chain;

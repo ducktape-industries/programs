@@ -175,7 +175,7 @@ fn a_person_looked_up_in_a_cancelled_transfer_fills_no_later_one() {
     cx.simulate_input("chat-room-policy/transfer/person", "#10");
     let accounts = roster();
     let lookups_wait = move |query: identity::Query| match query {
-        identity::Query::Profile { .. } => None,
+        identity::Query::Faces { accounts } if accounts == [10] => None,
         query => Some(known(&accounts, query)),
     };
     cx.host()

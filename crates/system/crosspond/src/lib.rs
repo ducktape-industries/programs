@@ -3,6 +3,7 @@
 //! and the light client that checks each packet another network delivers before it runs.
 mod admit;
 mod announced;
+mod called;
 mod hosts;
 mod kept;
 mod light;

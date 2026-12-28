@@ -55,7 +55,7 @@ fn closeness(name: &str, text: &str) -> Option<Closeness> {
 fn account(face: &Face) -> Suggestion {
     Suggestion {
         kind: Kind::Account,
-        name: face.name.clone(),
+        name: face.called(),
         route: Route::Account(face.number),
     }
 }
@@ -120,7 +120,7 @@ impl Explorer {
         }
         let mut found: Vec<(Closeness, Suggestion)> = Vec::new();
         for face in self.found.faces() {
-            let near = closeness(&face.name, &text).unwrap_or(Closeness::Holds);
+            let near = closeness(&face.called(), &text).unwrap_or(Closeness::Holds);
             found.push((near, account(face)));
         }
         let network = self.network.ready();

@@ -334,6 +334,33 @@ pub struct Face {
     pub being: Option<Being>,
     pub answers: Option<Ownership>,
     pub looks: Later<Vec<Open<Shown>>>,
+    /// What this network calls the network a linked one's account is of, as crosspond says it.
+    pub home: Later<Option<String>>,
+}
+
+impl Face {
+    /// The account's name as every reader says it: nobody of a linked network goes by a name that
+    /// somebody of this one could have, so theirs comes after their network's.
+    pub fn called(&self) -> String {
+        match self.network() {
+            Some(network) => format!("{network}/{}", self.name),
+            None => self.name.clone(),
+        }
+    }
+
+    /// What the network a linked one's account is of is called here, or its link's number where
+    /// crosspond calls it nothing.
+    pub fn network(&self) -> Option<String> {
+        let Kind::Foreign { link, .. } = self.kind else {
+            return None;
+        };
+        Some(
+            self.home
+                .0
+                .clone()
+                .unwrap_or_else(|| format!("link {link}")),
+        )
+    }
 }
 
 impl From<Profile> for Face {
@@ -351,6 +378,7 @@ impl From<Profile> for Face {
             kind: profile.kind,
             answers: None,
             looks: Later::default(),
+            home: Later::default(),
         }
     }
 }
@@ -727,6 +755,7 @@ impl Account {
             being: self.being(),
             answers: None,
             looks: Later::default(),
+            home: Later::default(),
         }
     }
 }
@@ -1263,10 +1292,10 @@ pub enum Query {
     #[tool_query(description = "For each account, in the order given, whether it acts, is suspended or is revoked, a user's as well as a program account's; null for no account.", example = examples::standings)]
     Standings { accounts: Vec<AccountNumber> },
     #[ask(Reply::Faces(Vec<Option<Open<Face>>>))]
-    #[tool_query(description = "What a screen shows of each account asked for, in the order asked, null where there is none: its number, name, picture, kind, whether it is revoked, what it is (a person, an agent, a program's own account, as which a computer's and a resource's read too: kind tells them apart; a linked network's account as that network's last card says it), for a program account that narrowed it, whom it answers, and the pictures it shows for what it is at, one for each look it was given (SetLook). A person or an agent that set no picture is shown with the one the network lends it (StandIns). No keys: Get has the whole record, which says whether the picture is its own.", example = examples::faces)]
+    #[tool_query(description = "What a screen shows of each account asked for, in the order asked, null where there is none: its number, name, picture, kind, whether it is revoked, what it is (a person, an agent, a program's own account, as which a computer's and a resource's read too: kind tells them apart; a linked network's account as that network's last card says it), for a program account that narrowed it, whom it answers, the pictures it shows for what it is at, one for each look it was given (SetLook), and home, for a linked network's account what this network calls that network, as crosspond's Called says it, null where it says nothing. Such an account is called by its home and its name, harbor/mina, or link 4/mina where home is null: its name alone may be one that somebody here goes by. A person or an agent that set no picture is shown with the one the network lends it (StandIns). No keys: Get has the whole record, which says whether the picture is its own.", example = examples::faces)]
     Faces { accounts: Vec<AccountNumber> },
     #[ask(Reply::Found(PageRows<Open<Face>>))]
-    #[tool_query(description = "The accounts whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as Faces shows it; every account by its name where starts is empty. In a script written without spaces a letter inside a word starts one too: 철수 finds 김철수. A linked network's accounts are among them, each called by its network's name and its own, harbor/mina, and found by either; the accounts of programs, their resources and computers only where programs is true, a revoked account never.", example = examples::named)]
+    #[tool_query(description = "The accounts whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as Faces shows it; every account by its name where starts is empty. In a script written without spaces a letter inside a word starts one too: 철수 finds 김철수. A linked network's accounts are among them, each called by its home and its name as Faces says them, harbor/mina, and found by either; the accounts of programs, their resources and computers only where programs is true, a revoked account never.", example = examples::named)]
     Named {
         starts: String,
         programs: bool,
@@ -1435,6 +1464,22 @@ fn profile_of(
     }
 }
 
+pub fn face_of(
+    ctx: &program::QueryCtx,
+    number: AccountNumber,
+) -> Result<Option<Face>, program::Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let accounts = vec![number];
+    match ctx.query::<Query, Reply>(&identity, &Query::Faces { accounts })? {
+        Reply::Faces(faces) => Ok(faces.into_iter().flatten().find_map(|face| face.read())),
+        _ => Err(program::unexpected_reply(
+            &identity,
+            "Faces",
+            &"another reply",
+        )),
+    }
+}
+
 /// What the identity role calls an account, as a person reads it.
 pub trait CallsAccount {
     fn called(&self, number: AccountNumber) -> Result<String, program::Error>;
@@ -1442,8 +1487,8 @@ pub trait CallsAccount {
 
 impl CallsAccount for program::QueryCtx {
     fn called(&self, number: AccountNumber) -> Result<String, program::Error> {
-        let name = profile_of(self, number)?.map(|profile| profile.name);
-        Ok(name.unwrap_or_else(|| format!("account {number}")))
+        let face = face_of(self, number)?.map(|face| face.called());
+        Ok(face.unwrap_or_else(|| format!("account {number}")))
     }
 }
 

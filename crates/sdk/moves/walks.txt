@@ -45,6 +45,7 @@ conversations: words in packs
 conversations: words of a room in packs
 crosspond: open links by network
 crosspond: the id its genesis block gives
+crosspond: what each linked network is called here
 crosspond: requests served let go
 egress: nodes that said they serve let go
 egress: who serves a service let go
@@ -120,7 +121,8 @@ hierarchy: arrivals let go
 hierarchy: kept folders by owner
 hierarchy: folders by the words of their name
 identity: accounts by name, runner and sort
-identity: accounts by every part of their name
+identity: accounts by every part of what they are called
+identity: mark of accounts by every part of their name let go
 identity: pictures held
 identity: index of programs named let go
 identity: walk of that index let go

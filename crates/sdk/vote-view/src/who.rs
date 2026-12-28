@@ -1,7 +1,8 @@
 //! A validator as a person knows it: its account's name, who manages that account, and whose answer a
 //! vote for it waits on (README).
-use identity_contract::Kind;
+use identity_contract::{Face, Kind};
 use serde::{Deserialize, Serialize};
+use view::accounts::{Principal, named};
 use view::prelude::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,9 +31,9 @@ impl Who {
 }
 
 pub async fn name(host: &Host, number: u64) -> Result<String, Error> {
-    let profile = identity_contract::ask::Profile { number };
-    let profile = host.query(profile).await?;
-    Ok(profile.map_or_else(|| say!(account_number, number), |profile| profile.name))
+    let names = named(host, [number]).await?;
+    let name = names.name(&Principal::Account(number));
+    Ok(name.map_or_else(|| say!(account_number, number), str::to_owned))
 }
 
 pub async fn read(host: &Host, key: &[u8]) -> Result<Who, Error> {
@@ -42,34 +43,22 @@ pub async fn read(host: &Host, key: &[u8]) -> Result<Who, Error> {
         Err(refused) if refused.code == abi::reason::UNAUTHORIZED => None,
         Err(refused) => return Err(refused),
     };
-    let profile = match number {
-        Some(number) => {
-            host.query(identity_contract::ask::Profile { number })
-                .await?
-        }
-        None => None,
-    };
-    let Some(profile) = profile else {
+    let names = named(host, number).await?;
+    let Some(face) = names.faces().next() else {
         return Ok(Who {
             name: design::short_hex(&abi::hex(key)),
             manager: None,
             votes_by: number,
         });
     };
-    let manager = match profile.kind {
+    let manager = match face.kind {
         Kind::Program { manager, .. } => Some(manager),
         _ => None,
     };
-    let managed_by = match manager {
-        Some(number) => {
-            host.query(identity_contract::ask::Profile { number })
-                .await?
-        }
-        None => None,
-    };
+    let managed_by = named(host, manager).await?;
     Ok(Who {
-        name: profile.name,
-        manager: managed_by.map(|manager| manager.name),
+        name: face.called(),
+        manager: managed_by.faces().next().map(Face::called),
         votes_by: manager.or(number),
     })
 }

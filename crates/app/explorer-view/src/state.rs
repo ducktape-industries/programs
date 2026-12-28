@@ -350,6 +350,13 @@ impl Explorer {
         self.accounts.names().member(&account)
     }
 
+    pub(crate) fn called(&self, account: &Account) -> String {
+        match account.kind() {
+            identity_contract::Kind::Foreign { .. } => self.name_of(account.number),
+            _ => account.card.name.clone(),
+        }
+    }
+
     /// The network's label: the session's chain id before its salt
     /// (`<label>#<salt>`); none until a session names one.
     pub(crate) fn network_label(&self) -> Option<&str> {

@@ -257,8 +257,8 @@ the room's owner deletes it. A local write names a user of another network only 
 channel: `Nameable` answers every account of this network and a user of another network only in a
 channel linked to that user's own network, so in any other channel conversations keeps a typed name of one
 as its text and a marked mention of one as plain text, and the post or edit lands; a
-`SetMembership` that seats one is refused `unauthorized` there. Their names are identity's, and
-chat-view and harness write them `network/name`, with the name crosspond holds for the link. How a typed
+`SetMembership` that seats one is refused `unauthorized` there. Their names are identity's, which
+says them `network/name` everywhere, with what crosspond calls their network here. How a typed
 `@name` or `@network/name` becomes a mention is conversations' (its README, Typed names).
 
 ## Linked channels

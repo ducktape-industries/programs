@@ -391,12 +391,8 @@ fn read_as(ctx: &ExecCtx, kind: &Kind, words: &str) -> Result<(String, Vec<Marke
 fn names_of(ctx: &ExecCtx, accounts: &BTreeSet<AccountNumber>) -> Result<Names, Error> {
     let mut names = Names::new();
     for account in accounts {
-        let asked = identity_contract::Query::Profile { number: *account };
-        let identity_contract::Reply::Profile(found) = ctx.query("identity", &asked)? else {
-            return Err(invalid("identity answered Profile with another reply"));
-        };
-        if let Some(found) = found {
-            names.insert(*account, found.name);
+        if let Some(found) = identity_contract::face_of(ctx, *account)? {
+            names.insert(*account, found.called());
         }
     }
     Ok(names)

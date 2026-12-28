@@ -16,11 +16,17 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(LISTED.table(), |ctx| LISTED.begun(ctx))
     .refilling(&[RUN_BY.table(), AMONG.pairs_table(), AMONG.counts_table()]),
-    Move::new("accounts by every part of their name", |ctx, _| {
-        Ok(moves::more(!name_page(ctx, 50)?))
-    })
+    Move::new(
+        "accounts by every part of what they are called",
+        |ctx, _| Ok(moves::more(!name_page(ctx, 50)?)),
+    )
     .whole_at(NAMED.table(), |ctx| NAMED.begun(ctx))
     .refilling(&[BY_NAME.table()]),
+    Move::new(
+        "mark of accounts by every part of their name let go",
+        |ctx, after| Ok(moves::clear(ctx, &["accounts-named"], after, 200)),
+    )
+    .out_of(&["accounts-named"]),
     Move::new("pictures held", |ctx, after| pictures_held(ctx, after, 100)),
     Move::new("index of programs named let go", |ctx, after| {
         Ok(moves::clear(ctx, &["named/"], after, 200))

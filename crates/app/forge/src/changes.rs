@@ -7,8 +7,7 @@ use std::collections::BTreeSet;
 
 use ::program::Env;
 use ::program::{
-    AccountNumber, Error, ExecCtx, QueryCtx, capacity, invalid, not_found, stale, unexpected_reply,
-    wrong_state,
+    AccountNumber, Error, ExecCtx, QueryCtx, capacity, invalid, not_found, stale, wrong_state,
 };
 use gitcore::merge::{Base, Merge, Reach};
 use gitcore::walk::{ReadOnce, Verdict as Reached, is_ancestor};
@@ -1076,15 +1075,7 @@ fn squash_signature_at_block_time(
     ctx: &QueryCtx,
     account: AccountNumber,
 ) -> Result<Signature, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let profile = match ctx.query::<Query, Reply>(identity, &Query::Profile { number: account })? {
-        Reply::Profile(profile) => profile,
-        other => return Err(unexpected_reply(identity, "Profile", &other)),
-    };
-    let name: String = profile
-        .map(|profile| profile.name)
-        .unwrap_or_default()
+    let name: String = (ctx.called(account)?)
         .chars()
         .filter(|c| !matches!(c, '<' | '>') && !c.is_control())
         .collect();

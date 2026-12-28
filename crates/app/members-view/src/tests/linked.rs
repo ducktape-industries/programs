@@ -1,38 +1,29 @@
 //! Someone of a linked network, opened by the link their name is anywhere: who they are and where,
 //! and the one conversation with them, on the desk and on a phone.
 use super::*;
+use abi::open::Later;
 use identity::{Being, FOREIGN, Reply, Standing};
 use view::methods::LinkPlace;
 
-type Crosspond = Query<crosspond_contract::Contract>;
 type Logos = Query<profile_contract::Contract>;
 
 const AFAR: u64 = FOREIGN | 5;
 const LINK: identity::LinkId = 2;
 
-fn named(name: &str) -> crosspond_contract::Reply {
-    crosspond_contract::Reply::Link(Some(crosspond_contract::Link {
-        network: [1; 32],
-        peer: Some(1),
-        name: name.into(),
-        epoch_length: 4,
-        trusted: 0,
-        header: None,
-        next_in: 1,
-        next_out: 1,
-        refused: None,
-        closed: false,
-        validators: Vec::new(),
-    }))
+#[derive(Clone, Copy)]
+struct Afar {
+    being: Being,
+    home: Option<&'static str>,
 }
 
-fn as_its_card_says(reply: Reply, being: Being) -> Reply {
+fn as_identity_says(reply: Reply, afar: Afar) -> Reply {
     let Reply::Faces(faces) = reply else {
         return reply;
     };
     let told = |face: identity::Face| match face.number {
         AFAR => identity::Face {
-            being: Some(being),
+            being: Some(afar.being),
+            home: Later(afar.home.map(str::to_owned)),
             ..face
         },
         _ => face,
@@ -42,6 +33,11 @@ fn as_its_card_says(reply: Reply, being: Being) -> Reply {
 }
 
 fn read_by_who_runs_this_network(touch: bool, being: Being) -> TestAppContext {
+    let home = Some("meadow");
+    read_of(touch, Afar { being, home })
+}
+
+fn read_of(touch: bool, afar: Afar) -> TestAppContext {
     let mut cx = TestAppContext::new();
     respond(&mut cx);
     cx.host()
@@ -54,9 +50,8 @@ fn read_by_who_runs_this_network(touch: bool, being: Being) -> TestAppContext {
     cx.host()
         .handle::<Query<Identity>>(move |query| match query {
             identity::Query::Operates { .. } => Ok(Reply::Operates(true)),
-            query => known(query).map(|reply| as_its_card_says(reply, being)),
+            query => known(query).map(|reply| as_identity_says(reply, afar)),
         });
-    cx.host().never::<Crosspond>();
     cx.host().never::<Logos>();
     cx.open::<Members>();
     if touch {
@@ -72,17 +67,10 @@ fn read_by_who_runs_this_network(touch: bool, being: Being) -> TestAppContext {
     cx
 }
 
-fn network_is_named(cx: &mut TestAppContext) {
-    cx.host().handle::<Crosspond>(|_| Ok(named("meadow")));
-    cx.host().answer_held::<Crosspond>();
-    cx.run_until_parked();
-}
-
 #[test]
 fn someone_of_a_linked_network_is_shown_by_the_name_they_go_by_and_what_is_held_here() {
     for touch in [false, true] {
         let mut cx = read_by_who_runs_this_network(touch, Being::Person);
-        network_is_named(&mut cx);
         for text in [
             "meadow/robin",
             "account 20 on meadow",
@@ -117,7 +105,6 @@ fn open_dm_opens_the_room_shared_with_the_linked_network() {
     let room = ducklink::mint("testnet#0a1b2c3d", chat::PROGRAM, &[&room]).unwrap();
     for touch in [false, true] {
         let mut cx = read_by_who_runs_this_network(touch, Being::Person);
-        network_is_named(&mut cx);
         cx.simulate_click("members-open-dm");
         let opened = cx.host().visited(LinkPlace::Here);
         assert_eq!(opened, std::slice::from_ref(&room), "touch {touch}");
@@ -130,8 +117,7 @@ fn an_agent_of_a_linked_network_is_told_as_one() {
         standing: Standing::Active,
     };
     for touch in [false, true] {
-        let mut cx = read_by_who_runs_this_network(touch, agent);
-        network_is_named(&mut cx);
+        let cx = read_by_who_runs_this_network(touch, agent);
         let line = match touch {
             true => "members-account-line",
             false => "members-caption",
@@ -142,9 +128,13 @@ fn an_agent_of_a_linked_network_is_told_as_one() {
 }
 
 #[test]
-fn neither_a_bare_name_nor_a_number_here_stands_for_someone_whose_network_is_still_read() {
+fn neither_a_bare_name_nor_a_number_here_stands_for_someone_whose_network_is_called_nothing() {
     for touch in [false, true] {
-        let mut cx = read_by_who_runs_this_network(touch, Being::Person);
+        let afar = Afar {
+            being: Being::Person,
+            home: None,
+        };
+        let cx = read_of(touch, afar);
         for text in ["robin".to_owned(), format!("account {AFAR}")] {
             assert!(
                 !cx.has_text(&text),
@@ -152,7 +142,6 @@ fn neither_a_bare_name_nor_a_number_here_stands_for_someone_whose_network_is_sti
                 cx.texts()
             );
         }
-        network_is_named(&mut cx);
-        assert!(cx.has_text("meadow/robin"), "touch {touch}");
+        assert!(cx.has_text("link 2/robin"), "touch {touch}");
     }
 }

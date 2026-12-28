@@ -14,8 +14,11 @@ pub(crate) fn no_account(number: AccountNumber) -> Error {
 
 pub(crate) fn called(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
     let held = ACCOUNTS.get(ctx, &number)?;
-    let name = held.map(|held| held.card.name).unwrap_or_default();
-    Ok(name_and_number(&name, number))
+    let name = held.map(|held| crate::finding::called(ctx, &held));
+    Ok(name_and_number(
+        &name.transpose()?.unwrap_or_default(),
+        number,
+    ))
 }
 
 pub(crate) fn not_its_steward(ctx: &QueryCtx, number: AccountNumber, steward: &Party) -> Error {

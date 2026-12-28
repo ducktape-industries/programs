@@ -243,7 +243,10 @@ pub fn identity_answers(cx: &TestAppContext, release: Option<&'static str>) {
                 let is_release = release == Some(program.as_str());
                 Reply::Number(is_release.then_some(RELEASE))
             }
-            Ask::Profile { number } => Reply::Profile(Some(person(number))),
+            Ask::Faces { accounts } => {
+                let faces = accounts.into_iter().map(person).map(identity::Face::from);
+                Reply::Faces(faces.map(|face| Some(face.into())).collect())
+            }
             other => panic!("unexpected query: {other:?}"),
         })
     });

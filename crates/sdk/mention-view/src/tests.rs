@@ -113,15 +113,16 @@ fn known() -> Names {
         answers: Some(Ownership::Owner),
         ..face(2, "Scout", agent(1, Standing::Active))
     };
+    let mut chief = face(AFAR, "chief", afar);
+    chief.home.0 = Some("there".into());
     Names::of([
         face(1, "ada", Kind::User),
         scout,
         face(3, "forge", Kind::System("forge".into())),
         face(4, "idle", agent(1, Standing::Suspended)),
         face(5, "gone", agent(1, Standing::Revoked)),
-        face(AFAR, "chief", afar),
+        chief,
     ])
-    .with_links(&[(1, "there".to_owned())].into())
 }
 
 #[test]

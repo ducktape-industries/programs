@@ -1017,6 +1017,21 @@ impl Described for Queries {
                     limit: Some(8),
                 },
             ),
+            query(
+                "Called",
+                "What this network calls the network over a link, by which an account of it is told from everyone else's: its name alone, harbor, or where that says too little its name and the first digits of its id, harbor-5b82d975, as its duck:// links begin. It says too little where this network, or another it was linked with earlier, goes by the same name, and where the name itself ends like an id. The digits are eight, or as many more as tell it from an earlier one of its name. It never changes once the link is open, so a network linked later takes no other's name. Null for a handle no link has and for a name no duck:// link can begin with (anything but a-z, 0-9 and -): say link <n> there. identity says it of each account of a linked network (Faces' home).",
+                Query::Called { link: LINK },
+            ),
+            answered_as(
+                "Linked",
+                "LinkedAs",
+                "The links to the network that Called answers called for, closed links too, after `after`, at most `limit` (64 if omitted or larger); next names the link to go on after. Answered as Linked.",
+                Query::LinkedAs {
+                    called: "harbor-5b82d975".into(),
+                    after: None,
+                    limit: Some(8),
+                },
+            ),
         ]
     }
 }

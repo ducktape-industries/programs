@@ -305,7 +305,7 @@ fn member_row(
     let element = design::pressed(design::row(id, ladder, theme), ladder)
         .when(managed_by.is_some(), |row| row.min_h(ladder.row_tall))
         .when(place.cursor, |row| row.bg(theme.surface_raised))
-        .aria_label(row.name.clone())
+        .aria_label(row.called())
         .aria_description(description)
         .aria_selected(place.cursor)
         .child(design::lead(design::face_goes_on(
@@ -338,7 +338,7 @@ fn name_line(row: &Face, me: bool, ladder: &Ladder, theme: &Theme) -> Div {
         .child(
             design::one_line(div(), ladder)
                 .min_w_0()
-                .child(row.name.clone()),
+                .child(row.called()),
         )
         .when(me, |line| line.child(you(ladder, theme)))
 }

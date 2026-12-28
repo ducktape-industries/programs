@@ -9,7 +9,7 @@ use conversations_contract::{
     Access, Event, Hand, Held, Hooks, News, NewsTold, Posting, Readers, Tags, Told, Writing,
     Written,
 };
-use identity_contract::{AsksAccount as _, Moderation as _};
+use identity_contract::{AsksAccount as _, CallsAccount as _, Moderation as _};
 
 use crate::state::{CHANNELS, MEMBERS};
 use identity_contract as role;
@@ -423,7 +423,7 @@ pub(crate) fn called(
     let mut called = Vec::new();
     for peer in both_peers(ctx, &room.id)? {
         if Some(peer) != reader {
-            called.push(conversations_contract::name_of(ctx, peer)?);
+            called.push(ctx.called(peer)?);
         }
     }
     Ok(match called.is_empty() {

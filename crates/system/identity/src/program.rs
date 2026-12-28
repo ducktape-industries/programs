@@ -515,7 +515,7 @@ fn account_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Erro
     let Ok(number) = number.parse::<u64>() else {
         return Ok(None);
     };
-    Ok(ACCOUNTS
-        .get(ctx, &number)?
-        .map(|account| account.profile().name))
+    let account = ACCOUNTS.get(ctx, &number)?;
+    let called = account.map(|account| crate::finding::called(ctx, &account));
+    called.transpose()
 }

@@ -305,10 +305,13 @@ async fn name_of(ctx: &Ctx, actor: &Actor) -> Result<Option<String>, Error> {
         return Ok(None);
     };
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let get = Identity::Get { number: *number };
-    match asked::<Answer>(ctx, &identity, &get).await? {
-        Answer::Account(account) => Ok(account.map(|account| account.card.name)),
-        other => Err(program::unexpected_reply(&identity, "Get", &other)),
+    let accounts = vec![*number];
+    match asked::<Answer>(ctx, &identity, &Identity::Faces { accounts }).await? {
+        Answer::Faces(faces) => {
+            let mut faces = faces.into_iter().flatten().filter_map(|face| face.read());
+            Ok(faces.next().map(|face| face.called()))
+        }
+        other => Err(program::unexpected_reply(&identity, "Faces", &other)),
     }
 }
 
