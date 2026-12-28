@@ -7,7 +7,8 @@ use moves::Move;
 use crate::Op;
 use crate::open_slots::{ALL_NOTED, all_noted, note_a_page};
 use crate::placements::{
-    CHAIN_PLACES, CODES, NODES_SEEDED, PLACED, codes_dropped, owners_seeded, unslotted_taken_away,
+    CHAIN_PLACES, CODES, NODES_SEEDED, PLACED, codes_dropped, owned_nodes_given_accounts,
+    owners_seeded, unslotted_taken_away,
 };
 
 const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
@@ -26,6 +27,10 @@ pub(crate) const MOVES: &[Move] = &[
         codes_dropped(ctx, after, PAGE)
     })
     .out_of(&[CODES.prefix()]),
+    Move::new(
+        "accounts of nodes owned before a claim gave one",
+        |ctx, after| owned_nodes_given_accounts(ctx, moves::row(after), PAGE),
+    ),
     Move::new("slots open to everyone", |ctx, after| {
         note_a_page(ctx, moves::row(after), PAGE)
     })

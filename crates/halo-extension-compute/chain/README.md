@@ -72,7 +72,7 @@ was read under.
    with its own key, and files takes them only from a key that acts as an account. The claim in
    step 2 gives the key one; so does the founding, for a founded node's own halo. halo `writes
    {key}` answers its `account`, or in `why` the reason it has none. A node claimed before claims
-   did so gets its account when the owner claims it again.
+   did so gets its account from halo's own upgrade.
 5. **Place compute.** The validators' vote places it, so that the slot takes every account's
    runs: `{vote: {role: "halo", op: place_on {node, program: <compute>, folder: null}}}`. A slot
    the owner places takes only the owner's runs.

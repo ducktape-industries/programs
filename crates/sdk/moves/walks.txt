@@ -66,6 +66,7 @@ forge: names of what forge lacks counted
 halo: placements before slots
 halo: nodes their owners switch
 halo: codes the vote approved
+halo: accounts of nodes owned before a claim gave one
 halo: slots open to everyone
 harness: waits cleared
 harness: conversations in one row

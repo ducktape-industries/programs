@@ -1,11 +1,11 @@
 //! A claimed node's key acts as the account identity keeps for it at halo's word, and stops acting
 //! once the node leaves the list.
 
-use ::program::{Error, MockChain, Scheme, code};
+use ::program::{Error, MockChain, Origin, Scheme, code};
 use identity::Identity;
 
 use super::{as_key, key};
-use crate::{Genesis, Halo, Op, PROGRAM, Query, Reply, Writes};
+use crate::{Genesis, Halo, NODES, Node, Op, PROGRAM, Query, Reply, Writes};
 
 const OWNER: u8 = 60;
 const NODE: u8 = 70;
@@ -160,4 +160,57 @@ fn a_node_taken_off_the_list_or_leaving_it_stops_acting() {
     );
     let again = registered(&chain, NODE, owner).unwrap_err();
     assert_eq!(again.code, code::UNAUTHORIZED);
+}
+
+fn owned_since_before_claims_gave_accounts(chain: &MockChain, node: Vec<u8>, owner: u64) {
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let row = Node {
+        key: node.clone(),
+        owner: Some(owner),
+        asks: None,
+        since: 2,
+    };
+    NODES.put(&ctx, &node, &row);
+}
+
+#[test]
+fn an_upgrade_gives_each_owned_node_on_no_account_its_own() {
+    const ASKING: u8 = 72;
+    const STOPPED: u8 = 73;
+    let no_nodes_key = vec![7; 8];
+    let chain = seated(founded());
+    let owner = person(&chain, OWNER);
+    owned_since_before_claims_gave_accounts(&chain, key(NODE), owner);
+    owned_since_before_claims_gave_accounts(&chain, no_nodes_key.clone(), owner);
+    registered(&chain, ASKING, owner).unwrap();
+    registered(&chain, STOPPED, owner).unwrap();
+    claimed(&chain, STOPPED).unwrap();
+    let stop = identity::Op::NodeAccount {
+        key: key(STOPPED),
+        active: false,
+    };
+    let as_halo = Origin::Program(PROGRAM.into());
+    chain.submit(as_halo, identity::PROGRAM, &stop).unwrap();
+    assert_eq!(acts_as(&chain, NODE).unwrap(), None);
+
+    moves::begin_again(
+        &chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        crate::upgrade::MOVES,
+        "accounts of nodes owned before a claim gave one",
+    );
+    chain.submit(as_key(OWNER), PROGRAM, &Op::CarryOn).unwrap();
+
+    let machine = acts_as(&chain, NODE)
+        .unwrap()
+        .expect("the owned node's key acts");
+    assert_eq!(manager_of(&chain, machine), halo_account(&chain));
+    assert_eq!(acts_as(&chain, ASKING).unwrap(), None);
+    let stopped = acts_as(&chain, STOPPED).unwrap_err();
+    assert_eq!(stopped.code, code::UNAUTHORIZED);
+    let asked = Query::Writes { key: no_nodes_key };
+    let Reply::Writes(Some(refused)) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Writes answers what a listed node writes as");
+    };
+    assert_eq!(refused.account, None);
+    assert!(refused.why.is_some(), "identity's reason is kept");
 }

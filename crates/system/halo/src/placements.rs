@@ -559,6 +559,26 @@ pub(crate) fn claim(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
         };
         NODES.put(ctx, &node.key, &node);
     }
+    given_its_account(ctx, key)
+}
+
+pub(crate) fn owned_nodes_given_accounts(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    size: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let page = NODES.batch(ctx, after.as_deref(), size)?;
+    let owned = (page.rows.into_iter()).filter(|(_, node)| node.owner.is_some());
+    for (key, _) in owned {
+        let on_no_account = matches!(account_of(ctx, &key), Ok(None));
+        if on_no_account {
+            given_its_account(ctx, key)?;
+        }
+    }
+    Ok(page.next)
+}
+
+fn given_its_account(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     let message = node_acts(ctx, key.clone(), true)?;
     CLAIMED.put(ctx, &message.seq, &key);
     Ok(())
@@ -586,17 +606,23 @@ pub(crate) fn writes(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Writes>, Error
     if node(ctx, key)?.is_none() {
         return Ok(None);
     }
-    let key = key.to_vec();
-    let refused = NO_ACCOUNT.get(ctx, &key)?;
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::OfKey { key };
-    let (account, why) = match ctx.query(identity, &asked) {
-        Ok(identity_contract::Reply::Number(Some(account))) => (Some(account), None),
-        Ok(identity_contract::Reply::Number(None)) => (None, refused),
-        Ok(_) => return Err(wrong_state("identity answered OfKey with another reply")),
+    let (account, why) = match account_of(ctx, key) {
+        Ok(Some(account)) => (Some(account), None),
+        Ok(None) => (None, NO_ACCOUNT.get(ctx, &key.to_vec())?),
         Err(refusal) => (None, Some(refusal.message)),
     };
     Ok(Some(Writes { account, why }))
+}
+
+/// The account `key` acts as, none where no account holds it, refused where the one that does is
+/// stopped.
+fn account_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity_contract::Query::OfKey { key: key.to_vec() };
+    match ctx.query(identity, &asked)? {
+        identity_contract::Reply::Number(account) => Ok(account),
+        _ => Err(wrong_state("identity answered OfKey with another reply")),
+    }
 }
 
 pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(), Error> {
