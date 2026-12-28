@@ -49,6 +49,8 @@ struct On {
     #[serde(default)]
     awaited: bool,
     #[serde(default)]
+    stands: bool,
+    #[serde(default)]
     dispatch: Vec<String>,
 }
 
@@ -130,6 +132,7 @@ impl StartedRun {
 pub(crate) struct Workflow {
     pub(crate) started_run: StartedRun,
     pub(crate) awaited: bool,
+    pub(crate) stands: bool,
     pub(crate) name: Option<String>,
     pub(crate) notify: Option<Notify>,
     push: Vec<String>,
@@ -186,6 +189,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
     Ok(Workflow {
         started_run: StartedRun::named(file.on.supersede.as_deref()),
         awaited: file.on.awaited,
+        stands: file.on.stands,
         name: file.name,
         notify: file.notify,
         opened: names("opened"),

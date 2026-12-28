@@ -149,6 +149,7 @@ the commit's status `<file>` is `Errored`, and `Runs` of the event answers why.
 | `trigger` | `Trigger { repo, commit }`; true unless set false |
 | `supersede` | `"latest"`: a push or dispatch of the file ends its older runs at once, even started ones. `"waiting"`: it waits for the one that goes to end, so one run of the file goes at a time (see Runs). Any other text is the default |
 | `awaited` | true where someone waits on what a push of the file makes, as the readers of a release each push builds do: its checks go with those of a change. Unless set, a push's checks go behind them all |
+| `stands` | true where what passed on a change's head stands for its squash, so the merge line does not run the file again (see Runs). For what a merge hardly ever breaks, such as a linter: name the target in `push` as well, and what one does break is told in the change that landed it |
 
 A push, a dispatch and a trigger read the files at the run's commit. A change's run (`Opened`,
 `Updated`) reads them as merging the change into its target would leave them, so its steps may be
@@ -213,6 +214,13 @@ one it replaces and no other. A squash forge no longer tests (its `MergeTested`)
 squash runs only the jobs the repository requires of forge-ci's account, and what they need. A
 required file or job that is not there reports `Errored` on its context, so the line takes the change
 out.
+
+A file that says `stands` is not run again at a squash where the newest run of it at the change's head
+passed every job the squash asks for, each word for word the same: its steps, its machine, its toolchain and
+its inputs at the same commits. Those checks end `Passed` as the run starts, with the log of the
+head's, and leave no outputs. Anything else, such as a head whose check still goes or failed, or
+steps that `main` changed since, and the squash's jobs run like any other. A file without it, such as a
+test suite that two changes break only together, runs on each squash.
 
 `Trigger`, `Rerun`, `Start` and `Stop` are for whoever may push (forge's `Admits … Push`). `Trigger` is
 refused at the squash a merge line is checking: its own checks decide it. `Start` is refused for a

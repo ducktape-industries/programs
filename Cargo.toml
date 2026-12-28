@@ -146,6 +146,9 @@ toml = { version = "1", default-features = false, features = ["std", "parse", "d
 # CARGO_PROFILE_DEV_DEBUG=2.
 [profile.dev]
 debug = false
+# As many as without incremental sessions, which would cut each crate into 256: its tests run slower then, and
+# a kept build holds six times the files.
+codegen-units = 16
 
 # proc-macro and build-script crates (serde_derive, async-trait, borsh-derive)
 # are compiled once and then run for every unit below them — unoptimized they

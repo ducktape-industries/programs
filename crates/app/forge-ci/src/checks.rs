@@ -17,33 +17,15 @@ const WAITS_FOR_THE_RUN_BEFORE: &str = "waits for the run of this file before it
 pub(crate) fn queue(ctx: &ExecCtx, run: &RunRow, job: &Job, attempt: u32) -> Result<(), Error> {
     let its_run_waits = RUNS_WAITING.has(ctx, &run.id);
     let waits = its_run_waits || !job.needs.is_empty();
-    let check = CheckRow {
-        id: next(ctx, &LAST_CHECK)?,
-        run: run.id,
-        job: job.id.clone(),
-        attempt,
-        state: match waits {
-            true => State::Waiting,
-            false => State::Queued,
-        },
-        handed: None,
-        claimant: None,
-        at: None,
-        queued: ctx.env().height,
-        started: None,
-        finished: None,
-        summary: match its_run_waits {
-            true => WAITS_FOR_THE_RUN_BEFORE.to_owned(),
-            false => String::new(),
-        },
-        log: None,
-        met: Vec::new(),
-        outputs: Vec::new(),
+    let state = match waits {
+        true => State::Waiting,
+        false => State::Queued,
     };
-    CHECKS.put(ctx, &check.id, &check);
-    CHECKS_AT_COMMIT.insert(ctx, &(run.repo.clone(), run.commit.clone(), check.id));
-    CHECKS_OF_RUN.insert(ctx, &(run.id, check.id));
-    CHECKS_GOING.insert(ctx, &(run.repo.clone(), check.id));
+    let summary = match its_run_waits {
+        true => WAITS_FOR_THE_RUN_BEFORE.to_owned(),
+        false => String::new(),
+    };
+    let check = entered(ctx, run, job, attempt, state, summary)?;
     say(ctx, run, run.context(&check), CheckState::Pending, None)?;
     match waits {
         true => release(ctx, run),
@@ -52,6 +34,56 @@ pub(crate) fn queue(ctx: &ExecCtx, run: &RunRow, job: &Job, attempt: u32) -> Res
             Ok(())
         }
     }
+}
+
+pub(crate) fn stand(ctx: &ExecCtx, run: &RunRow, on_the_head: &[CheckRow]) -> Result<(), Error> {
+    let mut stood = Vec::new();
+    for (job, passed) in run.jobs.iter().zip(on_the_head) {
+        let check = entered(ctx, run, job, 1, State::Queued, String::new())?;
+        stood.push((check, passed));
+    }
+    for (check, passed) in stood {
+        let ending = Ending {
+            state: State::Passed,
+            summary: format!("passed on the change's head, in check {}", passed.id),
+            log: passed.log.clone(),
+            by: None,
+        };
+        finish(ctx, check, ending)?;
+    }
+    Ok(())
+}
+
+fn entered(
+    ctx: &ExecCtx,
+    run: &RunRow,
+    job: &Job,
+    attempt: u32,
+    state: State,
+    summary: String,
+) -> Result<CheckRow, Error> {
+    let check = CheckRow {
+        id: next(ctx, &LAST_CHECK)?,
+        run: run.id,
+        job: job.id.clone(),
+        attempt,
+        state,
+        handed: None,
+        claimant: None,
+        at: None,
+        queued: ctx.env().height,
+        started: None,
+        finished: None,
+        summary,
+        log: None,
+        met: Vec::new(),
+        outputs: Vec::new(),
+    };
+    CHECKS.put(ctx, &check.id, &check);
+    CHECKS_AT_COMMIT.insert(ctx, &(run.repo.clone(), run.commit.clone(), check.id));
+    CHECKS_OF_RUN.insert(ctx, &(run.id, check.id));
+    CHECKS_GOING.insert(ctx, &(run.repo.clone(), check.id));
+    Ok(check)
 }
 
 pub(crate) fn say(

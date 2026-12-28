@@ -346,3 +346,96 @@ fn whose_word_the_lifted_requirement_named_does_not_hide_that_the_checks_go_on()
     world.withdraw().unwrap();
     assert_eq!(still_runs(&world.forge(&lifted).unwrap()), None);
 }
+
+const STANDS: &str = r#"
+[on]
+change = ["opened", "updated"]
+stands = true
+
+[[jobs]]
+id = "build"
+runs-on = ["mac"]
+runners = [4]
+steps = ["make"]
+
+[[jobs]]
+id = "lint"
+runs-on = ["mac"]
+runners = [4]
+steps = ["lint"]
+"#;
+
+fn opened_with(world: &mut World, workflow: &str) -> (Oid, Oid) {
+    let base = world.main_with(workflow);
+    let topic = world.commit(&[base], &[("ci.toml", workflow)]);
+    world.push(None, topic, "topic");
+    world.open("topic");
+    (base, topic)
+}
+
+fn pass_at(world: &World, commit: &str, jobs: &[&str]) {
+    for job in jobs {
+        world.pass(world.check(commit, job).id);
+    }
+}
+
+fn asked_in(world: &World, topic: Oid) {
+    world.require("ci.toml#build");
+    world.require("ci.toml#lint");
+    world.ask_merge(topic);
+}
+
+#[test]
+fn what_passed_on_a_changes_head_stands_for_its_squash() {
+    let mut world = World::new();
+    let (base, topic) = opened_with(&mut world, STANDS);
+    let head = topic.to_hex();
+    pass_at(&world, &head, &["build", "lint"]);
+
+    asked_in(&world, topic);
+
+    assert_eq!(world.staged(), None);
+    let landed = world.head("main").expect("main has a head");
+    assert_ne!(landed, base.to_hex());
+    assert_eq!(world.jobs(&landed), ["build", "lint"]);
+    for job in ["build", "lint"] {
+        let stood = world.check(&landed, job);
+        assert_eq!(stood.state, State::Passed);
+        assert_eq!(stood.log, world.check(&head, job).log);
+    }
+    assert!(world.waiting_for_mac().is_empty());
+}
+
+#[test]
+fn a_squash_runs_what_its_head_has_not_passed_yet() {
+    let mut world = World::new();
+    let (_, topic) = opened_with(&mut world, STANDS);
+    pass_at(&world, &topic.to_hex(), &["build"]);
+
+    asked_in(&world, topic);
+
+    let staged = world.staged().expect("the change is staged");
+    pass_at(&world, &staged, &["build", "lint"]);
+    assert_eq!(world.head("main"), Some(staged));
+}
+
+#[test]
+fn a_squash_runs_a_file_that_does_not_let_its_head_stand_or_whose_steps_main_changed_since() {
+    let says_nothing = STANDS.replace("stands = true\n", "");
+    let other_steps = STANDS.replace("steps = [\"lint\"]", "steps = [\"lint all\"]");
+    for (file, on_main_since) in [(says_nothing.as_str(), None), (STANDS, Some(other_steps))] {
+        let mut world = World::new();
+        let (base, topic) = opened_with(&mut world, file);
+        pass_at(&world, &topic.to_hex(), &["build", "lint"]);
+        if let Some(text) = on_main_since {
+            world.next_main(base, &text);
+        }
+
+        asked_in(&world, topic);
+
+        let staged = world.staged().expect("the change is staged");
+        for job in ["build", "lint"] {
+            assert_eq!(world.check(&staged, job).state, State::Queued);
+        }
+    }
+}

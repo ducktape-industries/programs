@@ -9,8 +9,8 @@ use forge_ci_contract::{Event, State};
 use forge_contract::{CheckState, Watched};
 
 use crate::state::{
-    Beside, CHECKS_AT_COMMIT, Cached, Job, LAST_RUN, Place, RUNS, RUNS_OF_EVENT, RUNS_WAITING,
-    RunRow, load_check, load_run, next, of_run,
+    Beside, CHECKS_AT_COMMIT, Cached, CheckRow, Job, LAST_RUN, Place, RUNS, RUNS_OF_EVENT,
+    RUNS_WAITING, RunRow, load_check, load_run, next, of_run,
 };
 use crate::workflow::{Named, Planned, StartedRun, WORKFLOWS, Workflow, parse, starts_on};
 use crate::{asks, checks, forge, lines, own_account, red};
@@ -212,7 +212,15 @@ fn run_of(
     }
     let waits =
         parsed.started_run == StartedRun::IsWaitedFor && lines::one_ahead(ctx, standing, file)?;
+    let on_the_head = match parsed.stands {
+        true => passed_on_the_head(ctx, started, file, &jobs)?,
+        false => None,
+    };
     let run = stored(ctx, started, file, Some(parsed), jobs, None)?;
+    if let Some(passed) = on_the_head {
+        checks::stand(ctx, &run, &passed)?;
+        return Ok(run);
+    }
     if waits {
         RUNS_WAITING.insert(ctx, &run.id);
     }
@@ -220,6 +228,39 @@ fn run_of(
         checks::queue(ctx, &run, job, 1)?;
     }
     Ok(run)
+}
+
+fn passed_on_the_head(
+    ctx: &QueryCtx,
+    started: &Started,
+    file: &str,
+    jobs: &[Job],
+) -> Result<Option<Vec<CheckRow>>, Error> {
+    let Event::Merge { n } = started.event else {
+        return Ok(None);
+    };
+    let Some(head) = forge::change(ctx, &started.repo, n)?.1.source else {
+        return Ok(None);
+    };
+    for id in runs_at(ctx, &started.repo, &head)?.into_iter().rev() {
+        let run = load_run(ctx, id)?;
+        let of_the_change = run.event == Event::Opened { n } || run.event == Event::Updated { n };
+        if of_the_change && run.workflow == file {
+            return passed_in(ctx, &run, jobs);
+        }
+    }
+    Ok(None)
+}
+
+fn passed_in(ctx: &QueryCtx, run: &RunRow, jobs: &[Job]) -> Result<Option<Vec<CheckRow>>, Error> {
+    let checks = of_run(ctx, run.id)?;
+    let passed = |job: &Job| {
+        checks::newest_attempts(&checks)
+            .find(|check| check.job == job.id && check.state == State::Passed)
+            .filter(|_| run.jobs.contains(job))
+            .cloned()
+    };
+    Ok(jobs.iter().map(passed).collect())
 }
 
 fn answering<'a>(
