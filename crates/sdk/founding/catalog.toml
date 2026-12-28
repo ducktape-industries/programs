@@ -209,11 +209,6 @@ title = "Tasks"
 summary = "each piece of work, its NOW, its steps and its conversation"
 
 [[programs]]
-id = "ducktape-industries/promises"
-title = "Promises"
-summary = "what everyone agreed to keep, watched by itself and taken up when it breaks"
-
-[[programs]]
 id = "ducktape-industries/quickchat"
 title = "Quickchat"
 summary = "a light conversation with an agent, named by the agent"
@@ -287,3 +282,7 @@ why = "every app colours code by itself; a network that wants more languages, or
 [[left_out]]
 id = "ducktape-industries/mash"
 why = "one look of picture, which a network takes up by choice; one that wants it adds it like any program"
+
+[[left_out]]
+id = "ducktape-industries/promises"
+why = "it opens its tasks through ops of task that the released task lacks, and its code is not released yet; once it is, it is an entry above, and founding.toml founds it after task"

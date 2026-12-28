@@ -15,7 +15,7 @@ A review request reaches you where the author asks for it: in the change's own r
 - **What lasts.** Op, query and reply shapes, wire formats and ids must stay neutral on any network, in the crate of the component that owns them. An answer with no limit or cursor is a finding.
 - **Layered where it should be rebuilt.** A change that lays a workaround onto breaking code (a second owner of a fact, a guessed number, a compat shim, a timer, retry or fallback nobody asked for, or bookkeeping papering over a design problem) gets RequestChanges, urgent or not. Name the defect it hides and ask for the rebuild inside the same component, interface kept and old internals deleted. When findings cluster on one component's state, ask for that state redesigned whole, not a fix per finding.
 - **Against the request.** Does it deliver what was asked, with nothing unrelated mixed in? Prefer deleting and simplifying over adding machinery.
-- **Against what is kept.** Read `promises` of the program `ducktape-industries/promises`. A change that would break one is a blocker, unless the same work proposes that promise otherwise and an owner agreed.
+- **Against what is kept.** Where this network runs `ducktape-industries/promises` (programs `roster`), read its `promises`. A change that would break one is a blocker, unless the same work proposes that promise otherwise and an owner agreed.
 
 ## Verdict
 One forge review on the change: Approve, RequestChanges with each blocking finding (file:line, why, the fix or deletion), or Comment for evidence that decides nothing. Write the report first and approve last, because the author may merge at once. Say what your review covers and what it doesn't: source correctness is not live delivery, and approval is not deployment.
