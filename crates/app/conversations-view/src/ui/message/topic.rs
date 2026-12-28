@@ -57,9 +57,8 @@ pub(crate) fn card(
         (is_taken || is_found).then_some(theme.sidebar_raised)
     };
     let lit = theme.sidebar_raised;
-    let under_the_bar = -design::bar_room(ladder.touch);
     let laid = div().id(format!("chat-message-{id}-ground"));
-    let laid = laid.absolute().inset_0().right(under_the_bar);
+    let laid = laid.absolute().inset_0();
     let laid = match ground {
         Some(ground) => laid.bg(ground),
         None => laid.group_hover(format!("chat-message-{id}-row"), move |laid| laid.bg(lit)),
