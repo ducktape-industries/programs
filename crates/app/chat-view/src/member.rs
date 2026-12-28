@@ -3,7 +3,6 @@
 use conversations_contract::Op;
 use conversations_sealed::{Crossing, Readers, Sent, Words};
 use mls_view::mls_keys;
-use view::Ended;
 use view::prelude::*;
 
 use crate::words;
@@ -110,20 +109,8 @@ impl conversations_sealed::Client for Rooms {
     }
 
     async fn submit(host: &Host, op: Op) -> Sent {
-        let host = host.unfelt();
-        let answer = host
-            .ask::<Submit<::conversations_contract::Contract>>(op)
-            .await;
-        match host.ended(::conversations_contract::PROGRAM, answer).await {
-            Ended::Applied(_) => Sent::Taken,
-            Ended::Refused(refusal) => Sent::Refused(refusal),
-            Ended::Unsent(error) => Sent::Unknown(error),
-            Ended::Lost => Sent::Unknown(Error::new("wrong_state", words::NO_BLOCK)),
-            Ended::Unknown => Sent::Unknown(Error::new(
-                view::methods::refusal::NODE_FAILED,
-                says!("no answer came back", "응답이 없습니다"),
-            )),
-        }
+        let no_answer = says!("no answer came back", "응답이 없습니다");
+        conversations_sealed::submit(host, op, &words::NO_BLOCK, no_answer).await
     }
 
     async fn landed<T>(
@@ -131,9 +118,7 @@ impl conversations_sealed::Client for Rooms {
         op: Op,
         shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
     ) -> Result<Option<T>, Error> {
-        let host = host.unfelt();
-        host.landed::<::conversations_contract::Contract, T>(op, shown)
-            .await
+        conversations_sealed::landed(host, op, shown).await
     }
 }
 

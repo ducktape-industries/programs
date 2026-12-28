@@ -1,0 +1,43 @@
+[package]
+name = "email-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.ducktape]
+ships = true
+rides = "email"
+host_random = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi.workspace = true
+# a mailbox's sealed conversation, which carries its key to its readers' devices
+conversations-contract = { path = "../conversations/contract" }
+conversations-sealed = { path = "../../sdk/conversations-sealed", features = ["view"] }
+ducklink = { workspace = true }
+email-contract = { path = "../email/contract" }
+futures.workspace = true
+# whom a mailbox may be opened to: the people of this network
+identity-contract = { path = "../../system/identity/contract" }
+mail = { path = "../../lib/mail" }
+mls-check = { path = "../../lib/mls-check" }
+mls-view = { path = "../../sdk/mls-view", features = ["view"] }
+# whether the reader is one of the network's owners, who open mailboxes and say who reads them
+ownership-contract = { path = "../../system/ownership/contract" }
+serde.workspace = true
+view = { path = "../../sdk/view" }
+
+[dev-dependencies]
+# the programs an address runs on, over the fake node (`tests/mailbox.rs`)
+conversations = { path = "../conversations" }
+egress = { path = "../egress" }
+email = { path = "../email" }
+halo = { path = "../../system/halo" }
+ownership = { path = "../../system/ownership" }
+rig = { path = "../../sdk/rig" }
+scheduler = { path = "../../system/scheduler" }
+valset-contract = { path = "../../system/valset/contract" }

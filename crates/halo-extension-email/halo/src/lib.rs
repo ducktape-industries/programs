@@ -1,0 +1,222 @@
+//! email's door: a node that places email answers a carrier's plain HTTP requests on lane
+//! ducktape-industries/email/mail: which key an address's mail is sealed to, and what the carrier
+//! says under its signature, with a mail's body or a letter's beside it.
+mod hosted;
+#[cfg(test)]
+mod tests;
+
+use std::ops::Range;
+
+use abi::BlobId;
+use abi::role::halo::{Arrived, Event, Heads, HttpAsked};
+use email::{
+    Handed, LANE, MAILBOX_PATH, Mail, Mailbox, OpenMailbox, PROGRAM, Query, Reply, SAID_PATH,
+    SEALED_PART, Said, Sealed, Signed, Statement, Taking, Way, framed, unframed,
+};
+use halo_http::{Answer, percent_decoded};
+use program::{
+    Awaiting, Ctx, Error, Placed, Program, QueryCtx, code, unexpected_reply, wrong_state,
+};
+
+/// Every body its node put and did not live to let go of. One that a mail is being brought with as
+/// the door starts goes too, and that mail is refused for now, so its sender's server brings it again.
+const LEFT_BEHIND: Range<u64> = 0..u64::MAX;
+
+pub struct Door;
+
+impl Program for Door {
+    const NAME: &'static str = PROGRAM;
+    type Op = Event;
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl Placed for Door {
+    const HEADS: Heads = Heads::None;
+}
+
+impl Awaiting for Door {
+    async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
+        match event {
+            Event::Placed { .. } => {
+                halo_contract::placed_opens(&ctx, &[LANE], &email::Op::OpenLanes).await?;
+                hosted::release(&ctx, LEFT_BEHIND).await
+            }
+            Event::Lane {
+                lane,
+                arrived: Arrived::Http { stream, asked },
+            } if lane == LANE => {
+                let body = halo_http::body(&ctx, stream).await?;
+                let answer = match served(&ctx, &asked, &body).await {
+                    Ok(answer) => answer,
+                    Err(refused) => refusal(&refused),
+                };
+                halo_http::answer(&ctx, stream, answer).await
+            }
+            Event::Head { .. }
+            | Event::Unfinished { .. }
+            | Event::Lane { .. }
+            | Event::Seeded { .. }
+            | Event::Changed { .. }
+            | Event::Cut { .. }
+            | Event::Unanswered { .. } => Ok(()),
+        }
+    }
+}
+
+fn plain(status: u16, said: &str) -> Answer {
+    Answer::typed(
+        status,
+        "text/plain; charset=utf-8",
+        said.as_bytes().to_vec(),
+    )
+}
+
+fn refusal(refused: &Error) -> Answer {
+    let status = match refused.code.as_str() {
+        code::INVALID_INPUT => 400,
+        code::UNAUTHORIZED => 403,
+        code::NOT_FOUND => 404,
+        code::STALE | code::WRONG_STATE => 409,
+        _ => 503,
+    };
+    plain(status, &refused.message)
+}
+
+async fn served(ctx: &Ctx, asked: &HttpAsked, body: &[u8]) -> Result<Answer, Error> {
+    let method = asked.method.to_ascii_uppercase();
+    let address = asked.path.strip_prefix(MAILBOX_PATH);
+    match (method.as_str(), address, asked.path.as_str()) {
+        ("GET", Some(address), _) => mailbox(ctx, &percent_decoded(address)).await,
+        ("POST", _, SAID_PATH) => said(ctx, body).await,
+        _ => Ok(Answer::empty(404)),
+    }
+}
+
+fn newer() -> Error {
+    wrong_state("the row is of a newer email than this door")
+}
+
+async fn mailbox(ctx: &Ctx, address: &str) -> Result<Answer, Error> {
+    let asked = Query::AtAddress {
+        address: address.to_owned(),
+    };
+    let found = match hosted::email(ctx, &asked).await? {
+        Reply::Mailbox(found) => found,
+        other => return Err(unexpected_reply(PROGRAM, "AtAddress", &other)),
+    };
+    let Some(found) = found else {
+        return Ok(bytes(abi::encode(&None::<OpenMailbox>)));
+    };
+    let mailbox: Mailbox = found.read().ok_or_else(newer)?;
+    let key = mailbox.key.filter(|_| mailbox.taking == Taking::Mail);
+    let Some(key) = key else {
+        return Ok(plain(
+            503,
+            "the mailbox waits for a reader's device to make its key",
+        ));
+    };
+    let env = ctx.env();
+    let open = OpenMailbox {
+        network: env.chain_id.clone(),
+        program: env.program.to_string(),
+        mailbox: mailbox.id,
+        key: key.n,
+        public: key.public,
+    };
+    Ok(bytes(abi::encode(&Some(open))))
+}
+
+fn bytes(body: Vec<u8>) -> Answer {
+    Answer::typed(200, "application/octet-stream", body)
+}
+
+async fn said(ctx: &Ctx, body: &[u8]) -> Result<Answer, Error> {
+    let read = unframed::<Signed>(body);
+    let Some((signed, parts)) = read else {
+        return Ok(plain(400, "the body is no signed statement"));
+    };
+    let Ok(statement) = abi::decode::<Statement>(&signed.statement) else {
+        return Ok(plain(400, "the statement does not read"));
+    };
+    if !wanted(ctx, &signed).await? {
+        return Ok(Answer::empty(200));
+    }
+    match statement.said {
+        Said::Came { sealed, .. } => came(ctx, signed, &sealed, parts).await,
+        Said::Took { mail, .. } => {
+            hosted::land(ctx, &email::Op::Said { signed }).await?;
+            handed(ctx, mail).await
+        }
+        Said::Went { .. } => {
+            hosted::land(ctx, &email::Op::Said { signed }).await?;
+            Ok(Answer::empty(200))
+        }
+    }
+}
+
+async fn wanted(ctx: &Ctx, signed: &Signed) -> Result<bool, Error> {
+    let asked = Query::Wanted {
+        signed: signed.clone(),
+    };
+    match hosted::email(ctx, &asked).await? {
+        Reply::Wanted(wanted) => Ok(wanted),
+        other => Err(unexpected_reply(PROGRAM, "Wanted", &other)),
+    }
+}
+
+async fn came(ctx: &Ctx, signed: Signed, sealed: &Sealed, parts: &[u8]) -> Result<Answer, Error> {
+    let parts: Vec<_> = parts.chunks(SEALED_PART).map(<[u8]>::to_vec).collect();
+    if parts.is_empty() {
+        hosted::land(ctx, &email::Op::Said { signed }).await?;
+        return Ok(Answer::empty(200));
+    }
+    let (bundle, put) = hosted::put(ctx, parts).await?;
+    let kept = match put == sealed.body {
+        true => hosted::land(ctx, &email::Op::Said { signed })
+            .await
+            .map(|()| Answer::empty(200)),
+        false => Ok(plain(400, "the body is not the one the statement names")),
+    };
+    hosted::release(ctx, bundle..bundle + 1).await?;
+    kept
+}
+
+async fn handed(ctx: &Ctx, letter: u64) -> Result<Answer, Error> {
+    let mail = match hosted::email(ctx, &Query::Mail { mail: letter }).await? {
+        Reply::Mail(Some(mail)) => mail.read().ok_or_else(newer)?,
+        Reply::Mail(None) => return Ok(plain(404, "the letter was deleted")),
+        other => return Err(unexpected_reply(PROGRAM, "Mail", &other)),
+    };
+    let Mail {
+        mailbox,
+        thread,
+        way: Way::Out { to_carrier, .. },
+        sealed,
+        ..
+    } = mail
+    else {
+        return Ok(plain(404, "this mail came in"));
+    };
+    let mailbox: Mailbox = match hosted::email(ctx, &Query::Mailbox { mailbox }).await? {
+        Reply::Mailbox(Some(mailbox)) => mailbox.read().ok_or_else(newer)?,
+        other => return Err(unexpected_reply(PROGRAM, "Mailbox", &other)),
+    };
+    let ids: Vec<BlobId> = sealed.body.clone();
+    let parts = hosted::blobs(ctx, ids).await?;
+    let env = ctx.env();
+    let letter = Handed {
+        network: env.chain_id.clone(),
+        program: env.program.to_string(),
+        address: mailbox.address,
+        thread,
+        sealed,
+        to_carrier,
+    };
+    let parts: Vec<_> = parts.iter().map(Vec::as_slice).collect();
+    Ok(bytes(framed(&letter, &parts)))
+}

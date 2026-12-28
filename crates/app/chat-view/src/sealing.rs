@@ -9,6 +9,7 @@ use chat_contract::Principal;
 use conversations_contract::Block;
 use conversations_contract::{Group, Op};
 use conversations_contract::{SealedRow, WrapRow};
+pub(crate) use conversations_sealed::Entering;
 use conversations_sealed::{Afar, Client, PeerKeys, Posted, Sent};
 use mls_view::mls_keys::Keys;
 use mls_view::{mine_live, ready, targets_of};
@@ -101,39 +102,11 @@ impl Device {
     }
 }
 
-/// How this device's last pass into its account ended.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Entering {
-    #[default]
-    Unread,
-    Within,
-    Waiting,
-    Unsupported,
-    Refused(String),
-}
-
-impl Entering {
-    fn of(kept: &Result<bool, Error>) -> Entering {
-        match kept {
-            Ok(true) => Entering::Within,
-            Ok(false) => Entering::Waiting,
-            Err(refusal) if refusal.code == view::methods::refusal::UNKNOWN_REQUEST => {
-                Entering::Unsupported
-            }
-            Err(refusal) => Entering::Refused(design::sentence(refusal)),
-        }
-    }
-
-    fn enrolled(&self) -> bool {
-        matches!(self, Entering::Within | Entering::Waiting)
-    }
-
-    fn refused(&self) -> Option<String> {
-        match self {
-            Entering::Unread | Entering::Within | Entering::Waiting => None,
-            Entering::Unsupported => Some(words::CANT_SEAL_YET.to_owned()),
-            Entering::Refused(why) => Some(words::not_in_the_account(why)),
-        }
+fn refused(device: &Entering) -> Option<String> {
+    match device {
+        Entering::Unread | Entering::Within | Entering::Waiting => None,
+        Entering::Unsupported => Some(words::CANT_SEAL_YET.to_owned()),
+        Entering::Refused(why) => Some(words::not_in_the_account(why)),
     }
 }
 
@@ -500,7 +473,7 @@ pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> posting:
 
 pub(crate) fn header_line(chat: &Chat) -> Option<String> {
     let room = chat.room.as_ref()?;
-    let refused = chat.seals.device.refused();
+    let refused = refused(&chat.seals.device);
     if let Some(seal) = chat.seals.rooms.get(&room.id) {
         let waits = || refused.unwrap_or_else(|| words::SEAL_WAITS.to_owned());
         return seal.borrow().waiting().then(waits);

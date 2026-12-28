@@ -31,6 +31,7 @@ file.preview None PreviewFiles -> bool
 file.read None ReadFile -> Vec<u8>
 file.release None Vec<u64> -> ()
 file.save None SaveFile -> bool
+file.save_bytes None SaveBytes -> bool
 file.shrink None ShrinkPicture -> Vec<[u8; 4]>
 host.act_ran None ActRan -> ()
 host.act_runs None () -> ActRun
@@ -504,6 +505,7 @@ ReadsTaken = Struct { fields: NamedFields([("through", "u64"), ("marks", "Vec<Re
 Receipt = Struct { fields: NamedFields([("program", "String"), ("outcome", "Outcome"), ("events", "Vec<Vec<u8>>"), ("nested", "Vec<Receipt>")]) }
 Result<Submitted, Error> = Enum { tag_width: 1, variants: [(1, "Ok", "Submitted"), (0, "Err", "Error")] }
 Samples = Struct { fields: NamedFields([("n", "u64"), ("sum", "u64"), ("max", "u64")]) }
+SaveBytes = Struct { fields: NamedFields([("name", "String"), ("bytes", "Vec<u8>")]) }
 SaveFile = Struct { fields: NamedFields([("name", "String"), ("blobs", "Vec<[u8; 32]>")]) }
 SealedMark = Struct { fields: NamedFields([("mark", "ReadMark"), ("place", "[u8; 32]"), ("sealed", "Vec<u8>")]) }
 Seat = Struct { fields: NamedFields([("program", "String"), ("instance", "u64")]) }

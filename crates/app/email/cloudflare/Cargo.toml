@@ -1,0 +1,22 @@
+[package]
+name = "email-cloudflare"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# the module `worker.js` runs, and the library its tests drive
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+ed25519-dalek = { workspace = true }
+email-contract = { path = "../contract" }
+hkdf = { workspace = true }
+hmac = "0.12"
+mail = { path = "../../../lib/mail" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }

@@ -1074,6 +1074,13 @@ fn every_method() -> Vec<Sampled> {
             },
             false,
         ),
+        exchange::<methods::FileSaveBytes>(
+            methods::SaveBytes {
+                name: "invoice.pdf".into(),
+                bytes: vec![0x25, 0x50, 0x44, 0x46],
+            },
+            true,
+        ),
         exchange::<ClipboardFiles>(
             (),
             Pasted {
@@ -2685,4 +2692,14 @@ fn a_new_method_or_sample_passes_and_a_moved_or_dropped_one_fails() {
     assert_eq!(moved(&committed, &changed), ["a.one"]);
     let dropped: Methods = [method("a.one", 1)].into();
     assert_eq!(moved(&committed, &dropped), ["a.two"]);
+}
+
+#[test]
+fn the_newest_level_is_named_on_the_line_where_two_changes_that_take_it_conflict() {
+    let level = view_wire::WIRE_LEVEL;
+    let newest = format!("pub const WIRE_LEVEL: u32 = {level};");
+    let lines = include_str!("../src/lib.rs").lines();
+    let under = lines.skip_while(|line| *line != newest).nth(1);
+    let is_named = under.is_some_and(|line| line.ends_with(&format!("_LEVEL: u32 = {level};")));
+    assert!(is_named, "under WIRE_LEVEL stands {under:?}");
 }

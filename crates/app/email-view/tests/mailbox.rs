@@ -1,0 +1,478 @@
+//! Email over the fake node, the real programs and a member the app holds: an address is added, this
+//! device makes its key as Email is open, and a mail that comes to it is read and answered. The test
+//! is the carrier: it seals what comes, opens what goes, and says what became of it.
+use email_contract::{
+    BODY, Carrier, File, LARGEST, Letter, Mail, MailId, Mailbox, Op, Outcome, PROGRAM, Place,
+    Query, Reply, Said, Sender, Signed, Standing, Statement, Taking, Thread, Way, What,
+};
+use email_view::Email;
+use mail::sealing::{KEY, Kept, RANDOM, public_of};
+use rig::Network;
+use view::design;
+use view::methods::{
+    ChainHeads, ClipboardWrite, FilePick, FileRead, FileRelease, Head, HostBefore, HostRandom,
+    HostRoute, HostSession, HostVisible, HostWidget, Picked, Session,
+};
+use view::testing::{StreamSender, TestAppContext, sweep};
+use view::wire::WidgetCommand;
+
+const ADDRESS: &str = "support@example.org";
+const CARRIER: [u8; KEY] = [9; KEY];
+const MAIL: &str = "From: Mina Park <mina@example.com>\r\n\
+    To: support@example.org\r\n\
+    Subject: Invoice for December\r\n\
+    Message-ID: <a1@example.com>\r\n\
+    Date: Sun, 27 Dec 2026 09:00:00 +0000\r\n\
+    \r\n\
+    Hello,\r\n\
+    Where do I find my invoice?\r\n";
+
+fn network() -> Network {
+    let net = Network::new();
+    net.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    net.seat::<ownership::Ownership>(ownership::PROGRAM);
+    net.seat::<halo::Halo>(halo::PROGRAM);
+    net.seat_awaiting::<egress::Egress>(egress::PROGRAM);
+    let conversations = net.seat::<conversations::Conversations>(conversations::PROGRAM);
+    let email = net.seat_awaiting::<email::Email>(PROGRAM);
+    for program in [conversations, email] {
+        program.borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
+    }
+    net.init(PROGRAM, &()).unwrap();
+    owned_by_me(&net);
+    let carrier = Carrier {
+        domain: "example.org".to_owned(),
+        service: "example-mail".to_owned(),
+        signs: [1; 32],
+        opens: public_of(CARRIER),
+    };
+    net.submit(net.me(), PROGRAM, &Op::Connect { carrier })
+        .unwrap();
+    net
+}
+
+fn owned_by_me(net: &Network) {
+    let me = net.me();
+    net.claims_the_validator(me).unwrap();
+    let owners = ownership::Op::CreateGroup {
+        name: "Owners".to_owned(),
+        manager: ownership::Party::Account(me),
+        members: vec![me],
+    };
+    let made = net.submit(me, ownership::PROGRAM, &owners).unwrap();
+    let group = abi::decode(&made).unwrap();
+    let named = valset_contract::Op::Vote(valset_contract::Motion::Role {
+        role: abi::role::OWNERSHIP.to_owned(),
+        op: abi::encode(&ownership::Op::NameOwners { group }),
+    });
+    net.submit(me, valset_contract::PROGRAM, &named).unwrap();
+}
+
+struct Desk {
+    net: Network,
+    cx: TestAppContext,
+    route: StreamSender<HostRoute>,
+}
+
+impl Desk {
+    fn open() -> Desk {
+        let net = network();
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        net.back(&host);
+        net.keeps_a_member(&host);
+        let mut drawn = 0u64;
+        host.handle::<HostRandom>(move |length| {
+            drawn += 1;
+            let bytes = drawn.to_le_bytes().into_iter().cycle();
+            Ok(bytes.take(length as usize).collect())
+        });
+        let session = host.stream::<HostSession>();
+        let visible = host.stream::<HostVisible>();
+        let route = host.stream::<HostRoute>();
+        cx.open::<Email>();
+        cx.run_until_parked();
+        session.send(Session {
+            chain_id: net.chain_id(),
+            ..net.session()
+        });
+        visible.send(true);
+        route.send(String::new());
+        cx.run_until_parked();
+        Desk { net, cx, route }
+    }
+
+    /// One whose address was added and has its key.
+    fn with_an_address() -> Desk {
+        let mut desk = Desk::open();
+        desk.clicks("email-add");
+        desk.cx
+            .simulate_input("email-new-address", "Support@Example.org");
+        desk.clicks("email-add-it");
+        desk
+    }
+
+    /// One a mail came to, its thread open.
+    fn with_a_mail_open() -> Desk {
+        let mut desk = Desk::with_an_address();
+        desk.comes(1, MAIL);
+        desk.goes("1");
+        desk.clicks("thread-1");
+        desk
+    }
+
+    fn clicks(&mut self, on: &str) {
+        self.cx.simulate_click(on);
+        self.cx.run_until_parked();
+    }
+
+    fn goes(&mut self, route: &str) {
+        self.route.send(route.to_owned());
+        self.cx.run_until_parked();
+    }
+
+    fn block_at(&mut self, time: u64) {
+        let head = Head {
+            time,
+            ..Head::default()
+        };
+        self.cx.host().stream::<ChainHeads>().send(head);
+        self.cx.run_until_parked();
+    }
+
+    fn sees(&self, words: &str) {
+        assert!(
+            self.cx.has_text(words),
+            "{words:?} in {:?}",
+            self.cx.texts()
+        );
+    }
+
+    fn ask(&self, query: Query) -> Reply {
+        self.net.query(PROGRAM, &query).unwrap()
+    }
+
+    fn mailbox(&self) -> Mailbox {
+        match self.ask(Query::Mailbox { mailbox: 1 }) {
+            Reply::Mailbox(Some(mailbox)) => mailbox.read().unwrap(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn mail(&self, mail: MailId) -> Mail {
+        match self.ask(Query::Mail { mail }) {
+            Reply::Mail(Some(mail)) => mail.read().unwrap(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn thread(&self) -> Thread {
+        let (thread, reader) = (1, self.net.me());
+        match self.ask(Query::Thread { thread, reader }) {
+            Reply::Thread(Some(thread)) => thread.read().unwrap(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn says(&mut self, said: Said) {
+        let statement = abi::encode(&Statement {
+            network: self.net.chain_id().into_bytes(),
+            program: PROGRAM.to_owned(),
+            said,
+        });
+        let signed = Signed {
+            statement,
+            signature: vec![1; 64],
+        };
+        let outside = self.net.person("Outside");
+        let said = Op::Said { signed };
+        self.net.submit(outside, PROGRAM, &said).unwrap();
+        self.cx.run_until_parked();
+    }
+
+    fn comes(&mut self, id: u8, raw: &str) {
+        let (network, mailbox) = (self.net.chain_id(), self.mailbox());
+        let key = mailbox.key.expect("this device made the address's key");
+        let kept = Kept {
+            network: network.as_bytes(),
+            program: PROGRAM,
+            address: ADDRESS,
+            mail: [id; 32],
+        };
+        let to = mail::sealing::Mailbox {
+            key: key.n,
+            public: &key.public,
+        };
+        let read = mail::reading::read(raw.as_bytes()).unwrap();
+        let envelope = mail::reading::envelope(&read, Sender::Confirmed);
+        let random = [id; RANDOM];
+        let made = kept
+            .mail(to, &envelope, raw.as_bytes().to_vec(), &random)
+            .unwrap();
+        for part in made.parts {
+            self.net.put_blob(BODY, part).unwrap();
+        }
+        self.says(Said::Came {
+            mailbox: mailbox.id,
+            sealed: made.sealed,
+            place: Place::default(),
+        });
+    }
+
+    /// A letter as its carrier opens it.
+    fn handed(&self, letter: MailId) -> Letter {
+        let (network, mail) = (self.net.chain_id(), self.mail(letter));
+        let Way::Out { to_carrier, .. } = &mail.way else {
+            panic!("a letter goes out");
+        };
+        let kept = Kept {
+            network: network.as_bytes(),
+            program: PROGRAM,
+            address: ADDRESS,
+            mail: mail.sealed.id,
+        };
+        let content = kept.unwrap(CARRIER, What::ToCarrier, to_carrier).unwrap();
+        let parts = mail.sealed.body.iter();
+        let parts: Vec<Vec<u8>> = parts.map(|part| self.net.body_of(part).unwrap()).collect();
+        abi::decode(&kept.body(&content, &parts).unwrap()).unwrap()
+    }
+
+    fn standing(&self, letter: MailId) -> (u32, Standing) {
+        match self.mail(letter).way {
+            Way::Out {
+                attempt, standing, ..
+            } => (attempt, standing),
+            Way::In => panic!("a letter goes out"),
+        }
+    }
+}
+
+#[test]
+fn an_address_added_here_takes_mail_once_this_device_made_its_key() {
+    let desk = Desk::with_an_address();
+    let mailbox = desk.mailbox();
+    assert_eq!(mailbox.address, ADDRESS);
+    assert_eq!(mailbox.readers, [desk.net.me()]);
+    assert_eq!(mailbox.taking, Taking::Mail);
+    assert_eq!(mailbox.key.unwrap().n, 1);
+    desk.sees(ADDRESS);
+}
+
+#[test]
+fn a_mail_that_came_is_listed_opened_and_seen() {
+    let mut desk = Desk::with_an_address();
+    desk.comes(1, MAIL);
+    desk.goes("1");
+    desk.sees("Mina Park");
+    desk.sees("Invoice for December");
+    assert!(desk.thread().unread());
+    desk.clicks("thread-1");
+    desk.sees("Hello,\nWhere do I find my invoice?");
+    assert!(
+        !desk.thread().unread(),
+        "it was opened in front of its reader"
+    );
+}
+
+#[test]
+fn a_mail_is_told_by_its_clock_till_its_day_is_over_and_no_block_between_draws_anything() {
+    const DAY: u64 = 86_400_000;
+    let mut desk = Desk::with_an_address();
+    desk.comes(1, MAIL);
+    desk.goes("1");
+    let came = desk.mail(1).kept.time;
+    let midnight = came - came % DAY;
+    desk.block_at(midnight);
+    desk.sees(&design::clock(came));
+    let renders = desk.cx.renders();
+    desk.block_at(midnight + DAY - 1);
+    assert_eq!(desk.cx.renders(), renders);
+    desk.block_at(midnight + DAY);
+    assert_eq!(desk.cx.renders(), renders + 1);
+    desk.sees(&design::day(came));
+}
+
+#[test]
+fn an_address_goes_on_under_the_key_it_has_once_somebody_without_a_device_reads_it_too() {
+    let mut desk = Desk::with_a_mail_open();
+    let readers = vec![desk.net.me(), desk.net.person("Ida")];
+    let mailbox = 1;
+    let op = Op::SetReaders { mailbox, readers };
+    desk.net.submit(desk.net.me(), PROGRAM, &op).unwrap();
+    desk.cx.run_until_parked();
+    let mailbox = desk.mailbox();
+    assert_eq!((mailbox.taking, mailbox.key.unwrap().n), (Taking::Mail, 1));
+    let texts = desk.cx.texts();
+    let is_refused = texts.iter().any(|text| text.contains("lock could not"));
+    assert!(!is_refused, "{texts:?}");
+}
+
+#[test]
+fn an_answer_goes_out_to_who_wrote_and_its_page_says_when_it_went() {
+    let mut desk = Desk::with_a_mail_open();
+    desk.cx.simulate_input("email-text", "It is attached.");
+    desk.clicks("email-send");
+    assert_eq!(desk.standing(2), (1, Standing::Waiting));
+    desk.sees("Sending");
+    let moves = desk.cx.host().requests::<HostWidget>();
+    let to_the_end = |asked: &&WidgetCommand| matches!(asked, WidgetCommand::SnapEnd { .. });
+    assert_eq!(
+        moves.iter().filter(to_the_end).count(),
+        1,
+        "its letter is brought in sight: {moves:?}"
+    );
+    assert_eq!(desk.cx.field_text("email-text").as_deref(), Some(""));
+
+    let letter = desk.handed(2);
+    assert_eq!(letter.from.address, ADDRESS);
+    assert_eq!(letter.to[0].address, "mina@example.com");
+    assert_eq!(letter.subject, "Re: Invoice for December");
+    assert_eq!(letter.text, "It is attached.");
+    assert_eq!(letter.answers.as_deref(), Some("a1@example.com"));
+
+    let (mail, attempt) = (2, 1);
+    desk.says(Said::Took { mail, attempt });
+    let how = Outcome::Sent { own: None };
+    desk.says(Said::Went { mail, attempt, how });
+    desk.sees("Sent");
+    assert_eq!(desk.thread().mails, 2);
+}
+
+#[test]
+fn an_answer_asked_for_elsewhere_names_the_address_it_goes_to() {
+    let mut desk = Desk::with_an_address();
+    let elsewhere = "Reply-To: Mina Park <billing@example.net>\r\nSubject:";
+    desk.comes(1, &MAIL.replacen("Subject:", elsewhere, 1));
+    desk.goes("1/1");
+    let named = desk.cx.field_text("Answer billing@example.net");
+    assert_eq!(named.as_deref(), Some(""), "{:?}", desk.cx.heard());
+}
+
+#[test]
+fn an_answer_leaves_out_the_others_on_the_mail_until_its_reader_says_so() {
+    let mut desk = Desk::with_an_address();
+    let to_more = "To: Support@Example.org, Jun Lee <jun@example.org>\r\n\
+        Cc: lee@example.com, support@example.org, JUN@example.org\r\n";
+    desk.comes(1, &MAIL.replacen("To: support@example.org\r\n", to_more, 1));
+    desk.goes("1/1");
+    desk.sees("Also sent to jun@example.org, lee@example.com");
+    desk.sees("to mina@example.com");
+    desk.cx.simulate_input("email-text", "It is attached.");
+    desk.clicks("email-send");
+    let letter = desk.handed(2);
+    assert_eq!((letter.to.len(), letter.cc.len()), (1, 0));
+
+    desk.cx
+        .simulate_input("email-text", "And here is the other one.");
+    desk.clicks("email-others");
+    desk.sees("to mina@example.com, jun@example.org and lee@example.com");
+    desk.clicks("email-send");
+    let letter = desk.handed(3);
+    assert_eq!(letter.to[0].address, "mina@example.com");
+    let others = letter.cc.iter().map(|person| person.address.as_str());
+    assert_eq!(
+        others.collect::<Vec<_>>(),
+        ["jun@example.org", "lee@example.com"]
+    );
+    desk.sees("to mina@example.com");
+}
+
+#[test]
+fn a_picked_file_goes_out_with_its_answer_and_one_too_large_is_never_read() {
+    let mut desk = Desk::with_a_mail_open();
+    let host = desk.cx.host();
+    let picks = |size: u64| {
+        host.handle::<FilePick>(move |_| {
+            let name = "invoice.pdf".to_owned();
+            Ok(vec![Picked {
+                name,
+                size,
+                file: 7,
+            }])
+        });
+    };
+    host.handle::<FileRead>(|asked| Ok(vec![5; asked.len as usize]));
+    picks(LARGEST + 1);
+    desk.clicks("email-attach");
+    desk.sees("These files are too large: a mail takes 25 MB at most.");
+    assert!(host.requests::<FileRead>().is_empty());
+    assert_eq!(host.requests::<FileRelease>(), [vec![7]]);
+
+    picks(3);
+    desk.clicks("email-attach");
+    desk.clicks("email-send");
+    let sent = File {
+        name: "invoice.pdf".to_owned(),
+        content_type: "application/pdf".to_owned(),
+        bytes: vec![5; 3],
+    };
+    assert_eq!(desk.handed(2).files, [sent]);
+}
+
+#[test]
+fn a_phone_copies_the_text_of_a_mail_whole() {
+    let mut desk = Desk::with_a_mail_open();
+    desk.cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    assert!(
+        desk.cx.find("copy-1").is_none(),
+        "a pointer picks its words"
+    );
+    desk.cx.simulate_touch(true);
+    desk.cx.run_until_parked();
+    desk.clicks("copy-1");
+    let copied = desk.cx.host().requests::<ClipboardWrite>();
+    let [text] = copied.as_slice() else {
+        panic!("{copied:?}");
+    };
+    assert_eq!(text.trim_end(), "Hello,\nWhere do I find my invoice?");
+}
+
+#[test]
+fn a_letter_no_carrier_took_says_so_and_is_sent_again() {
+    let mut desk = Desk::with_an_address();
+    desk.goes("1/new");
+    desk.cx.simulate_input("email-to", "mina@example.com");
+    desk.cx.simulate_input("email-subject", "Your invoice");
+    desk.cx.simulate_input("email-text", "Here it is.");
+    desk.clicks("email-send");
+    assert_eq!(desk.standing(1), (1, Standing::Waiting));
+    desk.comes(2, MAIL);
+    assert_eq!(
+        desk.standing(1),
+        (1, Standing::NotTaken),
+        "no node reaches it"
+    );
+    desk.sees("Not sent");
+    desk.clicks("send-again");
+    assert_eq!(desk.standing(1), (2, Standing::Waiting));
+}
+
+#[test]
+fn what_a_new_letter_lacks_is_said_beside_it_and_nothing_goes_out() {
+    let mut desk = Desk::with_an_address();
+    desk.goes("1/new");
+    desk.cx.simulate_input("email-text", "Here it is.");
+    desk.clicks("email-send");
+    desk.sees("Say whom it goes to.");
+    desk.cx.simulate_input("email-to", "mina");
+    desk.clicks("email-send");
+    desk.sees("\"mina\" isn't an address.");
+    assert_eq!(desk.ask(Query::Mail { mail: 1 }), Reply::Mail(None));
+}
+
+#[test]
+fn every_page_fits_a_phone() {
+    let Desk {
+        net: _net,
+        mut cx,
+        route,
+    } = Desk::with_a_mail_open();
+    cx.host().stream::<HostBefore>().send(false);
+    cx.run_until_parked();
+    sweep(&mut cx, |cx| {
+        for page in ["", "1", "1/archive", "1/1", "1/new", "1/people", "add"] {
+            route.send(page.to_owned());
+            cx.run_until_parked();
+        }
+    });
+}

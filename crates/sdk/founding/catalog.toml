@@ -149,6 +149,11 @@ title = "Outside agents"
 summary = "Claude, ChatGPT and other products work here as agents you approve"
 
 [[programs]]
+id = "ducktape-industries/email"
+title = "Email"
+summary = "reads and answers mail at your own domain, sealed to the people of each address"
+
+[[programs]]
 id = "ducktape-industries/forge-sync"
 title = "Repository mirrors"
 summary = "copies of a linked network's repositories, kept in step in this forge"

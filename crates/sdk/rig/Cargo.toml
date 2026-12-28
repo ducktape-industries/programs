@@ -20,6 +20,8 @@ futures = { workspace = true }
 identity = { path = "../../system/identity" }
 identity-contract = { path = "../../system/identity/contract" }
 keyscheme = { workspace = true }
+# the member of sealed groups the app host keeps for a view
+mls-keys = { path = "../mls-keys" }
 node-wire = { workspace = true }
 program = { path = "../program", features = ["serde"] }
 programs = { path = "../../system/programs" }

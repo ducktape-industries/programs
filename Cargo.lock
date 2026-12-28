@@ -2271,6 +2271,7 @@ dependencies = [
  "protocol",
  "scheduler",
  "store",
+ "view",
 ]
 
 [[package]]
@@ -3269,6 +3270,104 @@ dependencies = [
 ]
 
 [[package]]
+name = "email"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "attribution",
+ "awaits",
+ "awaits-contract",
+ "borsh",
+ "conversations-contract",
+ "describe",
+ "ducklink",
+ "egress-contract",
+ "email-contract",
+ "halo-contract",
+ "identity-contract",
+ "mls-check",
+ "notifications-contract",
+ "ownership-contract",
+ "program",
+ "scheduler",
+ "scheduler-contract",
+ "store",
+]
+
+[[package]]
+name = "email-cloudflare"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "ed25519-dalek",
+ "email-contract",
+ "hkdf 0.12.4",
+ "hmac 0.12.1",
+ "mail",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "email-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "conversations-contract",
+ "describe",
+ "notifications-contract",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "email-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "email",
+]
+
+[[package]]
+name = "email-program"
+version = "0.1.0"
+dependencies = [
+ "email",
+ "halo-extension-email-halo",
+ "program",
+]
+
+[[package]]
+name = "email-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "conversations",
+ "conversations-contract",
+ "conversations-sealed",
+ "ducklink",
+ "egress",
+ "email",
+ "email-contract",
+ "futures",
+ "halo",
+ "identity-contract",
+ "mail",
+ "mls-check",
+ "mls-view",
+ "ownership",
+ "ownership-contract",
+ "rig",
+ "scheduler",
+ "serde",
+ "valset-contract",
+ "view",
+]
+
+[[package]]
 name = "embedded-io"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4024,6 +4123,7 @@ dependencies = [
  "crosspond",
  "describe",
  "egress",
+ "email",
  "feeds",
  "files",
  "forge",
@@ -4534,6 +4634,7 @@ dependencies = [
  "connect",
  "design",
  "halo-contract",
+ "halo-http",
  "identity-contract",
  "program",
  "programs-contract",
@@ -4578,6 +4679,19 @@ dependencies = [
  "serde",
  "serde_json",
  "store",
+]
+
+[[package]]
+name = "halo-extension-email-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "blob",
+ "borsh",
+ "email",
+ "halo-contract",
+ "halo-http",
+ "program",
 ]
 
 [[package]]
@@ -4843,6 +4957,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "halo-http"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "program",
+ "serde_json",
+]
+
+[[package]]
 name = "halo-program"
 version = "0.1.0"
 dependencies = [
@@ -5064,6 +5187,18 @@ dependencies = [
  "foldhash",
  "serde",
  "serde_core",
+]
+
+[[package]]
+name = "hashify"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd1246c0e5493286aeb2dde35b1f4eb9c4ce00e628641210a5e553fc001a1f26"
+dependencies = [
+ "indexmap 2.14.2",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -6472,6 +6607,27 @@ name = "mach2"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
+
+[[package]]
+name = "mail"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "blob",
+ "email-contract",
+ "mail-parser",
+ "seal",
+]
+
+[[package]]
+name = "mail-parser"
+version = "0.11.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ec00bda90c6e645a54506c630c2820cd6b1890cfd2b0a169b50f74b2b8c7c86"
+dependencies = [
+ "encoding_rs",
+ "hashify",
+]
 
 [[package]]
 name = "markdown"
@@ -8208,6 +8364,7 @@ dependencies = [
  "conversations",
  "crosspond",
  "egress",
+ "email",
  "feeds",
  "files",
  "forge",
@@ -9059,6 +9216,7 @@ dependencies = [
  "identity",
  "identity-contract",
  "keyscheme",
+ "mls-keys",
  "node-wire",
  "program",
  "programs",

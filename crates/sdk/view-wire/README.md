@@ -328,6 +328,7 @@ Only the app reaches the device's files, and only those the person picks, drops 
 | `file.read` | Bytes of a file the view holds a handle to. |
 | `file.release` | Handles the view is done with. |
 | `file.save` | A file on the network saved on the device. |
+| `file.save_bytes` | Bytes the view holds saved on the device. |
 | `file.preview` | Files on the network in the system's own viewer. |
 | `file.shrink` | A picture on the network as a small grid of its colours. |
 | `clipboard.read` | The clipboard's text. |
@@ -355,6 +356,11 @@ much of it shows. A pixel counts in the colour by how much of it shows. What the
 the view's own: one that sets a picture on a ground of its colours asks for one by two.
 `malformed_request` says the blobs hold no picture the host can decode, or that the grid has no cell
 or more of them, one way or the other, than the picture has pixels.
+
+At wire level 114 `file.save_bytes` saves what the view holds itself, a file name and its bytes, for a
+file no blob of the network holds in the clear: one that came sealed and was opened on this device.
+It needs a user press or key, its answer is `file.save`'s, and it asks nothing of the node. A host
+before level 114 answers `unknown_request`.
 
 ### The device
 

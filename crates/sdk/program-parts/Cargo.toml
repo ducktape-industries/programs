@@ -25,6 +25,7 @@ connect = { path = "../../app/connect", optional = true }
 conversations = { path = "../../app/conversations", optional = true }
 crosspond = { path = "../../system/crosspond", optional = true }
 egress = { path = "../../app/egress", optional = true }
+email = { path = "../../app/email", optional = true }
 feeds = { path = "../../halo-extension-feeds/chain", optional = true }
 files = { path = "../../app/files", optional = true }
 forge = { path = "../../app/forge", optional = true }

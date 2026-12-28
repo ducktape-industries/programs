@@ -6,6 +6,9 @@ conversations is the Delivery Service: it keeps the group's commits, Welcomes, K
 and checks their framing and the leaf table. chat, whose room it is, says who reads it and what its
 group is called. identity is the Authentication Service: it holds each device's key-signed entry.
 Every device does its own crypto with openmls (`crates/vendor/openmls`).
+An address of email has a sealed conversation too, whose readers email names and whose posts carry the
+address's keys alone (`crates/app/email/README.md` § A mailbox's key); what stands below of a room holds
+for it.
 Participation still shows: who posts, when, how much, reactions and thread shape.
 
 ## What it guarantees
@@ -240,7 +243,8 @@ that epoch's posts from the row, its own account's posts included (openmls's vir
 feature decrypts a post from the snapshot's own leaf), and processes the commit that leaves it.
 
 The client side is one library, `crates/sdk/conversations-sealed`, over mls-view's `Device` and mls-keys' `Keys`, so any
-client that signs keeps the same rows (chat-view is one). Its keys and seals:
+client that signs keeps the same rows: chat-view and email-view do, each over the member its app holds
+for it (`in_view` sends its ops as a view does). Its keys and seals:
 
 - The archive key of device-group epoch d is the group's RFC 9420 exporter at d,
   `MLS-Exporter("conversations archive", "", 32)`; the device group's place is

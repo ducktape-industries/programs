@@ -2343,9 +2343,11 @@ with `#[serde(default)]`; a variant at its enum's end; a method; a manifest
 line. Nothing that crosses is moved or retyped, and the merge line holds every
 change to it against main's build (above). An append sets `WIRE_LEVEL` one past
 the level main has as it lands, and no two share one: an app may pin the commit
-between them, and says that level without knowing the later append. A method
-says that level right after its kind in `methods!` (`methods::since`), and the
-same test fails for a new one whose level main has already.
+between them, and says that level without knowing the later append. It names its
+level on the line under `WIRE_LEVEL` (`SAVE_BYTES_LEVEL`), where two changes that
+take the same one conflict. A method says that level right after its kind in
+`methods!` (`methods::since`) as well, and the same test fails for a new one
+whose level main has already.
 
 Each side reads what the other appended. The reader (`view-wire`
 `codec/read.rs`) steps over a struct's fields and a sparse struct's keys it

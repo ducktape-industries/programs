@@ -1,0 +1,42 @@
+//! What an op leaves to runs of their own, a page a run, in the network's one line of work nobody
+//! waits for: the mails of a long thread somebody deleted, and the notices that stood on an address
+//! as somebody left it.
+use ::program::{Error, ExecCtx, QueryCtx};
+
+use crate::state::{DELETED, LEFT};
+use crate::{MailboxId, Op, PageRequest, ThreadId};
+use crate::{mails, notices};
+
+/// How many mails, or threads, one run goes through.
+pub(crate) const PAGE: u64 = 25;
+
+enum Owed {
+    Mails(ThreadId),
+    Notices(MailboxId, ThreadId),
+}
+
+fn owed(ctx: &QueryCtx) -> Result<Option<Owed>, Error> {
+    let first = PageRequest::first(1);
+    if let Some(thread) = DELETED.range(ctx, &first)?.items.pop() {
+        return Ok(Some(Owed::Mails(thread)));
+    }
+    let left = LEFT.range(ctx, &first)?.items.pop();
+    Ok(left.map(|(mailbox, told_to)| Owed::Notices(mailbox, told_to)))
+}
+
+/// Books the next page where one is owed.
+pub(crate) fn go_on(ctx: &ExecCtx) -> Result<(), Error> {
+    if owed(ctx)?.is_some() {
+        scheduler_contract::again_in_turn(ctx, &Op::CarryOn);
+    }
+    Ok(())
+}
+
+pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
+    match owed(ctx)? {
+        Some(Owed::Mails(thread)) => mails::clear(ctx, thread)?,
+        Some(Owed::Notices(mailbox, told_to)) => notices::tell_over(ctx, mailbox, told_to)?,
+        None => {}
+    }
+    go_on(ctx)
+}

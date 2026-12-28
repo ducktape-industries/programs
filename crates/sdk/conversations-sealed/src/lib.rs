@@ -16,6 +16,8 @@ use mls_view::{Add, Device, Program, Target, fault, refused};
 
 mod across;
 mod archive;
+#[cfg(feature = "view")]
+mod in_view;
 mod recovery;
 mod room;
 
@@ -24,6 +26,8 @@ mod tests;
 
 pub use across::{Afar, Crossing, PeerKeys, group_there, peer, reach};
 pub use archive::{History, row_label, send_archives};
+#[cfg(feature = "view")]
+pub use in_view::{Entering, landed, submit};
 pub use room::{
     Opened, Post, Posted, Readers, Standing, Words, commit, group, kept_posts, named, open_posts,
     post, read, read_on, restart, seal as seal_room,

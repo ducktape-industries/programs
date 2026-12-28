@@ -1,18 +1,12 @@
-//! Sealing to a recovery key, whose secret is words on paper: HPKE base mode (RFC 9180) over X-Wing,
-//! which is X25519 and ML-KEM-768 together, so what stands on a public chain opens to no one who
-//! breaks only one of them.
+//! Sealing to a recovery key, whose secret is words on paper: `hybrid`'s seal, bound to the account,
+//! the program and the epoch whose archive key it holds.
 use hkdf::Hkdf;
 use sha2::Sha256;
-use x_wing::{
-    Ciphertext, Decapsulate as _, DecapsulationKey, Decapsulator as _, EncapsulationKey,
-    KeyExport as _,
-};
 
-use crate::{KEY, Refused, hpke, text};
+pub use crate::hybrid::RANDOM;
+use crate::{KEY, Refused, hybrid, text};
 
 pub const SCHEME: &str = "hpke-x-wing-06";
-pub const RANDOM: usize = x_wing::ENCAPSULATION_RANDOMNESS_SIZE;
-const ENC: usize = x_wing::CIPHERTEXT_SIZE;
 const SECRET_LABEL: &[u8] = b"ducktape-seal/recovery/v1/x-wing";
 const LABEL: &str = "ducktape-seal/recovery/v1";
 
@@ -39,27 +33,22 @@ impl At<'_> {
     }
 }
 
-pub struct Opening(DecapsulationKey);
+pub struct Opening(hybrid::Opening);
 
 impl Opening {
     pub fn of_words(words: &[u8; KEY]) -> Self {
         let mut secret = [0; KEY];
         let derived = Hkdf::<Sha256>::new(None, words).expand(SECRET_LABEL, &mut secret);
         derived.expect("32 bytes are one HKDF block");
-        Opening(DecapsulationKey::from(secret))
+        Opening(hybrid::Opening::of(secret))
     }
 
     pub fn sealing_key(&self) -> Vec<u8> {
-        self.0.encapsulation_key().to_bytes().to_vec()
+        self.0.sealing_key()
     }
 
     pub fn open(&self, sealed: &[u8], at: &At) -> Result<[u8; KEY], Refused> {
-        let (enc, body) = sealed.split_at_checked(ENC).ok_or(Refused::Unopenable)?;
-        let enc = Ciphertext::try_from(enc).map_err(|_| Refused::Unopenable)?;
-        let shared_secret = self.0.decapsulate(&enc).into();
-        let (key, nonce) = hpke::schedule(hpke::X_WING, &shared_secret, &at.info());
-        let opened = hpke::aead_open(&key, &nonce, &[], body)?;
-        <[u8; KEY]>::try_from(opened.as_slice()).map_err(|_| Refused::Unopenable)
+        self.0.open(sealed, &at.info())
     }
 }
 
@@ -69,9 +58,5 @@ pub fn seal(
     at: &At,
     random: [u8; RANDOM],
 ) -> Result<Vec<u8>, Refused> {
-    let to = EncapsulationKey::try_from(sealing_key).map_err(|_| Refused::NoSealingKey)?;
-    let (enc, shared_secret) = to.encapsulate_deterministic(&random.into());
-    let (key, nonce) = hpke::schedule(hpke::X_WING, &shared_secret.into(), &at.info());
-    let sealed = hpke::aead_seal(&key, &nonce, &[], secret)?;
-    Ok([enc.as_slice(), &sealed].concat())
+    hybrid::seal(sealing_key, secret, &at.info(), random)
 }

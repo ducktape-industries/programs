@@ -1,7 +1,8 @@
 //! Sealing for chat's rooms: a key wrapped to each device with HPKE base mode (RFC 9180), and each
-//! body under XChaCha20-Poly1305; and `recovery`, sealing to the key an account's recovery words hold.
-//! It draws no randomness and keeps nothing: the caller brings the random bytes and holds the keys.
+//! body under XChaCha20-Poly1305; `hybrid`, sealing to an X-Wing key; and `recovery`, to the one an
+//! account's recovery words hold. The caller brings the random bytes and holds the keys.
 mod hpke;
+pub mod hybrid;
 pub mod recovery;
 #[cfg(test)]
 mod tests;
@@ -83,19 +84,41 @@ pub fn unwrap(secret: &[u8; KEY], wrapped: &[u8], at: &WrapContext) -> Result<[u
     <[u8; KEY]>::try_from(opened.as_slice()).map_err(|_| Refused::Unopenable)
 }
 
+pub fn seal_bytes(
+    key: &[u8; KEY],
+    nonce: &[u8; NONCE],
+    bound_to: &[u8],
+    plaintext: &[u8],
+) -> Result<Vec<u8>, Refused> {
+    let cipher = XChaCha20Poly1305::new(&Key::from(*key));
+    let payload = Payload {
+        msg: plaintext,
+        aad: bound_to,
+    };
+    (cipher.encrypt(&XNonce::from(*nonce), payload)).map_err(|_| Refused::TooLong)
+}
+
+pub fn open_bytes(
+    key: &[u8; KEY],
+    nonce: &[u8; NONCE],
+    bound_to: &[u8],
+    sealed: &[u8],
+) -> Result<Vec<u8>, Refused> {
+    let cipher = XChaCha20Poly1305::new(&Key::from(*key));
+    let payload = Payload {
+        msg: sealed,
+        aad: bound_to,
+    };
+    (cipher.decrypt(&XNonce::from(*nonce), payload)).map_err(|_| Refused::Unopenable)
+}
+
 pub fn seal_body(
     room_key: &[u8; KEY],
     nonce: &[u8; NONCE],
     at: &BodyContext,
     plaintext: &[u8],
 ) -> Result<Vec<u8>, Refused> {
-    let cipher = XChaCha20Poly1305::new(&Key::from(*room_key));
-    let aad = at.aad();
-    let payload = Payload {
-        msg: plaintext,
-        aad: &aad,
-    };
-    (cipher.encrypt(&XNonce::from(*nonce), payload)).map_err(|_| Refused::TooLong)
+    seal_bytes(room_key, nonce, &at.aad(), plaintext)
 }
 
 pub fn open_body(
@@ -104,11 +127,5 @@ pub fn open_body(
     at: &BodyContext,
     sealed: &[u8],
 ) -> Result<Vec<u8>, Refused> {
-    let cipher = XChaCha20Poly1305::new(&Key::from(*room_key));
-    let aad = at.aad();
-    let payload = Payload {
-        msg: sealed,
-        aad: &aad,
-    };
-    (cipher.decrypt(&XNonce::from(*nonce), payload)).map_err(|_| Refused::Unopenable)
+    open_bytes(room_key, nonce, &at.aad(), sealed)
 }

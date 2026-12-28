@@ -44,14 +44,14 @@ struct Store {
     turns: BTreeMap<String, Turns>,
 }
 
-/// A store key's turn: who holds it, and who waits for it in order.
+/// One turn: who holds it, and who waits for it in order.
 #[derive(Default)]
 struct Turns {
     holder: Option<Holder>,
     waiting: VecDeque<Holder>,
 }
 
-/// A `store.turn` subscription, by its host and id.
+/// A turn's subscription, by its host and id.
 struct Holder {
     host: Weak<RefCell<State>>,
     id: u64,
@@ -961,6 +961,16 @@ struct Watcher {
     last: Option<Vec<u8>>,
 }
 
+/// Whether one view has it at a time: a store key, and the member of sealed groups where the test
+/// keeps one, which is where it answers `key.mls`.
+fn is_turn(state: &State, kind: &str) -> bool {
+    match kind {
+        methods::StoreTurn::KIND => true,
+        methods::KeyMlsTurn::KIND => state.asks.contains_key(&key::<methods::KeyMls>()),
+        _ => false,
+    }
+}
+
 fn turned(
     state: &mut State,
     me: &Rc<RefCell<State>>,
@@ -968,7 +978,7 @@ fn turned(
     target: Option<&str>,
 ) -> Option<Option<Event>> {
     let fed = find(&mut state.streams, &request.kind, target).is_some();
-    let held_here = request.kind == methods::StoreTurn::KIND && !fed;
+    let held_here = is_turn(state, &request.kind) && !fed;
     if !held_here {
         return None;
     }
@@ -996,7 +1006,8 @@ fn turned(
         id: request.id,
     };
     let mut store = state.store.borrow_mut();
-    let turns = store.turns.entry(key).or_default();
+    let turn = format!("{} {key}", request.kind);
+    let turns = store.turns.entry(turn).or_default();
     let holder_stands = (turns.holder.as_ref()).is_some_and(|held| held.host.strong_count() > 0);
     if holder_stands {
         turns.waiting.push_back(holder);

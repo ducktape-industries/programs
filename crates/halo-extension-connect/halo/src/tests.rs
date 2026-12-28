@@ -16,7 +16,8 @@ use crate::oauth::{
     Meant, confirm_code, drawn, keys, meant, own_page, register, sent_back, server, standing,
 };
 use crate::pages::{Naming, Waiting, Words, naming, stopped, waiting};
-use crate::wire::{Answer, Asked, decoded, encoded, escaped, framed};
+use crate::wire::{Answer, Asked, decoded, encoded, escaped};
+use halo_http::framed;
 
 #[test]
 fn a_form_reads_back_what_was_encoded() {

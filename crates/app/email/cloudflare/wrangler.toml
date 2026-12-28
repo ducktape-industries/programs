@@ -1,0 +1,15 @@
+# email's carrier on Cloudflare. `README.md` of email, § Connect a domain, says what to fill in and in
+# which order; `SEED` is a secret and stands nowhere but there.
+name = "email-carrier"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# where the network's node answers email's lane, with no slash at its end
+DOOR = "https://node.example.org/v1/lane/ducktape-industries/email/mail/http"
+# the network, as its duck:// links name it
+NETWORK = "pond-1a2b3c4d"
+PROGRAM = "ducktape-industries/email"
+
+[[send_email]]
+name = "EMAIL"

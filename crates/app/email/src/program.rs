@@ -1,0 +1,125 @@
+//! The program: init registers its hooks with conversations and opens the door's lane, an upgrade
+//! sends the letters it cut off on their way again and books what later runs owe, then one match
+//! over every op and every query.
+use ::program::requires::{Halo, Requires};
+use ::program::tools::Tools;
+use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
+use abi::role::halo::Capability;
+use halo_contract::Class;
+
+use crate::{BODY, LANE, Op, PROGRAM, Query, Reply};
+use crate::{discussed, later, letters, mailboxes, mails, notices};
+
+pub struct Email;
+
+fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
+    halo_contract::open_lane(ctx, LANE, Class::Client)
+}
+
+impl Program for Email {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
+    const ENDS: &'static str = Op::ENDS;
+    const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
+
+    const REQUIRES: Requires = Requires {
+        programs: &[conversations_contract::PROGRAM],
+        roles: &[
+            ::program::abi::role::EGRESS,
+            ::program::abi::role::SCHEDULER,
+            notifications_contract::ROLE,
+        ],
+        halo: Some(Halo {
+            grants: &[Capability::Lane, Capability::Submit],
+            targets: &["blobs"],
+            optional: &[],
+        }),
+    };
+    const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
+    fn tools() -> Tools {
+        Tools::of::<Op, Query>()
+    }
+
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        ctx.blob_unread(BODY);
+        discussed::register(ctx);
+        open_lanes(ctx)
+    }
+
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        let ctx = upgrade.may_wait();
+        ctx.blob_unread(BODY);
+        discussed::register(ctx);
+        letters::cut_off(ctx)?;
+        later::go_on(ctx)?;
+        open_lanes(ctx)
+    }
+
+    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+        Ok(match query {
+            Query::Carriers { page } => Reply::Carriers(mailboxes::carriers(ctx, &page)?),
+            Query::Mailboxes { reader, page } => {
+                Reply::Mailboxes(mailboxes::listed(ctx, reader, &page)?)
+            }
+            Query::Mailbox { mailbox } => Reply::Mailbox(mailboxes::shown(ctx, mailbox)?),
+            Query::AtAddress { address } => Reply::Mailbox(mailboxes::at(ctx, &address)?),
+            Query::Threads {
+                mailbox,
+                archived,
+                reader,
+                page,
+            } => Reply::Threads(mails::threads(ctx, mailbox, archived, reader, &page)?),
+            Query::Thread { thread, reader } => Reply::Thread(mails::shown(ctx, thread, reader)?),
+            Query::Mails { thread, page } => Reply::Mails(mails::of_thread(ctx, thread, &page)?),
+            Query::Mail { mail } => Reply::Mail(mails::mail(ctx, mail)?.map(Into::into)),
+            Query::Wanted { signed } => Reply::Wanted(mails::wanted(ctx, &signed)?),
+            Query::Discussable { kind, id } => {
+                Reply::Discussable(discussed::discussable(ctx, &kind, &id)?)
+            }
+            Query::MayPost { kind, id, sender } => {
+                Reply::MayPost(discussed::may_post(ctx, &kind, &id, &sender)?)
+            }
+            Query::Members { kind, id, accounts } => {
+                Reply::Members(discussed::members(ctx, &kind, &id, accounts)?)
+            }
+            Query::Label { kind, id } => Reply::Label(discussed::label(ctx, &kind, &id)?),
+            Query::Words { change } => Reply::Words(notices::words(ctx, &change.0)?),
+        })
+    }
+}
+
+impl Awaiting for Email {
+    async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        match op {
+            Op::Connect { carrier } => mailboxes::connect(&ctx, carrier),
+            Op::Open { address, readers } => mailboxes::open(&ctx, &address, readers),
+            Op::SetReaders { mailbox, readers } => mailboxes::set_readers(&ctx, mailbox, readers),
+            Op::SetKey {
+                mailbox,
+                public,
+                post,
+            } => mailboxes::set_key(&ctx, mailbox, public, post),
+            Op::Said { signed } => mails::said(&ctx, &signed),
+            Op::Send {
+                mailbox,
+                thread,
+                sealed,
+                to_carrier,
+            } => letters::send(&ctx, mailbox, thread, sealed, to_carrier),
+            Op::SendAgain { mail, to_carrier } => letters::send_again(&ctx, mail, to_carrier),
+            Op::Archive { thread, archived } => mails::archive(&ctx, thread, archived),
+            Op::Delete { thread } => mails::delete(&ctx, thread),
+            Op::Seen { thread, mail } => mails::seen(&ctx, thread, mail),
+            Op::Wake { mail, attempt } => letters::wake(ctx, mail, attempt).await,
+            Op::OpenLanes => open_lanes(&ctx),
+            Op::CarryOn => later::carry_on(&ctx),
+        }
+    }
+}

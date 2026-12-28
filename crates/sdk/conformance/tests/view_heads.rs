@@ -18,12 +18,15 @@ fn views() -> Vec<(String, String)> {
     let apps = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app");
     let views = std::fs::read_dir(apps)
         .unwrap()
-        .map(|entry| entry.unwrap().path().join("src"));
+        .map(|entry| entry.unwrap().path());
     views
-        .filter(|view| view.is_dir())
+        .filter(|view| view.join("src").is_dir())
         .map(|view| {
             let mut text = String::new();
-            source(&view, &mut text);
+            let folders = ["src", "tests"].map(|folder| view.join(folder));
+            for folder in folders.iter().filter(|folder| folder.is_dir()) {
+                source(folder, &mut text);
+            }
             (view.display().to_string(), text)
         })
         .collect()

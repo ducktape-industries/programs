@@ -1,0 +1,20 @@
+[package]
+name = "halo-extension-email-halo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# email's placed code: the HTTP door on lane ducktape-industries/email/mail where a node that places
+# email takes what a carrier says and hands it the letters it takes.
+
+[dependencies]
+abi = { workspace = true }
+# the custody of the parts a mail's body comes in
+blob = { workspace = true }
+borsh = { workspace = true }
+email = { path = "../../app/email" }
+# whether halo lists the door's lane
+halo-contract = { path = "../../system/halo/contract" }
+# the request's body and the answer on the door's stream
+halo-http = { path = "../../lib/halo-http" }
+program = { path = "../../sdk/program" }

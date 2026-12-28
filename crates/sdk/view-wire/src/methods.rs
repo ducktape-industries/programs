@@ -1160,6 +1160,14 @@ pub struct SaveFile {
     pub name: String,
     pub blobs: Vec<[u8; 32]>,
 }
+/// The request of `file.save_bytes`: `bytes` the view holds itself, such as a sealed file it opened, saved on the device as `name`. Answered as `file.save` is, and nothing of it leaves the device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SaveBytes {
+    pub name: String,
+    #[serde(with = "crate::codec::bin")]
+    pub bytes: Vec<u8>,
+}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 #[non_exhaustive]
@@ -2557,6 +2565,7 @@ methods! {
     OpBulk, "op.bulk", 88, Vec<BulkStep>, Bulked, Bulked::refused;
     FileRelease, "file.release", 1, Vec<u64>, ();
     FileSave, "file.save", 1, SaveFile, bool;
+    FileSaveBytes, "file.save_bytes", 114, SaveBytes, bool;
     ClipboardFiles, "clipboard.files", 1, (), Pasted;
     // `file.read`: `len` bytes from `offset` of a file the view holds, by
     // the handle `file.pick`, `clipboard.files` or a drop gave it: any

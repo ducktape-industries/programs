@@ -5,6 +5,10 @@ version.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# a view as the client: its ops sent and seen to land, and how its device stands in its account
+view = ["dep:view", "mls-view/view"]
+
 # A client's side of conversations' sealed conversations over mls-view and mls-keys: each place's
 # group, the account's device group and the archive its devices keep of each epoch they enter, for
 # any client that signs (chat-view is one).
@@ -18,6 +22,7 @@ mls-check = { path = "../../lib/mls-check" }
 mls-keys = { path = "../mls-keys" }
 mls-member = { path = "../../lib/mls-member" }
 mls-view = { path = "../mls-view" }
+view = { path = "../view", optional = true }
 
 [dev-dependencies]
 conversations = { path = "../../app/conversations" }

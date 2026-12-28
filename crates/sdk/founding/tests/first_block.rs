@@ -218,6 +218,7 @@ fn answered_on(program: &str) -> Vec<String> {
         files::PROGRAM => vec![files::SEARCH_LANE.into()],
         secrets::PROGRAM => vec![secrets::lane::LANE.into()],
         connect::PROGRAM => vec![connect::LANE.into()],
+        email::PROGRAM => vec![email::LANE.into()],
         crosspond::PROGRAM => vec![crosspond::RELAY_LANE.into()],
         _ => Vec::new(),
     }

@@ -1,0 +1,801 @@
+//! Email: mail at the network's own addresses, read and answered by the people of each. What comes
+//! and what goes is opened and sealed on this device alone, with the key it keeps of each address
+//! (`keys.rs`), which reaches it through the address's sealed conversation (`member.rs`).
+mod draft;
+mod inbox;
+mod keys;
+mod member;
+mod opens;
+mod people;
+mod read;
+mod route;
+mod send;
+mod talk;
+mod ui;
+mod words;
+
+use std::collections::BTreeMap;
+
+use conversations_sealed::Entering;
+use email_contract::{Letter, MailId, Mailbox, MailboxId, Op, Person, ThreadId};
+use mls_view::ready;
+use serde::{Deserialize, Serialize};
+use view::accounts::{Accounts, Found, Principal};
+use view::methods::{
+    ChainHeads, FilePick, FileRelease, FileSaveBytes, HostRoute, HostVisible, Pick, SaveBytes,
+    refusal,
+};
+use view::prelude::*;
+
+use draft::Draft;
+use inbox::Inbox;
+use keys::Keeper;
+use member::{Mailboxes, Slot};
+use opens::Opens;
+use people::Picking;
+use read::Addresses;
+use route::Route;
+use send::{Leaving, Went};
+use talk::Talk;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Reader {
+    chain: String,
+    signer: Vec<u8>,
+    account: Option<u64>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Email {
+    route: Route,
+    /// Whether the list that stands beside a thread is the archive.
+    lists_archive: bool,
+    /// What is written and not sent, by the route it is written at.
+    drafts: BTreeMap<String, Draft>,
+    address: TextField,
+    reader: Option<Reader>,
+    whose: view::Whose,
+    #[serde(skip)]
+    visits: view::Visits,
+    #[serde(skip)]
+    is_visible: bool,
+    #[serde(skip)]
+    accounts: Accounts,
+    #[serde(skip)]
+    addresses: Reread<Addresses>,
+    #[serde(skip)]
+    domains: Reread<Vec<String>>,
+    #[serde(skip)]
+    slot: Slot,
+    #[serde(skip)]
+    entering: Entering,
+    #[serde(skip)]
+    keeping: Option<Task<()>>,
+    #[serde(skip)]
+    keepers: BTreeMap<MailboxId, Entity<Keeper>>,
+    #[serde(skip)]
+    inbox: Option<Entity<Inbox>>,
+    #[serde(skip)]
+    talk: Option<Entity<Talk>>,
+    #[serde(skip)]
+    stand: design::Stand,
+    #[serde(skip)]
+    people: Found,
+    #[serde(skip)]
+    picking: Option<Picking>,
+    #[serde(skip)]
+    taking_off: Option<u64>,
+    #[serde(skip)]
+    copied: design::Answers,
+    /// The op sent for a press, until it is told how it went.
+    #[serde(skip)]
+    out: Option<Task<()>>,
+    #[serde(skip)]
+    refused: Option<String>,
+}
+
+impl View for Email {
+    const NAME: &'static str = words::NAME;
+    const DESCRIPTION: &'static str = "Mail at the network's own addresses, such as support@example.org, read and answered by the people of each.";
+    const ICON: &'static str = "icons/mail.svg";
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Host,
+        // the time mails are told by
+        Capability::Chain,
+        Capability::Program,
+        Capability::Op,
+        Capability::Link,
+        // the parts of a mail's sealed body
+        Capability::Blob,
+        // a mail's text copied whole on a phone
+        Capability::Clipboard,
+        // files put with a letter, and those that came with a mail saved
+        Capability::File,
+        // this device's member of each address's sealed conversation
+        Capability::Key,
+        Capability::Store,
+    ];
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
+
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        self.people = Found::who_answer();
+        cx.follow::<HostRoute>((), |view, route, cx| match route {
+            Ok(route) => {
+                view.visits.routed();
+                view.go(Route::of(&route), cx)
+            }
+            Err(refused) => cx.log_refused("the route", &refused),
+        })
+        .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, place, cx| view.return_to(&place, cx),
+        );
+        cx.follow::<HostSession>((), |view, session, cx| match session {
+            Ok(session) => view.seated(session, cx),
+            Err(refused) => cx.log_refused("the session", &refused),
+        })
+        .detach();
+        cx.follow::<ChainHeads>((), |_, head, cx| match head {
+            Ok(head) => cx.time_is(head.time),
+            Err(refused) => cx.log_refused("the chain's heads", &refused),
+        })
+        .detach();
+        cx.follow::<HostVisible>((), |view, visible, cx| match visible {
+            Ok(visible) => view.is_shown(visible, cx),
+            Err(refused) => cx.log_refused("visibility", &refused),
+        })
+        .detach();
+        cx.observe_self(|view, _, cx| view.look_for_whom(cx))
+            .detach();
+        self.read(cx);
+    }
+}
+
+export_view!(Email);
+
+impl Email {
+    fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
+        let somebody_else = self.whose.changes(&session);
+        let reader = Reader {
+            chain: session.chain_id,
+            signer: design::unhex(&session.signer).unwrap_or_default(),
+            account: session.account,
+        };
+        if self.reader.as_ref() == Some(&reader) {
+            return;
+        }
+        if somebody_else {
+            *self = Self {
+                route: std::mem::take(&mut self.route),
+                visits: std::mem::take(&mut self.visits),
+                accounts: std::mem::take(&mut self.accounts),
+                people: Found::who_answer(),
+                whose: std::mem::take(&mut self.whose),
+                is_visible: self.is_visible,
+                ..Self::default()
+            };
+        }
+        self.reader = Some(reader);
+        self.read(cx);
+        cx.notify();
+    }
+
+    fn account(&self) -> Option<u64> {
+        self.reader.as_ref()?.account
+    }
+
+    /// Reads everything from the start, for whoever is seated now.
+    fn read(&mut self, cx: &mut Context<Self>) {
+        self.keepers.clear();
+        self.keeping = None;
+        self.entering = Entering::Unread;
+        (self.inbox, self.talk) = (None, None);
+        self.addresses = Reread::default();
+        self.read_addresses(cx);
+    }
+
+    fn read_addresses(&mut self, cx: &mut Context<Self>) {
+        let Some(me) = self.account() else {
+            return;
+        };
+        cx.reread_then(
+            self,
+            |view| &mut view.addresses,
+            |_, reading| read::addresses(reading.host(), me),
+            Self::read_addresses,
+            Self::addresses_read,
+        );
+    }
+
+    fn read_domains(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.domains,
+            |_, reading| read::domains(reading.host()),
+            Self::read_domains,
+        );
+    }
+
+    fn addresses_read(&mut self, cx: &mut Context<Self>) {
+        let read = self
+            .mailboxes()
+            .iter()
+            .filter(|mailbox| self.reads(mailbox));
+        let read: Vec<MailboxId> = read.map(|mailbox| mailbox.id).collect();
+        self.keep_keys(&read, cx);
+        self.open_places(cx);
+        cx.notify();
+    }
+
+    fn mailboxes(&self) -> &[Mailbox] {
+        let addresses = self.addresses.ready();
+        addresses.map_or(&[], |addresses| &addresses.mailboxes)
+    }
+
+    fn owns(&self) -> bool {
+        self.addresses
+            .ready()
+            .is_some_and(|addresses| addresses.owns)
+    }
+
+    fn reads(&self, mailbox: &Mailbox) -> bool {
+        let me = self.account();
+        me.is_some_and(|me| mailbox.readers.contains(&me))
+    }
+
+    fn mailbox(&self, id: MailboxId) -> Option<&Mailbox> {
+        self.mailboxes().iter().find(|mailbox| mailbox.id == id)
+    }
+
+    /// The address the route is at: the one it names, else the first this account reads.
+    fn at(&self) -> Option<&Mailbox> {
+        if let Some(named) = self.route.mailbox() {
+            return self.mailbox(named);
+        }
+        let mailboxes = self.mailboxes();
+        let mut read = mailboxes.iter().filter(|mailbox| self.reads(mailbox));
+        read.next().or(mailboxes.first())
+    }
+
+    fn keep_keys(&mut self, read: &[MailboxId], cx: &mut Context<Self>) {
+        let Some(me) = self.account() else {
+            return;
+        };
+        self.keepers.retain(|mailbox, _| read.contains(mailbox));
+        for mailbox in read {
+            if self.keepers.contains_key(mailbox) {
+                continue;
+            }
+            let (mailbox, slot) = (*mailbox, self.slot.clone());
+            let keeper = cx.new(|cx| Keeper::of(mailbox, me, slot, cx));
+            cx.observe(&keeper, move |view, _, cx| view.key_moved(mailbox, cx))
+                .detach();
+            self.keepers.insert(mailbox, keeper);
+        }
+        let enters = !self.keepers.is_empty() && self.keeping.is_none();
+        if enters {
+            self.follow_account(cx);
+        }
+    }
+
+    /// Keeps this device in its account's group, through which the address's key reaches it.
+    fn follow_account(&mut self, cx: &mut Context<Self>) {
+        let Some(me) = self.account() else {
+            return;
+        };
+        let slot = self.slot.clone();
+        self.keeping = Some(cx.keep(
+            move |_, reading| {
+                let (host, slot) = (reading.host(), slot.clone());
+                async move {
+                    let held = ready(&host, &slot, me).await?;
+                    conversations_sealed::kept_by::<Mailboxes>(&host, &held).await
+                }
+            },
+            move |view, by, cx| match by {
+                Ok(_) => view.enter(false, cx),
+                Err(refusal) => view.entered(me, Err(refusal), true, cx),
+            },
+        ));
+    }
+
+    fn enter(&mut self, by_hand: bool, cx: &mut Context<Self>) {
+        let Some(Reader {
+            signer,
+            account: Some(me),
+            ..
+        }) = self.reader.clone()
+        else {
+            return;
+        };
+        let (host, slot) = (cx.host(), self.slot.clone());
+        let entering = async move {
+            let held = ready(&host, &slot, me).await?;
+            conversations_sealed::keep_account::<Mailboxes>(&host, &held, &signer, by_hand).await
+        };
+        cx.land(entering, move |view, kept, cx| {
+            view.entered(me, kept, by_hand, cx)
+        })
+        .detach();
+    }
+
+    /// A device that waits is let in by the press that opened Email, once.
+    fn entered(
+        &mut self,
+        me: u64,
+        kept: Result<bool, Error>,
+        by_hand: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.account() != Some(me) {
+            return;
+        }
+        if let Err(refusal) = &kept {
+            cx.log_refused("this device's place in its account", refusal);
+        }
+        let entering = Entering::of(&kept);
+        let may_press = entering == Entering::Waiting && !by_hand;
+        if may_press {
+            return self.enter(true, cx);
+        }
+        if self.entering == entering {
+            return;
+        }
+        self.entering = entering;
+        let keepers: Vec<Entity<Keeper>> = self.keepers.values().cloned().collect();
+        for keeper in keepers {
+            keeper.update(cx, |keeper, cx| keeper.follow(cx));
+        }
+        cx.notify();
+    }
+
+    fn opens(&self, mailbox: MailboxId) -> Option<Opens> {
+        let chain = &self.reader.as_ref()?.chain;
+        let address = self.mailbox(mailbox)?.address.clone();
+        let keeper = self.keepers.get(&mailbox)?.get();
+        let secrets = keeper.stands.as_ref()?.secrets.clone();
+        Some(Opens {
+            network: mls_view::network(chain).into_bytes(),
+            address,
+            secrets,
+        })
+    }
+
+    fn key_moved(&mut self, mailbox: MailboxId, cx: &mut Context<Self>) {
+        let opens = self.opens(mailbox);
+        if let Some(inbox) = self.inbox.clone().filter(|it| it.get().mailbox == mailbox) {
+            inbox.update(cx, |inbox, cx| inbox.opens_with(opens.clone(), cx));
+        }
+        if let Some(talk) = self.talk.clone().filter(|it| it.get().mailbox == mailbox) {
+            talk.update(cx, |talk, cx| talk.opens_with(opens, cx));
+        }
+        cx.notify();
+    }
+
+    /// Opens the list and the thread the route is at, and leaves those it is not.
+    fn open_places(&mut self, cx: &mut Context<Self>) {
+        let at = self.at().filter(|mailbox| self.reads(mailbox));
+        let (Some(me), Some(mailbox)) = (self.account(), at.map(|mailbox| mailbox.id)) else {
+            (self.inbox, self.talk) = (None, None);
+            return;
+        };
+        let archived = self.lists_archive;
+        let listed = self.inbox.as_ref().is_some_and(|inbox| {
+            let inbox = inbox.get();
+            (inbox.mailbox, inbox.archived) == (mailbox, archived)
+        });
+        if !listed {
+            let opens = self.opens(mailbox);
+            self.stand = design::Stand::default();
+            self.inbox = Some(cx.new(|cx| Inbox::of(mailbox, archived, me, opens, cx)));
+        }
+        let Some(thread) = self.route.thread() else {
+            self.talk = None;
+            return;
+        };
+        let is_open = self
+            .talk
+            .as_ref()
+            .is_some_and(|talk| talk.get().thread == thread);
+        if !is_open {
+            let (opens, is_visible) = (self.opens(mailbox), self.is_visible);
+            let place = (mailbox, thread);
+            let talk = cx.new(|cx| Talk::of(place, me, opens, is_visible, cx));
+            self.talk = Some(talk);
+        }
+    }
+
+    fn is_shown(&mut self, visible: bool, cx: &mut Context<Self>) {
+        self.is_visible = visible;
+        if let Some(talk) = self.talk.clone() {
+            talk.update(cx, |talk, cx| talk.is_shown(visible, cx));
+        }
+    }
+
+    fn go(&mut self, route: Route, cx: &mut Context<Self>) {
+        self.refused = None;
+        let is_same_address = route.mailbox() == self.route.mailbox();
+        self.lists_archive = match route {
+            Route::Archive(_) => true,
+            Route::Thread(..) | Route::Write(..) => self.lists_archive && is_same_address,
+            Route::First | Route::AddAddress | Route::Inbox(_) | Route::People(_) => false,
+        };
+        if route != self.route {
+            (self.picking, self.taking_off) = (None, None);
+            self.route = route;
+            self.drafts.retain(|_, draft| !draft.is_untouched());
+        }
+        if self.route.writes() {
+            self.drafts.entry(self.route.path()).or_default();
+        }
+        if self.route == Route::AddAddress {
+            self.read_domains(cx);
+        }
+        self.open_places(cx);
+        self.name_place(cx);
+        cx.notify();
+    }
+
+    fn select(&mut self, thread: ThreadId, cx: &mut Context<Self>) {
+        let Some(mailbox) = self.at().map(|mailbox| mailbox.id) else {
+            return;
+        };
+        self.stand = self.stand.goes_to(ui::row_id(thread), self.stand.at());
+        self.go(Route::Thread(mailbox, thread), cx);
+    }
+
+    /// How many pages the route stands over the inbox of its address.
+    fn depth(&self) -> usize {
+        match self.route {
+            Route::First | Route::Inbox(_) => 0,
+            Route::AddAddress | Route::Archive(_) | Route::People(_) => 1,
+            Route::Thread(..) | Route::Write(..) => 1 + usize::from(self.lists_archive),
+        }
+    }
+
+    /// The page under the one the route is at.
+    fn under(&self) -> Route {
+        match (&self.route, self.route.mailbox()) {
+            (Route::Thread(..) | Route::Write(..), Some(mailbox)) if self.lists_archive => {
+                Route::Archive(mailbox)
+            }
+            (_, Some(mailbox)) => Route::Inbox(mailbox),
+            (_, None) => Route::First,
+        }
+    }
+
+    fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
+        self.visits.returned();
+        let route = std::str::from_utf8(place).map_or(Route::First, Route::of);
+        self.go(route, cx);
+    }
+
+    fn name_place(&mut self, cx: &mut Context<Self>) {
+        let place = self.route.path().into_bytes();
+        self.visits.settle(self.depth(), place, cx);
+    }
+
+    fn step_back(&mut self, cx: &mut Context<Self>) {
+        match self.visits.pops(self.depth()) {
+            true => self.go(self.under(), cx),
+            false => self.visits.back(cx),
+        }
+    }
+
+    fn show_list(&mut self, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.go(self.under(), cx);
+    }
+
+    /// Leaves the page for the one under it, wherever the reader came from.
+    fn leave_page(&mut self, cx: &mut Context<Self>) {
+        self.go(self.under(), cx);
+    }
+
+    fn link_to(&self, thread: ThreadId) -> Option<String> {
+        let chain = &self.reader.as_ref()?.chain;
+        let mailbox = self.at()?.id.to_string();
+        let thread = thread.to_string();
+        ducklink::mint(chain, email_contract::PROGRAM, &[&mailbox, &thread])
+    }
+
+    fn named(&self, account: u64) -> String {
+        let names = self.accounts.names();
+        words::account(account, names.name(&Principal::Account(account)))
+    }
+
+    /// The name a letter's writer goes by in a list, the reader's own as "You".
+    fn called(&self, account: u64) -> String {
+        match self.account() == Some(account) {
+            true => words::YOU.to_owned(),
+            false => self.named(account),
+        }
+    }
+
+    fn dismiss_refused(&mut self, cx: &mut Context<Self>) {
+        self.refused = None;
+        cx.notify();
+    }
+
+    /// Runs one press's work at a time, `done` with what it answered.
+    fn act(
+        &mut self,
+        work: impl Future<Output = Result<Vec<u8>, String>> + 'static,
+        done: impl FnOnce(&mut Self, Vec<u8>, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.out.is_some() {
+            return;
+        }
+        self.refused = None;
+        self.out = Some(cx.hear(work, move |view, ended, cx| {
+            view.out = None;
+            match ended {
+                Ok(answered) => done(view, answered, cx),
+                Err(said) => view.refused = Some(said),
+            }
+            cx.notify();
+        }));
+        cx.notify();
+    }
+
+    fn archive(&mut self, thread: ThreadId, archived: bool, cx: &mut Context<Self>) {
+        let op = Op::Archive { thread, archived };
+        let sent = send::pressed(cx.host(), op);
+        self.act(sent, move |view, _, cx| view.leave_thread(thread, cx), cx);
+    }
+
+    fn delete(&mut self, thread: ThreadId, cx: &mut Context<Self>) {
+        let sent = send::pressed(cx.host(), Op::Delete { thread });
+        self.act(sent, move |view, _, cx| view.leave_thread(thread, cx), cx);
+    }
+
+    fn leave_thread(&mut self, thread: ThreadId, cx: &mut Context<Self>) {
+        if self.route.thread() == Some(thread) {
+            self.leave_page(cx);
+        }
+    }
+
+    fn set_readers(&mut self, mailbox: MailboxId, readers: Vec<u64>, cx: &mut Context<Self>) {
+        let op = Op::SetReaders { mailbox, readers };
+        let sent = send::pressed(cx.host(), op);
+        self.act(sent, |view, _, _| view.taking_off = None, cx);
+    }
+
+    fn add_address(&mut self, cx: &mut Context<Self>) {
+        let Some(me) = self.account() else {
+            return;
+        };
+        let written = self.address.text();
+        let Some(address) = email_contract::address(&written) else {
+            self.refused = Some(words::no_address(written.trim()));
+            return cx.notify();
+        };
+        let readers = vec![me];
+        let sent = send::pressed(cx.host(), Op::Open { address, readers });
+        self.act(
+            sent,
+            |view, opened, cx| {
+                view.address.reset("");
+                if let Ok(mailbox) = abi::decode::<MailboxId>(&opened) {
+                    view.visits.replaces();
+                    view.go(Route::People(mailbox), cx);
+                }
+            },
+            cx,
+        );
+    }
+
+    /// The letter as the route has it written, with the thread it goes in.
+    fn written(&self, draft: &Draft, from: &str) -> Result<(Option<ThreadId>, Letter), String> {
+        let letter = match (&self.talk, self.route.thread()) {
+            (Some(talk), Some(_)) => talk.get().answer(from, draft),
+            _ => draft.letter(from),
+        }?;
+        let says_nothing = letter.text.trim().is_empty() && letter.files.is_empty();
+        match says_nothing {
+            true => Err(words::NO_WORDS.to_owned()),
+            false => Ok((self.route.thread().or(draft.thread), letter)),
+        }
+    }
+
+    fn send(&mut self, cx: &mut Context<Self>) {
+        let path = self.route.path();
+        let Some(mailbox) = self.at().cloned() else {
+            return;
+        };
+        let (Some(draft), Some(opens)) = (self.drafts.get(&path), self.opens(mailbox.id)) else {
+            return;
+        };
+        if draft.is_busy() {
+            return;
+        }
+        let written = self.written(draft, &mailbox.address);
+        let written = written.map(|(thread, letter)| {
+            let in_doubt = draft.in_doubt(&letter);
+            (thread, letter, in_doubt)
+        });
+        let Some(draft) = self.drafts.get_mut(&path) else {
+            return;
+        };
+        draft.refused = None;
+        match written {
+            Err(said) => draft.refused = Some(said),
+            Ok((thread, letter, in_doubt)) => {
+                let leaving = Leaving {
+                    mailbox,
+                    opens,
+                    thread,
+                    letter: letter.clone(),
+                };
+                let sent = send::letter(cx.host(), leaving, in_doubt);
+                draft.out = Some(cx.hear(sent, move |view, went, cx| {
+                    view.went(path, (thread, letter), went, cx);
+                    cx.notify();
+                }));
+            }
+        }
+        cx.notify();
+    }
+
+    fn went(
+        &mut self,
+        path: String,
+        (thread, letter): (Option<ThreadId>, Letter),
+        went: Went,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(draft) = self.drafts.get_mut(&path) else {
+            return;
+        };
+        draft.out = None;
+        match went {
+            Went::Refused(said) => draft.refused = Some(said),
+            Went::InDoubt(op, said) => {
+                draft.in_doubt = Some((letter, op));
+                draft.refused = Some(said);
+            }
+            Went::Kept(mail) => {
+                self.drafts.insert(path.clone(), Draft::default());
+                let is_open = self.route.path() == path;
+                let written_at = Route::of(&path);
+                if let (true, Route::Write(mailbox, _)) = (is_open, written_at) {
+                    self.visits.replaces();
+                    self.go(Route::Thread(mailbox, thread.unwrap_or(mail)), cx);
+                }
+            }
+        }
+    }
+
+    fn send_again(&mut self, mail: MailId, cx: &mut Context<Self>) {
+        let Some(talk) = &self.talk else {
+            return;
+        };
+        let talk = talk.get();
+        let held = talk.thread();
+        let mut mails = held.iter().flat_map(|held| &held.mails);
+        let mail = mails.find(|kept| kept.id == mail).cloned();
+        let (Some(mail), Some(opens)) = (mail, self.opens(talk.mailbox)) else {
+            return;
+        };
+        drop(talk);
+        let id = mail.id;
+        let sent = send::again(cx.host(), opens, mail);
+        self.act(
+            sent,
+            move |view, _, cx| {
+                if let Some(talk) = view.talk.clone() {
+                    talk.update(cx, |talk, _| talk.under_way.remove(&id));
+                }
+            },
+            cx,
+        );
+    }
+
+    /// Opens a new letter filled with one that did not go out.
+    fn write_over(&mut self, mail: MailId, cx: &mut Context<Self>) {
+        let Some(talk) = &self.talk else {
+            return;
+        };
+        let talk = talk.get();
+        let Some(opened) = talk.opened(mail) else {
+            return;
+        };
+        let route = Route::Write(talk.mailbox, Some(mail));
+        let draft = Draft::over(&opened.read, talk.thread);
+        drop(talk);
+        self.drafts.entry(route.path()).or_insert(draft);
+        self.go(route, cx);
+    }
+
+    fn attach_files(&mut self, cx: &mut Context<Self>) {
+        let (host, path) = (cx.host(), self.route.path());
+        let Some(draft) = self.drafts.get_mut(&path).filter(|draft| !draft.is_busy()) else {
+            return;
+        };
+        draft.refused = None;
+        let put = draft.put();
+        let picked = host.ask::<FilePick>(Pick { multiple: true });
+        let read = async move {
+            let picked = picked.await?;
+            let handles = picked.iter().map(|picked| picked.file).collect();
+            let read = draft::files(&host, picked, put).await;
+            host.notify::<FileRelease>(handles);
+            read
+        };
+        draft.attaching = Some(cx.hear(read, move |view, read, cx| {
+            let Some(draft) = view.drafts.get_mut(&path) else {
+                return;
+            };
+            draft.attaching = None;
+            match read {
+                Ok(files) => draft.files.extend(files),
+                Err(refusal) => draft.refused = Some(design::sentence(&refusal)),
+            }
+            cx.notify();
+        }));
+        cx.notify();
+    }
+
+    fn leave_file_out(&mut self, at: usize, cx: &mut Context<Self>) {
+        let draft = self.drafts.get_mut(&self.route.path());
+        if let Some(draft) = draft.filter(|draft| at < draft.files.len()) {
+            draft.files.remove(at);
+        }
+        cx.notify();
+    }
+
+    /// Has the answer being written go to these others on the mail too, or to who wrote it alone.
+    fn turn_others(&mut self, others: &[Person], cx: &mut Context<Self>) {
+        if let Some(draft) = self.drafts.get_mut(&self.route.path()) {
+            draft.turn(others);
+        }
+        cx.notify();
+    }
+
+    fn copy_text(&mut self, mail: MailId, cx: &mut Context<Self>) {
+        let talk = self.talk.as_ref().map(Entity::get);
+        let opened = talk.as_ref().and_then(|talk| talk.opened(mail));
+        let Some(text) = opened.map(|opened| opened.read.text.clone()) else {
+            return;
+        };
+        drop(talk);
+        design::copies(text, ui::copy_id(mail), |view| &mut view.copied, cx);
+    }
+
+    fn save(&mut self, mail: MailId, file: usize, cx: &mut Context<Self>) {
+        let Some(talk) = &self.talk else {
+            return;
+        };
+        let talk = talk.get();
+        let files = talk.opened(mail).map(|opened| &opened.read.files);
+        let Some(file) = files.and_then(|files| files.get(file)) else {
+            return;
+        };
+        let saved = cx.host().ask::<FileSaveBytes>(SaveBytes {
+            name: file.name.clone(),
+            bytes: file.bytes.clone(),
+        });
+        drop(talk);
+        let saved = async move {
+            match saved.await {
+                Ok(_) => Ok(Vec::new()),
+                Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {
+                    Err(words::OLD_APP_FILES.to_owned())
+                }
+                Err(refused) => Err(design::sentence(&refused)),
+            }
+        };
+        self.act(saved, |_, _, _| {}, cx);
+    }
+}
+
+impl Render for Email {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        ui::render(self, window, cx)
+    }
+}

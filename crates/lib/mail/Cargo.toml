@@ -1,0 +1,13 @@
+[package]
+name = "mail"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+blob = { workspace = true }
+email-contract = { path = "../../app/email/contract" }
+# reads a mail as it arrived, in the character sets mail is still written in
+mail-parser = { version = "0.11.3", features = ["full_encoding"] }
+seal = { path = "../seal" }

@@ -1,0 +1,494 @@
+//! The open thread: each of its mails, folded to a line or opened in full, how far each letter got,
+//! and the box an answer is written in.
+use email_contract::{Mail, MailId, Person, Sender, Standing, Way};
+use mail::reading::quoted_after;
+use view::design::{self, Tone};
+use view::picture::fit;
+use view::prelude::*;
+use view::{Div, Stateful};
+
+use super::{Cx, Look, framed, icon_button, quiet, reading, refused, verb, write};
+use crate::opens::{Opened, Picture};
+use crate::read::Held;
+use crate::talk::{Body, Talk, also_sent_to};
+use crate::{Email, words};
+
+const PICTURE_ROOM: (f32, f32) = (420., 320.);
+
+/// What a person outside is called: by the name they write, else by their address.
+pub(crate) fn called(person: &Person) -> String {
+    match person.name.is_empty() {
+        true => person.address.clone(),
+        false => person.name.clone(),
+    }
+}
+
+pub(crate) fn addresses(people: &[Person]) -> Vec<String> {
+    people.iter().map(|person| person.address.clone()).collect()
+}
+
+/// The person outside a mail came from or went to.
+fn outside(talk: &Talk, mail: &Mail) -> Option<String> {
+    let envelope = talk.envelope(mail.id)?;
+    match mail.way {
+        Way::In => Some(called(&envelope.from)),
+        Way::Out { .. } => envelope.to.first().map(called),
+    }
+}
+
+pub(super) fn title(view: &Email) -> String {
+    let talk = view.talk.as_ref().map(Entity::get);
+    let outside = talk.as_ref().and_then(|talk| {
+        let mail = talk.thread()?.answered()?;
+        outside(talk, mail)
+    });
+    outside.unwrap_or_else(|| words::NAME.to_owned())
+}
+
+pub(super) fn controls(view: &Email, look: &Look, cx: Cx) -> Vec<AnyElement> {
+    let Some(entity) = &view.talk else {
+        return Vec::new();
+    };
+    let talk = entity.get();
+    let Some(held) = talk.thread() else {
+        return Vec::new();
+    };
+    let (thread, archived) = (talk.thread, held.thread.archived);
+    let archive = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+        view.archive(thread, !archived, cx);
+    });
+    let (glyph, said) = match archived {
+        true => ("inbox", words::OUT_OF_ARCHIVE),
+        false => ("archive", words::TO_ARCHIVE),
+    };
+    let archive = icon_button("email-to-archive", glyph, said, look, archive)
+        .enabled(view.out.is_none())
+        .into_any_element();
+    let asked = entity.clone();
+    let delete = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        asked.update(cx, |talk, cx| talk.asks_to_delete(true, cx));
+    };
+    let delete = icon_button("email-delete", "trash", words::DELETE, look, delete);
+    let delete = delete.into_any_element();
+    vec![archive, delete]
+}
+
+pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
+    let Some(entity) = &view.talk else {
+        return super::list::not_yours_pane(view, look, cx);
+    };
+    let talk = entity.get();
+    if let Some(refusal) = talk.held.failed() {
+        let again = entity.clone();
+        let again = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            again.update(cx, |talk, cx| talk.read(cx));
+        };
+        let unread = refused("email-thread", words::THREAD_UNREAD, refusal, look, again);
+        return unread.into_any_element();
+    }
+    let Some(held) = talk.held.ready() else {
+        return reading("email-thread-reading", look);
+    };
+    let Some(held) = held.as_ref().filter(|it| it.thread.mailbox == talk.mailbox) else {
+        let gone = super::empty(
+            "email-gone",
+            words::THREAD_GONE,
+            words::THREAD_GONE_HINT,
+            look,
+        );
+        return gone.into_any_element();
+    };
+    let subject = held.mails.first().and_then(|mail| talk.envelope(mail.id));
+    let subject = subject.map(|envelope| envelope.subject.clone());
+    let subject = subject.filter(|subject| !subject.is_empty());
+    let subject = subject.unwrap_or_else(|| words::NO_SUBJECT.to_owned());
+    let head = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(design::space::SM)
+        .min_h(look.ladder.header)
+        .px(design::space::BLOCK)
+        .child(div().flex_1().min_w_0().child(design::heading(
+            "email-subject",
+            subject,
+            1,
+            &look.theme,
+        )))
+        .when(!look.alone, |head| {
+            head.py(design::space::SM)
+                .border_b_1()
+                .border_color(look.theme.border)
+                .children(controls(view, look, cx))
+        });
+    let mails = held.mails.iter();
+    let mails = mails.map(|mail| mail_drawn(view, (entity, &talk, held), mail, look, cx));
+    let mails: Vec<Stateful<Div>> = mails.collect();
+    div()
+        .id("email-thread")
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(head)
+        .children(
+            talk.asks_to_delete
+                .then(|| delete_ask(view, entity, look, cx)),
+        )
+        .child(
+            div()
+                .id("email-mails")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .track_scroll(&talk.scroll)
+                .children(mails),
+        )
+        .children(write::answer(view, &talk, look, cx))
+        .into_any_element()
+}
+
+fn delete_ask(view: &Email, entity: &Entity<Talk>, look: &Look, cx: Cx) -> Div {
+    let thread = entity.get().thread;
+    let delete = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+        view.delete(thread, cx);
+    });
+    let left = entity.clone();
+    let leave = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        left.update(cx, |talk, cx| talk.asks_to_delete(false, cx));
+    };
+    let busy = view.out.is_some();
+    let Look { ladder, theme, .. } = look;
+    let delete = design::button("email-delete-yes", words::DELETE, ladder, theme, delete)
+        .kind(design::Kind::Danger)
+        .busy(busy);
+    let leave = design::button("email-delete-no", words::CANCEL, ladder, theme, leave)
+        .kind(design::Kind::Quiet)
+        .enabled(!busy);
+    let card = framed("email-delete-ask", words::DELETE_ASK, look)
+        .child(quiet(words::DELETE_SAID, look))
+        .child(verb(look).child(delete).child(leave));
+    div().flex_none().p(design::space::BLOCK).child(card)
+}
+
+/// The day and the clock a mail was kept at, today's by the clock alone.
+fn when(now: u64, then: u64) -> String {
+    let (day, clock) = (design::day(then), design::clock(then));
+    match day == design::day(now) {
+        true => clock,
+        false => format!("{day}, {clock}"),
+    }
+}
+
+type InThread<'a> = (&'a Entity<Talk>, &'a Talk, &'a Held);
+
+fn mail_drawn(
+    view: &Email,
+    (entity, talk, held): InThread,
+    mail: &Mail,
+    look: &Look,
+    cx: Cx,
+) -> Stateful<Div> {
+    let Look { ladder, theme, .. } = look;
+    let id = mail.id;
+    let is_unfolded = talk.is_unfolded(id);
+    let envelope = talk.envelope(id);
+    let from = envelope.map(|envelope| called(&envelope.from));
+    let from = from.unwrap_or_else(|| words::SEALED_MAIL.to_owned());
+    let (who, face, caption) = match mail.way {
+        Way::In => {
+            let face = design::initialed(&from, ladder.avatar_inline, theme);
+            let address = envelope.map(|envelope| envelope.from.address.clone());
+            let address = address.filter(|address| *address != from);
+            (from, face, address.unwrap_or_default())
+        }
+        Way::Out { by, .. } => {
+            let face = view.accounts.faces().of(by);
+            let face = design::face(face, ladder.avatar_inline, theme);
+            let to = envelope.map(|envelope| &envelope.to).into_iter().flatten();
+            let to: Vec<String> = to.map(called).collect();
+            let who = words::as_address(&view.named(by), &from);
+            (who, face, words::to_whom(&design::listed(&to)))
+        }
+    };
+    let caption = match (is_unfolded, envelope) {
+        (true, _) | (_, None) => caption,
+        (false, Some(envelope)) => envelope.first_words.clone(),
+    };
+    let time = design::aged("when", mail.kept.time, when);
+    let who = div()
+        .flex_none()
+        .max_w_full()
+        .truncate()
+        .font_weight(design::weight::STRONG)
+        .child(who);
+    let line = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .map(|line| match ladder.touch {
+            true => line.flex_col(),
+            false => line.items_center().gap(design::space::SM),
+        })
+        .child(who)
+        .child(quiet(caption, look).flex_1().min_w_0().truncate());
+    let time = div()
+        .flex_none()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(time);
+    let folds = held.mails.len() > 1;
+    let folder = entity.clone();
+    let fold = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        folder.update(cx, |talk, cx| talk.unfold(id, cx));
+    };
+    let head = div()
+        .id("head")
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .min_h(ladder.row)
+        .when(folds, |head| {
+            design::pressed(head, ladder)
+                .role(Role::Button)
+                .aria_expanded(is_unfolded)
+                .focusable()
+                .on_click(fold)
+        })
+        .child(face)
+        .child(line)
+        .child(time);
+    let body = is_unfolded.then(|| {
+        div()
+            .flex()
+            .flex_col()
+            .gap(design::space::SM)
+            .pb(design::space::SM)
+            .children(sender_note(talk, mail, look))
+            .children(body(view, (entity, talk, held), mail, look, cx))
+            .children(standing(view, talk, mail, look, cx))
+    });
+    div()
+        .id(SharedString::from(format!("mail-{id}")))
+        .role(Role::Article)
+        .mx(design::space::BLOCK)
+        .py(design::space::XS)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(head)
+        .children(body)
+}
+
+fn sender_note(talk: &Talk, mail: &Mail, look: &Look) -> Option<Div> {
+    let envelope = talk.envelope(mail.id)?;
+    let Look { ladder, theme, .. } = look;
+    (envelope.sender == Sender::NotConfirmed).then(|| {
+        let (ink, ground) = (theme.warning, theme.warning_soft);
+        let badge = design::badge("not-confirmed", words::NOT_CONFIRMED, ladder, ink, ground);
+        div()
+            .flex()
+            .flex_col()
+            .gap(design::space::XS)
+            .child(badge.self_start())
+            .child(quiet(words::NOT_CONFIRMED_SAID, look))
+    })
+}
+
+fn body(
+    view: &Email,
+    (entity, talk, _): InThread,
+    mail: &Mail,
+    look: &Look,
+    cx: Cx,
+) -> Vec<AnyElement> {
+    let id = mail.id;
+    match talk.body(id) {
+        None => vec![quiet(words::UNOPENED, look).into_any_element()],
+        Some(Body::Reading(_)) => {
+            let waits = design::waiting("body-reading", words::READING, &look.theme);
+            vec![waits.into_any_element()]
+        }
+        Some(Body::Unread(refusal)) => {
+            let again = entity.clone();
+            let again = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                again.update(cx, |talk, cx| talk.read_body_again(id, cx));
+            };
+            let unread = refused("body", words::BODY_UNREAD, refusal, look, again).px_0();
+            vec![unread.into_any_element()]
+        }
+        Some(Body::Read(opened)) => opened_body(view, (entity, talk), mail, opened, look, cx),
+    }
+}
+
+pub(crate) fn copy_id(mail: MailId) -> SharedString {
+    format!("copy-{mail}").into()
+}
+
+/// Copies a mail's text whole on a phone, where a finger picks no words out of a page.
+fn copy(view: &Email, mail: MailId, look: &Look, cx: Cx) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let answer = view.copied.of(&copy_id(mail), cx);
+    let glyph = design::done_icon("copy", words::COPIED, answer, ladder.icon, theme);
+    let copy = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+        view.copy_text(mail, cx);
+    });
+    let (id, named) = (copy_id(mail), words::COPY_TEXT);
+    design::icon_button(id, glyph, named, ladder, theme, copy).into_any_element()
+}
+
+fn opened_body(
+    view: &Email,
+    (entity, talk): (&Entity<Talk>, &Talk),
+    mail: &Mail,
+    opened: &Opened,
+    look: &Look,
+    cx: Cx,
+) -> Vec<AnyElement> {
+    let (id, read) = (mail.id, &opened.read);
+    let (own, quoted) = quoted_after(&read.text);
+    let mut parts = Vec::new();
+    let ours = view.at().map_or("", |at| at.address.as_str());
+    let others = match mail.way {
+        Way::In => addresses(&also_sent_to(read, ours)),
+        Way::Out { .. } => Vec::new(),
+    };
+    if !others.is_empty() {
+        let others = words::also_sent_to(&others.join(", "));
+        parts.push(quiet(others, look).into_any_element());
+    }
+    if read.pictures_elsewhere > 0 {
+        let left_out = words::pictures_left_out(read.pictures_elsewhere);
+        parts.push(quiet(left_out, look).into_any_element());
+    }
+    parts.push(match own.is_empty() {
+        true => quiet(words::NO_TEXT, look).into_any_element(),
+        false => div().child(own.to_owned()).into_any_element(),
+    });
+    let mut presses = Vec::new();
+    if look.ladder.touch & !read.text.is_empty() {
+        presses.push(copy(view, id, look, cx));
+    }
+    let is_shown = !quoted.is_empty() & talk.shows_quoted(id);
+    if !quoted.is_empty() {
+        let said = match is_shown {
+            true => words::QUOTED_OPEN,
+            false => words::QUOTED,
+        };
+        let shown = entity.clone();
+        let show = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            shown.update(cx, |talk, cx| talk.show_quoted(id, cx));
+        };
+        let show = design::button("quoted", said, &look.ladder, &look.theme, show)
+            .kind(design::Kind::Quiet)
+            .small();
+        presses.push(show.into_any_element());
+    }
+    if !presses.is_empty() {
+        let row = div().flex().items_center().gap(design::space::XS);
+        parts.push(row.children(presses).into_any_element());
+    }
+    parts.extend(is_shown.then(|| quiet(quoted.to_owned(), look).into_any_element()));
+    let files = read.files.iter().enumerate();
+    let pictures = files.clone().filter_map(|(at, file)| {
+        let picture = opened.pictures.get(&at)?;
+        Some(picture_drawn(at, &file.name, picture))
+    });
+    parts.extend(pictures.map(IntoElement::into_any_element));
+    let chips = files.map(|(at, file)| {
+        let save = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+            view.save(id, at, cx);
+        });
+        let size = design::byte_size(file.bytes.len() as u64);
+        let said = format!("{} · {size}", file.name);
+        design::button(format!("file-{at}"), said, &look.ladder, &look.theme, save)
+            .named(words::save_named(&file.name))
+            .enabled(view.out.is_none())
+    });
+    let chips: Vec<_> = chips.collect();
+    if !chips.is_empty() {
+        let row = div().flex().flex_wrap().gap(design::space::XS);
+        parts.push(row.children(chips).into_any_element());
+    }
+    parts
+}
+
+fn picture_drawn(at: usize, name: &str, picture: &Picture) -> Stateful<Div> {
+    let (width, height) = fit(picture.size, PICTURE_ROOM);
+    div()
+        .id(SharedString::from(format!("picture-{at}")))
+        .role(Role::Image)
+        .aria_label(name.to_owned())
+        .child(
+            img(picture.image.clone())
+                .w(px(width))
+                .max_w_full()
+                .aspect_ratio(width / height),
+        )
+}
+
+/// How far a letter of ours got, and what its writer can do about one that did not go out.
+fn standing(view: &Email, talk: &Talk, mail: &Mail, look: &Look, cx: Cx) -> Option<Div> {
+    let Way::Out {
+        attempt, standing, ..
+    } = &mail.way
+    else {
+        return None;
+    };
+    let Look { ladder, theme, .. } = look;
+    let id = mail.id;
+    let busy = view.out.is_some();
+    let status = |said: String, tone: Tone| design::status("standing", said, tone, theme);
+    let again = |cx: Cx| {
+        let again = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+            view.send_again(id, cx);
+        });
+        design::button("send-again", words::SEND_AGAIN, ladder, theme, again)
+            .kind(design::Kind::Outline)
+            .busy(busy)
+    };
+    let column = div().flex().flex_col().gap(design::space::XS);
+    Some(match standing {
+        Standing::Sent { .. } => column.child(status(words::SENT.to_owned(), Tone::Good)),
+        Standing::Waiting | Standing::Taken => match talk.under_way.contains(&id) {
+            false => column.child(design::waiting("standing", words::SENDING, theme)),
+            true => {
+                let said = match standing {
+                    Standing::Taken => words::unknown_said(&twice(talk, mail)),
+                    _ => words::STILL_SENDING_SAID.to_owned(),
+                };
+                column
+                    .child(status(words::STILL_SENDING.to_owned(), Tone::Quiet))
+                    .child(quiet(said, look))
+                    .child(verb(look).child(again(cx)))
+            }
+        },
+        Standing::NotTaken => column
+            .child(status(words::NOT_TAKEN.to_owned(), Tone::Danger))
+            .child(quiet(words::NOT_TAKEN_SAID, look))
+            .child(verb(look).child(again(cx))),
+        Standing::Unknown => column
+            .child(status(words::UNKNOWN.to_owned(), Tone::Warning))
+            .child(quiet(words::unknown_said(&twice(talk, mail)), look))
+            .child(verb(look).child(again(cx))),
+        Standing::Refused { why } => {
+            let why = talk.why(mail, *attempt, why);
+            let said = match why {
+                Some(why) => words::unread(words::NOT_SENT, &why),
+                None => words::NOT_SENT.to_owned(),
+            };
+            let change = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+                view.write_over(id, cx);
+            });
+            let change = design::button("change", words::CHANGE, ladder, theme, change)
+                .kind(design::Kind::Outline)
+                .enabled(talk.opened(id).is_some());
+            column
+                .child(status(said, Tone::Danger))
+                .child(verb(look).child(change))
+        }
+    })
+}
+
+/// Whom a letter sent twice reaches twice.
+fn twice(talk: &Talk, mail: &Mail) -> String {
+    outside(talk, mail).unwrap_or_else(|| words::ITS_READER.to_owned())
+}

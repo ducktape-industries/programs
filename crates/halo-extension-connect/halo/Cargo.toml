@@ -13,6 +13,8 @@ borsh = { workspace = true }
 # the network tools MCP serves, in the words every harness uses
 borsh-json = { workspace = true }
 connect = { path = "../../app/connect" }
+# the request's body and the answer on the door's stream
+halo-http = { path = "../../lib/halo-http" }
 # the colours and sizes of its two pages, the app's own
 design = { path = "../../sdk/design" }
 # whom the door's own reader key reads as

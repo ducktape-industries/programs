@@ -25,6 +25,7 @@
 //! (`op.put`, answered on a test's front only: the live window's node takes
 //! no blob upload).
 
+mod member;
 mod node;
 mod pack;
 mod run;
@@ -431,6 +432,12 @@ impl Network {
     /// The dev account: the one the app signs in as.
     pub fn me(&self) -> AccountNumber {
         self.0.borrow().me
+    }
+
+    /// The chain's id as the seated programs know it.
+    pub fn chain_id(&self) -> String {
+        let env = self.0.borrow().chain.env(identity::PROGRAM);
+        String::from_utf8(env.chain_id).expect("a chain's id is text")
     }
 
     /// The public key `who` signs with.
@@ -856,12 +863,7 @@ impl Network {
                 }
                 Ok(view::wire::encode(&methods::Putting::Held(ids)))
             }
-            "blob.get" => {
-                let body = self
-                    .blob(&blob_id(payload)?)
-                    .map(|framed| unframe(&framed).unwrap_or_default().to_vec());
-                Ok(view::wire::encode(&body))
-            }
+            "blob.get" => Ok(view::wire::encode(&self.body_of(&blob_id(payload)?))),
             "blob.manifest" => {
                 use view_wire::manifest::{MANIFEST_SECTION, Manifest};
                 let blob = self.blob(&blob_id(payload)?).map(|framed| {
@@ -959,6 +961,12 @@ impl Network {
 
     pub(crate) fn spend(&self, id: [u8; 32]) {
         self.0.borrow_mut().spent.insert(id);
+    }
+
+    /// The bytes of a blob the network holds, as a view reads them.
+    pub fn body_of(&self, id: &abi::BlobId) -> Option<Vec<u8>> {
+        let framed = self.blob(id)?;
+        Some(unframe(&framed).unwrap_or_default().to_vec())
     }
 
     pub(crate) fn blob(&self, id: &abi::BlobId) -> Option<Vec<u8>> {

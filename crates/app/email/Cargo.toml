@@ -1,0 +1,33 @@
+[package]
+name = "email"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+# a mailbox's conversation: who reads it, its group, and the message that holds the mailbox's key
+conversations-contract = { path = "../conversations/contract" }
+describe = { path = "../../sdk/describe" }
+# where a carrier is told that a letter waits
+egress-contract = { path = "../egress/contract" }
+email-contract = { path = "contract" }
+halo-contract = { path = "../../system/halo/contract" }
+# how many devices of a key's holders have gone
+identity-contract = { path = "../../system/identity/contract" }
+# which group and epoch a sealed message was posted to
+mls-check = { path = "../../lib/mls-check" }
+notifications-contract = { path = "../attribution/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
+program = { path = "../../sdk/program" }
+scheduler-contract = { path = "../../system/scheduler/contract" }
+store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+attribution = { path = "../attribution" }
+awaits = { path = "../../system/awaits" }
+awaits-contract = { path = "../../system/awaits/contract" }
+ducklink = { workspace = true }
+scheduler = { path = "../../system/scheduler" }

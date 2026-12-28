@@ -1,0 +1,535 @@
+//! The chain email runs on here: attribution, scheduler and awaits as they are; conversations, halo,
+//! ownership and egress as far as email asks them; and who each account is and how many of its
+//! devices went.
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use ::program::{
+    AccountNumber, Book, Error, ExecCtx, IdentityAnswers, MockChain, MockHost, Origin, Program,
+    ProgramId, QueryCtx, Scheme, Ticket, invalid,
+};
+use abi::kernel::identity::{Read as Asked, Reply as Answered};
+use awaits_contract::Resolve as _;
+use conversations_contract as conversations;
+use conversations_contract::{Group, Leaf};
+use identity_contract::Being;
+use store::Item;
+
+use crate::*;
+
+pub(super) const ORTHORY: u64 = 15;
+pub(super) const EDDY: u64 = 18;
+pub(super) const KEVIN: u64 = 99;
+pub(super) const TECH: u64 = 21;
+pub(super) const SUPPORT: &str = "support@example.org";
+pub(super) const CARRIER: [u8; 32] = [9; 32];
+const OWNERS: u64 = 1;
+
+pub(super) const GROUP: Item<Group> = Item::new("group");
+pub(super) const ROWS: Item<Vec<conversations::MlsRow>> = Item::new("rows");
+pub(super) const FOLLOWS: Item<Vec<(String, AccountNumber, bool)>> = Item::new("follows");
+
+struct Conversations;
+
+impl Program for Conversations {
+    const NAME: &'static str = conversations::PROGRAM;
+    type Op = conversations::Op;
+    type Query = conversations::Query;
+    type Reply = conversations::Reply;
+
+    fn execute(ctx: &ExecCtx, op: conversations::Op) -> Result<(), Error> {
+        match op {
+            conversations::Op::Follow {
+                resource,
+                account,
+                following,
+            } => {
+                let mut follows = FOLLOWS.get(ctx)?.unwrap_or_default();
+                follows.push((resource.id, account, following));
+                FOLLOWS.put(ctx, &follows);
+                Ok(())
+            }
+            conversations::Op::Register { .. }
+            | conversations::Op::RegisterMembers { .. }
+            | conversations::Op::Switch { .. } => Ok(()),
+            other => Err(invalid(format!("email sends no {other:?}"))),
+        }
+    }
+
+    fn query(ctx: &QueryCtx, query: conversations::Query) -> Result<conversations::Reply, Error> {
+        match query {
+            conversations::Query::Group { .. } => Ok(conversations::Reply::Group(GROUP.get(ctx)?)),
+            conversations::Query::MlsSealed { after, limit, .. } => {
+                let rows = ROWS.get(ctx)?.unwrap_or_default();
+                let page = rows.into_iter().filter(|row| row.seq > after);
+                Ok(conversations::Reply::MlsSealed(
+                    page.take(limit as usize).collect(),
+                ))
+            }
+            other => Err(invalid(format!("email asks no {other:?}"))),
+        }
+    }
+}
+
+struct Ownership;
+
+impl Program for Ownership {
+    const NAME: &'static str = ownership_contract::PROGRAM;
+    type Op = ();
+    type Query = ownership_contract::Query;
+    type Reply = ownership_contract::Reply;
+
+    fn query(
+        _: &QueryCtx,
+        query: ownership_contract::Query,
+    ) -> Result<ownership_contract::Reply, Error> {
+        match query {
+            ownership_contract::Query::Owners => {
+                Ok(ownership_contract::Reply::Owners(Some(OWNERS)))
+            }
+            ownership_contract::Query::InGroup { group, account } => {
+                let owns = group == OWNERS && [ORTHORY, EDDY].contains(&account);
+                Ok(ownership_contract::Reply::InGroup(owns))
+            }
+            other => Err(invalid(format!("email asks no {other:?}"))),
+        }
+    }
+}
+
+struct Halo;
+
+impl Program for Halo {
+    const NAME: &'static str = halo_contract::PROGRAM;
+    type Op = halo_contract::Op;
+    type Query = halo_contract::Query;
+    type Reply = halo_contract::Reply;
+
+    fn execute(_: &ExecCtx, _: halo_contract::Op) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, query: halo_contract::Query) -> Result<halo_contract::Reply, Error> {
+        match query {
+            halo_contract::Query::Lane { .. } => Ok(halo_contract::Reply::Lane(None)),
+            other => Err(invalid(format!("email asks no {other:?}"))),
+        }
+    }
+}
+
+const WAKES: Item<Vec<(String, String, Ticket)>> = Item::new("wakes");
+
+/// Egress: it keeps each request open until `Hear` answers the oldest, or `CarryOn` refuses it.
+struct Egress;
+
+impl Program for Egress {
+    const NAME: &'static str = egress_contract::PROGRAM;
+    type Op = egress_contract::Op;
+    type Query = ();
+    type Reply = Vec<(String, String, Ticket)>;
+
+    fn execute(ctx: &ExecCtx, op: egress_contract::Op) -> Result<(), Error> {
+        let mut wakes = WAKES.get(ctx)?.unwrap_or_default();
+        let answer = match op {
+            egress_contract::Op::Request {
+                request: egress_contract::Request::Http { service, head, .. },
+                ..
+            } => {
+                wakes.push((service, head.target, ctx.defer()?));
+                WAKES.put(ctx, &wakes);
+                return Ok(());
+            }
+            egress_contract::Op::Hear => Ok(Vec::new()),
+            egress_contract::Op::CarryOn => Err(invalid("no node answers the service")),
+            other => return Err(invalid(format!("email sends no {other:?}"))),
+        };
+        let (_, _, ticket) = wakes.remove(0);
+        WAKES.put(ctx, &wakes);
+        ctx.resolve(ticket, answer).map(drop)
+    }
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Self::Reply, Error> {
+        Ok(WAKES.get(ctx)?.unwrap_or_default())
+    }
+}
+
+#[derive(Default)]
+struct People {
+    departed: RefCell<BTreeMap<AccountNumber, u64>>,
+}
+
+fn being(number: AccountNumber) -> Option<Being> {
+    match number {
+        ORTHORY | EDDY | KEVIN => Some(Being::Person),
+        TECH => Some(Being::Agent {
+            standing: identity_contract::Standing::Active,
+        }),
+        _ => None,
+    }
+}
+
+impl IdentityAnswers for People {
+    fn answer(
+        &self,
+        book: &Book,
+        crosspond: Option<&ProgramId>,
+        request: &[u8],
+    ) -> Result<Vec<u8>, Error> {
+        if let Ok(asked) = abi::decode::<Asked>(request) {
+            let account = book.account_for(&asked, crosspond)?;
+            return Ok(abi::encode(&Answered::Account(account)));
+        }
+        let departed = self.departed.borrow();
+        let reply = match abi::decode::<identity_contract::Query>(request) {
+            Ok(identity_contract::Query::Being { number }) => {
+                identity_contract::Reply::Being(being(number))
+            }
+            Ok(identity_contract::Query::Profile { number }) => {
+                let is_a_person = being(number) == Some(Being::Person);
+                let profile = is_a_person.then(|| identity_contract::Profile {
+                    number,
+                    name: format!("account {number}"),
+                    kind: identity_contract::Kind::User,
+                });
+                identity_contract::Reply::Profile(profile)
+            }
+            Ok(identity_contract::Query::Departures { accounts }) => {
+                let counts = accounts.iter().map(|one| departed.get(one).copied());
+                identity_contract::Reply::Departures(
+                    counts.map(Option::unwrap_or_default).collect(),
+                )
+            }
+            other => return Err(invalid(format!("email asks no {other:?}"))),
+        };
+        Ok(abi::encode(&reply))
+    }
+}
+
+pub(super) struct World {
+    pub(super) chain: MockChain,
+    people: Rc<People>,
+    height: u64,
+}
+
+fn key(account: u64) -> Vec<u8> {
+    format!("key-{account}").into_bytes()
+}
+
+/// An MLS PrivateMessage as far as its group and epoch are read.
+fn message(group: &Group) -> Vec<u8> {
+    let vector = |bytes: &[u8]| {
+        assert!(bytes.len() < 64, "one byte says its length");
+        [&[bytes.len() as u8], bytes].concat()
+    };
+    [
+        vec![0, 1, 0, 2],
+        vector(&group.group_id),
+        group.epoch.to_be_bytes().to_vec(),
+        vec![1],
+        vector(b""),
+        vector(b"sender"),
+        vector(b"ciphertext"),
+    ]
+    .concat()
+}
+
+impl World {
+    pub(super) fn founded() -> World {
+        let roles = MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM);
+        let mut chain = MockChain::founded(roles);
+        chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+        chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+        chain.seat::<attribution::Attribution>(attribution::PROGRAM);
+        chain.seat::<Conversations>(Conversations::NAME);
+        chain.seat::<Ownership>(Ownership::NAME);
+        chain.seat::<Halo>(Halo::NAME);
+        chain.seat::<Egress>(Egress::NAME);
+        let email = chain.seat_awaiting::<Email>(PROGRAM);
+        email.borrow_mut().verifier = Some(Box::new(|scheme, key, namespace, message, signed| {
+            let by = [key, namespace, message].concat();
+            scheme == Scheme::Ed25519 && signed == by
+        }));
+        for (program, number) in [
+            awaits::PROGRAM,
+            scheduler::PROGRAM,
+            attribution::PROGRAM,
+            Conversations::NAME,
+            Halo::NAME,
+            Egress::NAME,
+            PROGRAM,
+        ]
+        .into_iter()
+        .zip(900..)
+        {
+            chain.register(program, number);
+        }
+        for account in [ORTHORY, EDDY, KEVIN, TECH] {
+            chain.hold(key(account), account);
+        }
+        let people = Rc::new(People::default());
+        chain.answer_identity_with(people.clone());
+        chain.init(PROGRAM, &()).unwrap();
+        World {
+            chain,
+            people,
+            height: 1,
+        }
+    }
+
+    /// A network whose owners connected example.org and opened support@ for orthory and eddy.
+    pub(super) fn opened() -> World {
+        let world = World::founded();
+        world.send(EDDY, connected()).unwrap();
+        world.send(EDDY, open(SUPPORT, &[ORTHORY, EDDY])).unwrap();
+        world
+    }
+
+    /// One whose mailbox has its first key.
+    pub(super) fn keyed() -> World {
+        let world = World::opened();
+        world.seals(&[ORTHORY, EDDY], 1);
+        world.keys(EDDY, 1).unwrap();
+        world
+    }
+
+    pub(super) fn send(&self, account: u64, op: Op) -> Result<Vec<u8>, Error> {
+        self.chain
+            .submit(Origin::Signed(key(account)), PROGRAM, &op)
+    }
+
+    pub(super) fn ask(&self, query: Query) -> Reply {
+        self.chain.query(PROGRAM, &query).unwrap()
+    }
+
+    pub(super) fn blocks(&mut self, blocks: u64) {
+        self.height += blocks;
+        self.chain.at(self.height, self.height * 1000);
+    }
+
+    pub(super) fn upgraded(&self) {
+        self.chain.cancel_parked(PROGRAM);
+        self.chain
+            .upgrade(PROGRAM, BlobId::Sha256([0; 32]))
+            .unwrap();
+    }
+
+    fn conversations(&self) -> ExecCtx {
+        let host = self.chain.host(Conversations::NAME);
+        host.exec(MockHost::env(Conversations::NAME))
+    }
+
+    /// The mailbox's group at an epoch, one device of each of these accounts in it.
+    pub(super) fn seals(&self, accounts: &[u64], epoch: u64) {
+        let leaf = |account: &u64| Leaf {
+            device: key(*account),
+            account: *account,
+            mls_signature_key: [*account as u8; 32],
+            added: 0,
+            rejoining: false,
+        };
+        let group = Group {
+            group_id: conversations::group_id(b"net", "mail"),
+            epoch,
+            leaves: accounts.iter().map(|account| Some(leaf(account))).collect(),
+            behind: false,
+            seated: Vec::new(),
+        };
+        GROUP.put(&self.conversations(), &group);
+    }
+
+    pub(super) fn owes_a_commit(&self) {
+        let ctx = self.conversations();
+        let group = GROUP.get(&ctx).unwrap().unwrap();
+        let behind = Group {
+            behind: true,
+            ..group
+        };
+        GROUP.put(&ctx, &behind);
+    }
+
+    /// `account` posts to the mailbox's group as it stands: the message's seq.
+    pub(super) fn posts(&self, account: u64) -> u64 {
+        let ctx = self.conversations();
+        let group = GROUP.get(&ctx).unwrap().unwrap();
+        let mut rows = ROWS.get(&ctx).unwrap().unwrap_or_default();
+        let seq = rows.len() as u64 + 1;
+        rows.push(conversations::MlsRow {
+            seq,
+            message_id: format!("key-{seq}"),
+            author: Principal::Account(account),
+            epoch: group.epoch,
+            message: message(&group),
+        });
+        ROWS.put(&ctx, &rows);
+        seq
+    }
+
+    pub(super) fn keys(&self, account: u64, public: u8) -> Result<Vec<u8>, Error> {
+        let post = self.posts(account);
+        self.send(account, set_key(public, post))
+    }
+
+    pub(super) fn a_device_goes(&self, account: u64) {
+        *self
+            .people
+            .departed
+            .borrow_mut()
+            .entry(account)
+            .or_default() += 1;
+    }
+
+    pub(super) fn follows(&self) -> Vec<(String, AccountNumber, bool)> {
+        FOLLOWS
+            .get(&self.conversations())
+            .unwrap()
+            .unwrap_or_default()
+    }
+
+    pub(super) fn mailbox(&self) -> Mailbox {
+        match self.ask(Query::Mailbox { mailbox: 1 }) {
+            Reply::Mailbox(Some(mailbox)) => mailbox.read().unwrap(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    pub(super) fn mail(&self, mail: MailId) -> Option<Mail> {
+        match self.ask(Query::Mail { mail }) {
+            Reply::Mail(mail) => mail.map(|mail| mail.read().unwrap()),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    pub(super) fn threads(&self, reader: u64, archived: bool) -> Vec<Thread> {
+        let asked = Query::Threads {
+            mailbox: 1,
+            archived,
+            reader,
+            page: PageRequest::first(50),
+        };
+        match self.ask(asked) {
+            Reply::Threads(page) => (page.items.iter())
+                .map(|thread| thread.read().unwrap())
+                .collect(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    pub(super) fn thread(&self, thread: ThreadId, reader: u64) -> Option<Thread> {
+        match self.ask(Query::Thread { thread, reader }) {
+            Reply::Thread(thread) => thread.map(|thread| thread.read().unwrap()),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    pub(super) fn body(&self, bytes: usize) -> (Vec<BlobId>, u64) {
+        let parts = vec![7; bytes];
+        let kept = parts.chunks(PART).map(|part| {
+            let sealed = [part, &[0; 16]].concat();
+            self.chain.put_blob(BODY, sealed).unwrap()
+        });
+        (kept.collect(), bytes as u64)
+    }
+
+    pub(super) fn sealed(&self, id: u8, key: u32) -> Sealed {
+        let (body, size) = self.body(id as usize + 1);
+        Sealed {
+            id: [id; 32],
+            key,
+            content: vec![id; 1168],
+            envelope: vec![id; 40],
+            body,
+            size,
+        }
+    }
+
+    pub(super) fn says(&self, said: Said) -> Result<Vec<u8>, Error> {
+        self.send(
+            KEVIN,
+            Op::Said {
+                signed: signed(said),
+            },
+        )
+    }
+
+    pub(super) fn comes(&self, id: u8, place: Place) -> Result<Vec<u8>, Error> {
+        self.says(Said::Came {
+            mailbox: 1,
+            sealed: self.sealed(id, 1),
+            place,
+        })
+    }
+
+    pub(super) fn writes(&self, account: u64, id: u8, thread: Option<ThreadId>) -> MailId {
+        let letter = Op::Send {
+            mailbox: 1,
+            thread,
+            sealed: self.sealed(id, 1),
+            to_carrier: vec![id; 1168],
+        };
+        abi::decode(&self.send(account, letter).unwrap()).unwrap()
+    }
+
+    /// The carriers told and not answered yet: the service and the path asked.
+    pub(super) fn told(&self) -> Vec<(String, String)> {
+        let wakes: Vec<(String, String, Ticket)> = self.chain.query(Egress::NAME, &()).unwrap();
+        (wakes.into_iter())
+            .map(|(service, target, _)| (service, target))
+            .collect()
+    }
+
+    pub(super) fn egress(&self, how: egress_contract::Op) {
+        self.chain.submit(Origin::Root, Egress::NAME, &how).unwrap();
+    }
+
+    /// The mails each account has a standing notice of, by the number of the newest.
+    pub(super) fn noticed(&self, account: u64) -> Vec<String> {
+        let asked = attribution::Query::LiveNotices {
+            recipient: account,
+            page: PageRequest::first(50),
+        };
+        match self.chain.query(attribution::PROGRAM, &asked).unwrap() {
+            attribution::Reply::Notices(page) => (page.items.into_iter())
+                .map(|notice| String::from_utf8(notice.change.detail).unwrap())
+                .collect(),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+pub(super) fn connected() -> Op {
+    Op::Connect {
+        carrier: Carrier {
+            domain: "Example.org".into(),
+            service: "example-mail".into(),
+            signs: CARRIER,
+            opens: vec![5; 1216],
+        },
+    }
+}
+
+pub(super) fn open(address: &str, readers: &[u64]) -> Op {
+    Op::Open {
+        address: address.into(),
+        readers: readers.to_vec(),
+    }
+}
+
+pub(super) fn set_key(public: u8, post: u64) -> Op {
+    Op::SetKey {
+        mailbox: 1,
+        public: vec![public; 1216],
+        post,
+    }
+}
+
+pub(super) fn signed(said: Said) -> Signed {
+    let statement = abi::encode(&Statement {
+        network: b"net".to_vec(),
+        program: PROGRAM.into(),
+        said,
+    });
+    Signed {
+        signature: [&CARRIER[..], SAID, &statement].concat(),
+        statement,
+    }
+}
