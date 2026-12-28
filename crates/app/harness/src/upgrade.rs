@@ -230,6 +230,11 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, tables, after, 64))
     })
     .out_of(crate::retired::OF_WHOLE_TOOL_LISTS),
+    Move::new("settings read before light let go", |ctx, after| {
+        let tables = crate::retired::OF_SETTINGS_BEFORE_LIGHT;
+        Ok(moves::clear(ctx, tables, after, 64))
+    })
+    .out_of(crate::retired::OF_SETTINGS_BEFORE_LIGHT),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

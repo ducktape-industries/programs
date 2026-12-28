@@ -6,7 +6,7 @@ use approvals_contract::{Op as Ask, Target};
 use identity_contract::{Op as Identity, Script};
 
 use crate::Op;
-use crate::config::{PromptConfig, Settings};
+use crate::config::{Light, PromptConfig};
 use crate::tools::{Reads, Run};
 use crate::{ServerTool, Thinking};
 
@@ -98,21 +98,17 @@ fn settings_it_starts_on(ctx: &QueryCtx, payload: &[u8]) -> Option<String> {
 /// answer to its write, since a wish written as words there switches nothing on, and a conversation
 /// open already is not moved by it.
 pub(crate) fn settings_written(ctx: &QueryCtx, text: &str) -> Option<String> {
-    let settings = Settings::parse(text.as_bytes()).ok()?;
-    let falls_silent = match &settings.provider {
-        Some(provider) => crate::models::unlisted(ctx, provider, &settings.model),
+    let PromptConfig { config, pin, .. } = PromptConfig::parse(text.as_bytes()).ok()?;
+    let falls_silent = match &pin.provider {
+        Some(provider) => crate::models::unlisted(ctx, provider, &config.model),
         None => Some(format!("This file {NO_PROVIDER}")),
     };
     let levels = Thinking::ALL.iter().map(|level| level.word());
     let levels: Vec<_> = levels.collect();
-    let thinking = settings.thinking.map_or("not set", Thinking::word);
+    let thinking = config.thinking.map_or("not set", Thinking::word);
     let tools = ServerTool::ALL.iter().map(|tool| tool.word());
     let tools: Vec<_> = tools.collect();
-    let used: Vec<_> = settings
-        .server_tools
-        .iter()
-        .map(|tool| tool.word())
-        .collect();
+    let used: Vec<_> = config.server_tools.iter().map(|tool| tool.word()).collect();
     let used = match used.is_empty() {
         true => "not set".to_owned(),
         false => used.join(" and "),
@@ -122,6 +118,17 @@ pub(crate) fn settings_written(ctx: &QueryCtx, text: &str) -> Option<String> {
         levels.join(", "),
         tools.join(", ")
     );
-    let said: Vec<String> = falls_silent.into_iter().chain([stands]).collect();
-    Some(said.join(". "))
+    let starts_light = pin.light.map(starts_light);
+    let said = falls_silent.into_iter().chain([stands]).chain(starts_light);
+    Some(said.collect::<Vec<String>>().join(". "))
+}
+
+fn starts_light(light: Light) -> String {
+    let tools = match light.tools.is_empty() {
+        true => "no tool".to_owned(),
+        false => format!("the tools {} alone", light.tools.join(", ")),
+    };
+    format!(
+        "With light it is told these words, who it is, where it speaks and {tools}, and what it ends its turn on is posted as its answer; the network's context stays unless that context's untold lets it go"
+    )
 }

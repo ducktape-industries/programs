@@ -277,9 +277,14 @@ fn beside(path: &str, name: &str) -> String {
 
 // the files an agent's compaction instruction is read from: the network's, then its own
 pub(crate) fn compaction_files(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
-    let network =
-        crate::network_context::root(ctx)?.map(|context| format!("{context}/{COMPACTION}"));
-    let own = harnessed_agent(ctx, agent)?.map(|agent| beside(&agent.path, COMPACTION));
+    let agent = harnessed_agent(ctx, agent)?;
+    let goes_without = match &agent {
+        Some(agent) => crate::network_context::goes_without(ctx, agent)?,
+        None => false,
+    };
+    let network = crate::network_context::root(ctx)?.filter(|_| !goes_without);
+    let network = network.map(|context| format!("{context}/{COMPACTION}"));
+    let own = agent.map(|agent| beside(&agent.path, COMPACTION));
     Ok(network.into_iter().chain(own).collect())
 }
 

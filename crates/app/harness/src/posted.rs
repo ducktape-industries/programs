@@ -153,13 +153,16 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
     let mut answers = Vec::new();
     if let Some(agent) = answering {
         let is_an_answer = !says_no_answer_comes(&row);
+        let names = crate::light::names(ctx, agent, &posted.message_id)?;
         carried = carried_on(ctx, agent, &row)?;
         let here = crate::rooms::thread_at(crate::rooms::address(&row)?, part.1);
         for at in carried.iter().chain([&here]) {
             let its_part = part_of(at);
-            let still_waiting = match is_an_answer {
+            let answered = names.as_deref().unwrap_or_default();
+            let answers_all = is_an_answer && names.is_none();
+            let still_waiting = match answers_all {
                 true => Vec::new(),
-                false => crate::owed::still_waiting(ctx, agent, &its_part)?,
+                false => crate::owed::still_waiting(ctx, agent, &its_part, answered)?,
             };
             for hander in took(ctx, &its_part, agent)? {
                 match still_waiting.contains(&hander) {
@@ -169,12 +172,16 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
             }
         }
         spoke_last(ctx, agent, &row, threads)?;
-        if is_an_answer {
-            crate::owed::answered(ctx, agent, &row.root_key, row.thread, row.seq)?;
-            for thread in &carried {
-                let (root_key, root) = part_of(thread);
-                crate::owed::answered(ctx, agent, &root_key, root, row.seq)?;
+        match names {
+            Some(answered) => crate::owed::mark(ctx, agent, &answered)?,
+            None if is_an_answer => {
+                crate::owed::answered(ctx, agent, &row.root_key, row.thread, row.seq)?;
+                for thread in &carried {
+                    let (root_key, root) = part_of(thread);
+                    crate::owed::answered(ctx, agent, &root_key, root, row.seq)?;
+                }
             }
+            None => {}
         }
     }
     let mut tags = Vec::new();

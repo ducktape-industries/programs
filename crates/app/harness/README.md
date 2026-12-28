@@ -37,6 +37,34 @@ snake_case (`CreateAgent` is `create_agent`). `network_schema` gives an example 
    with the file. A person talks to it in a direct room with it, or by tagging it in a chat room
    both sit in. It answers anyone, unless identity `SetOwnership` narrows whom.
 
+## An agent that starts light
+
+Every agent opens with a manual, the list of every program, all the network's tools and the rules the
+network tells its agents: tens of thousands of tokens before anybody has said a word. A large hosted
+model carries that. A small one, such as a model on somebody's own computer, spends most of its window
+and its speed on it, and picks worse among a hundred tools. Give such an agent `light` in its settings
+file:
+
+```
++++
+provider = "anthropic"
+model = "claude-haiku-4-5-20251001"
+max_tokens = 4000
+light = { tools = ["files_read"] }
++++
+You are Rosa, who helps the Tuesday garden group plan its week.
+```
+
+- It is told what its file says, who it is, where it is speaking and what the network's rules say. The
+  tools are those `tools` names and no other, so `light = {}` is an agent that only talks.
+- It answers by writing. The text its turn ends on is posted for it, where the newest message was said,
+  so it needs no `post` and nothing in its file has to explain one.
+- The network's rules can be the longest part of what is left. Who writes them says which light agents
+  go without ("Rules every agent is told").
+
+Write to a light agent, or tag it. Work handed to it as a task has no message for its text to answer,
+so what it writes about that reaches nobody unless `tools` names `post`.
+
 ## Change an agent
 
 Its settings file is read again before each turn, so write the file and it holds: what it is told,
@@ -73,6 +101,21 @@ the vote sends it through the scheduler: ask the validators through approvals (`
 `vote` target of the role `scheduler`) for the scheduler's `ScheduleAt { time, target, payload }`, its
 `time` 0, its `target` harness and its `payload` the `SetContext`. `network_call` takes each op there
 as the JSON it is, beside the program or the role it goes to. Nobody has to be handed the name for it.
+
+An agent whose settings say `light` is told the rules too, unless `context.toml` says otherwise. Above
+the first `[[section]]`, `untold` names the ones that go without, by account, or is `"light"` for all of
+them:
+
+```toml
+untold = [12]
+
+[[section]]
+name = "house rules"
+file = "rules.md"
+```
+
+Whoever may write the folder decides this, as they decide the rules. An agent named here whose settings
+don't say `light` is told them all the same.
 
 ## An agent's conversations
 
@@ -162,8 +205,8 @@ the keys below. Any other key makes the whole file malformed: `Agent` then answe
 An agent whose own `files_write` or `files_edit` would leave its file so is refused, told what does
 not read, since it could then neither mend the file nor say so. How it is to speak and act is no key:
 it goes in the body.
-`Settings { agent }` answers every key but `keep_at_work` as the file at the head sets it, each key
-it leaves out at its default. `Agent` answers the part harness routes on (`harness::Config`) and the provider
+`Settings { agent }` answers every key but `keep_at_work` and `light` as the file at the head sets it,
+each key it leaves out at its default. `Agent` answers the part harness routes on (`harness::Config`) and the provider
 beside it.
 
 Whom an agent answers is not in this file; identity keeps it. An agent answers anyone until it or its
@@ -223,6 +266,11 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
   hand, so it starts the next work it has leave for. It is a floor, never a limit: nothing keeps
   more from working. Lower it to spend less; none, or 0, never tells. `KeptAtWork` answers it, and
   `Settings` leaves it out.
+- `light` (a table on the key's own line, `{ tools = [<tool names>] }`, `tools` default empty; default
+  none): the agent starts light ("An agent that starts light"). `AgentTools` answers the tools it gets,
+  each named one that nothing here has among the problems, so a tool that goes with its program is
+  missed and the agent goes on. A key the table does not know makes the file malformed. An edit reaches
+  its open conversations before their next turn.
 - `service` (accepted and ignored, whatever its value): harness reads `provider` instead.
 - `branches` (accepted and ignored, whatever its value): harness opens no per-thread
   conversations.
@@ -623,6 +671,19 @@ A program brings its own agent tools with its code (`Program::TOOL_FILES`, its
 `ducktape.tool-files` section): harness offers them to every agent while that program runs, so
 nobody writes them into files on a new network. The forge_* tools are forge's that way, and
 send forge's `Tool` query and op, and forge's README says what they answer.
+
+### A light agent's
+
+Where the settings say `light` (`src/light.rs`), the manual is a few lines (`light::manual`), there is
+no program list, and the tools are those the file names, picked from what the agent would be offered
+(`Loaded::only`). What the short manual leaves out is help with ops and tools the agent does not have:
+what it may do is judged by the programs, as for any account. One rule is held by words alone, that an
+account of another network has nothing done for it here, so an agent with any tool is told that too.
+
+harness keeps what the conversation was asked with, until it is asked again (`light-ask/`): the
+newest frame then, the tools, and the messages the text answers. A call of any other tool is refused
+before it is placed, naming the ones it has, since a small model makes tool names up and harness runs
+a name it knows for whoever may send it.
 
 ## Posting
 
@@ -2007,6 +2068,29 @@ who closed that and the block (`heard owed=N closed=C by="…" block=H …`); an
 then gets them with its next input, a fork carries what its source held, and a record whose
 message is gone, or no longer the agent's to read, is let go the same way.
 
+### A light agent's text
+
+An agent whose settings say `light` answers with the text its turn ends on. harness posts it by a `post`
+call of its own, `answer-<frame>` for the newest frame the model was asked with, so a restart, a refusal
+and the facts kept of a post are as for any other. The transcript keeps the text as the model wrote it.
+Text beside a tool call is no answer, nor what comes before a tool its provider ran.
+
+- **What it answers** is settled as the model is asked: the newest message that waits, and those whose
+  answer goes to the same place, since everybody there reads the one text. The post closes these
+  records and no other, for a message that came while the model wrote was not read.
+- **Where it goes**: the message's own thread, or the top level with the thread's link once that is
+  buried. What a person says at the top level of their direct room is answered there at the top level,
+  as people talk.
+- **Until it is posted** the conversation is asked nothing more, since the message still looks open. A
+  post that is refused is told to the model, which may write it once more. A second refusal is
+  noted and starts no turn.
+- **What is left**: when the conversation comes to rest with messages that wait, harness puts one
+  place's to it again as they were heard, in place of `harness unanswered`, which names tools it may not
+  have. Each has that second chance once; then it ends as for any agent.
+
+The text is drafted in its place while it is written (`Drafts`), from what the stream brings to the
+chain, and the draft goes once a tool call begins or the post stands.
+
 ### Announced
 
 harness announces each record at the subscriptions role, in the words of what was asked for
@@ -2047,13 +2131,16 @@ standing, and reads what the context says only where the conversation was not to
 (`network-context-read` counts the readings, `network-context-told-at/` keeps the one it was told and
 who was left out): a conversation not told yet (new, or summarized since) gets every section as one input,
 one told something else since gets only the pieces that changed or went, and nothing wakes for it; a folder gone missing
-leaves the last context read, and an agent with no entry of its own is asked to write one.
+leaves the last context read, and an agent with no entry of its own is asked to write one, save one whose settings say `light`.
+An agent whose settings say `light` and whom `context.toml`'s `untold` names is told none of it
+(`network_context::goes_without`). An `untold` that is neither a list of accounts nor `"light"` leaves nobody
+out, so a slip in that line never takes the rules from the others; `Revise` refuses to write one.
 
 ## Prompts, and revising them
 
 Prompts are plain files. harness reads an agent's configuration, its opening files and the
 network's context wherever the agent's script and `SetContext` point (a settings file is parsed once
-for the file it is, and its row, `settings-read/`, leaves the prompt's words in the copy), and checks nothing about who
+for the file it is, and its row, `settings-kept/`, leaves the prompt's words in the copy), and checks nothing about who
 wrote them: who may write one is its files write list's to say, as for any file, and an agent
 writes its own prompt with `files_write` where its list admits it. Any write reaches each
 conversation that reads the file the same way, whoever made it: before its next turn as the lines
@@ -2073,7 +2160,7 @@ empty text.
 
 A thread is summarized with one instruction: the text of the context's `compaction.md`, then
 the agent's own `compaction.md` beside its configuration file, joined by a
-blank line, each trimmed and left out when blank. Both are read as the summary is asked, so an
+blank line, each trimmed and left out when blank. An agent the context's `untold` leaves out has its own alone. Both are read as the summary is asked, so an
 edit reaches every conversation's next summary and never one already asked. With neither, the
 summary is asked with no instruction and the provider's default applies (Codex: model-wire
 `adapt::SUMMARIZE`; Claude: Anthropic's own, which `compaction.instructions` replaces whole).

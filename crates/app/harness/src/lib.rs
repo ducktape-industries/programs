@@ -42,6 +42,7 @@ mod kept_tools;
 mod labels;
 mod leaving;
 mod let_go;
+mod light;
 mod listening;
 mod meter;
 mod model_change;

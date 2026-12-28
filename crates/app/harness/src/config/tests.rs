@@ -1,6 +1,7 @@
 mod also_posts_in;
 mod compact_at;
 mod keep_at_work;
+mod light;
 mod listen;
 mod opens_with;
 mod server_tools;

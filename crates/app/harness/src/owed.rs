@@ -25,7 +25,7 @@ use crate::posted::Part;
 use crate::resting::{Rest, rest_of};
 use crate::state::{PLACES, THREADS};
 use crate::tools::Write;
-use crate::turns::{say, wake_with};
+use crate::turns::{hears_next, say};
 use crate::{Body, Closed, Envelope, HarnessNotice, HeardInput, Op, Place, ThreadRow, Via};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -172,12 +172,17 @@ pub(crate) struct Waiting {
     pub(crate) person: Option<AccountNumber>,
 }
 
+pub(crate) fn held_by(ctx: &QueryCtx, thread: u64) -> Result<Vec<(u64, Record)>, Error> {
+    let mut held = Vec::new();
+    for (_, id) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&thread))? {
+        held.extend(RECORDS.get(ctx, &id)?.map(|record| (id, record)));
+    }
+    Ok(held)
+}
+
 pub(crate) fn waited_for(ctx: &QueryCtx, thread: u64) -> Result<Vec<Waiting>, Error> {
     let mut waiting = Vec::new();
-    for (_, id) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&thread))? {
-        let Some(record) = RECORDS.get(ctx, &id)? else {
-            continue;
-        };
+    for (id, record) in held_by(ctx, thread)? {
         let author = record.envelope.author.account();
         let person = match from_a_person(ctx, &record)? {
             true => author,
@@ -384,14 +389,17 @@ fn owed_at(
     Ok(owed)
 }
 
-/// The accounts whose messages in this part of a place its agent still owes an answer.
+/// The accounts whose messages in this part of a place its agent still owes an answer, but for
+/// those `answered` names.
 pub(crate) fn still_waiting(
     ctx: &QueryCtx,
     agent: AccountNumber,
     (root_key, discussion): &Part,
+    answered: &[u64],
 ) -> Result<Vec<AccountNumber>, Error> {
     let owed = owed_at(ctx, agent, root_key)?.into_iter();
-    let there = owed.filter(|(_, record)| record.discussion == *discussion);
+    let open = owed.filter(|(id, _)| !answered.contains(id));
+    let there = open.filter(|(_, record)| record.discussion == *discussion);
     Ok(there
         .filter_map(|(_, record)| record.envelope.author.account())
         .collect())
@@ -767,6 +775,7 @@ pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
         Rest::OnlyBooked => false,
         Rest::Over => true,
     };
+    let answers = crate::light::answering(ctx, id)?;
     let mut unasked = Vec::new();
     let mut ended = Vec::new();
     for (_, owed) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&id))? {
@@ -778,7 +787,8 @@ pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
             over_unanswered(ctx, owed, &record)?;
             continue;
         }
-        match record.asked {
+        let just_asked = answers.as_ref().is_none_or(|ids| ids.contains(&owed));
+        match record.asked && just_asked {
             true if over => ended.push((owed, record)),
             false if over || from_a_person(ctx, &record)? => unasked.push((owed, record)),
             _ => {}
@@ -790,6 +800,15 @@ pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
     if unasked.is_empty() {
         return Ok(());
     }
+    let asks = match answers {
+        Some(answers) => crate::light::put_again(ctx, &answers, unasked),
+        None => asked_to_answer(ctx, unasked),
+    };
+    let mut row = thread(ctx, id)?;
+    hears_next(ctx, &mut row, asks)
+}
+
+fn asked_to_answer(ctx: &ExecCtx, unasked: Vec<(u64, Record)>) -> Body {
     let mut calls = Vec::new();
     for (owed, mut record) in unasked {
         calls.push(UnansweredCall {
@@ -802,9 +821,8 @@ pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
         record.asked = true;
         RECORDS.put(ctx, &owed, &record);
     }
-    let mut row = thread(ctx, id)?;
     let notice = HarnessNotice::Unanswered { calls };
-    wake_with(ctx, &mut row, notice)
+    Body::Harness { notice }
 }
 
 async fn end_unanswered(

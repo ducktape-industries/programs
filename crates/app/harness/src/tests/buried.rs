@@ -35,7 +35,7 @@ fn in_thread(world: &World, key: &[u8], id: &str, text: &str) {
     in_thread_of(world, 1, key, id, text);
 }
 
-fn starts(world: &World, posts: u64) {
+pub(super) fn starts(world: &World, posts: u64) {
     for n in 0..posts {
         world.post_owing(BO, "general", &format!("s{n}"), "another matter");
     }
@@ -98,7 +98,7 @@ fn link_in(refusal: &str) -> &str {
     refusal[from..].split_whitespace().next().unwrap()
 }
 
-fn link_to_the_thread(chain: &MockChain) -> String {
+pub(super) fn link_to_the_thread(chain: &MockChain) -> String {
     link_to_thread(chain, 1)
 }
 

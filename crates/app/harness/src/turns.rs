@@ -59,6 +59,7 @@ struct Turn {
     model: String,
     max_tokens: u32,
     opening: Opening,
+    light: Option<crate::config::Light>,
 }
 
 pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
@@ -111,7 +112,11 @@ pub(crate) fn wake_with(
     thread: &mut ThreadRow,
     notice: HarnessNotice,
 ) -> Result<(), Error> {
-    say(ctx, thread, Body::Harness { notice })?;
+    hears_next(ctx, thread, Body::Harness { notice })
+}
+
+pub(crate) fn hears_next(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
+    say(ctx, thread, body)?;
     THREADS.put(ctx, &thread.id, thread);
     let resume = crate::Op::Resume { thread: thread.id };
     ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
@@ -888,6 +893,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     crate::kept_system::let_go(ctx, thread.id);
     crate::kept_tools::let_go(ctx, thread.id);
     crate::prepared::let_go(ctx, thread.id);
+    crate::light::let_go(ctx, thread.id);
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(thread);
     crate::leaving::leave(ctx, thread.id)?;
@@ -1274,7 +1280,7 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
     if new_turn {
         crate::public_activity::begin(ctx, &thread)?;
         crate::public_activity::clear_tools(ctx, id)?;
-        crate::network_context::tell(ctx, &mut thread)?;
+        crate::network_context::tell(ctx, &mut thread, &agent)?;
     }
     let summary_before = thread.summary;
     let planned = plan(ctx, &mut thread, &agent, tried)?;
@@ -1308,7 +1314,8 @@ fn plan(
         && thread.open_calls > 0
         && crate::calls::waited_open(ctx, thread.id)?
         && !owes_an_unread_message(ctx, thread)?;
-    if awaiting_tools {
+    let waits = awaiting_tools || crate::light::is_posting(ctx, thread.id)?;
+    if waits {
         return Ok(None);
     }
     let (snapshot, config, model) = match configured {
@@ -1376,8 +1383,7 @@ fn plan(
     if voices::holds(ctx, thread)? {
         return Ok(None);
     }
-    let opens_with = &pin.opens_with;
-    let opening = match prepared::opening(ctx, thread, agent, opens_with, &config, &tried.files)? {
+    let opening = match prepared::opening(ctx, thread, agent, &pin, &config, &tried.files)? {
         Opens::With(opening) => opening,
         Opens::Reads(unread) => return Ok(Some(Step::Take(unread))),
     };
@@ -1392,6 +1398,7 @@ fn plan(
         model: model.name.clone(),
         max_tokens: config.max_tokens,
         opening,
+        light: pin.light,
     };
     let changing = crate::model_change::active(ctx, thread.id)?;
     let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
@@ -1416,6 +1423,7 @@ fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option
     let parts = turn_parts(ctx, thread, &turn)?;
     let upto = thread.frames;
     thread.asking = Asking::Asked { upto };
+    crate::light::asked(ctx, thread, turn.light.as_ref())?;
     crate::optional_compaction::cleared(ctx, thread.id);
     crate::replies::fresh(ctx, thread.id, &Partial::new(turn.asked.wire))?;
     PASSES.remove(ctx, &thread.id);
@@ -2133,6 +2141,11 @@ fn record(
             | Said::Cited { .. } => None,
         })
         .collect();
+    let answer = crate::light::answer(ctx, thread.id, &reply)?;
+    let answers_from = reply.said.len() as u64;
+    let made: Vec<&str> = (asked.iter().map(|(_, call, _, _)| call.as_str()))
+        .chain(answer.as_ref().map(|answer| answer.call.as_str()))
+        .collect();
     let window = match ASKED.get(ctx, &thread.id)? {
         Some(lane) => crate::providers::window(ctx, &lane.provider, &reply.model)?.tokens(),
         None => None,
@@ -2140,7 +2153,7 @@ fn record(
     crate::post_facts::recorded(
         ctx,
         thread.id,
-        &reply.said,
+        &made,
         crate::state::ASKED_THINKING.get(ctx, &thread.id)?,
         &crate::PostTurn {
             model: reply.model.clone(),
@@ -2237,6 +2250,19 @@ fn record(
                     calls.push((index, call));
                 }
             },
+        }
+    }
+    if let Some(crate::light::Answer { call, input }) = answer {
+        let position = (turn_frame, answers_from);
+        match crate::calls::place_answer(ctx, thread, &call, &input, position)? {
+            Placed::Refused { problem } => {
+                let told = crate::light::not_posted(ctx, &call, &input, &problem)?;
+                if told.input() {
+                    recorded = Recorded::Due;
+                }
+                append(ctx, thread, told)?;
+            }
+            Placed::Relaying => calls.push((answers_from, call)),
         }
     }
     if recorded == Recorded::Settled {

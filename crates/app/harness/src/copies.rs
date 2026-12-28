@@ -198,7 +198,7 @@ pub(crate) fn before_asking(
     }
     crate::settings::keep(ctx, &agent.path)?;
     match new_turn {
-        true => unread(ctx, crate::network_context::untold(ctx)?),
+        true => unread(ctx, crate::network_context::untold(ctx, agent)?),
         false => Ok(Vec::new()),
     }
 }

@@ -242,6 +242,10 @@ pub(crate) fn keep_at_work(ctx: &QueryCtx, path: &str) -> Option<u64> {
     prompt(ctx, path)?.keep_at_work
 }
 
+pub(crate) fn light(ctx: &QueryCtx, path: &str) -> Option<crate::config::Light> {
+    prompt(ctx, path)?.pin.light
+}
+
 fn prompt(ctx: &QueryCtx, path: &str) -> Option<crate::config::PromptConfig> {
     let (_, said) = crate::settings::read(ctx, path).ok()?;
     said.ok()

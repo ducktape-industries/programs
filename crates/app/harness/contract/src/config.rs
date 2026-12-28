@@ -21,6 +21,26 @@ pub struct Config {
 pub struct Pin {
     pub provider: Option<String>,
     pub opens_with: Vec<String>,
+    pub light: Option<Light>,
+}
+
+/// An agent that is told who it is, where it speaks and the tools named here, and answers by writing.
+#[derive(
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+)]
+#[serde(deny_unknown_fields)]
+pub struct Light {
+    #[serde(default)]
+    pub tools: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -159,10 +179,12 @@ impl fmt::Display for Malformed {
 
 pub const IGNORED: &[&str] = &["service", "branches"];
 pub const KEEP_AT_WORK: &str = "keep_at_work";
+pub const LIGHT: &str = "light";
 
 struct Front {
     settings: Settings,
     keep_at_work: Option<u64>,
+    light: Option<Light>,
 }
 
 #[derive(
@@ -205,6 +227,9 @@ impl Front {
         let keep_at_work = matter.remove(KEEP_AT_WORK);
         let keep_at_work = keep_at_work.map(<u64 as Deserialize>::deserialize);
         let keep_at_work = keep_at_work.transpose().map_err(malformed)?;
+        let light = matter.remove(LIGHT);
+        let light = light.map(<Light as Deserialize>::deserialize);
+        let light = light.transpose().map_err(malformed)?;
         let settings = <Settings as Deserialize>::deserialize(toml::Value::Table(matter))
             .map_err(malformed)?;
         if settings.max_tokens == 0 {
@@ -226,6 +251,7 @@ impl Front {
                 ..settings
             },
             keep_at_work,
+            light,
         })
     }
 }
@@ -256,10 +282,12 @@ impl PromptConfig {
         let Front {
             settings,
             keep_at_work,
+            light,
         } = front;
         let pin = Pin {
             provider: settings.provider,
             opens_with: settings.opens_with,
+            light,
         };
         let config = Config {
             model: settings.model,
@@ -356,6 +384,11 @@ impl Config {
             let paths = toml::Value::Array(paths.collect());
             front.push_str(&format!("opens_with = {paths}\n"));
         }
+        if let Some(Light { tools }) = &pin.light {
+            let tools = tools.iter().cloned().map(toml::Value::String);
+            let tools = toml::Value::Array(tools.collect());
+            front.push_str(&format!("{LIGHT} = {{ tools = {tools} }}\n"));
+        }
         front
     }
 }
@@ -379,7 +412,7 @@ pub fn with_front(file: &[u8], config: &Config, provider: &str) -> Result<String
     let parsed = PromptConfig::parse(file)?;
     let pin = Pin {
         provider: Some(provider.to_owned()),
-        opens_with: parsed.pin.opens_with,
+        ..parsed.pin
     };
     let text = std::str::from_utf8(file).map_err(|_| Malformed::NotText)?;
     let [open, _, close, body] = front_matter_parts(text)?;

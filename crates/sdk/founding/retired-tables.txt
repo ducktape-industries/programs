@@ -48,6 +48,7 @@ harness unanswered-unheard/ which of those no conversation had heard: cleared by
 harness sealed-for/ the account each conversation's parts were last written for, asked by nobody since the model's node alone judges what an account reads: cleared by the walk "accounts of sealed parts let go"
 harness tool-folder/ each folder's tool files in one row, which tools-in-folder/ and tool-file/ keep one by one, read again from the files: cleared by the walk "tool lists kept whole let go"
 harness brought-tools the tools programs bring in one row, which tools-brought and tool-brought/ keep one by one, read again from their code: cleared by the walk "tool lists kept whole let go"
+harness settings-read/ what each settings file says, kept before it could say light; settings-kept/ keeps it now, read again from the file: cleared by the walk "settings read before light let go"
 model work/ the work handed to an account whose provider's own program did it: a row was put only after its call was queued, which every release that had the op refused to an account, and no program sent it, so no network holds one
 model sign-in/ each sign-in while sign-ins went by ops, the code its page gave among it: cleared by the walk "sign-ins that went by ops"
 model to-sign-in/ which of them each node was still to work on: cleared by the walk "sign-ins that went by ops"

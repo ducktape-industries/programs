@@ -119,13 +119,43 @@ pub(crate) fn place(
     input: &str,
     position: (u64, u64),
 ) -> Result<Placed, Error> {
+    let refused = crate::light::refuses(ctx, thread.id, tool)?;
+    placed(ctx, thread, (call, tool, input), position, refused)
+}
+
+/// The post harness makes of a light agent's text, which its model called no tool for.
+pub(crate) fn place_answer(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    call: &str,
+    input: &str,
+    position: (u64, u64),
+) -> Result<Placed, Error> {
+    let post = crate::post_input::POST;
+    let placed = placed(ctx, thread, (call, post, input), position, None)?;
+    if matches!(placed, Placed::Relaying) {
+        QUIET.insert(ctx, &(thread.id, call.to_owned()));
+    }
+    Ok(placed)
+}
+
+fn placed(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    (call, tool, input): (&str, &str, &str),
+    position: (u64, u64),
+    refused: Option<String>,
+) -> Result<Placed, Error> {
     let input = &tools::undetached(input);
     let key = (thread.id, call.to_owned());
     let new_call = !CALLS.has(ctx, &key);
     if new_call {
         CALL_POSITIONS.put(ctx, &key, &position);
     }
-    let (does, fits) = planned(ctx, thread, call, tool, input);
+    let (does, fits) = match refused {
+        Some(problem) => (tools::unresolved(tool), Err(problem)),
+        None => planned(ctx, thread, call, tool, input),
+    };
     crate::public_activity::called(ctx, thread.id, call, does)?;
     if let Err(problem) = fits {
         if new_call {
@@ -1376,6 +1406,12 @@ async fn finished(
         height: ctx.env().height,
         failed,
     };
+    let not_posted = failed && crate::light::is_answer(call);
+    let result = match not_posted {
+        true => crate::light::not_posted(ctx, call, &row.input, &result.text())?,
+        false => result,
+    };
+    let given_up = not_posted && !result.input();
     ran(&mut row);
     keep(ctx, &key, &row);
     let mut owner = thread(ctx, id)?;
@@ -1388,8 +1424,12 @@ async fn finished(
     {
         return Ok(settled);
     }
-    let succeeded_quietly = quiet && !failed;
-    if succeeded_quietly {
+    if given_up {
+        append(ctx, &mut owner, result.clone())?;
+        THREADS.put(ctx, &id, &owner);
+    }
+    let ends_quietly = quiet && (!failed || given_up);
+    if ends_quietly {
         crate::gather::forget(ctx, id, call)?;
         STARTED.remove(ctx, &key);
         SHOWN.remove(ctx, &key);

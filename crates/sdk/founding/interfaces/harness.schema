@@ -5592,6 +5592,44 @@
       }
     ],
     [
+      "Light",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tools",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LightAsk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "upto",
+                "u64"
+              ],
+              [
+                "tools",
+                "Vec<String>"
+              ],
+              [
+                "answers",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkGlances",
       {
         "struct": {
@@ -8438,6 +8476,26 @@
               1,
               "Some",
               "Lane"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Light>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Light"
             ]
           ]
         }
@@ -11497,6 +11555,10 @@
               [
                 "opens_with",
                 "Vec<String>"
+              ],
+              [
+                "light",
+                "Option<Light>"
               ]
             ]
           }
@@ -18874,8 +18936,12 @@
                 "BroughtText"
               ],
               [
-                "settings-read/",
+                "settings-kept/",
                 "SettingsRead"
+              ],
+              [
+                "light-ask/",
+                "LightAsk"
               ],
               [
                 "prepared/",
@@ -23940,6 +24006,10 @@
               ],
               [
                 "tool lists kept whole let go",
+                "()"
+              ],
+              [
+                "settings read before light let go",
                 "()"
               ]
             ]

@@ -48,6 +48,7 @@ mod held;
 mod idle_compaction;
 mod image_generate;
 mod kept;
+mod light;
 mod line_slices;
 mod listen;
 mod manager_reports;

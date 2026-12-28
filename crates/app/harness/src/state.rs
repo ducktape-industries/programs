@@ -446,6 +446,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::tools::file::BROUGHT.table(),
     crate::tools::file::TEXTS.table(),
     crate::settings::READ.table(),
+    crate::light::ASKED.table(),
     crate::prepared::PREPARED.table(),
     crate::asked_with::ASKED_WITH.table(),
     crate::network_list::LIST.table(),

@@ -9,23 +9,21 @@ use crate::conversations::{binding, current};
 use crate::sight::Sight;
 use crate::state::{POST_ORIGINS, POST_THINKING, POST_TURNS, THREADS};
 
-use crate::{PageRequest, PageResponse, Said};
+use crate::{PageRequest, PageResponse};
 
 pub(crate) fn recorded(
     ctx: &ExecCtx,
     thread: u64,
-    said: &[Said],
+    calls: &[&str],
     thinking: Option<crate::Thinking>,
     turn: &PostTurn,
 ) {
-    for item in said {
-        if let Said::ToolUse { id, .. } = item {
-            let key = (thread, id.clone());
-            if !POST_TURNS.has(ctx, &key) {
-                POST_TURNS.put(ctx, &key, turn);
-                if let Some(level) = thinking {
-                    POST_THINKING.put(ctx, &key, &level);
-                }
+    for call in calls {
+        let key = (thread, (*call).to_owned());
+        if !POST_TURNS.has(ctx, &key) {
+            POST_TURNS.put(ctx, &key, turn);
+            if let Some(level) = thinking {
+                POST_THINKING.put(ctx, &key, &level);
             }
         }
     }

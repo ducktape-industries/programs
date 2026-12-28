@@ -978,6 +978,33 @@ impl Loaded {
     }
 }
 
+impl Loaded {
+    // what a light agent has of these: the tools it names, and why it lacks any other it names
+    pub(crate) fn only(mut self, names: &[String]) -> Loaded {
+        self.tools.retain(|tool| names.contains(&tool.name));
+        let is_there = |name: &str| {
+            let is_native = super::find(name).is_some();
+            is_native || self.tools.iter().any(|tool| tool.name == name)
+        };
+        let (of_a_tool, of_a_program): (Vec<String>, Vec<String>) =
+            (self.problems.into_iter()).partition(|problem| problem.starts_with("tool "));
+        let mut problems = Vec::new();
+        let mut unknown = Vec::new();
+        for name in names.iter().filter(|name| !is_there(name)) {
+            let its_own = format!("tool {name}: ");
+            match of_a_tool.iter().find(|why| why.starts_with(&its_own)) {
+                Some(why) => problems.push(why.clone()),
+                None => unknown.push(format!("{its_own}nothing here has that name")),
+            }
+        }
+        let may_say_why = !unknown.is_empty();
+        problems.extend(unknown);
+        problems.extend(of_a_program.into_iter().filter(|_| may_say_why));
+        self.problems = problems;
+        self
+    }
+}
+
 // the files tools of these names may be written in for the agent, each where `resolve` looks for it
 pub(crate) fn paths<'a>(
     ctx: &QueryCtx,

@@ -978,6 +978,59 @@ fn placed(chain: &MockChain) -> Vec<(Option<u64>, String)> {
         .collect()
 }
 
+fn adds(index: u64, text: &str) -> Vec<u8> {
+    sse(json!({
+        "type": "content_block_delta", "index": index,
+        "delta": { "type": "text_delta", "text": text }
+    }))
+}
+
+#[test]
+fn a_light_agents_text_is_drafted_as_it_is_written_until_its_post_lands() {
+    let world = world();
+    super::super::light::starts_light(&world, &[]);
+    super::super::public_activity::bind(&world);
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "when is lunch?", Some(WINDOW));
+    chain.at(3, 0);
+    let (request, _) = open_request(chain);
+    let events = [
+        vec![began(), writes(0, "At"), adds(0, " noon."), stops(0)],
+        ended("end_turn").to_vec(),
+    ]
+    .concat();
+    through(chain, &request, &events, 2);
+    assert_eq!(placed(chain), [(Some(1), "At".into())]);
+    stream(chain, &request, &events, &[2]);
+    assert_eq!(placed(chain), [(Some(1), "At noon.".into())]);
+    from(chain, &request, &events, 3);
+    end(chain, &request, events.len() as u64);
+    assert_eq!(placed(chain), [(Some(1), "At noon.".into())]);
+    super::super::light::posted(chain, thread, 4);
+    assert!(placed(chain).is_empty());
+}
+
+#[test]
+fn what_a_light_agent_says_beside_a_call_is_drafted_no_more() {
+    let world = world();
+    super::super::light::starts_light(&world, &["chat_channels"]);
+    super::super::public_activity::bind(&world);
+    let chain = &world.chain;
+    world.opened_owing("m1", "when is lunch?", Some(WINDOW));
+    chain.at(3, 0);
+    let (request, _) = open_request(chain);
+    let events = [
+        began(),
+        writes(0, "Let me look."),
+        stops(0),
+        calls(1, "toolu_c", "chat_channels"),
+    ];
+    through(chain, &request, &events, 3);
+    assert_eq!(placed(chain), [(Some(1), "Let me look.".into())]);
+    from(chain, &request, &events, 3);
+    assert!(placed(chain).is_empty());
+}
+
 #[test]
 fn a_turn_that_posts_nothing_drafts_nothing() {
     let world = world();

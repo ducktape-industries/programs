@@ -6,6 +6,7 @@ pub(crate) use harness_contract::ContextPiece;
 pub(crate) use ::programs_contract::by_the_vote_or_the_names_holder;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
+use crate::agents::Agent;
 use crate::turns::continue_turn;
 use crate::{Body, ThreadRow};
 use identity_contract::AccountNumber;
@@ -73,10 +74,11 @@ pub(crate) fn moved(ctx: &ExecCtx, root: String) {
     NETWORK_CONTEXT.put(ctx, &NETWORK.to_owned(), &ContextRoot { root });
 }
 
-pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
+pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<(), Error> {
     let told_at = CONTEXT_TOLD_AT.get(ctx, &thread.id)?;
     let told_it_all = standing(ctx)?.is_some_and(|stands| told_at == Some(stands));
-    if told_it_all {
+    let nothing_to_tell = told_it_all || goes_without(ctx, agent)?;
+    if nothing_to_tell {
         return Ok(());
     }
     let Some(read) = context_now(ctx)? else {
@@ -93,7 +95,10 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     }
     let notice = match &told {
         Some(told) => notices::changes(told, &now),
-        None => notices::whole(&now, thread.agent),
+        None => {
+            let starts_light = crate::agents::light(ctx, &agent.path).is_some();
+            notices::whole(&now, (!starts_light).then_some(agent.number))
+        }
     };
     CONTEXT_TOLD.put(ctx, &thread.id, &now);
     let Some(notice) = notice else {
@@ -115,6 +120,7 @@ pub(crate) fn manifest_reads(ctx: &QueryCtx, path: &str, text: &str) -> Result<(
         return Ok(());
     }
     read::parse(text)
+        .and_then(|_| read::untold(text))
         .map(|_| ())
         .map_err(|malformed| invalid(format!("write: the new text does not parse: {malformed}")))
 }
@@ -154,11 +160,27 @@ fn changed(ctx: &QueryCtx) -> Result<Option<(String, BlobId)>, Error> {
     Ok((!still_kept).then_some((root, tree)))
 }
 
-// the files a changed context is read from
-pub(crate) fn untold(ctx: &QueryCtx) -> Result<Vec<String>, Error> {
-    match changed(ctx)? {
-        Some((root, _)) => read::files(ctx, &root),
-        None => Ok(Vec::new()),
+// the files read before the agent is told: those of a changed context, and for one that starts light
+// its context.toml, which says whether the agent is told at all
+pub(crate) fn untold(ctx: &QueryCtx, agent: &Agent) -> Result<Vec<String>, Error> {
+    let told = match goes_without(ctx, agent)? {
+        true => None,
+        false => changed(ctx)?,
+    };
+    if let Some((root, _)) = told {
+        return read::files(ctx, &root);
+    }
+    let asks_first = crate::agents::light(ctx, &agent.path).is_some();
+    let root = root(ctx)?.filter(|_| asks_first);
+    Ok(root.map(|root| read::manifest(&root)).into_iter().collect())
+}
+
+/// Whether the agent starts light and the context names it among those that go without it.
+pub(crate) fn goes_without(ctx: &QueryCtx, agent: &Agent) -> Result<bool, Error> {
+    let starts_light = crate::agents::light(ctx, &agent.path).is_some();
+    match root(ctx)?.filter(|_| starts_light) {
+        Some(root) => read::leaves_out(ctx, &root, agent.number),
+        None => Ok(false),
     }
 }
 

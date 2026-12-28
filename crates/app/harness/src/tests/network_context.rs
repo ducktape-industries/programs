@@ -1,6 +1,6 @@
 use super::*;
 
-const ROOT: &str = "/home/Ada/network";
+pub(super) const ROOT: &str = "/home/Ada/network";
 
 fn posts(chain: &MockChain, thread: u64) -> Vec<String> {
     frames(chain, thread)

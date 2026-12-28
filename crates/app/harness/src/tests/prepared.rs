@@ -342,7 +342,8 @@ fn what_opens_a_call_is_not_kept_while_the_copy_of_the_settings_is_of_another_ve
     let agent = crate::agents::running(&ctx, world.agent).unwrap().unwrap();
     let (_, said) = crate::settings::read(&ctx, CONFIG).unwrap();
     let said = said.unwrap();
-    let opened = crate::prepared::opening(&ctx, &row, &agent, &[], &said.config, &tried).unwrap();
+    let opened =
+        crate::prepared::opening(&ctx, &row, &agent, &said.pin, &said.config, &tried).unwrap();
     let Opens::With(opened) = opened else {
         panic!("what was tried is not asked for again")
     };

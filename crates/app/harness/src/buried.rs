@@ -179,7 +179,7 @@ pub(crate) fn link_on(network: &str, program: &str, tail: &[String]) -> Option<S
     ducklink::path(program, &tail).map(|path| format!("duck://{network}/{path}"))
 }
 
-fn link_to(
+pub(crate) fn link_to(
     ctx: &QueryCtx,
     agent: AccountNumber,
     thread: &Address,

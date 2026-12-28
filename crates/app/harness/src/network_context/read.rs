@@ -2,7 +2,12 @@
 use ::program::{BlobId, Error, Principal, QueryCtx, code, unexpected_reply};
 use identity_contract::{AccountNumber, Kind, Profile, Standing};
 
+use serde::Deserialize;
+
 use super::{ContextPiece as Piece, ContextTold as Told, MANIFEST};
+use crate::config::LIGHT;
+
+const UNTOLD: &str = "untold";
 
 pub(super) struct Section {
     name: String,
@@ -35,8 +40,7 @@ pub(super) fn context(ctx: &QueryCtx, root: &str, tree: BlobId) -> Result<Told, 
     let sections = match sections(ctx, root)? {
         Ok(sections) => sections,
         Err(why) => {
-            told.pieces
-                .push(problem(&format!("{root}/{MANIFEST}"), &why));
+            told.pieces.push(problem(&manifest(root), &why));
             return Ok(told);
         }
     };
@@ -67,8 +71,7 @@ pub(super) fn context(ctx: &QueryCtx, root: &str, tree: BlobId) -> Result<Told, 
 }
 
 fn sections(ctx: &QueryCtx, root: &str) -> Result<Result<Vec<Section>, String>, Error> {
-    let manifest = format!("{root}/{MANIFEST}");
-    Ok(match text(ctx, &manifest)? {
+    Ok(match text(ctx, &manifest(root))? {
         Some(text) => parse(&text),
         None => Err("is not there".to_owned()),
     })
@@ -85,6 +88,43 @@ pub(super) fn parse(text: &str) -> Result<Vec<Section>, String> {
         return Err("section is not a list of [[section]] tables".to_owned());
     };
     Ok(listed.iter().map(section).collect())
+}
+
+/// The light agents a context leaves out.
+pub(super) enum Untold {
+    Nobody,
+    EveryLightOne,
+    These(Vec<AccountNumber>),
+}
+
+pub(super) fn untold(text: &str) -> Result<Untold, String> {
+    let mut table = text
+        .parse::<toml::Table>()
+        .map_err(|error| error.to_string())?;
+    let Some(said) = table.remove(UNTOLD) else {
+        return Ok(Untold::Nobody);
+    };
+    if said.as_str() == Some(LIGHT) {
+        return Ok(Untold::EveryLightOne);
+    }
+    let these = Vec::<AccountNumber>::deserialize(said).map_err(|_| {
+        format!("{UNTOLD} is a list of the light agents' account numbers, or \"{LIGHT}\" for each of them")
+    })?;
+    Ok(Untold::These(these))
+}
+
+// one that does not read leaves nobody out, and the sections stand
+pub(super) fn leaves_out(ctx: &QueryCtx, root: &str, agent: AccountNumber) -> Result<bool, Error> {
+    let said = text(ctx, &manifest(root))?.unwrap_or_default();
+    Ok(match untold(&said).unwrap_or(Untold::Nobody) {
+        Untold::Nobody => false,
+        Untold::EveryLightOne => true,
+        Untold::These(these) => these.contains(&agent),
+    })
+}
+
+pub(super) fn manifest(root: &str) -> String {
+    format!("{root}/{MANIFEST}")
 }
 
 fn section(listed: &toml::Value) -> Section {
@@ -190,7 +230,7 @@ fn listed(ctx: &QueryCtx, folder: &str) -> Result<Vec<String>, Error> {
 
 // the files a context is read from: its context.toml, and what its sections name once that reads
 pub(super) fn files(ctx: &QueryCtx, root: &str) -> Result<Vec<String>, Error> {
-    let mut files = vec![format!("{root}/{MANIFEST}")];
+    let mut files = vec![manifest(root)];
     let Ok(sections) = sections(ctx, root)? else {
         return Ok(files);
     };

@@ -10,7 +10,7 @@ use store::Map;
 
 use crate::agents::{Agent, manual, opening_files};
 use crate::calls::refusal;
-use crate::config::{Config, ServerTool};
+use crate::config::{Config, Pin, ServerTool};
 use crate::copies::{self, Unread};
 use crate::tools::file;
 use crate::turns::held_on;
@@ -145,11 +145,11 @@ pub(crate) fn opening(
     ctx: &ExecCtx,
     thread: &ThreadRow,
     agent: &Agent,
-    opens_with: &[String],
+    pin: &Pin,
     config: &Config,
     tried: &BTreeSet<Unread>,
 ) -> Result<Opens, Error> {
-    let sources = Sources::now(ctx, thread, agent, opens_with)?;
+    let sources = Sources::now(ctx, thread, agent, &pin.opens_with)?;
     let asks = Asks::of(config);
     if let Some(tools_since) = kept_tools::since(ctx, thread)? {
         let kept = PREPARED.get(ctx, &thread.id)?;
@@ -173,11 +173,18 @@ pub(crate) fn opening(
     if !untried.is_empty() {
         return Ok(Opens::Reads(untried));
     }
+    let light = pin.light.as_ref();
     let written = file::loaded(ctx, &sources.folders, sources.roster());
-    let mut system = system(ctx, &sources, opens_with);
+    let written = match light {
+        Some(light) => written.only(&light.tools),
+        None => written,
+    };
+    let mut system = system(ctx, &sources, pin);
     system.extend(file::left_out(&written.problems));
     let system = kept_system::planned(ctx, thread, system)?;
-    let tools = kept_tools::planned(ctx, thread, crate::tools::offers(&written.tools))?;
+    let mut offers = crate::tools::offers(&written.tools);
+    offers.retain(|offer| crate::light::has(light, &offer.name));
+    let tools = kept_tools::planned(ctx, thread, offers)?;
     let parts = held(ctx, thread.id, &asks, &system.sent, &tools.sent)?;
     Ok(Opens::With(Opening {
         parts: parts.clone(),
@@ -195,13 +202,24 @@ pub(crate) fn opening(
     }))
 }
 
-fn system(ctx: &ExecCtx, sources: &Sources, opens_with: &[String]) -> Vec<String> {
-    let mut system = opening_files(ctx, opens_with);
+fn system(ctx: &ExecCtx, sources: &Sources, pin: &Pin) -> Vec<String> {
+    let mut system = opening_files(ctx, &pin.opens_with);
     system.extend(crate::settings::paragraphs(ctx, &sources.agent.path));
+    let bound = sources.bound.as_ref();
+    if let Some(light) = &pin.light {
+        system.push(crate::light::manual(
+            &sources.agent,
+            bound,
+            &sources.also,
+            &sources.network,
+            light,
+        ));
+        return system;
+    }
     system.push(manual(
         &sources.agent,
         &sources.title,
-        sources.bound.as_ref(),
+        bound,
         &sources.also,
         &sources.network,
     ));

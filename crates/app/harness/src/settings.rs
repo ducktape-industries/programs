@@ -9,7 +9,7 @@ use store::Map;
 use crate::config::{Config, Malformed, PromptConfig};
 use crate::copies;
 
-pub(crate) const READ: Map<String, SettingsRead> = Map::new("settings-read/");
+pub(crate) const READ: Map<String, SettingsRead> = Map::new("settings-kept/");
 
 /// What the settings file `file` says with its system prompt left out, or why it does not parse.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

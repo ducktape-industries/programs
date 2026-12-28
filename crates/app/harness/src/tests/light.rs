@@ -1,0 +1,335 @@
+//! An agent that starts light: what it opens with, where the text it writes is posted and which
+//! message that answers, what becomes of a text nobody could be given, and what it may not call.
+use super::*;
+use crate::config::Light;
+
+const LUNCH: &str = "When is lunch?";
+const AT_NOON: &str = "At noon.";
+
+pub(super) fn starts_light(world: &World, tools: &[&str]) {
+    let tools = tools.iter().map(|tool| (*tool).to_owned()).collect();
+    let pin = Pin {
+        light: Some(Light { tools }),
+        ..pin_of(PROVIDER)
+    };
+    let settings = one_conversation(&scout(), pin);
+    commit(&world.chain, ADA, CONFIG, &settings);
+}
+
+fn light() -> World {
+    let world = world();
+    starts_light(&world, &[]);
+    world
+}
+
+fn writes(chain: &MockChain, at: u64, text: &str) {
+    chain.at(at, 0);
+    let said = json!([{ "type": "text", "text": text }]);
+    model_says(chain, said, "end_turn");
+}
+
+fn last_answer(chain: &MockChain) -> String {
+    let host = chain.host(&harness());
+    let exec = host.exec(::program::MockHost::env(harness()));
+    let calls = crate::state::CALLS.all(&exec).unwrap().into_iter();
+    let answers = calls
+        .map(|((_, call), _)| call)
+        .filter(|call| crate::light::is_answer(call));
+    let upto = |call: &String| call.rsplit('-').next().unwrap().parse::<u64>().unwrap();
+    answers.max_by_key(upto).expect("its text is a call")
+}
+
+// what it wrote last, once the post harness made of it ran
+pub(super) fn posted(chain: &MockChain, thread: u64, at: u64) -> ::conversations::MsgRow {
+    let call = last_answer(chain);
+    chain.at(at, 0);
+    let_call_run(chain, &call);
+    let asked = ::conversations::Query::MessageById {
+        message_id: crate::post_input::message_id(thread, &call),
+    };
+    match chain.query(::conversations::PROGRAM, &asked).unwrap() {
+        ::conversations::Reply::Message(Some(row)) => row,
+        other => panic!("{call} is not posted: {other:?}"),
+    }
+}
+
+fn reads(row: &::conversations::MsgRow, text: &str) {
+    assert_eq!(row.blocks, ::conversations::parse_message(text));
+}
+
+fn times_heard(chain: &MockChain, thread: u64, words: &str) -> usize {
+    let told = frames(chain, thread).into_iter().chain(held(chain, thread));
+    told.filter(|body| matches!(body, Body::Heard { .. }))
+        .filter(|body| body.text().contains(words))
+        .count()
+}
+
+fn direct_room(world: &World) -> String {
+    let open = chat::Op::CreateDmChannel {
+        counterpart: world.agent,
+        name: "scout".into(),
+    };
+    let chain = &world.chain;
+    chain.submit(signed(ADA), chat::PROGRAM, &open).unwrap();
+    chat::dm_channel_id(world.ada, world.agent)
+}
+
+fn open_calls(chain: &MockChain) -> usize {
+    pictures_looked(chain);
+    called(chain).len()
+}
+
+#[test]
+fn it_opens_with_its_words_who_it_is_and_the_tools_it_names_alone() {
+    let world = world();
+    let chain = &world.chain;
+    starts_light(&world, &["files_read", "no_such_tool"]);
+    world.opened_owing("m1", LUNCH, Some(WINDOW));
+    chain.at(3, 0);
+    let (request, _) = open_request(chain);
+    let asked = provider_body(chain, &request);
+    let tools = asked["tools"].as_array().unwrap().iter();
+    let names: Vec<&str> = tools.map(|tool| tool["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["files_read"]);
+    let system = asked["system"].to_string();
+    let number = world.agent;
+    for told in [
+        "Keep notes in /shared.".to_owned(),
+        format!("You are Scout, account {number}"),
+        "tool no_such_tool: nothing here has that name".to_owned(),
+    ] {
+        assert!(system.contains(&told), "{told}: {system}");
+    }
+    for untold in [
+        "resource manual",
+        "network_schema",
+        "ducktape network programs",
+    ] {
+        assert!(!system.contains(untold), "{untold}: {system}");
+    }
+    assert!(system.len() < 4_000, "{} bytes: {system}", system.len());
+}
+
+#[test]
+fn its_tools_are_answered_as_the_ones_it_names() {
+    let world = world();
+    starts_light(&world, &["files_read", "no_such_tool"]);
+    let asked = Query::AgentTools { agent: world.agent };
+    let Reply::AgentTools(tools) = world.chain.query(&harness(), &asked).unwrap() else {
+        panic!()
+    };
+    let names: Vec<&str> = tools.tools.iter().map(|tool| tool.name.as_str()).collect();
+    assert_eq!(names, ["files_read"]);
+    assert_eq!(
+        tools.problems,
+        ["tool no_such_tool: nothing here has that name"]
+    );
+}
+
+#[test]
+fn the_text_it_writes_is_posted_in_the_messages_thread_and_answers_it() {
+    let world = light();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", LUNCH, Some(WINDOW));
+    writes(chain, 3, AT_NOON);
+    let answer = posted(chain, thread, 4);
+    assert_eq!(answer.author, Principal::Account(world.agent));
+    assert_eq!(answer.thread, Some(1));
+    reads(&answer, AT_NOON);
+    assert!(owed_lines(chain, world.agent).is_empty());
+    assert_eq!(open_calls(chain), 0, "nothing is left to ask it");
+    let calls_a_tool = |body: &Body| match body {
+        Body::Turn { said, .. } => said.iter().any(|said| matches!(said, Said::ToolUse { .. })),
+        _ => false,
+    };
+    assert!(
+        !frames(chain, thread).iter().any(calls_a_tool),
+        "its transcript keeps what it said"
+    );
+}
+
+#[test]
+fn a_message_that_comes_while_it_writes_is_answered_by_its_next_text() {
+    let world = light();
+    let chain = &world.chain;
+    let room = direct_room(&world);
+    world.post_owing(ADA, &room, "d1", LUNCH);
+    let thread = world.threads()[0].id;
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    chain.at(3, 0);
+    world.post_owing(ADA, &room, "d2", "And dinner?");
+    let both = owed_lines(chain, world.agent);
+    assert_eq!(both.len(), 2);
+    writes(chain, 3, AT_NOON);
+    let answer = posted(chain, thread, 4);
+    assert_eq!(answer.thread, None, "a talk goes on at its top level");
+    reads(&answer, AT_NOON);
+    assert_eq!(owed_lines(chain, world.agent), both[1..]);
+    writes(chain, 6, "At six.");
+    let answer = posted(chain, thread, 7);
+    assert_eq!(answer.thread, None);
+    reads(&answer, "At six.");
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn one_text_answers_all_it_read_in_one_talk() {
+    let world = light();
+    let chain = &world.chain;
+    let room = direct_room(&world);
+    world.post_owing(ADA, &room, "d1", LUNCH);
+    world.post_owing(ADA, &room, "d2", "And dinner?");
+    let thread = world.threads()[0].id;
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    writes(chain, 3, "At noon and at six.");
+    posted(chain, thread, 4);
+    assert!(owed_lines(chain, world.agent).is_empty());
+    assert_eq!(open_calls(chain), 0);
+}
+
+#[test]
+fn messages_of_two_threads_are_answered_one_after_the_other_each_in_its_own() {
+    let world = light();
+    let chain = &world.chain;
+    let to_it = |text: &str| format!("<@{}> {text}", world.agent);
+    world.post_owing(ADA, "general", "m1", &to_it(LUNCH));
+    world.post_owing(ADA, "general", "m2", &to_it("Where is Bo?"));
+    let thread = world.threads()[0].id;
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    writes(chain, 3, "In the garden.");
+    let answer = posted(chain, thread, 4);
+    assert_eq!(answer.thread, Some(2), "the newest is answered first");
+    assert_eq!(
+        times_heard(chain, thread, LUNCH),
+        2,
+        "the other is put again"
+    );
+    writes(chain, 6, AT_NOON);
+    let answer = posted(chain, thread, 7);
+    assert_eq!(answer.thread, Some(1));
+    reads(&answer, AT_NOON);
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn a_turn_that_ends_on_no_words_is_asked_once_more_and_then_ends_unanswered() {
+    let world = light();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", LUNCH, Some(WINDOW));
+    writes(chain, 3, " ");
+    assert_eq!(times_heard(chain, thread, LUNCH), 2);
+    assert_eq!(owed_lines(chain, world.agent).len(), 1);
+    writes(chain, 5, " ");
+    assert_eq!(times_heard(chain, thread, LUNCH), 2);
+    assert!(owed_lines(chain, world.agent).is_empty());
+    assert_eq!(open_calls(chain), 0);
+}
+
+#[test]
+fn a_text_that_cannot_be_posted_is_asked_for_once_more_and_then_given_up() {
+    let world = light();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", LUNCH, Some(WINDOW));
+    let shut = chat::Op::SetPostPolicy {
+        channel_id: "general".into(),
+        post_policy: chat::PostPolicy::MembersOnly,
+    };
+    chain.submit(signed(ADA), chat::PROGRAM, &shut).unwrap();
+    writes(chain, 3, AT_NOON);
+    let first = last_answer(chain);
+    chain.at(4, 0);
+    let_call_run(chain, &first);
+    let (why, failed) = result_of(chain, thread, &first);
+    assert!(failed);
+    assert!(why.starts_with("what you wrote was not posted: "), "{why}");
+    assert_eq!(owed_lines(chain, world.agent).len(), 1);
+    writes(chain, 6, "Noon!");
+    let second = last_answer(chain);
+    assert_ne!(first, second);
+    chain.at(7, 0);
+    let_call_run(chain, &second);
+    let told = notices(chain, thread);
+    let given_up = |text: &String| text.starts_with("what you wrote was not posted: ");
+    assert_eq!(told.iter().filter(|text| given_up(text)).count(), 1);
+    assert!(owed_lines(chain, world.agent).is_empty());
+    assert_eq!(open_calls(chain), 0, "it is not asked for ever");
+}
+
+#[test]
+fn a_tool_its_file_does_not_name_is_refused_and_what_it_says_beside_a_call_is_not_posted() {
+    let world = world();
+    let chain = &world.chain;
+    starts_light(&world, &["thread_topic"]);
+    let thread = world.opened_owing("m1", LUNCH, Some(WINDOW));
+    chain.at(3, 0);
+    let remove = tool_use("t1", "files_remove", json!({ "path": CONFIG }));
+    model_says(chain, json!([remove]), "tool_use");
+    let refused = "you have no tool named files_remove: yours are thread_topic";
+    assert_eq!(result_of(chain, thread, "t1"), (refused.to_owned(), true));
+    chain.at(4, 0);
+    let topic = tool_use("t2", "thread_topic", json!({ "topic": "lunch" }));
+    let aside = json!({ "type": "text", "text": "Let me see." });
+    model_says(chain, json!([aside, topic]), "tool_use");
+    chain.at(5, 0);
+    let_call_run(chain, "t2");
+    assert_eq!(owed_lines(chain, world.agent).len(), 1);
+    writes(chain, 7, AT_NOON);
+    reads(&posted(chain, thread, 8), AT_NOON);
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn an_answer_whose_thread_is_buried_goes_to_the_top_level_with_the_threads_link() {
+    let world = super::buried::linked();
+    let chain = &world.chain;
+    starts_light(&world, &[]);
+    let thread = world.opened_owing("m1", LUNCH, Some(WINDOW));
+    super::buried::starts(&world, crate::buried::NEWER_POSTS);
+    writes(chain, 3, AT_NOON);
+    let answer = posted(chain, thread, 4);
+    assert_eq!(answer.thread, None);
+    let link = super::buried::link_to_the_thread(chain);
+    reads(&answer, &format!("{AT_NOON}\n\n{link}"));
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+fn is_told_the_network(untold: impl Fn(AccountNumber) -> String, is_light: bool) -> bool {
+    use super::network_context::{ROOT, told_of_a_network};
+    let world = world();
+    let chain = &world.chain;
+    told_of_a_network(chain);
+    let sections = "[[section]]\nname = \"Network\"\nfile = \"network.md\"\n";
+    let manifest = format!("{}\n{sections}", untold(world.agent));
+    commit(chain, ADA, &format!("{ROOT}/context.toml"), &manifest);
+    if is_light {
+        starts_light(&world, &[]);
+    }
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    let told = frames(chain, thread).into_iter().chain(held(chain, thread));
+    let mut words = told.map(|body| body.text());
+    words.any(|text| text.contains("A test network."))
+}
+
+#[test]
+fn the_networks_words_are_told_to_it_unless_the_context_leaves_it_out() {
+    assert!(is_told_the_network(|_| String::new(), true));
+    assert!(!is_told_the_network(|it| format!("untold = [{it}]"), true));
+    assert!(is_told_the_network(
+        |it| format!("untold = [{}]", it + 1),
+        true
+    ));
+    assert!(!is_told_the_network(|_| "untold = \"light\"".into(), true));
+    assert!(
+        is_told_the_network(|_| "untold = \"everyone\"".into(), true),
+        "a value that does not read leaves nobody out"
+    );
+}
+
+#[test]
+fn an_agent_that_does_not_start_light_is_told_the_networks_words_whatever_the_context_says() {
+    assert!(is_told_the_network(|it| format!("untold = [{it}]"), false));
+    assert!(is_told_the_network(|_| "untold = \"light\"".into(), false));
+}

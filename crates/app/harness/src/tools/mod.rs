@@ -378,17 +378,28 @@ pub(crate) fn undetached(input: &str) -> String {
     }
 }
 
-fn loaded_for(ctx: &QueryCtx, agent: AccountNumber) -> Result<file::Loaded, Error> {
+type Named = (Vec<&'static Entry>, file::Loaded);
+
+fn loaded_for(ctx: &QueryCtx, agent: AccountNumber) -> Result<Named, Error> {
     if crate::agents::profile(ctx, agent)?.is_none() {
         return Err(::program::not_found(format!("no account {agent}")));
     }
+    let run = crate::agents::harnessed_agent(ctx, agent)?;
+    let light = run.and_then(|agent| crate::agents::light(ctx, &agent.path));
     let roster = crate::schema::roster(ctx).unwrap_or_default();
-    Ok(file::load(ctx, agent, &roster))
+    let written = file::load(ctx, agent, &roster);
+    let native = CATALOG.iter();
+    let native = native.filter(|entry| crate::light::has(light.as_ref(), entry.name));
+    let native = native.collect();
+    Ok(match light {
+        Some(light) => (native, written.only(&light.tools)),
+        None => (native, written),
+    })
 }
 
 pub(crate) fn kinds_of(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<Open<ToolOf>>, Error> {
-    let loaded = loaded_for(ctx, agent)?;
-    let native = CATALOG.iter().map(|entry| ToolOf {
+    let (native, loaded) = loaded_for(ctx, agent)?;
+    let native = native.into_iter().map(|entry| ToolOf {
         name: entry.name.into(),
         kind: entry.kind,
     });
@@ -400,8 +411,8 @@ pub(crate) fn kinds_of(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<Open<
 }
 
 pub(crate) fn of_agent(ctx: &QueryCtx, agent: AccountNumber) -> Result<crate::AgentTools, Error> {
-    let loaded = loaded_for(ctx, agent)?;
-    let native = CATALOG.iter().map(|entry| crate::AgentTool {
+    let (native, loaded) = loaded_for(ctx, agent)?;
+    let native = native.into_iter().map(|entry| crate::AgentTool {
         name: entry.name.into(),
         source: crate::ToolSource::Native,
     });
