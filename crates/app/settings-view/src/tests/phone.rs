@@ -40,6 +40,9 @@ fn sweep() {
         assert_eq!(cx.back_handler(), None);
         cx.simulate_click("settings/key/abcd/more");
         cx.simulate_back();
+        cx.simulate_click("settings/strip/notifications");
+        cx.run_until_parked();
+        assert!(cx.find("settings/notifications/answers").is_some());
         cx.simulate_click("settings/strip/agents");
         cx.simulate_click("settings/agents/12");
         cx.simulate_click("settings/agents/12/rename/open");
@@ -101,7 +104,7 @@ fn a_person_reads_who_they_are_and_each_key() {
             "Validator",
         ],
     );
-    for pane in ["account", "agents", "invites"] {
+    for pane in ["account", "notifications", "agents", "invites"] {
         assert!(
             cx.find(&format!("settings/strip/{pane}")).is_some(),
             "{pane}"

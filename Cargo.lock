@@ -10653,6 +10653,7 @@ dependencies = [
  "identity-contract",
  "image",
  "meeting-view",
+ "notifications-contract",
  "ownership",
  "ownership-contract",
  "policy-view",

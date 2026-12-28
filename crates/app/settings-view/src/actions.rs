@@ -47,6 +47,7 @@ impl Settings {
             return cx.notify();
         }
         self.policies_reseated(cx);
+        self.rings_reseated(cx);
         self.read_account(cx);
         self.read_governed(cx);
         self.read_device_invites(cx);
@@ -78,6 +79,9 @@ impl Settings {
         }
         if section == Section::Policies {
             self.refresh_policies(cx);
+        }
+        if section == Section::Notifications {
+            self.read_rings(cx);
         }
         self.read_device_invites(cx);
     }

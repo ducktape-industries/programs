@@ -1,6 +1,6 @@
 //! Expo `app/account/index.tsx`: the Account screen. Its title row with the
-//! network under it, the strip of panes (Account; Agents, for an account;
-//! Invites), and the Account pane: who the seated key is and
+//! network under it, the strip of panes (Account; Notifications, Agents and Policies, for an
+//! account; Invites), and the Account pane: who the seated key is and
 //! its keys, what it runs, blocks and ends (`ui/trust.rs`), or what stands in for them.
 //!
 //! Reads the seat (`view.account`), the session (the network's name, this
@@ -35,6 +35,7 @@ pub(super) fn screen(
     let section = view.shown();
     let pane = match section {
         Section::Account => account_pane(view, cx, ladder, theme),
+        Section::Notifications => crate::ui::rings::pane(view, cx, ladder, theme),
         Section::Agents => agents::pane(view, cx, ladder, theme),
         Section::Policies => crate::ui::policies::pane(view, cx, ladder, theme),
         Section::Invites => column("settings/invites")
@@ -104,7 +105,7 @@ fn strip(
         let id = format!("settings/strip/{}", section.slug());
         items.placed(
             index,
-            design::tab(id, section.label(), on, ladder, theme, pick),
+            design::tab(id, section.label(), on, ladder, theme, pick).flex_none(),
             Role::Tab,
         )
     });
@@ -115,6 +116,7 @@ fn strip(
         .px(design::space::SM)
         .border_b_1()
         .border_color(theme.border)
+        .when(!ladder.narrow, |strip| strip.overflow_x_scroll())
         .children(tabs)
 }
 

@@ -16,6 +16,7 @@ mod meeting;
 mod phone;
 mod photo;
 mod policies;
+mod rings;
 mod trust;
 
 fn identity_moves(cx: &mut TestAppContext) {
@@ -140,6 +141,7 @@ fn respond(cx: &TestAppContext) {
         })
     });
     policies::owning(cx);
+    rings::kept(cx, &[]);
     meeting::names(cx, vec![meeting::server("relay.example.org:9100")]);
     cx.host().handle::<Query<Valset>>(|q| {
         Ok(match q {
@@ -331,7 +333,7 @@ fn four_states_are_honest() {
 #[test]
 fn the_menu_opens_one_pane_at_a_time() {
     let mut cx = fixture("ready", false);
-    for pane in ["account", "agents", "invites"] {
+    for pane in ["account", "notifications", "agents", "invites"] {
         assert!(cx.find(&format!("settings/nav/{pane}")).is_some(), "{pane}");
     }
     assert!(cx.find("settings/agents/12/suspend").is_none());
@@ -381,11 +383,15 @@ fn an_arrow_on_the_menu_opens_the_next_section() {
     );
     cx.simulate_focus("settings/nav");
     cx.simulate_key_down("settings/nav", "down");
+    cx.simulate_key_down("settings/nav", "down");
     cx.run_until_parked();
     assert!(cx.find("settings/agents/12/suspend").is_some());
     let agents = cx.interactivity("settings/nav/agents");
     assert_eq!(agents.aria.selected, Some(true));
     assert!(agents.aria.active_descendant);
+    cx.simulate_key_down("settings/nav", "up");
+    cx.run_until_parked();
+    assert!(cx.find("settings/notifications/answers").is_some());
     cx.simulate_key_down("settings/nav", "up");
     cx.simulate_key_down("settings/nav", "up");
     cx.run_until_parked();
@@ -421,7 +427,7 @@ fn larger_letters_stand_the_menu_over_its_pane_and_the_arrows_across_walk_it() {
     cx.simulate_focus("settings/nav");
     cx.simulate_key_down("settings/nav", "right");
     cx.run_until_parked();
-    assert!(cx.find("settings/agents/12/suspend").is_some());
+    assert!(cx.find("settings/notifications/answers").is_some());
 }
 
 #[test]

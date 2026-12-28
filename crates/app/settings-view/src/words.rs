@@ -9,6 +9,7 @@ use view::accounts::{Names, Principal};
 use view::methods::Session;
 
 use crate::queries::Key;
+use crate::rings::Step;
 use crate::state::Problem;
 
 pub(crate) struct FormWords {
@@ -441,6 +442,29 @@ pub(crate) const YOUR_AGENTS: &str = "Your agents";
 pub(crate) const STANDING: &str = "Standing";
 pub(crate) const STANDING_WHY: &str =
     "Suspend stops it acting until you resume it. Revoke stops it for good.";
+
+pub(crate) const NOTIFICATIONS: &str = "Notifications";
+pub(crate) const READING_NOTIFICATIONS: &str = "Reading what rings you";
+pub(crate) const WHAT_RINGS: &str = "What rings your phone and raises a banner on your computers. The rest waits for you in the app.";
+pub(crate) const WHAT_STAYS_QUIET: &str =
+    "A room you turned off stays quiet whatever you choose here.";
+
+pub(crate) fn rings(step: Step) -> (&'static str, &'static str) {
+    match step {
+        Step::Called => (
+            "Only what calls me",
+            "A tag, a direct message, a call to everyone in a room, or something asked of me",
+        ),
+        Step::Answers => (
+            "Answers too",
+            "Also each answer in a thread, page or task I took part in, tagged or not",
+        ),
+        Step::Everything => (
+            "Everything I listen to",
+            "Also every message in the rooms I set to All, and every @here",
+        ),
+    }
+}
 
 pub(crate) const REPORTS: &str = "Reports";
 pub(crate) const BLOCKED_ACCOUNTS: &str = "Blocked accounts";

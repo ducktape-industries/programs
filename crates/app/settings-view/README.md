@@ -1,7 +1,7 @@
 # settings-view
 
 What every view shares is in [Writing a view](../../sdk/view/README.md). Its routes are `account`,
-`agents`, `policies` and `invites`, each the section of that name (`Section::of_slug`).
+`notifications`, `agents`, `policies` and `invites`, each the section of that name (`Section::of_slug`).
 
 Invites makes two kinds, the one people need first. A device's (the host's `invite.device`, stood
 on chain by identity's `Invite`) is a link: it is shown as a QR code (`design::Qr`) for a phone's
@@ -19,6 +19,14 @@ Account also shows whom the reader blocks (identity's `Blocked`), and to an acco
 network (identity's `Operators`) how many reports nobody settled (conversations' `NewReports`)
 with the way to them. A person deletes their own account there: one `RevokeMany` names the agents
 they manage that still stand, then the person, and the dialog takes it only once their name is typed.
+
+Notifications is what rings the account beside what calls it, one of three steps: nothing more, the
+answers in threads it is in too, or every message of the rooms it listens to and every `@here` as
+well. Each step is a set of conversations' reasons (`attributed`) the notifications record alerts it
+of. The record keeps it (attribution's `AlertMeOf`, read back by `Alerts`), so it holds on every
+device, and one sent any other way is seen here. A step picked stands while its write is out, and
+gives way to what is kept where that is refused. Where an account asked for reasons that make no
+step, none is picked.
 
 My agents opens the agent picked beside the list, or under its own row where the window has no room
 for both (`has_room_beside`), so a press always shows what it opened. One just made is not in the list

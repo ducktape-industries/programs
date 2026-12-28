@@ -67,6 +67,8 @@ pub struct Settings {
     pub(crate) meeting: meeting_view::Meeting,
     #[serde(skip)]
     pub(crate) governed: crate::trust::Governed,
+    #[serde(skip)]
+    pub(crate) rings: crate::rings::Rings,
 }
 
 impl meeting_view::Meets for Settings {
@@ -165,12 +167,13 @@ impl Settings {
         let has_account = matches!(self.account.ready(), Some(Some(Seat::Account(_))));
         [
             Section::Account,
+            Section::Notifications,
             Section::Agents,
             Section::Policies,
             Section::Invites,
         ]
         .into_iter()
-        .filter(|section| has_account || !matches!(section, Section::Agents | Section::Policies))
+        .filter(|section| has_account || matches!(section, Section::Account | Section::Invites))
         .collect()
     }
 
@@ -331,12 +334,14 @@ impl Choice {
 pub(crate) enum Section {
     #[default]
     Account,
+    Notifications,
     Agents,
     Policies,
     Invites,
 }
 
 pub(crate) const PLACES: &[view::Place] = &[
+    Section::Notifications.place("icons/bell.svg"),
     Section::Agents.place("icons/bot.svg"),
     Section::Policies.place("icons/shield.svg"),
     Section::Invites.place("icons/user-plus.svg"),
@@ -353,19 +358,27 @@ impl Section {
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Account => "Account",
+            Self::Notifications => crate::words::NOTIFICATIONS,
             Self::Agents => "My agents",
             Self::Policies => "Policies",
             Self::Invites => "Invites",
         }
     }
     pub(crate) fn of_slug(slug: &str) -> Option<Self> {
-        [Self::Account, Self::Agents, Self::Policies, Self::Invites]
-            .into_iter()
-            .find(|section| section.slug() == slug)
+        [
+            Self::Account,
+            Self::Notifications,
+            Self::Agents,
+            Self::Policies,
+            Self::Invites,
+        ]
+        .into_iter()
+        .find(|section| section.slug() == slug)
     }
     pub(crate) const fn slug(self) -> &'static str {
         match self {
             Self::Account => "account",
+            Self::Notifications => "notifications",
             Self::Agents => "agents",
             Self::Policies => "policies",
             Self::Invites => "invites",
