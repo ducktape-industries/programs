@@ -3,7 +3,7 @@
 mod examples;
 pub mod told;
 
-use ::program::AccountNumber;
+use ::program::{AccountNumber, Principal};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use halo_queue::Row;
 pub use store::{PageRequest, PageResponse};
@@ -25,7 +25,7 @@ pub const HANG_UP: &str = "hang_up";
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "A person's app sends this, with a WebRTC offer and a key only an app makes, so no agent does: an agent rings a person to talk with itself with Ring, and rings people into a call with each other with huddle's Start, {\"start\":{\"call\":\"call-7f3a\",\"invited\":[18]}}. Open a voice session under an id you choose: offer is your WebRTC offer sealed to node, one Serving names, for this program; the node opens it, creates the session with the setup the program holds, naming the agent it talks with, and the program's data-channel events, and the session's row keeps its answer sealed to to (a 32-byte X25519 key of yours) or the refusal. room is the chat place the session talks in, with the agent it talks to there, who may close it too: a session never talks with a person, so any other account is refused. answers names the ring this session answers, which must ring you. You have one session at a time: opening one closes the one you had open. Speech's owners, or an account SetOpeners names; any account while they name no openers.", example = crate::examples::open)]
+    #[tool_op(ends = at_once, description = "A person's app sends this, with a WebRTC offer and a key only an app makes, so no agent does: an agent rings a person to talk with itself with Ring, and rings people into a call with each other with huddle's Start, {\"start\":{\"call\":\"call-7f3a\",\"invited\":[18]}}. Open a voice session under an id you choose: offer is your WebRTC offer sealed to node, one Serving names, for this program; the node opens it, creates the session with the setup the program holds, naming the agent it talks with, and the program's data-channel events, and the session's row keeps its answer sealed to to (a 32-byte X25519 key of yours) or the refusal. room is the chat room the call is made from: a call from a direct room, or from a huddle in one or in an encrypted room, is written at the session's own place (kind session, id the session's), and one from a huddle in any other room in that room. with is the agent it talks with, who may close it too: a session never talks with a person, so any other account is refused. answers names the ring this session answers, which must ring you. You have one session at a time: opening one closes the one you had open. Speech's owners, or an account SetOpeners names; any account while they name no openers.", example = crate::examples::open)]
     Open {
         session: String,
         room: String,
@@ -37,7 +37,7 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Mark a session closed: the app ends its call when it reads it. One closed while it is still connecting takes back what its node was asked, and one already closed or refused stays as it is. The person who opened it, or the agent it talks with (ending the call the person asked it to end).", example = crate::examples::close)]
     Close { session: String },
-    #[tool_op(ends = later, description = "Ring a person under an id you choose, with no /: their app rings with reason until they answer it (opening a session that names the ring) or decline it, for 45 seconds, after which the program's own scheduled Expire marks it run out. room is the chat place the call talks in. An agent alone, since a person's ring could not be answered, and only a person who could answer: refused while Serving names no node, or where the person may not open a session. Its end says whether they answered, declined or did not answer.", example = crate::examples::ring)]
+    #[tool_op(ends = later, description = "Ring a person under an id you choose, with no /: their app rings with reason until they answer it (opening a session that names the ring) or decline it, for 45 seconds, after which the program's own scheduled Expire marks it run out. room is the chat room the person calls back in: your direct room with them, dm-<the lower account>-<the higher>. An agent alone, since a person's ring could not be answered, and only a person who could answer: refused while Serving names no node, or where the person may not open a session. Its end says whether they answered, declined or did not answer.", example = crate::examples::ring)]
     Ring {
         ring: String,
         to: AccountNumber,
@@ -178,7 +178,7 @@ pub struct Listed {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Session(Option<Session>))]
-    #[tool_query(description = "One session: who opened it, its room, the ring it answers, when, and its standing (connecting, open with the service's session id and answer, refused with why, or closed); or null.", example = crate::examples::session)]
+    #[tool_query(description = "One session: who opened it, the room it was called from, the ring it answers, when, and its standing (connecting, open with the service's session id and answer, refused with why, or closed); or null.", example = crate::examples::session)]
     Session { id: String },
     #[ask(Reply::Ring(Option<Ring>))]
     #[tool_query(description = "One ring: who rang whom, its room and reason, when, and its answer; or null.", example = crate::examples::ring_of)]
@@ -205,13 +205,13 @@ pub enum Query {
     #[tool_query(description = "The session asks handed to a node and not answered yet, a page at a time.", example = crate::examples::pending)]
     Pending { node: Vec<u8>, page: PageRequest },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[tool_query(description = "The plain-text label of each speech link path a reader shows, a page at a time: a ring's link (<room>/<ring>) reads as its reason.", example = crate::examples::link_previews)]
+    #[tool_query(description = "The plain-text label of each speech link path a reader shows, a page at a time: a ring's link (<room>/<ring>) reads as its reason, and a session's (<room>/<session>) as who talked with whom.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
-    #[tool_query(description = "For conversations: always null, since nothing of speech's is a place people post at.", example = crate::examples::discussable)]
+    #[tool_query(description = "For conversations: the access of a session's own place (kind session, id the session's), where a call made from a direct room, or from a huddle in an encrypted one, is written: read by the person and the agent it is between, and posted in by them alone, after it ended too; null for anything else.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[tool_query(description = "For conversations: a ring that rings (kind ring, id the ring's) as a notice names it, its reason, and its link path, [<room>, <ring>]; null once it was answered, declined or ran out.", example = crate::examples::label)]
+    #[tool_query(description = "For conversations: a ring that rings (kind ring, id the ring's) as a notice names it, its reason, and its link path, [<room>, <ring>], null once it was answered, declined or ran out; or a session (kind session, id the session's), as who talks with whom, and its link path, [<room>, <session>].", example = crate::examples::label)]
     Label { kind: String, id: String },
     #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a ring: who calls and why, and the link that answers it); null where it words none.", example = crate::examples::words)]
@@ -224,6 +224,16 @@ pub enum Query {
     #[ask(Reply::Manages(bool))]
     #[tool_query(description = "Whether an account manages speech: the account named as it started or, where none was, a member of the network's owners (ownership's Owners).", example = crate::examples::manages)]
     Manages { account: AccountNumber },
+    #[ask(Reply::MayPost(bool))]
+    #[tool_query(description = "For conversations: whether a sender may post at a session's own place: the person who opened it or the agent it talks with.", example = crate::examples::may_post)]
+    MayPost {
+        kind: String,
+        id: String,
+        sender: Principal,
+    },
+    #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
+    #[tool_query(description = "For conversations: who hears a session's own place by default, the agent it talks with at level all, so what the person writes there gives the agent the turn without a tag; null where there is no such session.", example = crate::examples::hearing)]
+    Hearing { kind: String, id: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -242,6 +252,8 @@ pub enum Reply {
     Words(Option<Box<notifications_contract::Words>>),
     Spent(Spent),
     Manages(bool),
+    MayPost(bool),
+    Hearing(Option<conversations_contract::Hearing>),
 }
 
 #[test]

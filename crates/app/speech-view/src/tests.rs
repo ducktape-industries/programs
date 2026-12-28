@@ -12,8 +12,8 @@ use view::methods::{
     AudioDevice, AudioDevices, AudioKind, ChainHeads, ChainTx, ClipboardWrite, FrameAsking,
     FrameTell, Framing, FramingGiven, Head, HostLog, HostRandom, LivePublishTrack, LiveSendObject,
     Located, MicrophoneDevices, NamedChanges, OpAllow, OpFarewell, Outcome, Publishing, Receipt,
-    Session, Submitted, Tx, VoiceAcceptAnswer, VoiceConnect, VoiceFarewellEvent, VoiceItem,
-    VoiceJoinRoom, VoiceOutputRoute, VoiceSealOffer, VoiceSealed, VoiceSendEvent,
+    Session, Submitted, TellShown, Tx, VoiceAcceptAnswer, VoiceConnect, VoiceFarewellEvent,
+    VoiceItem, VoiceJoinRoom, VoiceOutputRoute, VoiceSealOffer, VoiceSealed, VoiceSendEvent,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -21,6 +21,7 @@ use view::testing::TestAppContext;
 use super::*;
 use crate::call::{CHANNEL, HUDDLE, Stage};
 
+mod apart;
 mod heard;
 mod screens;
 mod spoken;
@@ -32,6 +33,17 @@ const NODE: [u8; 32] = [7; 32];
 const SEALED_OFFER: &[u8] = b"age-encryption.org/v1\noffer";
 const SEALED_ANSWER: &[u8] = b"age-encryption.org/v1\nanswer";
 
+fn the_calls_place() -> conversations::Resource {
+    speech::told::place("18.abcd")
+}
+
+fn in_the_calls_thread() -> harness::Place {
+    harness::Place::Resource {
+        resource: the_calls_place(),
+        root: Some(5),
+    }
+}
+
 fn applied() -> Submitted {
     Submitted::Applied {
         frame: [0; 32],
@@ -42,7 +54,7 @@ fn applied() -> Submitted {
 
 fn row(seq: u64, author: u64, paragraphs: &[&str]) -> MsgRow {
     MsgRow {
-        root_key: chat::room(ROOM).key(),
+        root_key: the_calls_place().key(),
         seq,
         message_id: format!("m{seq}"),
         text: paragraphs.join(" "),
@@ -130,6 +142,7 @@ fn chat_reply(query: conversations::Query) -> conversations::Reply {
                 },
             }
         }
+        conversations::Query::Group { .. } => conversations::Reply::Group(None),
         other => panic!("unexpected conversations query: {other:?}"),
     }
 }
@@ -158,10 +171,7 @@ fn answering(draft: &str) -> harness::Reply {
     let activity = harness::Activity {
         agent: AGENT,
         conversation: 1,
-        place: harness::Place::Thread {
-            channel: ROOM.into(),
-            root: 5,
-        },
+        place: in_the_calls_thread(),
         state: harness::ActivityState::Answering,
         text: draft.into(),
         tools: harness::PageResponse {
@@ -330,6 +340,7 @@ fn rigged_view() -> (TestAppContext, Entity<Voice>) {
     cx.host().handle::<VoiceSendEvent>(|_| Ok(()));
     cx.host().handle::<VoiceFarewellEvent>(|_| Ok(()));
     cx.host().handle::<OpAllow>(|_| Ok(()));
+    cx.host().handle::<TellShown>(|_| Ok(()));
     cx.host().handle::<MicrophoneDevices>(|_| {
         Ok(speakers(vec![output("built-in", AudioKind::Speaker)]))
     });
@@ -382,10 +393,7 @@ fn working(tool: Option<&str>) -> harness::Reply {
             activity: harness::Activity {
                 agent: AGENT,
                 conversation: 1,
-                place: harness::Place::Thread {
-                    channel: ROOM.into(),
-                    root: 5,
-                },
+                place: in_the_calls_thread(),
                 state: harness::ActivityState::Tools,
                 text: String::new(),
                 tools: harness::PageResponse {
@@ -553,7 +561,7 @@ fn a_call_relays_its_offer_posts_the_ask_to_the_agent_and_speaks_its_first_parag
     call.send(VoiceItem::Event(delegated("c1", "Did the release ship?")));
     cx.run_until_parked();
     let texts = posts(&cx);
-    let root = talk::addressed(AGENT, &talk::root_post("18.abcd"));
+    let root = talk::addressed(AGENT, &talk::root_post("18.abcd", ME, AGENT));
     assert_eq!(texts[0], (root, None));
     assert!(texts[0].0.contains("Answer each ask in this thread"));
     assert_eq!(
@@ -1360,7 +1368,7 @@ fn talk_asks_once_for_the_calls_chat_posts_and_a_no_ends_it_before_any_call_open
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<OpAllow>(),
-        vec![chat::PROGRAM.to_owned()]
+        vec![conversations::PROGRAM.to_owned()]
     );
     assert!(cx.host().requests::<VoiceConnect>().is_empty());
     assert!(shows(&cx, "the person did not confirm"), "{:?}", cx.texts());
@@ -1715,6 +1723,7 @@ fn drawn_in_a_huddle_the_agents_are_said_to_be_read_before_it_is_known_who_reads
     cx.host().never::<Asked<programs::Programs>>();
     cx.host().never::<Asked<identity::Identity>>();
     cx.host().never::<Asked<chat::Chat>>();
+    cx.host().never::<Asked<conversations::Conversations>>();
     cx.host().never::<Asked<harness::Harness>>();
     cx.open::<Voice>();
     drawn_in_the_call(&mut cx);
@@ -2003,7 +2012,7 @@ fn a_route_opened_mid_call_takes_none_of_the_calls_posts_replies_or_its_end() {
         let conversations::Op::PostText { at, text, .. } = op else {
             panic!("a call posts text alone: {op:?}");
         };
-        assert_eq!(at.resource, chat::room(ROOM));
+        assert_eq!(at.resource, the_calls_place());
         assert!(text.starts_with("<@17> "), "{text}");
     }
     assert!(cx.has_text("Voice · with tech"), "{:?}", cx.texts());

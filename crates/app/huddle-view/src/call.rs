@@ -590,6 +590,9 @@ impl Huddle {
             kind: room.kind.clone(),
             id: room.id.clone(),
         });
+        let group = conversations_contract::ask::Group {
+            resource: room.clone(),
+        };
         let at = match place.thread {
             Some(root) => conversations_contract::Address::at(
                 room,
@@ -608,10 +611,12 @@ impl Huddle {
         };
         let host = cx.host();
         cx.spawn(async move |view, cx| {
-            let takes_no_link = match sealed_only {
+            let is_sealed = matches!(host.query(group).await, Ok(Some(_)));
+            let is_sealed_only = match sealed_only {
                 Some(asked) => host.query(asked).await.unwrap_or(false),
                 None => false,
             };
+            let takes_no_link = is_sealed || is_sealed_only;
             if takes_no_link {
                 return;
             }

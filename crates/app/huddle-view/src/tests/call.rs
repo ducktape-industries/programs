@@ -38,6 +38,8 @@ const ADAS: &str = "call-ada";
 
 const WINDOW: &str = "window-18181818181818181818181818181818";
 
+const SEALED_ROOM: &str = "vault";
+
 const KNOCK_SECS: u64 = huddle::KNOCK_MS / 1000;
 
 /// The chain as the view reads it, the ops it sent, and the feeds the test
@@ -140,6 +142,16 @@ fn start_post(message_id: &str) -> Option<conversations::MsgRow> {
     })
 }
 
+fn sealed_group() -> conversations::Group {
+    conversations::Group {
+        group_id: vec![1],
+        epoch: 0,
+        leaves: Vec::new(),
+        behind: false,
+        seated: Vec::new(),
+    }
+}
+
 fn room(id: &str) -> chat::ChannelInfo {
     let post_policy = match chat::dm_peers(id) {
         Some(_) => chat::PostPolicy::MembersOnly,
@@ -226,6 +238,10 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
         .handle::<Ask<conversations::Conversations>>(|query| match query {
             conversations::Query::MessageById { message_id } => {
                 Ok(conversations::Reply::Message(start_post(&message_id)))
+            }
+            conversations::Query::Group { resource } => {
+                let stands = resource.id == SEALED_ROOM;
+                Ok(conversations::Reply::Group(stands.then(sealed_group)))
             }
             query => panic!("unexpected chat query: {query:?}"),
         });
@@ -2737,6 +2753,18 @@ fn a_place_with_no_call_starts_one_there_and_posts_its_link() {
         ),
         "{posted:?}"
     );
+}
+
+#[test]
+fn a_call_started_in_a_sealed_room_posts_no_link_there_in_the_clear() {
+    let mut line = line(false);
+    line.route.send(format!("place/{SEALED_ROOM}"));
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    assert!(!line.sent.borrow().is_empty(), "the call starts");
+    let posted = line.posted.borrow();
+    assert!(posted.is_empty(), "{posted:?}");
 }
 
 #[test]

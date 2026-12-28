@@ -1,5 +1,7 @@
 //! A working value of each speech op and query, as `#[tool_op]` and `#[tool_query]` name them: what
 //! an agent edits rather than build one from the schema.
+use ::program::Principal;
+
 use crate::{Asked, Endpoint, Op, Query, SEALED};
 
 const SESSION: &str = "talk-1";
@@ -202,8 +204,23 @@ pub(crate) fn lost() -> Op {
 
 pub(crate) fn discussable() -> Query {
     Query::Discussable {
-        kind: crate::told::RING.into(),
-        id: "callback-1".into(),
+        kind: crate::told::SESSION.into(),
+        id: SESSION.into(),
+    }
+}
+
+pub(crate) fn may_post() -> Query {
+    Query::MayPost {
+        kind: crate::told::SESSION.into(),
+        id: SESSION.into(),
+        sender: Principal::Account(PERSON),
+    }
+}
+
+pub(crate) fn hearing() -> Query {
+    Query::Hearing {
+        kind: crate::told::SESSION.into(),
+        id: SESSION.into(),
     }
 }
 

@@ -69,8 +69,8 @@ fn writes(cx: &mut TestAppContext, events: Vec<Event>) {
 }
 
 fn begins(index: u64, call: &str, text: &str) -> Vec<Event> {
-    let room = chat::room(ROOM);
-    let (program, kind, id) = (room.program, room.kind, room.id);
+    let place = the_calls_place();
+    let (program, kind, id) = (place.program, place.kind, place.id);
     let at = format!(r#"{{"program":"{program}","kind":"{kind}","id":"{id}"}}"#);
     let input = format!(r#"{{"at":{{"resource":{at}}},"reply_to":5,"text":"{text}"#);
     let block = Written::ToolUse {

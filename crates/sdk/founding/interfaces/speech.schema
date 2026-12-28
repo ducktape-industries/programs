@@ -374,6 +374,25 @@
       }
     ],
     [
+      "Hearing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Option<u64>"
+              ],
+              [
+                "level",
+                "Level"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "HeldCall",
       {
         "struct": {
@@ -408,6 +427,55 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Level",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "All",
+              "Level__All"
+            ],
+            [
+              1,
+              "Mentions",
+              "Level__Mentions"
+            ],
+            [
+              2,
+              "Off",
+              "Level__Off"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Level__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Level__Mentions",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Level__Off",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1593,6 +1661,26 @@
       }
     ],
     [
+      "Option<Hearing>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Hearing"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Label>",
       {
         "enum": {
@@ -1953,6 +2041,46 @@
       }
     ],
     [
+      "Principal",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Principal__Account"
+            ],
+            [
+              1,
+              "Root",
+              "Principal__Root"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Principal__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Principal__Root",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -2027,6 +2155,16 @@
               13,
               "Manages",
               "Query__Manages"
+            ],
+            [
+              14,
+              "MayPost",
+              "Query__MayPost"
+            ],
+            [
+              15,
+              "Hearing",
+              "Query__Hearing"
             ]
           ]
         }
@@ -2034,6 +2172,25 @@
     ],
     [
       "Query__Discussable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Hearing",
       {
         "struct": {
           "fields": {
@@ -2091,6 +2248,29 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MayPost",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "sender",
+                "Principal"
               ]
             ]
           }
@@ -2373,6 +2553,16 @@
               13,
               "Manages",
               "Reply__Manages"
+            ],
+            [
+              14,
+              "MayPost",
+              "Reply__MayPost"
+            ],
+            [
+              15,
+              "Hearing",
+              "Reply__Hearing"
             ]
           ]
         }
@@ -2385,6 +2575,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Access>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Hearing",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Hearing>"
             ]
           }
         }
@@ -2416,6 +2618,18 @@
     ],
     [
       "Reply__Manages",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MayPost",
       {
         "struct": {
           "fields": {

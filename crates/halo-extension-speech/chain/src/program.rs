@@ -80,10 +80,16 @@ impl Program for Speech {
             }
             Query::LinkPreviews(ask) => {
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
-                    rules::ring_label(ctx, path)
+                    rules::link_label(ctx, path)
                 })?)
             }
-            Query::Discussable { .. } => Reply::Discussable(None),
+            Query::Discussable { kind, id } => {
+                Reply::Discussable(crate::told::discussable(ctx, &kind, &id)?)
+            }
+            Query::MayPost { kind, id, sender } => {
+                Reply::MayPost(crate::told::may_post(ctx, &kind, &id, &sender)?)
+            }
+            Query::Hearing { kind, id } => Reply::Hearing(crate::told::hearing(ctx, &kind, &id)?),
             Query::Label { kind, id } => Reply::Label(crate::told::label(ctx, &kind, &id)?),
             Query::Words { change } => {
                 Reply::Words(crate::told::words(ctx, &change.0)?.map(Box::new))

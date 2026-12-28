@@ -81,6 +81,14 @@ pub struct Callable {
     pub name: String,
 }
 
+/// What a huddle's room says of a call with the agent picked, and of any call.
+#[derive(Clone, Debug, PartialEq)]
+struct HuddlesRoom {
+    with: Option<u64>,
+    barred: Option<String>,
+    is_encrypted: bool,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Budget {
@@ -103,9 +111,8 @@ pub struct Voice {
     pub huddle: Option<Lent>,
     pub with: Option<u64>,
     pub answers: Option<String>,
-    /// Why the agent picked can't answer in the huddle's room, if it can't.
     #[serde(skip)]
-    barred: Reread<Option<String>>,
+    huddles_room: Reread<HuddlesRoom>,
     #[serde(skip)]
     rooms: Option<Paged<Callable, Voice>>,
     #[serde(skip)]
@@ -181,7 +188,7 @@ impl View for Voice {
         })
         .detach();
         self.follow_spent(cx);
-        self.read_bar(cx);
+        self.read_the_huddles_room(cx);
         if let Some(call) = self.talking.clone() {
             cx.subscribe(&call, Self::told).detach();
             let names = self.accounts.names().clone();
@@ -281,6 +288,26 @@ async fn barred(host: Host, channel: String, agent: u64) -> Result<Option<String
     Ok((!admitted).then(|| say!(only_this_rooms_members_post).to_owned()))
 }
 
+async fn huddles_room(
+    host: Host,
+    channel: String,
+    with: Option<u64>,
+) -> Result<HuddlesRoom, Error> {
+    let group = conversations_contract::ask::Group {
+        resource: chat_contract::room(&channel),
+    };
+    let is_encrypted = host.query(group).await?.is_some();
+    let barred = match with {
+        Some(agent) => barred(host, channel, agent).await?,
+        None => None,
+    };
+    Ok(HuddlesRoom {
+        with,
+        barred,
+        is_encrypted,
+    })
+}
+
 fn called(names: &Names, account: u64) -> String {
     let face = names.face(&view::accounts::Principal::Account(account));
     face.map_or_else(|| say!(account_account, account), |face| face.name.clone())
@@ -313,13 +340,15 @@ impl Voice {
 
     fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
         if let Some(huddle) = Lent::read(route) {
-            if self.huddle.as_ref() != Some(&huddle) {
-                self.with = None;
-                self.barred = Reread::default();
-            }
+            let is_another = self.huddle.as_ref() != Some(&huddle);
             self.room = Some(huddle.channel.clone());
             self.huddle = Some(huddle);
             self.answers = None;
+            if is_another {
+                self.with = None;
+                self.huddles_room = Reread::default();
+                self.read_the_huddles_room(cx);
+            }
             self.list_rooms(cx);
             cx.notify();
             return;
@@ -328,7 +357,7 @@ impl Voice {
         if room.is_some() {
             self.huddle = None;
             self.with = None;
-            self.barred = Reread::default();
+            self.huddles_room = Reread::default();
             self.room = room;
             self.answers = ring;
             self.list_rooms(cx);
@@ -460,10 +489,10 @@ impl Voice {
     pub(crate) fn choose(&mut self, room: String, cx: &mut Context<Self>) {
         if self.huddle.is_some() {
             self.with = self.account.and_then(|me| other_of(&room, me));
-            self.barred = Reread::default();
+            self.huddles_room = self.huddles_room.set_aside();
             self.calls_the_picked = self.in_a_call();
             self.list_rooms(cx);
-            self.read_bar(cx);
+            self.read_the_huddles_room(cx);
             cx.notify();
             return;
         }
@@ -473,39 +502,51 @@ impl Voice {
         cx.notify();
     }
 
-    fn read_bar(&mut self, cx: &mut Context<Self>) {
-        let (Some(huddle), Some(agent)) = (self.huddle.clone(), self.with) else {
+    fn read_the_huddles_room(&mut self, cx: &mut Context<Self>) {
+        let Some(huddle) = self.huddle.clone() else {
             return;
         };
+        let with = self.with;
         cx.reread_then(
             self,
-            |view| &mut view.barred,
-            move |_, reading| barred(reading.host(), huddle.channel, agent),
-            Self::read_bar,
-            Self::bar_landed,
+            |view| &mut view.huddles_room,
+            move |_, reading| huddles_room(reading.host(), huddle.channel, with),
+            Self::read_the_huddles_room,
+            Self::huddles_room_landed,
         );
     }
 
-    fn bar_landed(&mut self, cx: &mut Context<Self>) {
-        if let Some(refusal) = self.barred.failed().or(self.barred.refused()) {
+    fn huddles_room_landed(&mut self, cx: &mut Context<Self>) {
+        if let Some(refusal) = self.huddles_room.failed().or(self.huddles_room.refused()) {
             cx.log_refused("who may post in the huddle's room", refusal);
         }
         self.call_the_picked(cx);
     }
 
+    fn read_for_the_picked(&self) -> Option<&HuddlesRoom> {
+        let read = self.huddles_room.ready();
+        read.filter(|room| room.with == self.with)
+    }
+
+    fn is_written_apart(&self) -> bool {
+        let is_direct = (self.room.as_deref()).is_some_and(chat_contract::is_direct);
+        let is_encrypted = (self.huddles_room.ready()).is_some_and(|room| room.is_encrypted);
+        is_direct || is_encrypted
+    }
+
     fn call_the_picked(&mut self, cx: &mut Context<Self>) {
         let picked_to_call = std::mem::take(&mut self.calls_the_picked);
-        let let_in = matches!(self.barred.ready(), Some(None));
+        let let_in = (self.read_for_the_picked()).is_some_and(|room| room.barred.is_none());
         if picked_to_call && let_in {
             self.start(cx);
         }
     }
 
     pub fn barred_words(&self) -> Option<String> {
-        let unread = self.barred.failed().or(self.barred.refused());
-        match (self.barred.ready(), unread) {
-            (Some(why), _) => {
-                let why = why.as_ref()?;
+        let unread = self.huddles_room.failed().or(self.huddles_room.refused());
+        match (self.read_for_the_picked(), unread) {
+            (Some(room), _) => {
+                let why = room.barred.as_ref()?;
                 Some(say!(
                     agent_name_cant_answer_here_why,
                     agent_name = self.agent_name(),
@@ -534,6 +575,11 @@ impl Voice {
         let (false, (Some(me), Some(agent), Some(room))) = (ongoing, picked) else {
             return;
         };
+        let is_room_unread = self.huddle.is_some() && self.read_for_the_picked().is_none();
+        if is_room_unread {
+            self.calls_the_picked = true;
+            return;
+        }
         let with = With {
             me,
             agent,
@@ -541,6 +587,7 @@ impl Voice {
             huddle: self.huddle.clone(),
             ring: self.answers.clone(),
             framed: self.in_a_call(),
+            is_written_apart: self.is_written_apart(),
         };
         self.calls += 1;
         let (number, language) = (self.calls, self.language);
@@ -593,11 +640,22 @@ impl Voice {
     }
 
     pub(crate) fn thread_link(&self) -> Option<String> {
-        let (room, root) = {
-            let call = self.shown()?;
-            (call.with.room.clone(), call.root?.to_string())
+        let thread = self.shown()?.thread()?;
+        if let Some(room) = chat_contract::room_of(&thread.resource.key()) {
+            let root = thread.thread()?.to_string();
+            return ducklink::mint(&self.chain, chat_contract::PROGRAM, &[&room, &root]);
+        }
+        let path = conversations_contract::link::path(&thread, None);
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        ducklink::mint(&self.chain, conversations_contract::PROGRAM, &path)
+    }
+
+    pub(crate) fn who_can_read_a_call(&self, call: Option<&Call>) -> Option<&'static str> {
+        let is_written_apart = match call.filter(|call| call.ongoing()) {
+            Some(call) => call.with.is_written_apart,
+            None => self.is_written_apart(),
         };
-        ducklink::mint(&self.chain, chat_contract::PROGRAM, &[&room, &root])
+        is_written_apart.then(|| say!(asks_and_answers_arent_encrypted))
     }
 
     pub(crate) fn open_thread(&mut self, cx: &mut Context<Self>) {

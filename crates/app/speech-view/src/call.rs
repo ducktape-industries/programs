@@ -1,10 +1,11 @@
-//! One call, made at Talk and let go whole at the next: whom it is with, how far it is, what was said
-//! on it and what it still owes its thread. It reads nothing of what the screen has picked since.
+//! One call, made at Talk and let go whole at the next: whom it is with, how far it is, where it is
+//! written, what was said on it and what it still owes its thread. It reads nothing of what the
+//! screen has picked since.
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use chat_contract::{PageRequest, Principal};
-use conversations_contract::MsgRow;
+use conversations_contract::{Address, MsgRow};
 use harness_contract::post_input::message_id;
 use huddle_contract::Lent;
 use huddle_contract::words::Fragment;
@@ -15,10 +16,10 @@ use view::accounts::Names;
 use view::live::{DEFAULT_PRIORITY, Track};
 use view::methods::{
     AudioDevice, AudioKind, FrameAsking, FrameTell, HostRandom, Interface, LiveMode, LivePublish,
-    LiveTrack, MicrophoneDevices, OpAllow, Publishing, VoiceAccept, VoiceAcceptAnswer,
-    VoiceConnect, VoiceFarewell, VoiceFarewellEvent, VoiceItem, VoiceJoin, VoiceJoinRoom,
-    VoiceMute, VoiceMuting, VoiceOpen, VoiceOutput, VoiceOutputRoute, VoiceSeal, VoiceSealOffer,
-    VoiceSealed, VoiceSend, VoiceSendEvent,
+    LiveTrack, MicrophoneDevices, OpAllow, Publishing, ReadPlace, TellShown, VoiceAccept,
+    VoiceAcceptAnswer, VoiceConnect, VoiceFarewell, VoiceFarewellEvent, VoiceItem, VoiceJoin,
+    VoiceJoinRoom, VoiceMute, VoiceMuting, VoiceOpen, VoiceOutput, VoiceOutputRoute, VoiceSeal,
+    VoiceSealOffer, VoiceSealed, VoiceSend, VoiceSendEvent,
 };
 use view::prelude::*;
 use working_view::Hears;
@@ -52,6 +53,17 @@ pub struct With {
     pub ring: Option<String>,
     /// Drawn inside the huddle, which is told why the call ended.
     pub framed: bool,
+    pub is_written_apart: bool,
+}
+
+impl With {
+    fn header_goes_at(&self, session: &str) -> Address {
+        if self.is_written_apart {
+            return Address::of(speech_contract::told::place(session));
+        }
+        let thread = self.huddle.as_ref().and_then(|huddle| huddle.thread);
+        Address::in_thread(chat_contract::room(&self.room), thread)
+    }
 }
 
 /// A phone's loudspeaker and earpiece by their `microphone.devices` ids, and which the host plays on.
@@ -145,6 +157,7 @@ pub struct Call {
     pub unfolded: BTreeSet<usize>,
     answered: bool,
     seen: u64,
+    a_reply_went_unshown: bool,
     unposted: Vec<talk::Delegation>,
     unposted_end: Option<String>,
     #[serde(skip)]
@@ -218,7 +231,8 @@ impl Call {
             ..Call::default()
         };
         call.attach(names, cx);
-        let allowing = cx.host().ask::<OpAllow>(chat_contract::PROGRAM.to_owned());
+        let posts_to = conversations_contract::PROGRAM.to_owned();
+        let allowing = cx.host().ask::<OpAllow>(posts_to);
         let reaching = cx.land(allowing, |call, allowed, cx| match allowed {
             Ok(()) => call.connect(cx),
             Err(refusal) => {
@@ -681,12 +695,12 @@ impl Call {
             return;
         };
         let message_id = format!("voice-{session}");
-        let room = chat_contract::room(&self.with.room);
-        let thread = self.with.huddle.as_ref().and_then(|huddle| huddle.thread);
+        let at = self.with.header_goes_at(&session);
+        let thread = at.thread();
         let post = conversations_contract::Op::PostText {
-            at: conversations_contract::Address::in_thread(room, thread),
+            at,
             message_id: message_id.clone(),
-            text: self.to_agent(&talk::root_post(&session)),
+            text: self.to_agent(&talk::root_post(&session, self.with.me, self.with.agent)),
         };
         let host = cx.host();
         let posting = async move {
@@ -735,6 +749,11 @@ impl Call {
         cx.notify();
     }
 
+    pub(crate) fn thread(&self) -> Option<Address> {
+        let place = self.with.header_goes_at(self.session.as_ref()?);
+        Some(Address::in_thread(place.resource, Some(self.root?)))
+    }
+
     fn post_delegations(&mut self, cx: &mut Context<Self>) {
         let Some(session) = self.session.clone().filter(|_| self.root.is_some()) else {
             return;
@@ -751,12 +770,11 @@ impl Call {
     }
 
     fn post(&mut self, suffix: &str, text: String, failing: &'static str, cx: &mut Context<Self>) {
-        let (Some(root), Some(session)) = (self.root, self.session.as_ref()) else {
+        let (Some(thread), Some(session)) = (self.thread(), self.session.as_ref()) else {
             return;
         };
-        let room = chat_contract::room(&self.with.room);
         let post = conversations_contract::Op::PostText {
-            at: conversations_contract::Address::in_thread(room, Some(root)),
+            at: thread,
             message_id: format!("voice-{session}-{suffix}"),
             text,
         };
@@ -774,9 +792,10 @@ impl Call {
     }
 
     pub fn work_ask(&self) -> Option<harness_contract::ask::PostedWork> {
+        let place = Address::of(self.thread()?.resource);
         Some(harness_contract::ask::PostedWork {
-            channel: self.with.room.clone(),
-            thread: Some(self.root?),
+            channel: harness_contract::Place::of(place, None).room(),
+            thread: self.root,
             page: harness_contract::PageRequest::first(WORK_PAGE),
         })
     }
@@ -903,13 +922,13 @@ impl Call {
     }
 
     fn follow_replies(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = self.root else {
+        let (Some(root), Some(thread)) = (self.root, self.thread()) else {
             return;
         };
-        let (room, me) = (self.with.room.clone(), self.with.me);
+        let me = self.with.me;
         let replies = cx.keep(
             move |call: &mut Self, reading: &Reading| {
-                let (host, resource) = (reading.host(), chat_contract::room(&room));
+                let (host, resource) = (reading.host(), thread.resource.clone());
                 let from = call.seen + 1;
                 async move {
                     let (mut replies, mut after) = (Vec::new(), None);
@@ -961,13 +980,29 @@ impl Call {
                 self.talk.over(&row.message_id);
                 continue;
             }
+            self.a_reply_went_unshown |= self.talk.open.is_empty();
             let (first, rest) = paragraphs(&row);
             for event in self.talk.replied(&row.message_id, &first, &rest) {
                 self.send(event, cx);
             }
+            self.tell_replies_shown_through(row.seq, cx);
         }
         self.speak_draft(cx);
         cx.notify();
+    }
+
+    fn tell_replies_shown_through(&self, reply: u64, cx: &mut Context<Self>) {
+        let shows_all = self.with.is_written_apart && !self.a_reply_went_unshown;
+        let (true, Some(root), Some(thread)) = (shows_all, self.root, self.thread()) else {
+            return;
+        };
+        let conversation = Address::of(thread.resource);
+        cx.host().notify::<TellShown>(ReadPlace {
+            conversation: conversations_contract::link::path(&conversation, None).join("/"),
+            read_to: root,
+            threads: vec![(root, reply)],
+            since: 0,
+        });
     }
 
     pub(crate) fn speak(&mut self, language: Language, cx: &mut Context<Self>) {

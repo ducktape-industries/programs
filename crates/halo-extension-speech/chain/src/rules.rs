@@ -657,12 +657,17 @@ pub(crate) fn ringing(
     })
 }
 
-pub(crate) fn ring_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
     let [room, id] = path else {
         return Ok(None);
     };
-    Ok(RINGS
-        .get(ctx, id)?
-        .filter(|ring| &ring.room == room)
-        .map(|ring| ring.reason))
+    let ring = RINGS.get(ctx, id)?.filter(|ring| &ring.room == room);
+    if let Some(ring) = ring {
+        return Ok(Some(ring.reason));
+    }
+    let session = SESSIONS.get(ctx, id)?.filter(|row| &row.room == room);
+    match session {
+        Some(session) => crate::told::talked(ctx, &session).map(Some),
+        None => Ok(None),
+    }
 }

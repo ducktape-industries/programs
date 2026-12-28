@@ -17,6 +17,7 @@
     "ask_may_not_have_reached": "an ask may not have reached the agent",
     "asked": "Asked",
     "asked_agent_at_ms_ask": "Asked {agent}, {at_ms}: {ask}",
+    "asks_and_answers_arent_encrypted": "What the agent is asked in a call, and what it answers, isn't encrypted. Anyone who reads this network can read it.",
     "auto": "Auto",
     "bill": "the bill",
     "billing": "Billing",

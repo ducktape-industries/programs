@@ -25,7 +25,15 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   isn't an agent. A refused read says so, with Try again, rather than an empty
   list, and where nobody reads (no account here, or this device's key not open) the
   screen says that instead (`view::nobody`).
-- **Talk** (a press) first asks `op.allow` for chat: the person's one yes, for
+- **Its own place:** a call made from a direct room, or from a huddle in one, is written at its
+  session's own conversation (speech's resource `session/<session>`, `speech_contract::told::place`)
+  and never in the room, encrypted or not. So is one from a huddle in any other room that is
+  encrypted, where conversations' `Group` answers one: the keys to a room are chat's own view's
+  alone, and conversations takes nothing in an encrypted one in the clear. It is settled as the call
+  is made (`With::is_written_apart`). What is asked there and answered
+  anyone who reads the network can read, so the screen says that above its controls (in a huddle,
+  under whom it calls) before a call and while it goes on. "Open in thread" opens that place.
+- **Talk** (a press) first asks `op.allow` for conversations: the person's one yes, for
   as long as the view is open, to the call's posts, which come from the call's
   events and never from a press. A no ends the call before it opens. Then it
   opens `voice.open` on the app's voice I/O with the data
@@ -39,9 +47,10 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   opened before sealing ends the call. An `Open` in
   doubt is waited out until the block that carried it says how it ended, and one no
   block took ends the call: it never reached the network.
-- **Connected:** the view posts a call header in the room, which tells the
+- **Connected:** the view posts a call header at the call's place, which tells the
   agent once how to answer (in the thread, first paragraph spoken; speech
-  `Close` and `Ring` for a call-back), and each ask goes into that header's
+  `Close` and `Ring` for a call-back, with whom to ring and the direct room, which the agent
+  reads nowhere else), and each ask goes into that header's
   thread. The header, each ask and the ending tag the agent (`<@N>`), which is
   how a post hands an agent the turn wherever it stands: without the tag a
   huddle's thread gives it to whichever agent answered there last, or to none.
@@ -56,7 +65,9 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
 - **Reply:** the agent's next reply in the thread answers every ask still
   open. Its first paragraph is spoken word for word
   (`session.instructions.append` on no delegation; `commentary.append` would
-  paraphrase), and the rest stays in chat. The voice speaks it as the agent
+  paraphrase), and the rest stays in the thread. At the call's own place the host is told the
+  person has each reply the call showed (`host.shown`), so none is left unread behind it; one that
+  came with nothing asked is not shown, and stays unread with all after it. The voice speaks it as the agent
   writes it: harness `PostedWork` for the thread is watched, and the words of the
   conversation it names are heard as they form (`working_view::Heard`),
   or come with `PostedWork` where the host hears none. Each sentence of the first
@@ -165,7 +176,10 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   lost, so everyone seated reads it from the start.
 - **Thread:** the call header is a reply in the huddle's thread (the thread
   the huddle is in, or its start post's), and the asks follow it there; with
-  no thread named it is a new post in the channel, as in a direct room.
+  no thread named it is a new post in the channel. A huddle held in a direct room, or in an
+  encrypted one, asks at the call's own place. Who may be called into a huddle is its room's to
+  say either way (chat's `admits`): no agent is a member of an encrypted room, so only one that
+  owns it is let in.
 
 ## Rings
 

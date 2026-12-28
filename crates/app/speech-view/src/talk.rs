@@ -508,10 +508,12 @@ fn thinking(content: &str) -> String {
         .to_string()
 }
 
-pub fn root_post(session: &str) -> String {
+pub fn root_post(session: &str, me: u64, agent: u64) -> String {
     as_is!(
-        "🎙️ Voice call `{session}`\n\nAnswer each ask in this thread: your first paragraph is spoken in the call, so keep it short; the rest stays here. If they ask you to go and do something and call them back, answer, then close the call (speech `Close {{ session: \"{session}\" }}`) and ring them back (speech `Ring`) once it is done.",
-        session = session
+        "🎙️ Voice call `{session}`\n\nAnswer each ask in this thread: your first paragraph is spoken in the call, so keep it short; the rest stays here. If they ask you to go and do something and call them back, answer, then close the call (speech `Close {{ session: \"{session}\" }}`) and ring them back (speech `Ring` with to {me} and room \"{room}\") once it is done.",
+        session = session,
+        me = me,
+        room = chat_contract::dm_channel_id(me, agent)
     )
 }
 
@@ -890,12 +892,16 @@ mod tests {
             text,
             "**Voice ask** (call `18.ab12`): Check the release.\n\n**What they want, as the voice reads it:** They want to demo it.\n\n**The voice's view:** Look at the nightly tag."
         );
-        let root = root_post("18.ab12");
+        let root = root_post("18.ab12", 18, 17);
         assert!(
             root.starts_with("🎙️ Voice call `18.ab12`\n\nAnswer each ask in this thread"),
             "{root}"
         );
         assert!(root.contains("Close { session: \"18.ab12\" }"), "{root}");
+        assert!(
+            root.contains("`Ring` with to 18 and room \"dm-17-18\""),
+            "a call answered from there finds the agent: {root}"
+        );
         assert_eq!(
             ending_post("18.ab12", "hung up"),
             "**Voice call `18.ab12` ended:** hung up."

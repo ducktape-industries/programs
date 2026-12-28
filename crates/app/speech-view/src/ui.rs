@@ -705,6 +705,8 @@ impl Voice {
                         .kind(Kind::Primary),
                 );
         }
+        let calls = ongoing.is_some() || callable == Some(true);
+        let who_can_read = calls.then(|| self.who_can_read_line(call, theme)).flatten();
         let debug = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.toggle_debug(cx));
         let switch = design::switch(
             "voice-debug",
@@ -741,6 +743,7 @@ impl Voice {
             true => div()
                 .flex()
                 .flex_col()
+                .children(who_can_read)
                 .child(
                     div()
                         .px(design::space::BLOCK)
@@ -754,7 +757,7 @@ impl Voice {
                         .child(output)
                 }))
                 .child(bar.child(buttons).child(switch)),
-            false => div().child(
+            false => div().children(who_can_read).child(
                 bar.child(language)
                     .children(output)
                     .child(buttons)
@@ -826,6 +829,16 @@ impl Voice {
         }
     }
 
+    fn who_can_read_line(&self, call: Option<&Call>, theme: &Theme) -> Option<Stateful<Div>> {
+        let said = self.who_can_read_a_call(call)?;
+        let line = div()
+            .id("voice-who-can-read")
+            .flex_none()
+            .px(design::space::BLOCK)
+            .py(design::space::XS);
+        Some(line.child(design::quiet(said, theme)))
+    }
+
     fn picking(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let line = |said: String| {
             div()
@@ -839,6 +852,7 @@ impl Voice {
             .flex()
             .flex_col()
             .child(line(say!(who_should_join_this_call).to_owned()))
+            .children(self.who_can_read_line(None, theme))
             .children(self.barred_words().map(line))
             .child(
                 div()
@@ -886,6 +900,7 @@ impl Voice {
             .flex()
             .flex_col()
             .child(state)
+            .children(self.who_can_read_line(Some(call), theme))
             .children(words)
     }
 }

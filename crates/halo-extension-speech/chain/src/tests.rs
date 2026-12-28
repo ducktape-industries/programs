@@ -8,6 +8,7 @@ use valset::{Genesis as Founding, Member, Valset};
 
 use crate::*;
 
+mod places;
 mod two_writers;
 
 const NODE: [u8; 32] = [1; 32];

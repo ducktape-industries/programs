@@ -33,7 +33,7 @@ person back. Shapes: `../contract`; checks: `src/rules.rs`; the placed code:
 | `Lost { node, limit }` | any account, or a node an account claimed; halo has it run when a node stops running speech: that node's open asks end `queue_node_lost`, and once the computer is off halo's list it is no longer named to open sessions |
 | `Hear` | any account, or a node an account claimed: names `Lost` to halo, as speech's placed code does when it loads |
 
-The app's side of a call is `crates/app/speech-view` (its README): the call screen, and the delegation handler that posts each ask to the agent's room and speaks its reply.
+The app's side of a call is `crates/app/speech-view` (its README): the call screen, and the delegation handler that posts each ask to the agent and speaks its reply.
 
 A session ends once: refused with its reason, or closed. A `Close` after that
 changes nothing. An account has one session open at a time (`open/<account>`),
@@ -51,6 +51,31 @@ account is one of them. An open session spends on the service's API key, which i
 opening has a list.
 
 Every query is answered for anyone.
+
+## A session's own place
+
+What the agent is asked in a call, and what it answers, is said in a conversation. A call made from a
+direct room, or from a huddle in one, is written at its session's own: the resource of program
+`ducktape-industries/speech`, kind `session`, whose id is the session's. So is one from a huddle in any
+other room that is encrypted (conversations' `Group` answers one for it), since conversations takes
+nothing there in the clear. The session's place is not encrypted, so a client tells the person that
+whoever reads the network can read it. A call from a huddle in any other room is written in that room.
+
+A client writes the call with conversations' `PostText`, in this order and in words of its own:
+
+1. Once the call is connected, a header. It tags the agent (`<@N>`), which hands it the turn, and says
+   how to answer: in the header's thread, with what is to be spoken as the first paragraph. It names
+   the session, for `Close`, and for `Ring` whom to call back and in which room, since the agent reads
+   none of them there otherwise.
+2. Each ask the voice model hands over, as a reply in the header's thread that tags the agent.
+3. The agent's next reply in that thread answers every ask still open, and its first paragraph is spoken.
+4. As the call ends, a reply there that tags the agent and says so.
+
+The two the session is between read the place and post there, after the session ended too, so a late
+answer lands (`Discussable`, `MayPost`). The agent hears all of it by default (`Hearing`), so what the
+person writes there later needs no tag. `Label` names it by who talks with whom, at the session's link
+(`[room, session]`), which opens the call screen on that room. speech registers these hooks with
+conversations in its init, and again as its code is upgraded.
 
 ## What a session is sent
 
@@ -103,7 +128,7 @@ answered: a session, declined, or no answer. `Ringing { account, page }`
 answers the rings still ringing for an account, oldest first, a page at a time
 (`next` resumes), from an index that holds only ringing rings. `LinkPreviews { paths, page }`
 answers the link_previews contract (`store::labels`): a ring's link (`[room, ring]`) reads as its
-reason, and a ring in another room or none as null.
+reason, a session's (`[room, session]`) as who talks with whom, and one in another room or none as null.
 
 Speech reports each ring to the program seated at the `notifications` role, in the interface
 `crates/app/attribution/contract` holds: the object of kind `ring` whose id is the ring's
@@ -115,6 +140,5 @@ seats no program at the role, speech reports nothing. `Words { change }` words a
 reason it was rung with, and the ring's link, which answers it.
 
 Conversations' `Label` asks speech `Label { kind, id }`: a
-ring that rings answers its reason and its link path, and one that ended answers null. speech
-registers that hook with conversations in its init, and again as its code is upgraded. `Discussable` always answers null:
-nothing of speech's is a place people post at.
+ring that rings answers its reason and its link path, and one that ended answers null.
+`Discussable` answers null for a ring: nobody posts at one.
