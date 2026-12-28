@@ -29,6 +29,7 @@ impl Program for Awaits {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match op {
             Op::Resolve { ticket, answer } => resolve(ctx, ticket, answer),
             Op::Stopped { program } => stopped(ctx, program),

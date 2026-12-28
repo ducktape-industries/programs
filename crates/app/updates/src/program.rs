@@ -25,6 +25,7 @@ impl Program for Updates {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match op {
             Op::Whole { changes } => whole(ctx, changes),
             Op::WholeNow { changes, passes } => whole_now(ctx, &changes, passes),

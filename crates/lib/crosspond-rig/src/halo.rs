@@ -1,10 +1,12 @@
 //! halo for the tests of a link, as crosspond asks it: the lanes crosspond opens, the coordinators a
 //! test names, the nodes it placed crosspond on and those of them that sit idle, which halo passes
-//! over within a page.
+//! over within a page. Every node it is asked about is one an account claimed.
 use std::collections::BTreeSet;
 
 use abi::BlobId;
-use halo_contract::{Class, Coordinators, Lane, MAX_PAGE, Op, PROGRAM, Placement, Query, Reply};
+use halo_contract::{
+    Class, Coordinators, Lane, MAX_PAGE, Node, Op, PROGRAM, Placement, Query, Reply,
+};
 use program::{Error, ExecCtx, MockChain, MockHost, Program, QueryCtx, code};
 use store::Item;
 
@@ -67,6 +69,12 @@ impl Program for Halo {
                 let listed = lanes.into_iter().find(|lane| lane.name == name);
                 Ok(Reply::Lane(listed))
             }
+            Query::Node { key } => Ok(Reply::Node(Some(Node {
+                key,
+                owner: Some(1),
+                asks: None,
+                since: 1,
+            }))),
             Query::Coordinators => Ok(Reply::Coordinators(NAMED.get(ctx)?.unwrap_or_default())),
             Query::SlotOf { program, node } => {
                 let runs = placed.contains(&node) && !idle.contains(&node);

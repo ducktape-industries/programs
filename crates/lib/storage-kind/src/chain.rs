@@ -112,6 +112,7 @@ fn offered<K: Kind>(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 fn executed<K: Kind>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+    halo_contract::signed_by_an_account_or_node(ctx)?;
     match op {
         Op::Set { node, settings } => set::<K>(ctx, node, settings),
         Op::Drop { node } => dropped(ctx, node),

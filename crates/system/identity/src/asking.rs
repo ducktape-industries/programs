@@ -6,7 +6,8 @@ use store::{Item, Map};
 
 use crate::rules::{OF_KEY, already_belongs};
 use crate::{
-    ANSWERS_A_REQUEST_TAKES, ASKING_PLACES, Asked, Asking, AskingAnswer, LONGEST_SEALED_CONSENT,
+    ANSWERS_A_REQUEST_TAKES, ASKING_PLACES, Asked, Asking, AskingAnswer, HELLO_BYTES,
+    LONGEST_SEALED_CONSENT,
 };
 
 pub(crate) const ASKING: Map<u64, Asking> = Map::new("asking/");
@@ -16,7 +17,7 @@ pub(crate) const NEXT_REQUEST: Item<u64> = Item::new("next-request");
 
 pub(crate) fn ask(ctx: &ExecCtx, scheme: Scheme, hello: Vec<u8>) -> Result<(), Error> {
     let key = ctx.env().signer()?;
-    refuse_longer_than_a_sealed_consent(&hello)?;
+    refuse_longer("hello", &hello, HELLO_BYTES)?;
     if OF_KEY.has(ctx, &key) {
         return Err(already_belongs());
     }
@@ -56,9 +57,8 @@ pub(crate) fn answer(
     hello: Vec<u8>,
     sealed: Vec<u8>,
 ) -> Result<(), Error> {
-    for part in [&hello, &sealed] {
-        refuse_longer_than_a_sealed_consent(part)?;
-    }
+    refuse_longer("hello", &hello, HELLO_BYTES)?;
+    refuse_longer("sealed", &sealed, LONGEST_SEALED_CONSENT)?;
     let mut asking = standing(ctx, request)?.ok_or_else(stands_no_more)?;
     if asking.answered >= asking.takes {
         return Err(wrong_state(
@@ -112,10 +112,10 @@ fn standing(ctx: &QueryCtx, request: u64) -> Result<Option<Asking>, Error> {
     Ok(at_its_place.filter(|asking| asking.request == request))
 }
 
-fn refuse_longer_than_a_sealed_consent(part: &[u8]) -> Result<(), Error> {
-    if part.len() > LONGEST_SEALED_CONSENT {
+fn refuse_longer(name: &str, part: &[u8], longest: usize) -> Result<(), Error> {
+    if part.len() > longest {
         return Err(invalid(format!(
-            "{} bytes are more than a device sends to join an account, at most {LONGEST_SEALED_CONSENT}",
+            "{} bytes are more than a device sends as {name}, at most {longest}",
             part.len()
         )));
     }

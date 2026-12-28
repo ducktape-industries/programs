@@ -14,7 +14,7 @@ person back. Shapes: `../contract`; checks: `src/rules.rs`; the placed code:
 
 | Op | Who may call it |
 |---|---|
-| `Open { session, room, with, node, offer, to, answers }` | speech's owners, or an account `SetOpeners` names; anyone while they name none; with `answers`, only the account that ring rings, while it rings. `with` must be an agent (identity names it a program account of the agent category): a session never talks with a person. `offer` is an age file (a plain offer is refused), `node` one `Serving` names, `to` a 32-byte X25519 key |
+| `Open { session, room, with, node, offer, to, answers }` | speech's owners, or an account `SetOpeners` names; any account while they name none; with `answers`, only the account that ring rings, while it rings. `with` must be an agent (identity names it a program account of the agent category): a session never talks with a person. `offer` is an age file (a plain offer is refused), `node` one `Serving` names, `to` a 32-byte X25519 key |
 | `Close { session }` | the account that opened the session, or the account it talks with (`with`) |
 | `Ring { ring, to, room, reason }` | an agent, as `Open` names one: a person's ring could not be answered; refused while no node serves, or where `to` may not `Open` |
 | `Decline { ring }` | the account the ring rings; declined or run out already, it changes nothing, and answered already, from another device, it is refused |
@@ -30,8 +30,8 @@ person back. Shapes: `../contract`; checks: `src/rules.rs`; the placed code:
 | `Relay { node, asked }` | speech's own call from `Open` alone |
 | `Answer { id, answer }` | the node the ask was handed to, a block after it was |
 | `Lapse { id }` | speech's own scheduled run, for an ask made while asks still had a wait |
-| `Lost { node, limit }` | anyone; halo has it run when a node stops running speech: that node's open asks end `queue_node_lost` |
-| `Hear` | anyone: names `Lost` to halo, as speech's placed code does when it loads |
+| `Lost { node, limit }` | any account, or a node an account claimed; halo has it run when a node stops running speech: that node's open asks end `queue_node_lost` |
+| `Hear` | any account, or a node an account claimed: names `Lost` to halo, as speech's placed code does when it loads |
 
 The app's side of a call is `crates/app/speech-view` (its README): the call screen, and the delegation handler that posts each ask to the agent's room and speaks its reply.
 

@@ -95,6 +95,7 @@ impl Program for Egress {
 
 impl Awaiting for Egress {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        halo_queue::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Register { service: name } => register(&ctx, name),
             Op::Assign {

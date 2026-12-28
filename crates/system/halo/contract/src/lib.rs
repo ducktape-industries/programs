@@ -15,10 +15,14 @@ use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use placements::{open_slots_key, rows_of_running, slots_key};
 pub use powers::{allows, lacking, unheld};
-use program::{Ctx, Error, ExecCtx, Reply as Wanted, decoded, unexpected_reply};
+use program::{Ctx, Error, ExecCtx, QueryCtx, Reply as Wanted, decoded, unexpected_reply};
 pub use tables::{HEARS, NODES, PLACED_FOR, TERMS};
 
 pub const PROGRAM: &str = "halo";
+
+/// How many nodes that no account claimed stay listed: one more takes the place of the one that has
+/// waited longest, since any key lists itself.
+pub const WAITING_PLACES: u64 = 32_768;
 
 pub fn asks_to(grant: Capability) -> &'static str {
     match grant {
@@ -59,6 +63,28 @@ pub fn close_lane(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
         other => return Err(unexpected_reply(&halo, "Lane", &other)),
     }
     Ok(())
+}
+
+/// The account that claimed `node`, or none where no one did or the node is not listed.
+pub fn claimed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<AccountNumber>, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    match ctx.query(&halo, &Query::Node { key: node.to_vec() })? {
+        Reply::Node(listed) => Ok(listed.and_then(|listed| listed.owner)),
+        other => Err(unexpected_reply(&halo, "Node", &other)),
+    }
+}
+
+/// As [`ExecCtx::signed_by_an_account`], for a program whose placed code signs its ops with the
+/// node's own key: a node an account claimed passes too. A claim gives a node's key an account,
+/// but one claimed before claims did may hold none yet.
+pub fn signed_by_an_account_or_node(ctx: &ExecCtx) -> Result<(), Error> {
+    let Err(refused) = ctx.signed_by_an_account() else {
+        return Ok(());
+    };
+    match claimed_owner(ctx, &ctx.env().signer()?) {
+        Ok(Some(_)) => Ok(()),
+        _ => Err(refused),
+    }
 }
 
 pub async fn placed_opens(
@@ -163,7 +189,7 @@ pub enum Op {
     Hears { lost: u8 } = 20,
     /// The signing node says why its computer can do none of a grant, the whole list.
     Lacks { grants: Vec<(Capability, String)> } = 21,
-    /// The next page of the moves an upgrade starts; halo books each itself. Anyone.
+    /// The next page of the moves an upgrade starts; halo books each itself. Any account.
     CarryOn = 22,
     /// Moves the next page of a renamed program's slots to the id it runs under; halo books it.
     Follow { program: String } = 23,

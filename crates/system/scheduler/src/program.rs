@@ -44,6 +44,7 @@ impl Program for Scheduler {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match op {
             Op::Schedule {
                 height,

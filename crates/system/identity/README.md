@@ -153,8 +153,10 @@ answer:
   code and gets nothing else: the device stops, says why and shows another code only when its person
   asks for one. One that drew the next code by itself would hand out 1,024 guesses at a time for as
   long as it was left on.
-- To make a device read what it never asked for, a stranger has those answers alone, each part no
-  longer than the longest sealed consent (`LONGEST_SEALED_CONSENT`).
+- Only an account answers, since the device that lets another in is on one: whoever knows no more
+  than a node's address answers nothing. To make a device read what it never asked for, an account
+  has those answers alone, each with a hello of a SPAKE2 message's length (`HELLO_BYTES`) and a
+  sealed part no longer than the longest sealed consent (`LONGEST_SEALED_CONSENT`).
 - To get a key of their own onto the account, a stranger must stand at the place a person types and
   know the letters too: one guess each time a person agrees.
 

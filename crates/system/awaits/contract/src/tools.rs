@@ -51,7 +51,7 @@ impl Described for Ops {
             ),
             op(
                 "Stopped",
-                "Refuse every call a program that no longer runs still owes, a page of them at a time, the rest booked with the scheduler: each caller's frame resumes hearing that the program stopped while it owed the answer. programs sends it as a removal lands. Anyone: whether the program runs is read from the programs role, never from the sender, and one that runs is refused.",
+                "Refuse every call a program that no longer runs still owes, a page of them at a time, the rest booked with the scheduler: each caller's frame resumes hearing that the program stopped while it owed the answer. programs sends it as a removal lands. Any account: whether the program runs is read from the programs role, never from the sender, and one that runs is refused.",
                 Op::Stopped {
                     program: "ducktape-industries/egress".into(),
                 },
@@ -87,7 +87,7 @@ impl Described for Ops {
             ),
             op(
                 "Bring",
-                "Hand what came of a call to the next program that asked for it; awaits books it itself, one holder a run. Anyone, to try again where a holder refused it: Held names the end, Holders the refusal.",
+                "Hand what came of a call to the next program that asked for it; awaits books it itself, one holder a run. Any account, to try again where a holder refused it: Held names the end, Holders the refusal.",
                 Op::Bring {
                     end: 3,
                     after: None,

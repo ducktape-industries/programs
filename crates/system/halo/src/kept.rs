@@ -6,6 +6,7 @@ use crate::placements::{
     NODE_OF, NODES_SEEDED, OPTIONAL, OWNED, PLACED, PLACED_AS, PLACERS_OF, RUNS, SLOTS,
 };
 use crate::rules::{LANES, NEXT};
+use crate::waiting::{NEXT_WAITING, WAITING, WAITS_AT};
 use ::program::schema::Table;
 use halo_contract::tables::{
     ACCEPTS, COORDINATORS, GRANTS, HEARS, NODES, OPEN_SLOTS, OWNER_GRANTS, PLACED_FOR,
@@ -44,6 +45,9 @@ pub(crate) const TABLES: &[Table] = &[
     NEXT.table(),
     CLAIMED.table(),
     NO_ACCOUNT.table(),
+    WAITING.table(),
+    WAITS_AT.table(),
+    NEXT_WAITING.table(),
     moves::TABLES[0],
     moves::TABLES[1],
     moves::TABLES[2],

@@ -267,7 +267,7 @@ pub mod op {
         )]
         #[tool_op(
             ends = at_once,
-            description = "Read again from programs or valset where arrived release arrival stands: Landed once its code runs, Scheduled while a change to its code waits, ready again where neither holds any more. Release hears all of that by itself. Anyone; nothing while the arrival is being fetched or Set, or once it ended."
+            description = "Read again from programs or valset where arrived release arrival stands: Landed once its code runs, Scheduled while a change to its code waits, ready again where neither holds any more. Release hears all of that by itself. Any account; nothing while the arrival is being fetched or Set, or once it ended."
         )]
         Settle { arrival: u64 } = 12,
         #[tool_op(ends = at_once, description = "What the network over link made of release n of channel, kept as its Answers; the last answer of a page has it told what else the channel carries by then. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.", example = crate::examples::taken)]
@@ -326,7 +326,7 @@ pub mod op {
         } = 19,
         #[tool_op(
             ends = at_once,
-            description = "The next page of what release's rows from earlier builds need. An upgrade starts it and release books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+            description = "The next page of what release's rows from earlier builds need. An upgrade starts it and release books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
         )]
         CarryOn = 20,
         #[tool_op(

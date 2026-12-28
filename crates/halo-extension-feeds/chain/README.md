@@ -38,9 +38,9 @@ A feed is the network's, as a task is: whoever has an account here acts on any o
 - `Open { name }`, any account, a program's among them: a feed no computer reads.
 - `Bring { feed, things }`, the account that opened it. What it brings first is told to nobody.
 - `Read { feed, look, got }`, the node that has that look in hand, by its own key. An answer to a look that was taken back or handed on only frees the node.
-- `Due { feed }`, `Tell { feed }`, `Sweep { feed }`, anyone, and the program's own booked runs: each does nothing before its time or with nothing left to do.
-- `Lost { node, limit }`, anyone, and halo's own run as a node stops running feeds: hands on what that node had, and nothing while it holds a placement.
-- `Hear`, anyone: names `Lost` to halo. The placed code sends it as it loads.
+- `Due { feed }`, `Tell { feed }`, `Sweep { feed }`, any account, or a node an account claimed, and the program's own booked runs: each does nothing before its time or with nothing left to do.
+- `Lost { node, limit }`, any account, or a node an account claimed, and halo's own run as a node stops running feeds: hands on what that node had, and nothing while it holds a placement.
+- `Hear`, any account, or a node an account claimed: names `Lost` to halo. The placed code sends it as it loads.
 
 ## A look
 

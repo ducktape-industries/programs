@@ -396,7 +396,7 @@ stateDiagram-v2
 - A release left out for a program it calls is judged again as that program moves (`HELD_FOR`), and one
   that needed newer rules as those begin, which valset announces. A change a person took back is not
   asked for again: that was their choice.
-- Nobody's vote is cast here: valset refuses to ask where nobody can be asked, and anyone may ask for the
+- Nobody's vote is cast here: valset refuses to ask where nobody can be asked, and any account may ask for the
   vote themselves from the page.
 
 ## Turning updates on
@@ -423,7 +423,7 @@ reads what stands and has the validators' people asked for the rest, once, with 
   release's account says true. A link opened by hand may not carry `crosspond/release`: crosspond's
   `port`, naming that role and every link it already takes beside this one, then takes the first part's place.
 - Nothing more is asked. Where the link does not come up, `reaching` says why, and crosspond `seek`, which
-  anyone sends, tries once more.
+  any account sends, tries once more.
 - Code that came by hand or with an older founding is code the publisher may never have released, and its
   first update then waits for a person's `go`. So the network's programs are brought up to date first.
 - Off again: `settings_edit` with `auto` false over the link in `follows`, or `unfollow_network`, by the
@@ -440,6 +440,8 @@ one that landed is over at once. `Follow` ends as the other network answers that
 followed, or refuses, or as the follow is taken back.
 
 ## Who may call each op
+
+Below, "anyone" is any account.
 
 - `Publish`: the validators' vote, or for a program or view the account holding its name
   (programs `Owner`); for core and web, the account holding release's own name.

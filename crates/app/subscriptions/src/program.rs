@@ -34,6 +34,7 @@ impl Program for Subscriptions {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match op {
             Op::Subscribe { address, deliver } => subscribe(ctx, &address, deliver, Hears::All),
             Op::SubscribeToPublic { address, deliver } => {

@@ -3,7 +3,7 @@ use super::*;
 
 fn lost(chain: &MockChain, key: [u8; 32], limit: u64) -> bool {
     let node = key.to_vec();
-    let left = submit(chain, &STRANGER, &Op::Lost { node, limit }).unwrap();
+    let left = submit(chain, OTHER, &Op::Lost { node, limit }).unwrap();
     abi::decode(&left).unwrap()
 }
 
@@ -51,7 +51,7 @@ fn a_node_that_left_answers_nothing_and_its_requests_end_lost_a_page_at_a_time()
 #[test]
 fn halo_tells_egress_of_a_node_that_stopped_running_it_with_no_node_left_to_say_so() {
     let chain = chain();
-    submit(&chain, &STRANGER, &Op::Hear).unwrap();
+    submit(&chain, OTHER, &Op::Hear).unwrap();
     runs_egress(&chain, ADA);
     ask(&chain, relay(b""));
     unplace(&chain, 0);

@@ -108,6 +108,18 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_of_a_key_on_no_account_is_refused_and_a_programs_or_the_chains_is_not() {
+        let host = MockHost::default();
+        let judged = |env: Env| host.exec(env).signed_by_an_account();
+        let refused = judged(env(Origin::Signed(vec![1]))).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+        assert_eq!(refused.message, crate::OF_NO_ACCOUNT);
+        judged(MockHost::env("m").signed(vec![1], Some(7))).unwrap();
+        judged(env(Origin::Program("gov".into()))).unwrap();
+        judged(env(Origin::Root)).unwrap();
+    }
+
+    #[test]
     fn a_refusal_names_its_sender_and_never_spells_its_key() {
         let signed = env(Origin::Signed(vec![7; 2_592]));
         let program = env(Origin::Program("gov".into()));

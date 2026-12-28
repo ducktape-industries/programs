@@ -16,7 +16,7 @@ use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, S
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use halo::{Query as HaloQuery, Reply as HaloReply};
-pub use halo::{Terms, node_label};
+pub use halo::{Terms, claimed_owner, node_label, signed_by_an_account_or_node};
 use scheduler_contract::EntryId;
 use scheduler_contract::Schedule as _;
 use store::{PageRequest, PageResponse};
@@ -194,16 +194,6 @@ pub fn owner_of(ctx: &QueryCtx, node: &[u8]) -> Result<u64, Error> {
             abi::hex(node)
         ))
     })
-}
-
-pub fn claimed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<u64>, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = HaloQuery::Node { key: node.to_vec() };
-    let answer = ctx.query_raw(halo, abi::encode(&asked))?;
-    match abi::decode(&answer).map_err(error_from)? {
-        HaloReply::Node(listed) => Ok(listed.and_then(|listed| listed.owner)),
-        _ => Err(wrong_state("halo answered Node with another reply")),
-    }
 }
 
 pub fn admits(ctx: &QueryCtx, policy: u64, account: u64) -> Result<bool, Error> {

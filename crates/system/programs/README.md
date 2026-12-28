@@ -211,7 +211,7 @@ the two codes state.
 No other program has a part in this. A kernel that runs a protocol version older than
 `Version::Told` does not tell, so what was due under it is taken to have landed at the next op this
 program runs, and a change scheduled for such a height asks the scheduler role to run one there
-(`Op::Fold`, anyone's), so its record is made in the block it lands in. The change does not depend
+(`Op::Fold`, any account's), so its record is made in the block it lands in. The change does not depend
 on that run: a network that fills no scheduler role, or whose scheduler refuses, changes its
 programs all the same.
 
@@ -425,7 +425,7 @@ attribute tells: never a `///` comment.
 pub enum Op {
     #[tool_op(
         ends = at_once,
-        description = "Open a poll with its choices. Anyone may.",
+        description = "Open a poll with its choices. Any account may.",
         returns = u64,
         example = examples::open
     )]
@@ -861,6 +861,26 @@ fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
 }
 ```
 
+**The first line of `execute` keeps strangers out.** Whoever reaches one of a network's nodes can
+sign a frame, on a closed network too, and an op that never reads its sender runs for them: it
+spends what the network's owners pay for, or leaves rows nobody answers for. So where not every op
+needs the account, `execute` opens with `ctx.signed_by_an_account()?`, which refuses a frame signed
+with a key that holds none and passes what a program or the chain sends. Put it before the `match`,
+never inside an op, so an op you add later is behind it as well.
+
+- A program whose placed code sends its ops with the node's own key opens with
+  `halo_contract::signed_by_an_account_or_node(ctx)?`: a node someone claimed before a claim gave its
+  key an account may hold none yet, and passes too.
+- An op that such a key sends by its nature is let past the line by name: it joins, lists its
+  computer or votes as a member's node. Something else must then bound what it leaves, as identity's
+  places for `AskToJoin` do.
+- "Any account" in a description or a README's table of who may call each op is an op this line alone
+  guards.
+
+founding's `tests/no_account` sends every op of every program here with such a key. It fails for one
+let past the line that its list does not name with why, and for one that leaves a row there without
+being named as leaving rows its program bounds.
+
 `ctx.sender()` is the `Principal` (`Account(n)` or `Root`) and refuses a
 frame that acts as no one; `ctx.sender_account()` is the number and refuses
 the chain. A user of a linked network is an account too, one identity issued
@@ -1044,7 +1064,7 @@ the guard leaves a key with no record alone. A program written now has no such
 rows, and adopts only what it writes unclaimed itself (above).
 chat, files and forge, which ran before that role, each keep a one-time open op
 until no network needs it, `AdoptOwners { kind, after, limit }`, that records them:
-anyone sends it, it answers where the next batch starts and sends
+any account sends it, it answers where the next batch starts and sends
 the program the same op, and that run sends the ownership role `Adopt` with
 each row's owner (from the row's own stored fields) and the policy matching
 what the access program enforces for it today. In chat and forge that run

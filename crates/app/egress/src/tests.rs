@@ -703,7 +703,7 @@ fn an_open_service_is_answered_wherever_egress_runs_with_its_endpoints_grants() 
         endpoint: None,
     };
     assert_eq!(
-        submit(&chain, &STRANGER, &cleared).unwrap_err().code,
+        submit(&chain, OTHER, &cleared).unwrap_err().code,
         code::UNAUTHORIZED
     );
     submit(&chain, OWNER, &cleared).unwrap();
@@ -777,7 +777,7 @@ fn an_expire_not_from_the_requests_own_scheduled_run_is_refused() {
     runs_egress(&chain, ADA);
     ask_waiting(&chain, relay(b""), Some(64));
     let expire = Op::Expire { id: 1 };
-    let signed = submit(&chain, &STRANGER, &expire).unwrap_err();
+    let signed = submit(&chain, OTHER, &expire).unwrap_err();
     assert_eq!(signed.code, code::UNAUTHORIZED);
     let sent = chain
         .submit(Origin::Program(ASKER.into()), PROGRAM, &expire)
@@ -976,7 +976,7 @@ fn an_events_request_hears_each_event_and_its_call_answers_the_streams_end() {
     let same_block = submit(&chain, &ADA, &Op::Events(vec![event(0, b"a")])).unwrap_err();
     assert_eq!(same_block.code, code::WRONG_STATE);
     chain.at(3, 0);
-    let other = submit(&chain, &BO, &Op::Events(vec![event(0, b"a")])).unwrap_err();
+    let other = submit(&chain, OTHER, &Op::Events(vec![event(0, b"a")])).unwrap_err();
     assert_eq!(other.code, code::UNAUTHORIZED);
     submit(&chain, &ADA, &Op::Events(vec![event(0, b"data: one")])).unwrap();
     let moved = request_row(&chain, 1).unwrap();

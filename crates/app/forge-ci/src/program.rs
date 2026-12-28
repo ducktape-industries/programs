@@ -51,6 +51,7 @@ impl Program for ForgeCi {
 
 impl Awaiting for ForgeCi {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match op {
             Op::Enroll { repo, change } => enrolment::enroll(&ctx, repo, change).await,
             Op::Trigger { repo, commit } => runs::trigger(&ctx, &repo, &commit),

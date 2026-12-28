@@ -165,6 +165,7 @@ impl Program for Compute {
 
 impl Awaiting for Compute {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        halo_queue::signed_by_an_account_or_node(&ctx)?;
         let named = runs_named(&ctx, &op)?;
         let mut held = Vec::new();
         for id in &named {

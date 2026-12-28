@@ -63,7 +63,7 @@ pub enum Op {
         payload: Vec<u8>,
         told: Vec<u8>,
     },
-    /// The next page of the moves an upgrade starts; the scheduler books each itself. Anyone.
+    /// The next page of the moves an upgrade starts; the scheduler books each itself. Any account.
     CarryOn,
     ScheduleInTurn {
         payload: Vec<u8>,

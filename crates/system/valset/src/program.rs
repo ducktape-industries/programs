@@ -8,8 +8,8 @@ use abi::{carrier, kernel};
 use crate::notices::tell;
 use crate::rules::{
     MEMBERS, Moving, RUNS, answered, block_time, carry, decision, door_open, execute, halo_cleared,
-    lapse, member_cap, memberships, not_its_own, preparation_memory, query_policy, runs, settings,
-    speaking, speaks, spending, validators, voices, waiting,
+    lapse, member_cap, memberships, preparation_memory, query_policy, runs, settings, speaking,
+    speaks, spending, validators, voices, waiting,
 };
 use crate::voters::account_of;
 use crate::{
@@ -250,14 +250,6 @@ impl Awaiting for Valset {
             Op::CarryTogether(parts) if from_itself => crate::together::carry(&ctx, parts).await,
             Op::Begun if from_itself => crate::announced::begun(&ctx),
             Op::TellPassed { vote } if from_itself => crate::passed::tell(&ctx, &vote),
-            Op::Carry { .. }
-            | Op::Lapse
-            | Op::Tell
-            | Op::TellAsked { after: Some(_) }
-            | Op::ReplaceAsked { .. }
-            | Op::CarryTogether(_)
-            | Op::TellPassed { .. }
-            | Op::Begun => Err(not_its_own()),
             op => execute(&ctx, op),
         }
     }

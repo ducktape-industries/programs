@@ -192,13 +192,13 @@ program, so it counts nowhere else.
 | `Open` | a member of the network's owners group | the domain is connected, nobody opened the address, each reader is a person of this network |
 | `SetReaders` | a member of the network's owners group | at least one reader, each a person of this network |
 | `SetKey` | a reader | the message named holds a sealed post by the same reader, at the group's current epoch, with no departure left to commit; another key only once the one that stands is over |
-| `Said` | anyone | the signature of the carrier of the mailbox's domain, over a statement to this program here |
+| `Said` | any account, or a node an account claimed | the signature of the carrier of the mailbox's domain, over a statement to this program here |
 | `Send` | a reader | the mailbox takes mail and the letter is sealed to its newest key; the thread is the mailbox's |
 | `SendAgain` | a reader | the letter is not `Sent` |
 | `Archive`, `Delete`, `Seen` | a reader | |
 | `Wake` | the program itself | its own scheduled run |
-| `OpenLanes` | anyone | halo lists the lane or it is opened |
-| `CarryOn` | anyone | clears the next page where one is owed |
+| `OpenLanes` | any account, or a node an account claimed | halo lists the lane or it is opened |
+| `CarryOn` | any account, or a node an account claimed | clears the next page where one is owed |
 
 A reader is a person because conversations seals no conversation an agent reads.
 

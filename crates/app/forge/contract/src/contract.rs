@@ -87,7 +87,7 @@ pub enum Op {
         result: String,
         change: Option<u64>,
     },
-    #[tool_op(ends = later, description = "Open a change (a pull request) from a branch or commit into a branch, with reviewers. The reviewers and whoever its body mentions are told it opened; one that asks nobody but its author for a review is told to the repository's owners, and only where its author may not push there. Anyone may; the program in the role ci and whoever subscribes hear Opened. Returns the change's number. Ends when the last check of the change's head has, or says that none run.", returns = OpReply, example = crate::examples::open)]
+    #[tool_op(ends = later, description = "Open a change (a pull request) from a branch or commit into a branch, with reviewers. The reviewers and whoever its body mentions are told it opened; one that asks nobody but its author for a review is told to the repository's owners, and only where its author may not push there. Any account may; the program in the role ci and whoever subscribes hear Opened. Returns the change's number. Ends when the last check of the change's head has, or says that none run.", returns = OpReply, example = crate::examples::open)]
     ChangeOpen {
         repo: String,
         from: Revision,
@@ -106,7 +106,7 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Close a change without merging; closing is final. One closed already stays as it is and tells nobody again; one merged is refused, naming who merged it. Its author, or whom the repository's policy admits.", returns = OpReply, example = crate::examples::close)]
     ChangeClose { repo: String, n: u64 },
-    #[tool_op(ends = at_once, description = "Review a change at commit_oid: Approve, RequestChanges or Comment, a body, and line comments (path, side Old or New, line). Anyone may; every field is given. The Approve or RequestChanges that is your newest review there, sent again word for word, adds nothing and answers its id. Returns the review's id.", returns = OpReply, example = crate::examples::review)]
+    #[tool_op(ends = at_once, description = "Review a change at commit_oid: Approve, RequestChanges or Comment, a body, and line comments (path, side Old or New, line). Any account may; every field is given. The Approve or RequestChanges that is your newest review there, sent again word for word, adds nothing and answers its id. Returns the review's id.", returns = OpReply, example = crate::examples::review)]
     ReviewSubmit {
         repo: String,
         n: u64,
@@ -155,7 +155,7 @@ pub enum Op {
         protected: bool,
     },
     /// The sender's status of a commit in one context (e.g. `ci/test`).
-    #[tool_op(ends = at_once, description = "Report your status of a commit in one context (such as ci/test): Pending, Passed, Failed, Errored or Superseded (by the commit whose run took its place), with an optional url. Recorded as yours; anyone may report.", example = crate::examples::status)]
+    #[tool_op(ends = at_once, description = "Report your status of a commit in one context (such as ci/test): Pending, Passed, Failed, Errored or Superseded (by the commit whose run took its place), with an optional url. Recorded as yours; any account may report.", example = crate::examples::status)]
     Status {
         repo: String,
         commit: String,
@@ -216,17 +216,17 @@ pub enum Op {
         after: Option<Vec<u8>>,
         limit: u64,
     },
-    #[tool_op(ends = at_once, description = "What the ownership role tells forge when an item of forge's is handed over: forge reads the repository's owner again from ownership's record and lists the repository under them. An event about any other item changes nothing. Anyone may, since only the record says whose it is.", example = crate::examples::transferred)]
+    #[tool_op(ends = at_once, description = "What the ownership role tells forge when an item of forge's is handed over: forge reads the repository's owner again from ownership's record and lists the repository under them. An event about any other item changes nothing. Any account may, since only the record says whose it is.", example = crate::examples::transferred)]
     Transferred { event: ownership_contract::KeyEvent } = 53,
     #[tool_op(ends = at_once, description = "Set the most bytes a new file in git holds on this network, in every repository, or lift the limit with null; a founding sets none. From then on whatever would store a larger file (a push, a stage, a squash, a rebase) is refused whole, naming the file's path, its size and the limit. A file forge stores already stays: it reads, it clones and a push may bring it again. The validators' vote or an account holding forge's name (programs Owner). FileLimit answers it.", example = crate::examples::set_file_limit)]
     SetFileLimit { bytes: Option<u64> },
     #[tool_op(ends = at_once, description = "Give up what you staged in repo: every upload of yours there still under way. What nothing else names then goes over the next blocks. Returns whether more of yours is left there than one run dropped: send it again while it answers true.", returns = bool, example = crate::examples::unstage)]
     Unstage { repo: String },
-    #[tool_op(ends = at_once, description = "What a program in the role ci sends once, as it arrives. forge tells it each staged squash whose merge line waits for its word and has none, and lets go of what forge kept while it ran checks itself: every status forge reported that still says pending becomes superseded, so whoever waits on one is told, and each run's rows go, and with them its hold on the files it kept. limit rows a block from after (the cursor this op answers), sending itself the next page. Anyone may; once nothing is left it changes nothing. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::let_checks_go)]
+    #[tool_op(ends = at_once, description = "What a program in the role ci sends once, as it arrives. forge tells it each staged squash whose merge line waits for its word and has none, and lets go of what forge kept while it ran checks itself: every status forge reported that still says pending becomes superseded, so whoever waits on one is told, and each run's rows go, and with them its hold on the files it kept. limit rows a block from after (the cursor this op answers), sending itself the next page. Any account may; once nothing is left it changes nothing. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::let_checks_go)]
     LetChecksGo { after: Option<Vec<u8>>, limit: u64 },
     #[tool_op(
         ends = at_once,
-        description = "The next page of what forge's rows from earlier builds need, then of the places new commits wait for, by which a merge reads a long history without walking it, and of what nothing names any more, which goes with all that it alone named. An upgrade, a moved or deleted branch or an ended change starts it and forge books each next page itself, so nobody has to send it; sent while a page is booked, it works on one more. Writes nothing once nothing waits. Anyone."
+        description = "The next page of what forge's rows from earlier builds need, then of the places new commits wait for, by which a merge reads a long history without walking it, and of what nothing names any more, which goes with all that it alone named. An upgrade, a moved or deleted branch or an ended change starts it and forge books each next page itself, so nobody has to send it; sent while a page is booked, it works on one more. Writes nothing once nothing waits. Any account."
     )]
     CarryOn,
     #[tool_op(ends = later, description = "Take what one run holds of a git push, of any size: the entries of a held pack from the byte pack.from on (0 the first time), then refs in order. A pack's entries come each after every object it names and after the base of its delta, which it names by its id, never by its place in the pack; git's own order puts commits first, and git over duck:// makes this one. shallow names the commits pushed without their parents. Each ref moves from old to new (a full oid; null for no ref) where Push would move it, and one that may not says why in refused, moving nothing (stale info: it is not at old). A new ref under or over the name of another (refs/heads/a/b beside refs/heads/a) is refused, since git can clone no repository that has both. A tag is a ref too: refs/tags/v1.0 from null to a commit forge holds, with pack null. Returns Received: next is the byte to send the same op from again, or null once the whole pack is in; no ref moves before that. refs answers the first of those asked, as many as the run came to: send the rest again, without the pack. With no refs it stores a part of a push sent in several, or a Merge result. forge keeps what it stored until a ref reaches it, however long that takes, or until you drop it with Unstage. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file. Whoever the repository's policy admits. Ends when the last check it started has, where CI runs some for it.", returns = Received, example = crate::examples::receive)]

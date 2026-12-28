@@ -385,6 +385,7 @@ impl Awaiting for Forge {
     /// account. Every op names its repository; an accepted one marks it
     /// active. What it made happen is told to CI before it answers.
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         let ends = crate::ends::of(&op);
         let answer = match op {
             Op::Tool(ref tool) => {

@@ -185,7 +185,7 @@ impl Described for Ops {
             ),
             op(
                 "Header",
-                "Move a link's header to a later block of the other network and its trust to that block's epoch, by any block its validators finalized, their finalization of the certificate kind the link trusts, the roots it settles and the validator set its state records, with that record's proof. Anyone; the light client's checks decide, and a header signed by a third or less of the set the link trusts is not_yet; one proving an earlier height than the header held is stale, and the one it holds again changes nothing. A kind this network's crosspond does not name does not decode.",
+                "Move a link's header to a later block of the other network and its trust to that block's epoch, by any block its validators finalized, their finalization of the certificate kind the link trusts, the roots it settles and the validator set its state records, with that record's proof. Any account, or a node an account claimed; the light client's checks decide, and a header signed by a third or less of the set the link trusts is not_yet; one proving an earlier height than the header held is stale, and the one it holds again changes nothing. A kind this network's crosspond does not name does not decode.",
                 Op::Header {
                     link: LINK,
                     header: header(),
@@ -193,7 +193,7 @@ impl Described for Ops {
             ),
             op(
                 "DeliverProven",
-                "Deliver packets the other end of a confirmed link committed to it, each with its proof under the crosspond root at the height the height field carries: the root of the header the link holds, or of the header the frame carries, which is checked as Header checks one and moves the link only when it proves a later height; in rising sequence order, with low: the other end's low-water row for its link and its proof under the same header, or null. Each next packet expected runs on the program bound to its port, acting as the account identity issues its sender over this link. A proven n prunes the receipts below it whose result is written, once the link was proven no higher n. Anyone; a proof that does not hold refuses the frame, which may carry no packets.",
+                "Deliver packets the other end of a confirmed link committed to it, each with its proof under the crosspond root at the height the height field carries: the root of the header the link holds, or of the header the frame carries, which is checked as Header checks one and moves the link only when it proves a later height; in rising sequence order, with low: the other end's low-water row for its link and its proof under the same header, or null. Each next packet expected runs on the program bound to its port, acting as the account identity issues its sender over this link. A proven n prunes the receipts below it whose result is written, once the link was proven no higher n. Any account, or a node an account claimed; a proof that does not hold refuses the frame, which may carry no packets.",
                 Op::DeliverProven {
                     link: LINK,
                     height: 3,
@@ -211,7 +211,7 @@ impl Described for Ops {
             ),
             op(
                 "Acked",
-                "Take the other end's acks of packets this network owes over a link: its settled rows, each taken only with an op proof under that network's crosspond root at the height a header the link holds or the acks carry proves (the height field carries it), and only for the very packet still owed; it then leaves the outbox and its status is Done with the other network's result. An ack or header that does not hold refuses the whole frame. Anyone; the proofs decide.",
+                "Take the other end's acks of packets this network owes over a link: its settled rows, each taken only with an op proof under that network's crosspond root at the height a header the link holds or the acks carry proves (the height field carries it), and only for the very packet still owed; it then leaves the outbox and its status is Done with the other network's result. An ack or header that does not hold refuses the whole frame. Any account, or a node an account claimed; the proofs decide.",
                 Op::Acked {
                     link: LINK,
                     acked: Acked {
@@ -234,7 +234,7 @@ impl Described for Ops {
             ),
             op(
                 "Join",
-                "Open a new link here on the other network's own proof, with no vote, while the Door is set (the Try step): network must be the genesis digest of name (the name its validators sign under) at its genesis time (unix ms), as it is for a network founded before its genesis block said what it began with (any other sends JoinFounded); header is checked as Header checks one, under the validators it carries; opened proves, under that header's crosspond root, the Opened row of the other network's link peer: open to this network, with no peer yet, pinning the hash of this network's own validators; and halos_proof that the other network's Halos row holds exactly halos, none fewer than one. The new link trusts that header's epoch and validators, knows peer as its other end, takes packets for the Door's roles and names those halos as its Relays; the Door's welcome, if any, then goes to the program filling its role with the new link's handle appended, a refusal there absorbed. A Join never blocks another: a twin of a network is another link. Anyone; refused wrong_state while the Door is shut, already_exists for a peer that network paired with a link here before, invalid_input for a proof that does not hold. Returns the link's handle.",
+                "Open a new link here on the other network's own proof, with no vote, while the Door is set (the Try step): network must be the genesis digest of name (the name its validators sign under) at its genesis time (unix ms), as it is for a network founded before its genesis block said what it began with (any other sends JoinFounded); header is checked as Header checks one, under the validators it carries; opened proves, under that header's crosspond root, the Opened row of the other network's link peer: open to this network, with no peer yet, pinning the hash of this network's own validators; and halos_proof that the other network's Halos row holds exactly halos, none fewer than one. The new link trusts that header's epoch and validators, knows peer as its other end, takes packets for the Door's roles and names those halos as its Relays; the Door's welcome, if any, then goes to the program filling its role with the new link's handle appended, a refusal there absorbed. A Join never blocks another: a twin of a network is another link. Any account, or a node an account claimed; refused wrong_state while the Door is shut, already_exists for a peer that network paired with a link here before, invalid_input for a proof that does not hold. Returns the link's handle.",
                 Op::Join {
                     network: NETWORK,
                     name: "othernet".into(),
@@ -295,7 +295,7 @@ impl Described for Ops {
             ),
             op(
                 "Confirm",
-                "Complete a link this network opened with no peer (the Ack step): header is checked under the validators the link trusts, and opened proves, under its crosspond root, the Opened row of the other network's link peer: open to this network, naming this link as its peer, pinning the hash of this network's own validators. The link then knows peer as its other end and sends. Anyone, usually the relay; already_exists for a link confirmed already or a peer paired here before, invalid_input for a proof that does not hold.",
+                "Complete a link this network opened with no peer (the Ack step): header is checked under the validators the link trusts, and opened proves, under its crosspond root, the Opened row of the other network's link peer: open to this network, naming this link as its peer, pinning the hash of this network's own validators. The link then knows peer as its other end and sends. Any account, or a node an account claimed, usually the relay; already_exists for a link confirmed already or a peer paired here before, invalid_input for a proof that does not hold.",
                 Op::Confirm {
                     link: LINK,
                     peer: 5,
@@ -326,7 +326,7 @@ impl Described for Ops {
             ),
             op(
                 "Seek",
-                "Try again to open a link Reach was sent for: asks the same public node once more. Anyone, since the vote for the link stands until it is open. Returns the link's handle, or why this try opened none; not_found where no link is being opened to that network.",
+                "Try again to open a link Reach was sent for: asks the same public node once more. Any account, or a node an account claimed, since the vote for the link stands until it is open. Returns the link's handle, or why this try opened none; not_found where no link is being opened to that network.",
                 Op::Seek { network: NETWORK },
             ),
             refused(
@@ -360,7 +360,7 @@ impl Described for Ops {
             ),
             op(
                 "Rows",
-                "Take rows of the other end's crosspond, each as the bytes it stands in there with its proof under that network's crosspond root at height, by the header the link holds or the one the frame carries. Every relay carries a link by this op: a packet owed here (out/), run on the program bound to its port role as the account this network issues its sender, with the cards of the accounts it carries (people/, or cards/ from an older network); the ack of a packet sent from here (settled/), which ends it with its status and tells a SendFor's program; the lowest packet still owed (low/); what the other network reads (reads), where it meets (meeting), which halos relay for it (halos, kept as the link's Relays), where its end stands (taken/), the versions it speaks in a protocol role this network hears (spoken/) and that it closed the link (closed/), which closes it here. A row of a kind this network has no name for is passed over, and so is a field added at a row's end. Packets run once each and in their order: a packet ahead of the next is refused not_yet, one taken again changes nothing. Anyone; a proof that does not hold refuses the frame whole. A closed link takes acks, and until the other end is proven closed too, what that end says of itself: reads, meeting, halos and closed/.",
+                "Take rows of the other end's crosspond, each as the bytes it stands in there with its proof under that network's crosspond root at height, by the header the link holds or the one the frame carries. Every relay carries a link by this op: a packet owed here (out/), run on the program bound to its port role as the account this network issues its sender, with the cards of the accounts it carries (people/, or cards/ from an older network); the ack of a packet sent from here (settled/), which ends it with its status and tells a SendFor's program; the lowest packet still owed (low/); what the other network reads (reads), where it meets (meeting), which halos relay for it (halos, kept as the link's Relays), where its end stands (taken/), the versions it speaks in a protocol role this network hears (spoken/) and that it closed the link (closed/), which closes it here. A row of a kind this network has no name for is passed over, and so is a field added at a row's end. Packets run once each and in their order: a packet ahead of the next is refused not_yet, one taken again changes nothing. Any account, or a node an account claimed; a proof that does not hold refuses the frame whole. A closed link takes acks, and until the other end is proven closed too, what that end says of itself: reads, meeting, halos and closed/.",
                 Op::Rows {
                     link: LINK,
                     rows: rows(vec![crate::Row {
@@ -376,12 +376,12 @@ impl Described for Ops {
             ),
             op(
                 "CarryOn",
-                "The next page of what crosspond's rows from earlier builds need. An upgrade starts it and crosspond books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone.",
+                "The next page of what crosspond's rows from earlier builds need. An upgrade starts it and crosspond books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account, or a node an account claimed.",
                 Op::CarryOn,
             ),
             op(
                 "DeliverCarded",
-                "Deliver packets as DeliverProven does, each with the cards the other end committed beside it and their proof under the same root. Each packet taken first gives identity the card of every account it carries, the sender's issuing the account it runs as. A card whose picture this network doesn't hold yet goes to identity without it and waits for its picture (Waiting, DeliverPictures). Anyone; a proof that does not hold refuses the frame.",
+                "Deliver packets as DeliverProven does, each with the cards the other end committed beside it and their proof under the same root. Each packet taken first gives identity the card of every account it carries, the sender's issuing the account it runs as. A card whose picture this network doesn't hold yet goes to identity without it and waits for its picture (Waiting, DeliverPictures). Any account, or a node an account claimed; a proof that does not hold refuses the frame.",
                 Op::DeliverCarded {
                     link: LINK,
                     height: 3,
@@ -392,7 +392,7 @@ impl Described for Ops {
             ),
             op(
                 "PeerReads",
-                "Take what the other end of a link reads: its Reads row, the highest packet shape its crosspond reads (1: packets with cards), proven under its crosspond root at height, by the header the link holds or the one the frame carries. A lower level than the one kept changes nothing. Anyone; a proof that does not hold refuses the frame.",
+                "Take what the other end of a link reads: its Reads row, the highest packet shape its crosspond reads (1: packets with cards), proven under its crosspond root at height, by the header the link holds or the one the frame carries. A lower level than the one kept changes nothing. Any account, or a node an account claimed; a proof that does not hold refuses the frame.",
                 Op::PeerReads {
                     link: LINK,
                     height: 3,
@@ -403,7 +403,7 @@ impl Described for Ops {
             ),
             op(
                 "DeliverPictures",
-                "Bring the pictures that cards from a link wait for: each is kept on this network as a blob of its kind and bytes, which must be the picture the account's waiting card names, and that card then goes to identity whole. A picture no card waits for, or not the one it names, refuses the frame. Anyone; the link must be open.",
+                "Bring the pictures that cards from a link wait for: each is kept on this network as a blob of its kind and bytes, which must be the picture the account's waiting card names, and that card then goes to identity whole. A picture no card waits for, or not the one it names, refuses the frame. Any account, or a node an account claimed; the link must be open.",
                 Op::DeliverPictures {
                     link: LINK,
                     pictures: vec![crate::Picture {
@@ -415,14 +415,14 @@ impl Described for Ops {
             ),
             op(
                 "Spoken",
-                "Keep the versions of a protocol role (crosspond/<name>) this network speaks, read from the ducktape.protocols section of the code of the program bound to that role now, and whether that code takes the role from every link (EveryLink); with no such program or section the kept rows go. A role that comes to be open to every link is told to its program at once, which can then reach them all. Anyone: what it keeps is read from the code, never from the frame. This network's halos land it when the code changes.",
+                "Keep the versions of a protocol role (crosspond/<name>) this network speaks, read from the ducktape.protocols section of the code of the program bound to that role now, and whether that code takes the role from every link (EveryLink); with no such program or section the kept rows go. A role that comes to be open to every link is told to its program at once, which can then reach them all. Any account, or a node an account claimed: what it keeps is read from the code, never from the frame. This network's halos land it when the code changes.",
                 Op::Spoken {
                     role: "crosspond/release".into(),
                 },
             ),
             op(
                 "Heard",
-                "Take the versions of a protocol role the other end of a link speaks: its Spoken row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept with that height, only for a role open to that link (a Port names the link for it, it joined while the door named it, or the role's program takes it from every link), one this network asks it for with Learn or already keeps, and each version whose record this network does not hold then waits for it (Recorded); a proof below the height kept is refused stale, so an older proof never rolls the versions back. Anyone; a proof that does not hold refuses the frame. The other network's relay lands it here each time its Spoken row changes.",
+                "Take the versions of a protocol role the other end of a link speaks: its Spoken row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept with that height, only for a role open to that link (a Port names the link for it, it joined while the door named it, or the role's program takes it from every link), one this network asks it for with Learn or already keeps, and each version whose record this network does not hold then waits for it (Recorded); a proof below the height kept is refused stale, so an older proof never rolls the versions back. Any account, or a node an account claimed; a proof that does not hold refuses the frame. The other network's relay lands it here each time its Spoken row changes.",
                 Op::Heard {
                     link: LINK,
                     role: "crosspond/release".into(),
@@ -510,12 +510,12 @@ impl Described for Ops {
             ),
             op(
                 "Meet",
-                "Copy the coordinators halo names for this network (its Coordinators: sequence and list) into crosspond's Meeting row when they differ from it, so a linked network can prove where this network's nodes meet and reach a halo of it that names no address by a punch. Anyone; it writes nothing when they are the same.",
+                "Copy the coordinators halo names for this network (its Coordinators: sequence and list) into crosspond's Meeting row when they differ from it, so a linked network can prove where this network's nodes meet and reach a halo of it that names no address by a punch. Any account, or a node an account claimed; it writes nothing when they are the same.",
                 Op::Meet,
             ),
             op(
                 "Meets",
-                "Take the coordinators the other end of a link meets at: its Meeting row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. The link need only be open, not yet confirmed. Kept only when its sequence is newer than the one kept; this network's relay keeps them on its lane, so its node asks them to introduce the link's relays that name no address. Anyone; a proof that does not hold refuses the frame.",
+                "Take the coordinators the other end of a link meets at: its Meeting row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. The link need only be open, not yet confirmed. Kept only when its sequence is newer than the one kept; this network's relay keeps them on its lane, so its node asks them to introduce the link's relays that name no address. Any account, or a node an account claimed; a proof that does not hold refuses the frame.",
                 Op::Meets {
                     link: LINK,
                     height: 3,
@@ -532,7 +532,7 @@ impl Described for Ops {
             ),
             op(
                 "Reported",
-                "Take where the other end of a link stands: its taken row (the next packet it takes from here, the epoch and set it trusts of this network and the newest header of it it holds, the lowest packet it still owes here, the height its next packet, lowest owed packet or trusted validators last changed, or it last said this again unheard, and the change of this end's row it holds), proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept when proven at a later height than the one kept; this network's relay reads it to know what to carry to that end, and this end's own taken row then names the change it holds. Anyone; a proof that does not hold refuses the frame, and a link with no peer refuses it.",
+                "Take where the other end of a link stands: its taken row (the next packet it takes from here, the epoch and set it trusts of this network and the newest header of it it holds, the lowest packet it still owes here, the height its next packet, lowest owed packet or trusted validators last changed, or it last said this again unheard, and the change of this end's row it holds), proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept when proven at a later height than the one kept; this network's relay reads it to know what to carry to that end, and this end's own taken row then names the change it holds. Any account, or a node an account claimed; a proof that does not hold refuses the frame, and a link with no peer refuses it.",
                 Op::Reported {
                     link: LINK,
                     height: 3,
@@ -564,7 +564,7 @@ impl Described for Ops {
             ),
             op(
                 "Learn",
-                "Ask the other end of a link what it speaks in a protocol role, ported here or not: opens the wait to hear it, which this network's relay carries and the other network's relay answers with Heard, or Unspoken when it keeps no Spoken row of it; each version heard whose record this network does not hold then waits for its record (Recorded, or Unrecorded when the link holds none). Asking again asks for a newer proof and again for the records the link answered it held none of. Anyone; the link must be open, the role a protocol role (crosspond/<name>, else invalid_input). Hears reads where the ask stands.",
+                "Ask the other end of a link what it speaks in a protocol role, ported here or not: opens the wait to hear it, which this network's relay carries and the other network's relay answers with Heard, or Unspoken when it keeps no Spoken row of it; each version heard whose record this network does not hold then waits for its record (Recorded, or Unrecorded when the link holds none). Asking again asks for a newer proof and again for the records the link answered it held none of. Any account, or a node an account claimed; the link must be open, the role a protocol role (crosspond/<name>, else invalid_input). Hears reads where the ask stands.",
                 Op::Learn {
                     link: LINK,
                     role: "crosspond/release".into(),
@@ -572,7 +572,7 @@ impl Described for Ops {
             ),
             op(
                 "Recorded",
-                "Keep the record of a protocol version this network waits for from a link: the baseline JSON of its (Op, Answer) borsh schema, whose sha256 must be version (invalid_input otherwise), kept once for the network by its version for Record. Only while that version waits for its record from that link, as one the link proved it speaks (not_found otherwise, so another network cannot grow this one's rows). Anyone: the hash decides. The other network's relay lands it, one record a frame.",
+                "Keep the record of a protocol version this network waits for from a link: the baseline JSON of its (Op, Answer) borsh schema, whose sha256 must be version (invalid_input otherwise), kept once for the network by its version for Record. Only while that version waits for its record from that link, as one the link proved it speaks (not_found otherwise, so another network cannot grow this one's rows). Any account, or a node an account claimed: the hash decides. The other network's relay lands it, one record a frame.",
                 Op::Recorded {
                     link: LINK,
                     version: [3; 32],
@@ -589,7 +589,7 @@ impl Described for Ops {
             ),
             op(
                 "Stands",
-                "Keep what the other end of a link proves it told every link: how it reads packets (Reads), where its nodes meet (Meeting) and which halos relay for it (Halos, which then are the link's relays), each a row under its crosspond root at height. The other network's relay lands it once per change. Anyone: the proofs decide; an older row than the one kept changes nothing.",
+                "Keep what the other end of a link proves it told every link: how it reads packets (Reads), where its nodes meet (Meeting) and which halos relay for it (Halos, which then are the link's relays), each a row under its crosspond root at height. The other network's relay lands it once per change. Any account, or a node an account claimed: the proofs decide; an older row than the one kept changes nothing.",
                 Op::Stands {
                     link: LINK,
                     height: 96,
@@ -602,7 +602,7 @@ impl Described for Ops {
             ),
             op(
                 "Stand",
-                "Write this network's standing row of a link again, at this height, when what every link is told changed since, what a protocol role speaks among them, or when an epoch of this network passed since it was written to the other end and that end has not proven it took it: the next letter then carries it as new, and the other end answers it. Anyone: it says only what crosspond already holds, and writes nothing otherwise.",
+                "Write this network's standing row of a link again, at this height, when what every link is told changed since, what a protocol role speaks among them, or when an epoch of this network passed since it was written to the other end and that end has not proven it took it: the next letter then carries it as new, and the other end answers it. Any account, or a node an account claimed: it says only what crosspond already holds, and writes nothing otherwise.",
                 Op::Stand { link: LINK },
             ),
             op(
@@ -616,7 +616,7 @@ impl Described for Ops {
             ),
             op(
                 "Closed",
-                "Close this end of a link the other end closed: proof holds the other network's closed row of the link under its crosspond root at height. Ends all the link holds here, as Close does; over a link closed here first it says the other end knows, and this network's relay tells it no more. Anyone: the proof decides.",
+                "Close this end of a link the other end closed: proof holds the other network's closed row of the link under its crosspond root at height. Ends all the link holds here, as Close does; over a link closed here first it says the other end knows, and this network's relay tells it no more. Any account, or a node an account claimed: the proof decides.",
                 Op::Closed {
                     link: LINK,
                     height: 96,
@@ -626,7 +626,7 @@ impl Described for Ops {
             ),
             op(
                 "End",
-                "End the next page of what a closed link still holds: packets owed, blobs asked for, offers, waiting cards and waits, each sender told. crosspond books it itself block by block after a Close until nothing is left. Anyone; the link must be closed.",
+                "End the next page of what a closed link still holds: packets owed, blobs asked for, offers, waiting cards and waits, each sender told. crosspond books it itself block by block after a Close until nothing is left. Any account, or a node an account claimed; the link must be closed.",
                 Op::End { link: LINK },
             ),
             op(
@@ -661,7 +661,7 @@ impl Described for Ops {
             ),
             op(
                 "BringCard",
-                "Bring each linked network that was given an older card of account the one it has now, beside a packet to crosspond itself there, a page of links after `after`, booking the next page. identity sends it as an account's name, picture or standing changes; anyone may, since a network never given the account's card, one that has the newest and one that reads no such packet are sent nothing.",
+                "Bring each linked network that was given an older card of account the one it has now, beside a packet to crosspond itself there, a page of links after `after`, booking the next page. identity sends it as an account's name, picture or standing changes; any account, or a node an account claimed, may, since a network never given the account's card, one that has the newest and one that reads no such packet are sent nothing.",
                 Op::BringCard {
                     account: 18,
                     after: None,
@@ -669,7 +669,7 @@ impl Described for Ops {
             ),
             op(
                 "BringCards",
-                "Bring a linked network the card of each account it was given an older one of, a page of accounts after `after`, booking the next page. crosspond books it once the other end proves it takes such packets, for what changed before; anyone may send it.",
+                "Bring a linked network the card of each account it was given an older one of, a page of accounts after `after`, booking the next page. crosspond books it once the other end proves it takes such packets, for what changed before; any account, or a node an account claimed, may send it.",
                 Op::BringCards {
                     link: LINK,
                     after: None,

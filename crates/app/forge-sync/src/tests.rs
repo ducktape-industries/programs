@@ -233,6 +233,12 @@ fn halo_role(world: &World, env: &Env, request: &[u8]) -> Result<Vec<u8>, Error>
     use halo_contract::{Query, Reply};
     let height = env.height;
     let reply = match decoded::<Query>(request)? {
+        Query::Node { key } => Reply::Node(Some(halo_contract::Node {
+            key,
+            owner: Some(1),
+            asks: None,
+            since: 1,
+        })),
         Query::SlotOf { node, .. } => {
             let holds = world.placed.iter().any(|placed| placed[..] == node[..]);
             Reply::SlotOf(holds.then(|| placement(&node)))

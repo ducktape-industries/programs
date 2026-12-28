@@ -36,7 +36,8 @@ up to but not including `to`, on every blob of `kind` they name, whether or not 
 holds it, and returns how many it dropped: a putter lets go of what its older bundles still
 keep a range at a time, and every node drops a blob nothing else holds once its last claim
 goes. `Put` is any account's, `Receipt` a current validator's node key's, `Taken` and
-`Release` any account's for its own bundles, and `Index` anyone's. A range walks past the bundles
+`Release` any account's for its own bundles, and `Index` any account's. A validator's node key may
+hold no account, so `Receipt` and `Stow` alone take one that holds none. A range walks past the bundles
 other accounts put; a `Release` that names one bundle alone, `n` to `n + 1`, is refused when another
 account put it, saying which.
 
@@ -104,6 +105,6 @@ frame after the last one the walk reached, and returns whether it reached the la
 it has, `Held` and `Taken` read every bundle that names the blob, and `Release` does not see an
 older bundle the walk has not reached yet; that bundle's claims are found by a `Release` sent
 after the walk passes it. On a network whose first bundle was put with these rows there is
-nothing to index. Anyone sends it, and sending it again after the end changes nothing.
+nothing to index. Any account sends it, and sending it again after the end changes nothing.
 An upgrade walks it by itself (`crates/sdk/moves`): core owns the ops blobs takes, so the run blobs
 books for itself is `Index`, and an `Index` blobs sends itself is the next page of that walk.

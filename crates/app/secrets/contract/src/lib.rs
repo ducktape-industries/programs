@@ -244,9 +244,9 @@ pub enum Op {
     Answer { id: u64, sealed: Vec<u8> } = 13,
     #[tool_op(ends = at_once, description = "Take an ask away: the key that asked closes its own once it took the answer or stopped asking, and the secret's owner closes any ask for it, such as one of a device that is gone. One closed already stays gone.", example = crate::examples::close)]
     Close { id: u64 } = 14,
-    #[tool_op(ends = at_once, description = "Open the halo lane one vault hands its values to the next on (`<secrets>/vault`), unless halo lists it already. Anyone. secrets opens it as a network founds or adds it and as its code changes, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
+    #[tool_op(ends = at_once, description = "Open the halo lane one vault hands its values to the next on (`<secrets>/vault`), unless halo lists it already. Any account, or a node an account claimed. secrets opens it as a network founds or adds it and as its code changes, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
     Register = 15,
-    #[tool_op(ends = at_once, description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy or Sealed lists for it. Each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again; that one, and one sealed to it, read as untaken. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
+    #[tool_op(ends = at_once, description = "The values a node held are gone once halo places no secrets slot on it: any account, or a node an account claimed, sends a page of the secrets HeldBy or Sealed lists for it. Each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again; that one, and one sealed to it, read as untaken. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
     Unplaced {
         node: Vec<u8>,
         secrets: Vec<SecretRef>,
@@ -262,17 +262,17 @@ pub enum Op {
     UntakenValues { values: Vec<Untaken> } = 20,
     #[tool_op(ends = at_once, description = "The node holding the value cannot answer an admitted ask: it ends as failed, with why. Signed by that node alone.", example = crate::examples::unanswerable)]
     Unanswerable { id: u64, why: String } = 21,
-    #[tool_op(ends = at_once, description = "These values are gone from a node that Deleting listed them for. Signed by that node while halo places a secrets slot on it, by anyone once halo does not.", example = crate::examples::deleted)]
+    #[tool_op(ends = at_once, description = "These values are gone from a node that Deleting listed them for. Signed by that node while halo places a secrets slot on it, by any account, or a node an account claimed, once halo does not.", example = crate::examples::deleted)]
     Deleted {
         node: Vec<u8>,
         values: Vec<ValueRef>,
     } = 22,
     #[tool_op(
         ends = at_once,
-        description = "The next page of what secrets' rows from earlier builds need. An upgrade starts it and secrets books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+        description = "The next page of what secrets' rows from earlier builds need. An upgrade starts it and secrets books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account, or a node an account claimed."
     )]
     CarryOn = 23,
-    #[tool_op(ends = at_once, description = "The next page of a secret's asks and readers follow what became of it: its value was held again or lost, who may read it changed, or it was removed. secrets books each page itself, so nobody has to send it; it changes nothing once all have followed. Anyone.", example = crate::examples::follow)]
+    #[tool_op(ends = at_once, description = "The next page of a secret's asks and readers follow what became of it: its value was held again or lost, who may read it changed, or it was removed. secrets books each page itself, so nobody has to send it; it changes nothing once all have followed. Any account, or a node an account claimed.", example = crate::examples::follow)]
     Follow { owner: AccountNumber, name: String } = 24,
 }
 

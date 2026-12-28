@@ -68,6 +68,13 @@ impl Program for Halo {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        let by_the_node_itself = matches!(
+            op,
+            Op::Register { .. } | Op::Leave | Op::Unplace { .. } | Op::Lacks { .. }
+        );
+        if !by_the_node_itself {
+            ctx.signed_by_an_account()?;
+        }
         match op {
             Op::Open { name, cap } => {
                 admit_lane_writer(ctx, &name)?;

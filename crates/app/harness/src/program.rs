@@ -503,6 +503,7 @@ impl Harness {
 
 impl Awaiting for Harness {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         let op = crate::place_names::op(&ctx, op)?;
         crate::unbooked::book(&ctx).await?;
         crate::copies::before(&ctx, &op).await?;

@@ -47,6 +47,7 @@ impl Program for Mash {
 
 impl Awaiting for Mash {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match op {
             Op::Print(printing) => keep(&ctx, printing).await,
         }

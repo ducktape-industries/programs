@@ -48,6 +48,10 @@ with the carrier read `Speaking`, and use an extension (such as `stated`, stated
 fetch) only with a peer that declares it. `Speaks { key }` answers one member's list.
 What a node speaks is that node's fact: no vote or switch height decides it.
 
+A member's node key may hold no account, so what a computer or a validator signs for itself (`Enroll`,
+`Leave`, `Vote`, `VoteSince`, `Unvote`, the first page of `TellAsked`, `SetHalo`, `ClearHalo`,
+`Declare`, `WithdrawInvite`) takes one that holds none. Every other op refuses such a key.
+
 An invite ends when it is redeemed, when the validator that signed it takes it back
 (`WithdrawInvite { nonce }`), or at the date its issuer signed into it.
 

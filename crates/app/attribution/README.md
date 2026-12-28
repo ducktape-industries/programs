@@ -180,7 +180,7 @@ a ring.
   An op a key signs is refused.
 - `Register`, `RegisterPanels`: a program, for itself.
 - `Received` (the op) and `Read`: an account, for itself.
-- `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
+- `CarryOn`: any account: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
 - A program's rename writes which id its objects are kept under and moves none of
   them: they are read, and reported on, under the new id where they stand.
 - What one account was told is that account's alone, on every query that can say it. Its reader is

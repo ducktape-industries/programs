@@ -72,6 +72,12 @@ impl Program for FakeHalo {
                 Ok(R::PlacedSlot(on_the_node.next().map(standing_slot)))
             }
             Q::Lane { .. } => Ok(R::Lane(None)),
+            Q::Node { key } => Ok(R::Node((key != TABLET).then_some(halo_contract::Node {
+                key,
+                owner: Some(ORTHORY),
+                asks: None,
+                since: 0,
+            }))),
             other => panic!("{other:?}"),
         })
     }
@@ -914,7 +920,7 @@ fn a_delivery_is_asked_by_a_device_as_its_own_account() {
     stored(&host, VAULT).unwrap();
     held(&host, VAULT, None).unwrap();
     let refused = signed(&host, &TABLET, None, delivery("github")).unwrap_err();
-    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert_eq!(refused.code, code::UNAUTHORIZED);
     assert!(asks(&host).is_empty());
 }
 

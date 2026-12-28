@@ -72,6 +72,7 @@ impl Program for Task {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         crate::kept::op_writes(ctx, &op)?;
         run(ctx, op)?;
         crate::state::KEEPERS.learn(ctx, &crate::state::TASKS)

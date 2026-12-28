@@ -29,7 +29,7 @@ native device release, network-bandwidth adaptation or deployed UI behavior.
 ## Calls held at a place
 
 StartIn starts a call held at a chat channel, or at a thread under one of
-its messages; anyone may send it whom that channel lets post (open, its
+its messages; any account may send it that the channel lets post (open, its
 owner, or seated in a members-only room, as chat's `ChannelRow::admits`
 says), and the channel must not be archived. huddle asks chat's `Channel`
 and `Seated` queries, so the place is chat's to say. One call is live at a

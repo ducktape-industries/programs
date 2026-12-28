@@ -283,7 +283,7 @@ pub enum Op {
     RegisterPanels { ask: PanelsAsk },
     #[tool_op(
         ends = at_once,
-        description = "The next page of what attribution's rows from earlier builds need. An upgrade starts it and attribution books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+        description = "The next page of what attribution's rows from earlier builds need. An upgrade starts it and attribution books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
     )]
     CarryOn,
 }

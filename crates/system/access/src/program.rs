@@ -43,6 +43,7 @@ impl Program for Access {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match op {
             Op::Set { program, key, list } => {
                 in_force(ctx, &program, &key)?;

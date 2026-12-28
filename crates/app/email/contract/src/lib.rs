@@ -163,7 +163,7 @@ pub enum Op {
         public: Vec<u8>,
         post: u64,
     },
-    #[tool_op(ends = at_once, description = "What a carrier says, under its signature: a mail that came, a letter it takes to send, or what became of one. A mail already kept, a deleted one too, writes nothing. Refused while the mailbox's key is not the one the mail is sealed to, which the carrier passes on to the sending server as a temporary error. Anyone delivers it: the signature is what counts.", example = examples::said)]
+    #[tool_op(ends = at_once, description = "What a carrier says, under its signature: a mail that came, a letter it takes to send, or what became of one. A mail already kept, a deleted one too, writes nothing. Refused while the mailbox's key is not the one the mail is sealed to, which the carrier passes on to the sending server as a temporary error. Any account, or a node an account claimed, delivers it: the signature is what counts.", example = examples::said)]
     Said { signed: Signed },
     #[tool_op(ends = at_once, description = "Send a letter from a mailbox, in a thread of it or as a new one (thread null), sealed on the writer's device to the mailbox's key and to the carrier's. The same letter (its sealed id) sent twice is one. Returns its number: Mail answers how far it got. A reader of the mailbox.", returns = u64, example = examples::send)]
     Send {
@@ -182,9 +182,9 @@ pub enum Op {
     Seen { thread: ThreadId, mail: MailId },
     #[tool_op(ends = at_once, description = "The program's own run, a block after a letter is sent: it tells the carrier through egress that the letter waits, and notes a carrier it could not reach. Only this program sends it.", example = examples::wake)]
     Wake { mail: MailId, attempt: u32 },
-    #[tool_op(ends = at_once, description = "Open the halo lane this program's door answers on, unless halo lists it already. The program opens it as it starts, and a node that places it sends this as it loads where halo lists none. Anyone.", example = examples::open_lanes)]
+    #[tool_op(ends = at_once, description = "Open the halo lane this program's door answers on, unless halo lists it already. The program opens it as it starts, and a node that places it sends this as it loads where halo lists none. Any account, or a node an account claimed.", example = examples::open_lanes)]
     OpenLanes,
-    #[tool_op(ends = at_once, description = "The next page of what an op left to later runs: the mails of a long thread somebody deleted, and the notices that stood on an address as somebody left it. The program books each run itself, in the network's line of work nobody waits for. Anyone.", example = examples::carry_on)]
+    #[tool_op(ends = at_once, description = "The next page of what an op left to later runs: the mails of a long thread somebody deleted, and the notices that stood on an address as somebody left it. The program books each run itself, in the network's line of work nobody waits for. Any account, or a node an account claimed.", example = examples::carry_on)]
     CarryOn,
 }
 

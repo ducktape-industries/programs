@@ -158,11 +158,11 @@ pub enum Op {
         delivery: Delivery,
         wait: Option<u64>,
     } = 4,
-    #[tool_op(ends = at_once, description = "Anyone asks the nodes model is placed on to read each held account's usage from its provider, independently of the read-only account status.", example = crate::examples::ask_usage)]
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed, asks the nodes model is placed on to read each held account's usage from its provider, independently of the read-only account status.", example = crate::examples::ask_usage)]
     AskUsage = 13,
     #[tool_op(ends = at_once, description = "The program that asked a call ends it, as it no longer wants it, naming it by the delivery it asked for: each of its open calls delivered so answers it withdrawn, and what their nodes send for them later is dropped. A program that may want to end a call it is answered whole asks it with Named; one asked with Whole is named by nothing.", example = crate::examples::withdraw)]
     Withdraw { delivery: Delivery } = 15,
-    #[tool_op(ends = at_once, description = "Anyone, for a node halo says holds model's placement no more: up to limit of the calls still named to it go to another unlimited ready account (or wait for one while an account is being checked), or, once one sent events or with none ready, end lost by their node. Refused while the node holds the placement, whose calls end by what it sends. It also does, for every provider, what Unroutable does once the node left, whether or not a call is still named to it.", example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed, for a node halo says holds model's placement no more: up to limit of the calls still named to it go to another unlimited ready account (or wait for one while an account is being checked), or, once one sent events or with none ready, end lost by their node. Refused while the node holds the placement, whose calls end by what it sends. It also does, for every provider, what Unroutable does once the node left, whether or not a call is still named to it.", example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 },
     #[tool_op(ends = at_once, description = "Give a node model is placed on the secret of the opener key, sealed to that node's key: another node model is placed on sends it with its own key, or the node's owner does. Refused unless key is the opener key now; the node keeps the secret only if it is that key's. While no node model runs on holds an opener key and the validators' vote names none, a node model is placed on gives itself one it drew, which is the opener key from then on.", example = crate::examples::opener)]
     Opener {
@@ -183,7 +183,7 @@ pub enum Op {
         node: Vec<u8>,
         accounts: Vec<Addition>,
     },
-    #[tool_op(ends = at_once, description = "Anyone moves, a page at a time, the calls of a provider that wait on chain: each is assigned to the node of the account that may take it now (for a call an account gave back, an unlimited ready account other than that one). A call an account gave back is failed once no unlimited ready account but that one is left; every other call waits while its provider has an account registered, whatever its state, and is failed once none is. It books itself for the next block while more remain. Every op that changes an account, a usage reading or an attempt's end does the same, and so does Lost.", example = crate::examples::unroutable)]
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed, moves, a page at a time, the calls of a provider that wait on chain: each is assigned to the node of the account that may take it now (for a call an account gave back, an unlimited ready account other than that one). A call an account gave back is failed once no unlimited ready account but that one is left; every other call waits while its provider has an account registered, whatever its state, and is failed once none is. It books itself for the next block while more remain. Every op that changes an account, a usage reading or an attempt's end does the same, and so does Lost.", example = crate::examples::unroutable)]
     Unroutable { provider: String },
     #[tool_op(ends = later, description = "Add a new account with a public display name, without replacing an existing login. The name the device sealed stays the account's key. Never include a login address in the public label. Its end is the node's word: ready, or failed and why.", example = crate::examples::register)]
     Register {
@@ -210,7 +210,7 @@ pub enum Op {
         body: Vec<BlobId>,
         delivery: Delivery,
     },
-    #[tool_op(ends = at_once, description = "Anyone: model names Lost to halo as the op it hears each node that stops running it by. model's placed code sends it when it loads and halo names no such op for model yet.", example = crate::examples::hear)]
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed: model names Lost to halo as the op it hears each node that stops running it by. model's placed code sends it when it loads and halo names no such op for model yet.", example = crate::examples::hear)]
     Hear = 30,
     #[tool_op(ends = at_once, description = "This program's own scheduled run alone, which Holds books: ask the login's node to check it, which renews its access and reads its usage.", example = crate::examples::renew)]
     Renew { account: Registered, at: u64 } = 32,
@@ -224,7 +224,7 @@ pub enum Op {
     },
     #[tool_op(
         ends = at_once,
-        description = "The next page of what model's rows from earlier builds need. An upgrade starts it and model books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+        description = "The next page of what model's rows from earlier builds need. An upgrade starts it and model books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account, or a node an account claimed."
     )]
     CarryOn,
     #[tool_op(ends = at_once, description = "Have model ask one account of a provider before another, both by name: a member of the owners group (Owners) alone, refused while none is named. Where name stands behind of, it moves to right before it and every other keeps its place; where it is asked before of already, nothing changes. So it says the same whatever moved since the order was read, where Order's place is one in the list its sender saw. Refused as not_found naming the one that is gone. Order says how model itself moves an account.", example = crate::examples::ahead)]

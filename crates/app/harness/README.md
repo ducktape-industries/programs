@@ -30,7 +30,7 @@ snake_case (`CreateAgent` is `create_agent`). `network_schema` gives an example 
    ```
 
    Every key is under "The settings file". `files_set_list` says who may change the file: until
-   then, anyone may.
+   then, any account may.
 4. identity `SetScript`, with `calls` as `ducktape-industries/harness` and `config` as the file's
    path, starts it.
 5. `Agent { agent }` says whether harness can run it: `provided` when it can, else what is wrong
@@ -92,7 +92,7 @@ each is about.
 | say who else may do these | `ClaimConversations`, and right after it, in the same request, ownership's `AmendItem` with the key `ClaimKey` answers |
 | see what was done in one, step by step | `Gists`, or `Frames` for every word |
 
-Anyone may open a conversation for an agent and read all of them, but for what was said in private: work
+Any account may open a conversation for an agent and read all of them, but for what was said in private: work
 asked in a direct room or a quickchat is told to the people in it and to the agent, and everyone else is
 told that it went on, with one line where its words are ("Who reads what an agent does", below). The chain
 holds the words unsealed, so nothing that must stay secret goes there. `Hand` and `open_work` are the
@@ -910,7 +910,7 @@ matter), and any ready account of that provider in the network's one pool (progr
 answer it. harness keeps the context window it learned from the vendor for each model a provider
 serves. `ListModels { provider }` asks the provider for its own list of models as the harness
 wire's `GET /models`, answered by an account of the pool (the node asks Anthropic's
-`/v1/models`, the Codex catalog or OpenAI's `/models`), anyone may, and what changed in the list
+`/v1/models`, the Codex catalog or OpenAI's `/models`), any account may, and what changed in the list
 is written over the rows `Query::ProviderModels { provider, page }` reads (`provider-model/`). A
 provider never says when it takes a new model, so whoever offers the choice (a create form as its
 provider is picked, a founding) sends `ListModels` at that moment. The list only offers: a
@@ -1084,7 +1084,7 @@ failed, retrying, spent or given up, at once with a fresh allowance: the input t
 on is asked again, and a failed idle compaction compacts again, its listing cleared once the
 summary lands. A conversation still waiting on its model call has that call withdrawn from
 model (by the delivery harness asked it for), and the turn or summary asks again at once. A
-conversation neither failed nor waiting on the model is refused. Anyone may, as with `Resume`. A `Resume` someone sends asks the input a step gave
+conversation neither failed nor waiting on the model is refused. Any account may, as with `Resume`. A `Resume` someone sends asks the input a step gave
 up on again too, but never replenishes a spent allowance, and asks nothing of a conversation whose
 last turn stands, one that ended on its own post included (`last_stop` on its row, none once a step
 gave its input up).
@@ -1141,7 +1141,7 @@ every post at the subscriptions role, which hands it to harness in the post's ow
 (conversations' `Posted` in its event, never its words), and harness alone decides whom a post
 passes its turn to (`turn.rs`), reading the post as its author wrote it. Both
 registrations are made at init and again as harness's code is upgraded, later where a role
-harness asks is still to be filled by a program coming with it (`crates/sdk/moves`, `land`), and at each `CarryOn`, which anyone may send. A tag hands it to
+harness asks is still to be filled by a program coming with it (`crates/sdk/moves`, `land`), and at each `CarryOn`, which any account may send. A tag hands it to
 every agent tagged, whoever wrote it: all wake at once, each owes an answer of its own, and none waits
 for another. A person's `@agents` or `@here`, at the top level or in a thread, hands it to every agent it
 calls, which conversations decides (`Query::Reached`: those that take part in the place, in chat its seated
@@ -1398,7 +1398,7 @@ and scheduler entry of its next booked run under `quieting/`, and books itself f
 it has read them all. A run goes on as the sweep only when its cause is that very entry
 (`Cause::Scheduled`); every other send, an agent's tool call included (which reaches harness from
 harness itself), starts one. A start while that booked run is still to come is refused; once the
-block has passed and the run did not go on (it was refused), anyone may start afresh.
+block has passed and the run did not go on (it was refused), any account may start afresh.
 
 ## Opening a conversation for a resource
 
@@ -1503,7 +1503,7 @@ block `leaving-booked-for` names) walks 64 rows a block across every thread ther
 agent put (each counts as 8 rows, and a thread whose call still streams or whose booked run is still to
 come keeps them until that ends), a thread's sealed parts, then its calls, then its frames' pictures, letting go of each one's lines, `leaving/` keeping
 where it stopped. What one request alone holds goes with the last page, so no block's work grows
-with how long a closed thread was. Anyone may send `LetGoClosed`, which does one more page; where a booked run was refused, that
+with how long a closed thread was. Any account may send `LetGoClosed`, which does one more page; where a booked run was refused, that
 or the next close books it again. An upgrade puts parts an open thread sealed before lines on that
 thread's line, and sets a closed idle thread's sealed parts leaving, one thread a run) and calls the program bound to the egress role (`env.roles.egress`) with
 an HTTP request to the model's service. A turn's request asks for a streamed reply

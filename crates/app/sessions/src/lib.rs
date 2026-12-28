@@ -45,6 +45,19 @@ impl Program for Sessions {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        let by_a_members_node = matches!(
+            op,
+            Op::Claim(_)
+                | Op::Commit(_)
+                | Op::Release(_)
+                | Op::Fail { .. }
+                | Op::Checked { .. }
+                | Op::Settle { .. }
+                | Op::Unsigned { .. }
+        );
+        if !by_a_members_node {
+            ctx.signed_by_an_account()?;
+        }
         match op {
             Op::Declare { room, declared } => rules::declare(ctx, room, declared),
             Op::Claim(session) => rules::claim(ctx, session),

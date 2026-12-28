@@ -15,12 +15,12 @@ use halo_contract::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, STARTS_AGAIN, UNRUNNA
 use identity_contract::{AccountNumber, AsksAccount as _, Manages as _};
 use store::{Item, Map};
 
-use crate::open_slots;
 use crate::{
     Capability, Grants, HEARS, Hosting, MAX_PAGE, NODES, Node, Op, PLACED_FOR, Placement,
     PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs, Slot, TERMS, Terms,
     Unrunnable, Writes, node_label,
 };
+use crate::{open_slots, waiting};
 
 pub(crate) const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
 pub(crate) const PLACED: Map<(Vec<u8>, PlacementId), Placement> = Map::new("p/");
@@ -515,6 +515,7 @@ pub(crate) fn register(ctx: &ExecCtx, asks: AccountNumber) -> Result<(), Error> 
             ..listed
         },
         None => {
+            waiting::take_a_place(ctx, &key)?;
             OWNER_GRANTS.put(ctx, &key, &new_node_grants());
             CHAIN_PLACES.put(ctx, &key, &false);
             Node {
@@ -552,6 +553,7 @@ pub(crate) fn claim(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
             }
             OWNED.put(ctx, &(by, key.clone()), &listed.since);
         }
+        waiting::leave_the_place(ctx, &key)?;
         let node = Node {
             owner: Some(by),
             asks: None,
@@ -626,8 +628,7 @@ fn account_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error
 }
 
 pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(), Error> {
-    let key = ctx.env().signer()?;
-    listed_node(ctx, &key)?;
+    let key = claimed_signer(ctx)?;
     accepted.sort();
     accepted.dedup();
     let before = takes(ctx, &key)?;
@@ -647,9 +648,19 @@ pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(
     Ok(())
 }
 
-pub(crate) fn lacks(ctx: &ExecCtx, mut grants: Vec<(Capability, String)>) -> Result<(), Error> {
+fn claimed_signer(ctx: &ExecCtx) -> Result<Vec<u8>, Error> {
     let key = ctx.env().signer()?;
-    listed_node(ctx, &key)?;
+    let listed = listed_node(ctx, &key)?;
+    if listed.owner.is_none() {
+        return Err(wrong_state(
+            "no account claimed this node yet: it tells what it can do and what it runs once one has",
+        ));
+    }
+    Ok(key)
+}
+
+pub(crate) fn lacks(ctx: &ExecCtx, mut grants: Vec<(Capability, String)>) -> Result<(), Error> {
+    let key = claimed_signer(ctx)?;
     let can = accepts(ctx, &key)?;
     let did_it = grants.iter().find(|(grant, _)| can.contains(grant));
     if let Some((grant, _)) = did_it {
@@ -742,8 +753,7 @@ pub(crate) fn unrunnable(
 }
 
 pub(crate) fn told_runs(ctx: &ExecCtx, told: Open<Runs>) -> Result<(), Error> {
-    let key = ctx.env().signer()?;
-    listed_node(ctx, &key)?;
+    let key = claimed_signer(ctx)?;
     Runs::told(&told).map_err(error_from)?;
     RUNS.put(ctx, &key, &told);
     Ok(())
@@ -896,6 +906,12 @@ fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<(), Error> {
     if let Some(owner) = listed.owner {
         OWNED.remove(ctx, &(owner, key.clone()));
     }
+    waiting::leave_the_place(ctx, &key)?;
+    forget(ctx, key.clone());
+    node_acts(ctx, key, false).map(drop)
+}
+
+pub(crate) fn forget(ctx: &ExecCtx, key: Vec<u8>) {
     ACCEPTS.remove(ctx, &key);
     LACKS.remove(ctx, &key);
     RUNS.remove(ctx, &key);
@@ -904,7 +920,6 @@ fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<(), Error> {
     CHAIN_PLACES.remove(ctx, &key);
     NO_ACCOUNT.remove(ctx, &key);
     NODES.remove(ctx, &key);
-    node_acts(ctx, key, false).map(drop)
 }
 
 pub(crate) fn place_on(

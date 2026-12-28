@@ -16,7 +16,7 @@ The other network must speak version 2 of the protocol, since version 1 cannot s
 
 ## A sync, from the mirroring network
 
-Anyone may send `Sync { local }` while the mirror is idle or failed. A sync walks both sides in name order, one page at a time, and its `state` moves through these steps:
+Any account, or a node an account claimed, may send `Sync { local }` while the mirror is idle or failed. A sync walks both sides in name order, one page at a time, and its `state` moves through these steps:
 
 1. `Asking { ask }`: forge-sync asks `Repo { repo }` under a fresh `ask` number of its own. The answer comes back through crosspond's ack, proven under the other network's root, as `Answered { local, ask, delivery }`; an answer under any other `ask` is ignored. A repository of another hash than `local`'s fails the sync.
 2. `Making { head }`: only when forge holds no `local` yet. forge-sync waits on forge's answer to `Create`, then sets the head.
@@ -57,7 +57,7 @@ A network that crosspond has heard only version 1 from, or that asked in version
 
 ## When a link closes
 
-crosspond tells forge-sync the end of every packet it sent and every blob it requested. Two waits hold neither: a mirror in `Packing` waits for the other network to tell its pack, and a pack held here waits for its asker to let it go. So with each pack it asks or is asked, forge-sync names crosspond an op with `Watch`, `Closed { link }`, which crosspond sends once as the link closes. It fails each mirror waiting on that link's pack and lets go of each pack asked over it, a page of each a block. Anyone may send it for a link that is closed.
+crosspond tells forge-sync the end of every packet it sent and every blob it requested. Two waits hold neither: a mirror in `Packing` waits for the other network to tell its pack, and a pack held here waits for its asker to let it go. So with each pack it asks or is asked, forge-sync names crosspond an op with `Watch`, `Closed { link }`, which crosspond sends once as the link closes. It fails each mirror waiting on that link's pack and lets go of each pack asked over it, a page of each a block. Any account, or a node an account claimed, may send it for a link that is closed.
 
 ## What it keeps
 

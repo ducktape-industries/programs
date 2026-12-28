@@ -66,6 +66,18 @@ impl Program for Identity {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        let joins = matches!(
+            op,
+            Op::Create { .. }
+                | Op::CreateInvited { .. }
+                | Op::AddKey { .. }
+                | Op::AddKeyInvited { .. }
+                | Op::AskToJoin { .. }
+                | Op::StopAsking { .. }
+        );
+        if !joins {
+            ctx.signed_by_an_account()?;
+        }
         match op {
             Op::Create { name, scheme } => create_uninvited(ctx, name, scheme),
             Op::CreateAgent { name } => create_agent(ctx, name),

@@ -78,7 +78,7 @@ pub enum Op {
         since: u64,
         after: (String, Vec<u8>),
     },
-    /// The next page of the moves an upgrade starts; valset books each itself. Anyone.
+    /// The next page of the moves an upgrade starts; valset books each itself. Any account.
     CarryOn,
     /// valset's own: tells who asked for the motion of this sha256 and who votes that part of it was left
     /// out, once it passed and was carried out.

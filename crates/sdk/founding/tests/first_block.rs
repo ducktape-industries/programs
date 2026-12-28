@@ -10,6 +10,8 @@ use abi::version::Version;
 use borsh::BorshSerialize;
 use program::{Ask as Question, HashKind, Interface, MockChain, MockHost, Origin, Roles};
 
+mod no_account;
+
 include!(concat!(env!("OUT_DIR"), "/seats.rs"));
 
 const ALWAYS: [&str; 6] = ["programs", "valset", "identity", "blobs", "awaits", "halo"];
@@ -278,6 +280,7 @@ fn what_an_older_network_sent_by_hand_changes_nothing_on_a_new_one() {
     let offers = offers();
     let every: Vec<&Offer> = offers.iter().collect();
     let chain = founded(&every);
+    account(&chain);
     let kept = |program: &str| chain.host(program).borrow().state.clone();
     let watched = [
         conversations::PROGRAM,
@@ -289,7 +292,7 @@ fn what_an_older_network_sent_by_hand_changes_nothing_on_a_new_one() {
     let before = watched.map(kept);
     let again = |program: &str, op: Vec<u8>| {
         chain
-            .submit_raw(Origin::Signed(NODE.to_vec()), program, op)
+            .submit_raw(Origin::Signed(FOUNDER.to_vec()), program, op)
             .unwrap_or_else(|refusal| panic!("{program}: {refusal:?}"));
     };
     again(secrets::PROGRAM, abi::encode(&secrets::Op::Register));

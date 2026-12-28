@@ -46,6 +46,10 @@ impl Program for Blobs {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        let by_a_validators_node = matches!(op, Op::Receipt { .. } | Op::Stow { .. });
+        if !by_a_validators_node {
+            ctx.signed_by_an_account()?;
+        }
         match op {
             Op::Put { blobs } => put(ctx, blobs),
             Op::Receipt { bundle } => receipt(ctx, bundle),

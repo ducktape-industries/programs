@@ -100,6 +100,7 @@ impl Program for Workspace {
 
 impl Awaiting for Workspace {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        halo_queue::signed_by_an_account_or_node(&ctx)?;
         let expiring = |id| Op::Expire { id };
         match op {
             Op::RouteTo {

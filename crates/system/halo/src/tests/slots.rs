@@ -1086,10 +1086,10 @@ fn a_node_registers_describes_reads_its_slots_and_unplaces_through_the_carrier()
             asks: Some(PLACER)
         }))
     );
-    describe(&chain, 3, Capability::ALL.to_vec()).unwrap();
     let unclaimed = place(&chain, DEPLOYER, 3, "compute").unwrap_err();
     assert_eq!(unclaimed.code, code::UNAUTHORIZED);
     claimed(&chain, 3, PLACER).unwrap();
+    describe(&chain, 3, Capability::ALL.to_vec()).unwrap();
     place(&chain, DEPLOYER, 3, "compute").unwrap();
     assert_eq!(terms(&chain, 0), Some(owners_terms(3, PLACER)));
     let slots = |after| {

@@ -88,6 +88,7 @@ impl Program for Speech {
 
 impl Awaiting for Speech {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        halo_queue::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Open {
                 session,

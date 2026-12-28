@@ -141,7 +141,7 @@ land: the request then stays open though the op ran.
   nothing and Ok.
 - `Withdraw { n }`: `n`'s asker, while `n` is open; answers already given stay. On a request taken
   back already it writes nothing and answers Ok.
-- `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
+- `CarryOn`: any account: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
 
 An answer or a take-back that comes after a request is over is refused `wrong_state` with how it
 ended: who answered it, what and at which block, that its asker took it back, or that the vote

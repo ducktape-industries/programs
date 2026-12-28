@@ -48,7 +48,7 @@ program may be updated later. A files that tells watches alone has no `DropWatch
 sends it is updated after files and never stops the only telling there is. A
 write is allowed by the ownership policy of the nearest guard at or above the path (a
 `files.path` row, which the path's owner makes with `Guard` and which starts on their default
-policy, "Only me" where they set none), and with none by anyone. A guard asked for again, or
+policy, "Only me" where they set none), and with none by any account. A guard asked for again, or
 dropped again, is as it was: a second device may ask for what the first did. `GuardKey { path }`
 names the guard that decides a path and its key in ownership, `guarded/<path>` and two zero
 bytes: `Effective` with that key answers who writes there, and `Relink` with it puts the path under
@@ -115,7 +115,7 @@ bytes. A commit with no base that finds the path already there, and a commit on 
 older than the records, are refused naming no commit. An upgrade walks
 the head, for the objects put before files held them there (`hold.rs`), a folder a run in path order,
 and puts each file object in it on their lines, again where code that held no line ran in between; it
-commits nothing, and the place it reached is kept in `moves/`. `CarryOn` (anyone) is the next page of
+commits nothing, and the place it reached is kept in `moves/`. `CarryOn` (any account, or a node an account claimed) is the next page of
 what an upgrade began (`crates/sdk/moves`); nobody has to send it. A file whose object or a chunk the
 network no longer holds is held as far as it reads, and the walk goes on past it.
 
@@ -277,7 +277,7 @@ block later, and each such call lets go of 64 lines more and books the next whil
 `sweeping` holds the height booked, so one chain runs whatever commits land meanwhile. 64 comes
 from the slowest removal seen on a live network, a folder whose rows the node had to read from
 disk: about 12 ms a line, so a page of them fits in a block of a second. A call takes the row last
-in order, so a folder removed above one still being let go waits for it. Anyone may send
+in order, so a folder removed above one still being let go waits for it. Any account, or a node an account claimed, may send
 `SweepRemoved`: it goes on by itself, and one sent by hand starts it again where a booked call was
 refused.
 

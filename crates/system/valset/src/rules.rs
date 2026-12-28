@@ -111,6 +111,22 @@ pub(crate) fn found_on(ctx: &ExecCtx, settings: &BTreeMap<String, Vec<u8>>) -> R
 }
 
 pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+    let by_a_members_node = matches!(
+        op,
+        Op::Enroll { .. }
+            | Op::Leave
+            | Op::Vote(_)
+            | Op::VoteSince { .. }
+            | Op::Unvote(_)
+            | Op::TellAsked { after: None }
+            | Op::SetHalo { .. }
+            | Op::ClearHalo
+            | Op::Declare { .. }
+            | Op::WithdrawInvite { .. }
+    );
+    if !by_a_members_node {
+        ctx.signed_by_an_account()?;
+    }
     let signer = ctx
         .env()
         .signer()
@@ -191,7 +207,7 @@ fn ask_each_voter(ctx: &QueryCtx) -> String {
     format!("It goes to them as it stands, never as a role's op. {ask}")
 }
 
-pub(crate) fn not_its_own() -> Error {
+fn not_its_own() -> Error {
     unauthorized(
         "valset alone sends a passed op on, says whose vote waits and when one can no longer pass",
     )

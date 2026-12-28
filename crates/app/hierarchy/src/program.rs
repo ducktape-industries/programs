@@ -57,6 +57,7 @@ impl Program for Hierarchy {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match Kept::of(ctx).op(op)? {
             Op::CreateFolder {
                 name,

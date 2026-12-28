@@ -46,6 +46,7 @@ impl Program for Huddle {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         // a call is between accounts: a key that holds none calls no one
         let me = || ctx.sender_account();
         let now = seconds(&ctx.env());

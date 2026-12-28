@@ -318,7 +318,7 @@ this one.
   restore, and nothing is erased: blocks, threads and history still read, by whoever read the page
   as it was removed (a page kept in a Personal Workspace, its owner alone), and the chain keeps
   every write.
-- `CarryOn` — anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send
+- `CarryOn` — any account: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send
   it. What pages walks so is `MOVES` in `src/upgrade.rs`. "pages in the workspace" registers each
   live page with the program filling the hierarchy role, each with the pages an earlier build kept
   under it in `tree/`, in their order (or under the parent its row names, where `tree/` never held
@@ -332,7 +332,7 @@ this one.
 - `Kept { rest }` — the program filling the hierarchy role alone. The page that `rest` names went
   into or came out of a Personal Workspace: pages retells conversations, which reads the page's
   access again.
-- `PrepareLive { page }` — anyone who reads the page. Opens the live room `page/<id>`, where the
+- `PrepareLive { page }` — any account that reads the page. Opens the live room `page/<id>`, where the
   people on the page now say which block they are on: each account under `at/<its own number>/`
   alone, all of it heard by whoever reads the page. What a track is called and what one object on
   it holds is the contract's (`pages-contract` `presence`), so any view of a page shows the same

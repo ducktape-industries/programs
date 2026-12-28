@@ -96,15 +96,15 @@ pub enum Op {
     Bring { feed: FeedId, things: Vec<Thing> } = 9,
     #[tool_op(ends = at_once, description = "The node a look is handed to, with its own key: what the look came to. One that another node was handed since changes nothing.", example = crate::examples::read)]
     Read { feed: FeedId, look: u64, got: Got } = 10,
-    #[tool_op(ends = at_once, description = "Anyone, and this program's own booked run: read a feed whose time came. Nothing before it.", example = crate::examples::due)]
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed, and this program's own booked run: read a feed whose time came. Nothing before it.", example = crate::examples::due)]
     Due { feed: FeedId } = 11,
-    #[tool_op(ends = at_once, description = "Anyone, and this program's own booked run: announce what moved at a feed and has not been told of, some at a time.", example = crate::examples::tell)]
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed, and this program's own booked run: announce what moved at a feed and has not been told of, some at a time.", example = crate::examples::tell)]
     Tell { feed: FeedId } = 12,
-    #[tool_op(ends = at_once, description = "Anyone, and this program's own booked run: take away what came of a feed that is no longer followed, some at a time.", example = crate::examples::sweep)]
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed, and this program's own booked run: take away what came of a feed that is no longer followed, some at a time.", example = crate::examples::sweep)]
     Sweep { feed: FeedId } = 13,
-    #[tool_op(ends = at_once, description = "halo has the scheduler run it when a node stops running this program (this program named it with Hear), and anyone may send it once a node holds the placement no more: up to limit of the looks that node had left go to another. Answers whether more are left.", returns = bool, example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "halo has the scheduler run it when a node stops running this program (this program named it with Hear), and any account, or a node an account claimed, may send it once a node holds the placement no more: up to limit of the looks that node had left go to another. Answers whether more are left.", returns = bool, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 14,
-    #[tool_op(ends = at_once, description = "Anyone: this program names Lost to halo as the op it hears each node that stops running it by. Its placed code sends it when it loads and halo names no such op for it yet.", example = crate::examples::hear)]
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed: this program names Lost to halo as the op it hears each node that stops running it by. Its placed code sends it when it loads and halo names no such op for it yet.", example = crate::examples::hear)]
     Hear = 15,
 }
 

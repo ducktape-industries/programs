@@ -126,7 +126,7 @@ fn the_caller_of_a_streamed_request_waits_on_it_again_or_withdraws_it_by_its_del
     let withdraw = Op::Withdraw {
         delivery: delivery.clone(),
     };
-    let stranger = submit(&chain, &STRANGER, &withdraw).unwrap_err();
+    let stranger = submit(&chain, OTHER, &withdraw).unwrap_err();
     assert_eq!(stranger.code, code::WRONG_STATE);
     from_asker(&withdraw).unwrap();
     let [withdrawn] = answers(&chain).try_into().unwrap();

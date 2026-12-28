@@ -478,7 +478,7 @@ pub mod op {
             change: Change,
             expected: Option<abi::BlobId>,
         },
-        #[tool_op(ends = at_once, description = "Take in every change that has landed by now, so Landed lists it. On a network whose kernel tells programs what it did with each change there is nothing left to take in; on an older one programs books one with the scheduler at the height of each change it schedules. Anyone.", example = crate::examples::fold)]
+        #[tool_op(ends = at_once, description = "Take in every change that has landed by now, so Landed lists it. On a network whose kernel tells programs what it did with each change there is nothing left to take in; on an older one programs books one with the scheduler at the height of each change it schedules. Any account.", example = crate::examples::fold)]
         Fold,
         #[tool_op(ends = at_once, description = "Use it to give a person, a team or an agent the right to make new program names under a namespace. Hand a namespace on: who alone makes a new name under namespace/ (an account, several accounts, an ownership group, the account a key acts as, or the validators' vote), and holds each name it makes there. Its holder or the vote; a namespace nobody holds, the vote alone. It moves no program that runs and shuts out whoever made names there: to share or hand on one app, send Own.", example = crate::examples::own_namespace)]
         OwnNamespace { namespace: String, holder: Holder },

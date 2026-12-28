@@ -95,7 +95,7 @@ pub enum Op {
         message_id: String,
         blocks: Vec<conversations_contract::Block>,
     },
-    #[tool_op(ends = at_once, description = "Send conversations quickchat's registrations again, as init does: its hooks, its hearing (each quickchat's agent hears it whole) and threads off. init runs only when the program is first admitted, so a Set whose code registers something new is followed by one Register. Anyone.", example = crate::examples::register)]
+    #[tool_op(ends = at_once, description = "Send conversations quickchat's registrations again, as init does: its hooks, its hearing (each quickchat's agent hears it whole) and threads off. init runs only when the program is first admitted, so a Set whose code registers something new is followed by one Register. Any account.", example = crate::examples::register)]
     Register,
 }
 

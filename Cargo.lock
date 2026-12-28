@@ -8610,6 +8610,7 @@ dependencies = [
  "describe",
  "ducklink",
  "egress-contract",
+ "halo-contract",
  "identity-contract",
  "notifications-contract",
  "program",

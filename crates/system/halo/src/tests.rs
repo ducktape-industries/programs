@@ -253,6 +253,7 @@ fn the_validators_vote_opens_a_lane_at_the_next_id() {
 #[test]
 fn a_signed_frame_changes_no_lane() {
     let chain = chain();
+    chain.hold(key(1), STRANGER);
     let refused = chain
         .submit(
             Origin::Signed(key(1)),
@@ -677,6 +678,7 @@ mod accounts;
 mod again;
 mod slots;
 mod two_writers;
+mod waiting;
 
 fn coordinator(n: u8) -> Coordinator {
     Coordinator {
@@ -715,6 +717,7 @@ fn the_vote_names_the_coordinators_whole_and_each_change_raises_the_sequence() {
             list: Vec::new(),
         }
     );
+    chain.hold(key(1), STRANGER);
     let refused = chain
         .submit(
             Origin::Signed(key(1)),

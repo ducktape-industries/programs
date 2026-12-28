@@ -18,7 +18,12 @@ use abi::{
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::since::{Ask, ask};
-use crate::{AccountNumber, Env, Error, FrameId, MessageId, Principal, ProgramId, Range, Ticket};
+use crate::{
+    AccountNumber, Env, Error, FrameId, MessageId, Origin, Principal, ProgramId, Range, Ticket,
+};
+
+/// Why a frame of a key on no account is refused.
+pub const OF_NO_ACCOUNT: &str = "a write acts as an account, and this frame holds none";
 
 pub(crate) struct Frame {
     env: RefCell<Rc<Env>>,
@@ -468,9 +473,22 @@ impl ExecCtx {
     /// Who this write acts as, as the host resolved it. A signed frame whose
     /// key holds no account is refused: a person writes through an account.
     pub fn sender(&self) -> Result<Principal, Error> {
-        self.env().sender.clone().ok_or_else(|| {
-            crate::unauthorized("a write acts as an account, and this frame holds none")
-        })
+        let sender = self.env().sender.clone();
+        sender.ok_or_else(|| crate::unauthorized(OF_NO_ACCOUNT))
+    }
+
+    /// Refuses a frame signed with a key that acts as no account; what a program or the chain
+    /// sends passes. The first line of an `execute`, so that whoever knows only a node's address
+    /// neither costs its network anything nor leaves anything in it by any op, one added later
+    /// among them. An op that a key on no account sends by its nature (it joins, it lists its
+    /// computer, it votes as a member) is let past this line by name, where the program can say
+    /// what bounds it: founding's `tests/no_account` holds every program to both.
+    pub fn signed_by_an_account(&self) -> Result<(), Error> {
+        let env = self.env();
+        match (&env.origin, &env.sender) {
+            (Origin::Signed(_), None) => Err(crate::unauthorized(OF_NO_ACCOUNT)),
+            _ => Ok(()),
+        }
     }
 
     /// The account this write acts as ([`sender`](ExecCtx::sender) as a

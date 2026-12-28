@@ -4,7 +4,8 @@
 use super::*;
 use crate::asking::NEXT_REQUEST;
 use crate::{
-    ANSWERS_A_REQUEST_TAKES, ASKING_PLACES, Asked, Asking, AskingAnswer, LONGEST_SEALED_CONSENT,
+    ANSWERS_A_REQUEST_TAKES, ASKING_PLACES, Asked, Asking, AskingAnswer, HELLO_BYTES,
+    LONGEST_SEALED_CONSENT,
 };
 
 fn ask() -> Op {
@@ -122,32 +123,45 @@ fn a_request_takes_so_many_answers_and_the_next_one_starts_with_none() {
 }
 
 #[test]
-fn what_a_stranger_makes_a_device_read_is_no_longer_than_a_sealed_consent() {
+fn what_one_device_leaves_for_another_is_no_longer_than_a_device_sends() {
     let store = memory();
+    create(&store, BOB, "Bob");
     let Asked { request, .. } = asks(&store, SECOND);
     let of = |hello: usize, sealed: usize| Op::AnswerAsking {
         request,
         hello: vec![0; hello],
         sealed: vec![0; sealed],
     };
+    let bob = signed(&store, BOB);
     let longest = LONGEST_SEALED_CONSENT;
-    run(&store, &signed(&store, BOB), of(longest, longest)).unwrap();
+    run(&store, &bob, of(HELLO_BYTES, longest)).unwrap();
+    for op in [of(HELLO_BYTES + 1, 1), of(1, longest + 1)] {
+        assert_eq!(refused(&store, &bob, op).code, code::INVALID_INPUT);
+    }
+    assert_eq!(answers(&store, request, 0, 20).len(), 1);
     let too_long = Op::AskToJoin {
         scheme: Scheme::Ed25519,
-        hello: vec![0; longest + 1],
+        hello: vec![0; HELLO_BYTES + 1],
     };
     let asked = refused(&store, &signed(&store, SPARE), too_long);
     assert_eq!(asked.code, code::INVALID_INPUT);
-    for op in [of(longest + 1, 1), of(1, longest + 1)] {
-        let answered = refused(&store, &signed(&store, BOB), op);
-        assert_eq!(answered.code, code::INVALID_INPUT);
-    }
-    assert_eq!(answers(&store, request, 0, 20).len(), 1);
+}
+
+#[test]
+fn a_key_on_no_account_asks_to_join_and_answers_no_one() {
+    let store = memory();
+    let Asked { request, place } = asks(&store, SECOND);
+    let stranger = signed(&store, SPARE);
+    assert_eq!(stranger.sender, None);
+    let answered = refused(&store, &stranger, answer(request, "guess"));
+    assert_eq!(answered.code, code::UNAUTHORIZED);
+    assert_eq!(at(&store, place).unwrap().answered, 0);
 }
 
 #[test]
 fn a_key_asks_once_at_a_time_and_ends_it_itself_or_with_an_account_of_its_own() {
     let store = memory();
+    create(&store, BOB, "Bob");
     let first = asks(&store, SECOND);
     let second = asks(&store, SECOND);
     assert_ne!(first, second);
@@ -179,6 +193,7 @@ fn a_key_asks_once_at_a_time_and_ends_it_itself_or_with_an_account_of_its_own() 
 #[test]
 fn places_go_round_so_a_flood_of_requests_never_leaves_none() {
     let store = memory();
+    create(&store, BOB, "Bob");
     let oldest = asks(&store, SECOND);
     NEXT_REQUEST.put(&store.exec(root()), &(oldest.request + ASKING_PLACES));
     let newest = asks(&store, SPARE);

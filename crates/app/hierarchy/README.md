@@ -102,10 +102,10 @@ Every op but `keep` is for any account of this network, and within a kept folder
   place, what is filed under it and its registration.
 - `registers_all`: the sending program says every resource of its own is registered, the ones made
   before included, which turns on the filing check above and `sweep` for it.
-- `sweep {program, page}`: anyone, a page at a time: ends each entry of a program that registers
+- `sweep {program, page}`: any account, a page at a time: ends each entry of a program that registers
   all that no registration covers (left by a removal made before its program ended what it
   removes) and takes out each left in a deleted folder. Answers the next cursor, null at the end.
-- `carry_on`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to
+- `carry_on`: any account: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to
   send it.
 - `create_kept {name, description, spot}`: a kept folder at the top, at `spot` among what sits
   there (Kept folders, below). Returns its number.

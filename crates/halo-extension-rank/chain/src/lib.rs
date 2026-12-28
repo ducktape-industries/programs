@@ -132,6 +132,7 @@ impl Program for Rank {
 
 impl Awaiting for Rank {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        halo_queue::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Find { ask, name, wait } => found(&ctx, ask, name, wait).await,
             Op::Withdraw { name } => {

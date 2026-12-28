@@ -38,6 +38,7 @@ impl Program for Activity {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match op {
             Op::CarryOn => crate::upgrade::carry_on(ctx),
         }

@@ -11,6 +11,7 @@ mod rules;
 mod tests;
 mod tools;
 mod upgrade;
+mod waiting;
 
 pub use halo_contract::*;
 pub use program::Halo;

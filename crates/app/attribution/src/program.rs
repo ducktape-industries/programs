@@ -44,6 +44,7 @@ impl Program for Attribution {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match op {
             Op::Register { deliver } => register(ctx, deliver),
             Op::CarryOn => crate::upgrade::carry_on(ctx),

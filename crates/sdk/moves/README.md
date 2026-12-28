@@ -15,7 +15,7 @@ page, and two walks take as long as both together
   undoes the upgrade, and the old code goes on. On a network below the protocol version that calls it,
   code that takes `Upgrade::ctx` is refused; code that takes `Upgrade::may_wait` lands, answers over
   the older rows and walks from that version's first block.
-- its `CarryOn` op calls it for each page after. Anyone may send it, which only moves the next page
+- its `CarryOn` op calls it for each page after. Any account may send it, which only moves the next page
   sooner. A page that is refused is not booked again: the next `CarryOn`, or the next
   upgrade, goes on from the place kept.
 
@@ -63,7 +63,7 @@ rest goes on from the place kept at each `CarryOn` or upgrade.
 **Whether a network's walks have ended** is read off the scheduler: `Line` lists the programs that wait
 for their turn, and a program with a page left stands there, or one whose ops left work (above). One that
 isn't there has walked every row, or had a page refused, or still waits for a role (`land`, above), whose booked run `Waiting` lists. Its
-`CarryOn`, sent by anyone, tells which: a page that is still refused is refused to the sender, with the
+`CarryOn`, sent by any account, tells which: a page that is still refused is refused to the sender, with the
 reason, and otherwise the walk goes on from the place kept, so that a program which then stands in
 neither has walked every row.
 

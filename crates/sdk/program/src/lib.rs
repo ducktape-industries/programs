@@ -42,7 +42,7 @@ pub use asked::{Asked, Ending, Unsigned, WHOEVER_ASKED, instead};
 pub use awaiting::{Awaiting, Ctx, Placed, all};
 #[cfg(not(target_arch = "wasm32"))]
 pub use chain::{Acts, Book, IdentityAnswers, MAX_DEPTH, MockChain, OpenPreparation, OpenRead};
-pub use ctx::{ExecCtx, QueryCtx, Reply};
+pub use ctx::{ExecCtx, OF_NO_ACCOUNT, QueryCtx, Reply};
 pub use events::EventSplitter;
 pub use kernel::{
     AccountNumber, Cause, EntryId, Env, Error, FrameId, MessageId, NetworkId, Order, Origin,

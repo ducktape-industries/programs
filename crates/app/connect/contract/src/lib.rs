@@ -191,7 +191,7 @@ pub enum Op {
         resource: String,
         key: Vec<u8>,
     } = 8,
-    #[tool_op(ends = at_once, description = "Anyone opens the halo lane connect's door answers on (`<connect>/mcp`), unless halo lists it already. connect opens it as a network founds or adds it, and a node that places connect sends this as it loads where halo lists none.", example = crate::examples::open_lanes)]
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed, opens the halo lane connect's door answers on (`<connect>/mcp`), unless halo lists it already. connect opens it as a network founds or adds it, and a node that places connect sends this as it loads where halo lists none.", example = crate::examples::open_lanes)]
     OpenLanes = 9,
     #[tool_op(ends = at_once, description = "The request's user only, from the approvals card: decline connection request id, which drops it. The product is told access was denied when the person comes back to the door's page. Refused once it was approved, naming the account it connects, which disconnect ends.", example = crate::examples::decline)]
     Decline { id: u64 } = 10,

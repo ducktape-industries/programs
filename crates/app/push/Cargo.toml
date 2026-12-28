@@ -12,6 +12,7 @@ abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
 crosspond-contract = { path = "../../system/crosspond/contract" }
+halo-contract = { path = "../../system/halo/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 notifications-contract = { path = "../attribution/contract" }
 program = { path = "../../sdk/program" }

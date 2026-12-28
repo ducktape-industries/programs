@@ -106,6 +106,16 @@ fn world_with(setup: &str) -> World {
     let eddy = account(&chain, EDDY, "Eddy");
     let chief = agent(&chain, EDDY, CHIEF, "Chief");
     let stranger = account(&chain, STRANGER, "Stranger");
+    for node in [NODE, OTHER] {
+        let register = halo::Op::Register { owner: eddy };
+        let itself = Origin::Signed(node.to_vec());
+        chain.submit(itself, halo::PROGRAM, &register).unwrap();
+        let claim = halo::Op::Claim {
+            node: node.to_vec(),
+        };
+        let owner = Origin::Signed(EDDY.to_vec());
+        chain.submit(owner, halo::PROGRAM, &claim).unwrap();
+    }
     let config = Config {
         service: SERVICE.into(),
         owner: eddy,

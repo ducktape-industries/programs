@@ -273,7 +273,7 @@ functions that write what they are made from: `state::save_repo` (activity, arch
 
 Who owns a repository is ownership's to say, and a `Transfer` there writes nothing here, so forge
 watches ownership (`ownership_contract::watch`): each hand-over arrives as `Transferred { event }`, and forge
-reads the record again rather than believe the event, so anyone may send one and none is out of
+reads the record again rather than believe the event, so any account may send one and none is out of
 date.
 
 A repository made before this index has no row until its next write or the walk an
@@ -379,7 +379,7 @@ policy (a founding fills none, and forge-view's Grant sets both). Its lists are 
 `forge::repo_key(repo)`, `forge::settings_key(repo)` and `forge::change_key(repo, n)`, changed by
 `access_contract::Op::Amend` for one who comes or goes and set whole by `Set`, and let in the owner
 alone where none is set. A repository created before forge kept that default (it has no row in
-`REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes there until its owner sets a list, and its
+`REPOS_DEFAULTING_TO_OWNER`, `d/`) takes any account's writes there until its owner sets a list, and its
 settings follow the repository's list unless they have one of their own.
 
 A repository may sit in a space: its name is ~account/name, where account is the number of an
@@ -393,7 +393,7 @@ with its own key and owner default like any other. Plain names are unchanged and
 `forge::key_of` reads back every key forge names (a space, a repository, its settings, a
 change), and `forge::repo_in` takes the repository off a link's tail, where a name in a space is
 two segments (forge/~21/notes/change/4).
-`Status` needs no key: anyone reports a status under their own account.
+`Status` needs no key: any account reports a status as its own.
 Reviews remain appendable on closed/merged changes.
 Closing is terminal; there is no reopen operation. Closing records the exact source
 and target OIDs; merging retains the reviewed source and target OIDs. Removing or
@@ -1104,7 +1104,7 @@ forge ran CI itself once, so a repository may require a status of forge's own ac
 no check any more. It stands for whatever program fills the role `ci`: `StatusRequired` answers that
 program's account, its word is the one a merge line takes, and a network that gives the role to
 another program changes no repository. Where nothing fills the role, a change that needs such a
-status leaves its merge line, saying so. `LetChecksGo { after, limit }` (anyone's, a page a block,
+status leaves its merge line, saying so. `LetChecksGo { after, limit }` (any account's, a page a block,
 sending itself the next; a program that takes the role sends it as it arrives) tells that program,
 alone, of each staged squash that waits for its word and has none, so what a merge line already
 waited for is checked, and puts the rest away: it deletes the runs and checks forge kept, lets go of

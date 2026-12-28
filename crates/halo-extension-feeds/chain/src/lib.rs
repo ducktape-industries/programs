@@ -60,6 +60,7 @@ impl Program for Feeds {
 
 impl Awaiting for Feeds {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        halo_queue::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Try { address, recipe } => following::try_an_address(&ctx, &address, recipe),
             Op::Confirm {

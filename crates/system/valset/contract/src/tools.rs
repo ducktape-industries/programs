@@ -158,7 +158,7 @@ impl Described for Ops {
             ),
             told(
                 "CarryOn",
-                "The next page of what valset's rows from earlier builds need. An upgrade starts it and valset books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone.",
+                "The next page of what valset's rows from earlier builds need. An upgrade starts it and valset books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account.",
                 Op::CarryOn,
             ),
         ]

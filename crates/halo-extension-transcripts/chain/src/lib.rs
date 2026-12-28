@@ -105,6 +105,7 @@ impl Program for Transcripts {
 
 impl Awaiting for Transcripts {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        halo_queue::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Write { sound, tell } => write(&ctx, sound, tell),
             Op::Written { key, said } => {

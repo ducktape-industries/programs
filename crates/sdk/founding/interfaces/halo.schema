@@ -2821,6 +2821,18 @@
                 "String"
               ],
               [
+                "waiting/",
+                "Vec<u8>"
+              ],
+              [
+                "waits-at/",
+                "u64"
+              ],
+              [
+                "next-waiting",
+                "u64"
+              ],
+              [
                 "moves/",
                 "MoveReached"
               ],

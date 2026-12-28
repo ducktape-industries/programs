@@ -21,7 +21,7 @@ pub const PROGRAM: &str = "ducktape-industries/activity";
 pub enum Op {
     #[tool_op(
         ends = at_once,
-        description = "The next page of what activity's rows from earlier builds need. An upgrade starts it and activity books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+        description = "The next page of what activity's rows from earlier builds need. An upgrade starts it and activity books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
     )]
     CarryOn = 3,
 }

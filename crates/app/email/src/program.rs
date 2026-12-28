@@ -97,6 +97,7 @@ impl Program for Email {
 
 impl Awaiting for Email {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        halo_contract::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Connect { carrier } => mailboxes::connect(&ctx, carrier),
             Op::Open { address, readers } => mailboxes::open(&ctx, &address, readers),

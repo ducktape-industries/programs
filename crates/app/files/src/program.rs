@@ -53,6 +53,7 @@ impl Program for Files {
 
     #[allow(deprecated)]
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        halo_contract::signed_by_an_account_or_node(ctx)?;
         if let Op::DropWatch = op {
             return crate::watchers::drop_kept(ctx);
         }

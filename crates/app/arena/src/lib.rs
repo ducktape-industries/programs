@@ -42,6 +42,7 @@ impl Program for Arena {
     }
 
     fn execute(ctx: &ExecCtx, Op::Open: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         sessions::declare(ctx, ROOM, Some(CADENCE))?;
         let players = live::Grant {
             publish: vec![format!("{INPUT_TRACKS}/{{account}}")],

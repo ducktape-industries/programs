@@ -74,6 +74,7 @@ impl Program for Connect {
 
 impl Awaiting for Connect {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        halo_contract::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Request(asking) => request(ctx, asking).await,
             Op::Approve { id } => approve(ctx, id).await,

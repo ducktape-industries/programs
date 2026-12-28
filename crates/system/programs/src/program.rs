@@ -46,6 +46,7 @@ impl Program for Programs {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         fold(ctx, ctx.env().height)?;
         match op {
             Op::Cancel { height, program } => cancel(ctx, height, program),

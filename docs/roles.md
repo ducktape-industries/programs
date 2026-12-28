@@ -97,7 +97,9 @@ hands it to the program as `Env.sender`:
 
 - a signed frame acts as the account its key holds (`Account(key)`); a key
   that holds none still runs, as no one (`sender: None`), which is how
-  identity's own `Create` works; a key whose account does not act (a
+  identity's own `Create` works, and the first line of every program's
+  `execute` refuses it but for the few ops such a key sends by nature (the
+  programs guide, §5); a key whose account does not act (a
   suspended program account) is refused, and the host rejects the frame;
 - a message or a reply from another program acts as that program's account
   (`OfProgram(program)`);
@@ -154,7 +156,8 @@ avatar, bio); the `Control` is who acts as it:
 - `System { program }`: a program's own account, registered by the kernel
   as it admits the program. It holds no keys; the program alone acts as it.
 
-Who may do what (the acting account is `ctx.sender()`):
+Who may do what (the acting account is `ctx.sender()`). A key that holds no account sends `Create`,
+`CreateInvited`, `AddKey`, `AddKeyInvited`, `AskToJoin` and `StopAsking` alone:
 
 | Op | Who |
 |---|---|
@@ -167,7 +170,7 @@ Who may do what (the acting account is `ctx.sender()`):
 | `AddKeyInvited` | as `AddKey`, while the invite it names stands; it uses the invite up |
 | `AskToJoin { scheme, hello }` | a key that holds no account and reads as none; it asks once at a time |
 | `StopAsking { request }` | the key that asked, while that request stands |
-| `AnswerAsking { request, hello, sealed }` | anyone, while the request stands and took fewer answers than it takes, each part no longer than the longest sealed consent. It lets nobody in: `AddKey` judges the consent it carries |
+| `AnswerAsking { request, hello, sealed }` | any account that acts, while the request stands and took fewer answers than it takes, `hello` at most the 33 bytes one side of the exchange is and `sealed` no longer than the longest sealed consent. It lets nobody in: `AddKey` judges the consent it carries |
 | `AddKey` | the account itself, a user's or an active program account's: the new key signs the frame and a key already on the account consents. A program account's manager too: the manager signs and the new key consents to itself. Never a system account's, the account of a resource, a suspended program account's by its own key, or a revoked program account's. On a program account that manages itself or whose manager is revoked, its own consenting key as above, or else only the validators' vote, as its manager |
 | `RemoveKey` | the account's own key removes itself or a junior one, never the last, on a user's or an active program account. A junior key asking to remove a senior key records its agreement; the senior key goes once two distinct other keys of the account have agreed, or one where the account holds only two keys. An agreement goes with the key that gave it or the key it targets, and `RemovalAgreements { account }` reads those still recorded. A program account's manager removes any of its keys; for one that manages itself or whose manager is revoked, the validators' vote |
 | `AddReaderKey { account, scheme, key, label }` | the account itself (a key on it signs), or a program account's manager; never a system account's or a revoked one's, nor an empty key or one that already belongs to an account. The key then reads as the account while the account acts (`ReadsAs { key }`; `ReaderKeys { account, page }` lists them) and signs nothing for it: `OfKey` answers null, so a frame it signs is one of a key on no account. The key is not asked, so its own signature outranks this: once it joins an account or gets one of its own, it is a reader key no more. What a device hands a server that reads the account's notices for it. It keeps the key that signed the op (`added_by`) and goes when that key leaves its account (`RemoveKey` of it, or revoking the account that held it), so a reader a device derived from its own key goes with that key, and a program account's go when `SetManager` hands it to another manager. `RemoveKey` takes it away; revoking the account drops it |
@@ -551,7 +554,7 @@ the block goes on. `activity` (`crates/app/activity`) is the hook this
 repo founds: it keeps the frames each account acted in, newest first, and
 how many each account sent each program and each day, hour by hour. Every
 frame, and every frame by signing key, is the node's to list (`/v1/blocks`,
-`/v1/activity`). Its one op, `CarryOn`, is anyone's: it goes on with the walks
+`/v1/activity`). Its one op, `CarryOn`, is any account's: it goes on with the walks
 over what earlier code kept. A renamed program's counts are read under its new id
 ("Renaming a program"), and each frame's record keeps the id it called.
 

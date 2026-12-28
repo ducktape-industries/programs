@@ -34,6 +34,7 @@ impl Program for Sketch {
         Ok(())
     }
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         edit::execute(ctx, op)
     }
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

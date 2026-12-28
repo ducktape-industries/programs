@@ -48,6 +48,7 @@ impl Program for Quickchat {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match op {
             Op::Open { agent } => open(ctx, agent).map(|_| ()),
             Op::Retitle { quickchat, title } => retitle(ctx, quickchat, title),

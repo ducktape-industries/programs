@@ -76,6 +76,7 @@ impl Program for Secrets {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        halo_contract::signed_by_an_account_or_node(ctx)?;
         match op {
             Op::Create {
                 name,

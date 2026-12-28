@@ -43,7 +43,7 @@ The called program names its work and awaits keeps which calls wait on it, so a 
 however many wait, and nobody makes its op dearer by calling it often. Several calls may wait on one
 piece of work, and a call may have several holders. awaits hands an end on a block later (`Bring`,
 which it books itself), one holder a run: a holder that fails undoes nothing, its refusal stays on it
-(`Holders`), and anyone may send `Bring` again.
+(`Holders`), and any account may send `Bring` again.
 
 What nobody holds is let be, never refused, since a refused message would undo the op that sent it: a
 program may say `Later` of a call nobody asked the end of, and `End` twice or of work nobody waits
@@ -75,6 +75,6 @@ each type once and refuses two that share a name.
 | `Hold` | a program, for itself: what comes goes to an op or work of its own |
 | `Later` | the program that was called |
 | `End` | the program that said `Later` of that work |
-| `Bring`, `Stopped` | anyone: what they do is read from what awaits and `programs` hold, never from the sender |
+| `Bring`, `Stopped` | any account: what they do is read from what awaits and `programs` hold, never from the sender |
 
 Queries answer anyone: `Ticket`, `Owed`, `Held`, `HeldFrom`, `Holders`, `Waited`.

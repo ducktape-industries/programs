@@ -243,6 +243,9 @@ pub const ASKING_PLACES: u64 = 32 * 32 * 32;
 
 pub const ANSWERS_A_REQUEST_TAKES: u32 = 1024;
 
+/// One side's message of the SPAKE2 exchange between a device that asks to join and one that lets it.
+pub const HELLO_BYTES: usize = 33;
+
 pub const LONGEST_SEALED_CONSENT: usize = 4 + 48 + 8 + 8 + 4 + 16_224 + 16;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -885,11 +888,11 @@ pub enum Op {
         card: Open<Crossing>,
         pictured: bool,
     },
-    #[tool_op(ends = at_once, description = "Ask to join an account, signed by a key that holds none. Returns the request's number, which no other request ever has, and its place, one of 32,768, where a later request takes over once they went round. The device then shows a code of 8 letters (Crockford base32): the place in the first 3, highest first, and 5 it drew itself and sends nowhere. hello is side A's 33-byte message of SPAKE2 over Ed25519 with those 5 letters, upper case, as the password, borsh(the network's id as bytes, scheme, key) as A's identity and ducktape:device-code:v1 as B's. It hears answers with AskingAnswers, and joins with AddKey by the consent it opens. A device whose request took every answer, or lost its place, asks again only when its person says so: a code drawn unasked would give whoever guesses as many guesses again. The request ends when the key joins an account, at StopAsking or when the key asks again; nothing expires it. hello takes at most 16,312 bytes, as an answer's does.", returns = Asked, example = examples::ask_to_join)]
+    #[tool_op(ends = at_once, description = "Ask to join an account, signed by a key that holds none. Returns the request's number, which no other request ever has, and its place, one of 32,768, where a later request takes over once they went round. The device then shows a code of 8 letters (Crockford base32): the place in the first 3, highest first, and 5 it drew itself and sends nowhere. hello is side A's 33-byte message of SPAKE2 over Ed25519 with those 5 letters, upper case, as the password, borsh(the network's id as bytes, scheme, key) as A's identity and ducktape:device-code:v1 as B's. It hears answers with AskingAnswers, and joins with AddKey by the consent it opens. A device whose request took every answer, or lost its place, asks again only when its person says so: a code drawn unasked would give whoever guesses as many guesses again. The request ends when the key joins an account, at StopAsking or when the key asks again; nothing expires it.", returns = Asked, example = examples::ask_to_join)]
     AskToJoin { scheme: Scheme, hello: Vec<u8> },
     #[tool_op(ends = at_once, description = "Take back the request to join an account of this number, which the key signing this frame made with AskToJoin. One that key made since stands.", example = examples::stop_asking)]
     StopAsking { request: u64 },
-    #[tool_op(ends = at_once, description = "Answer a request to join (AskToJoin), read with Asking at the place its code's first 3 letters name. hello is side B's 33-byte message of the same SPAKE2 exchange, by the code's last 5 letters, and sealed is borsh of the Consent that AddKey takes, for the key that asks, in ChaCha20-Poly1305 under the exchange's 32-byte key, with a zero nonce and the request's number, 8 bytes little-endian, as associated data. Only a device that shows that code opens it, and only for this request. Anyone: identity reads none of it, and AddKey judges the consent. A request takes 1,024 answers, each kept beside the others, so guessing at a code opens one in 32,768; hello and sealed each take at most 16,312 bytes, the longest a sealed Consent is (by an SLH-DSA-SHA2-192s key). They stay after the request ended, read by nobody, until a later request at its place writes over them.", example = examples::answer_asking)]
+    #[tool_op(ends = at_once, description = "Answer a request to join (AskToJoin), read with Asking at the place its code's first 3 letters name. hello is side B's 33-byte message of the same SPAKE2 exchange, by the code's last 5 letters, and sealed is borsh of the Consent that AddKey takes, for the key that asks, in ChaCha20-Poly1305 under the exchange's 32-byte key, with a zero nonce and the request's number, 8 bytes little-endian, as associated data. Only a device that shows that code opens it, and only for this request. Any account: identity reads none of it, and AddKey judges the consent. A request takes 1,024 answers, each kept beside the others, so guessing at a code opens one in 32,768; sealed takes at most 16,312 bytes, the longest a sealed Consent is (by an SLH-DSA-SHA2-192s key). They stay after the request ended, read by nobody, until a later request at its place writes over them.", example = examples::answer_asking)]
     AnswerAsking {
         request: u64,
         hello: Vec<u8>,
@@ -897,7 +900,7 @@ pub enum Op {
     },
     #[tool_op(
         ends = at_once,
-        description = "The next page of what identity's rows from earlier builds need. An upgrade starts it and identity books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+        description = "The next page of what identity's rows from earlier builds need. An upgrade starts it and identity books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
     )]
     CarryOn,
     #[tool_op(ends = at_once, description = "Block an account for the account that sends this op and for no one else, or with blocked false take the block back. A person who asks you to block someone signs it themselves, asked as a request in approvals: sent by you, it blocks that account for you and still lets it reach them. While it stands, what the blocked account sends straight to the sender of this op is refused (a direct message, a notice, a call), and what it posts where others read too is left out of what the sender reads. The list is public, as everything on the chain is.", example = examples::block)]

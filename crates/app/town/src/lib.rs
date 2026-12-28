@@ -45,6 +45,7 @@ impl Program for Town {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match op {
             Op::Prepare => handler::prepare(ctx),
         }

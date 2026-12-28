@@ -61,7 +61,7 @@ impl Described for Ops {
             ),
             op(
                 "Servers",
-                "Choose who answers a service, replacing its Assign list: nobody (where Register starts it), any node that runs egress, or the nodes whose key's identity account the ownership policy admits, asked at each election, so an edit of the policy counts from the next request and a key it no longer admits is passed over. A retired or unknown policy is refused. For http it is the public web's switch: nobody turns it off, anyone turns it on through every node whose egress placement holds the http grant and whose halo terms take the account that asks, whoever owns the node, and the validators' vote alone writes it, so ask each validator through approvals with target vote, its role egress and its op this op's bytes. Turning it off stops http alone: a service an account registered still reaches the address it names, and anyone may register one (Services lists them; the guide's \"## The public web\" says what stops those). The same write as Assign.",
+                "Choose who answers a service, replacing its Assign list: nobody (where Register starts it), any node that runs egress, or the nodes whose key's identity account the ownership policy admits, asked at each election, so an edit of the policy counts from the next request and a key it no longer admits is passed over. A retired or unknown policy is refused. For http it is the public web's switch: nobody turns it off, anyone turns it on through every node whose egress placement holds the http grant and whose halo terms take the account that asks, whoever owns the node, and the validators' vote alone writes it, so ask each validator through approvals with target vote, its role egress and its op this op's bytes. Turning it off stops http alone: a service an account registered still reaches the address it names, and any account may register one (Services lists them; the guide's \"## The public web\" says what stops those). The same write as Assign.",
                 Op::Servers {
                     service: "pods".into(),
                     servers: Servers::Policy(150),
@@ -146,7 +146,7 @@ impl Described for Ops {
             ),
             op(
                 "Lost",
-                "halo has the scheduler run it on egress when a node stops running it or takes less of its work (egress named it with Hear), and anyone may send it, once a node holds egress's placement no more: its open requests end refused queue_node_lost, at most limit of them a call. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.",
+                "halo has the scheduler run it on egress when a node stops running it or takes less of its work (egress named it with Hear), and any account, or a node an account claimed, may send it, once a node holds egress's placement no more: its open requests end refused queue_node_lost, at most limit of them a call. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.",
                 Op::Lost {
                     node: key(),
                     limit: 100,
@@ -154,12 +154,12 @@ impl Described for Ops {
             ),
             op(
                 "Hear",
-                "Anyone: egress names Lost to halo as the op it hears each node that stops running it by. egress's placed code sends it when it loads and halo names no such op for egress yet.",
+                "Any account, or a node an account claimed: egress names Lost to halo as the op it hears each node that stops running it by. egress's placed code sends it when it loads and halo names no such op for egress yet.",
                 Op::Hear,
             ),
             op(
                 "CarryOn",
-                "The next page of what egress's rows from earlier builds need. An upgrade starts it and egress books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone.",
+                "The next page of what egress's rows from earlier builds need. An upgrade starts it and egress books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account, or a node an account claimed.",
                 Op::CarryOn,
             ),
             op(

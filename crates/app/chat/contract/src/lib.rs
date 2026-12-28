@@ -166,7 +166,7 @@ pub enum Op {
     } = 84,
     #[tool_op(
         ends = at_once,
-        description = "The next page of what chat's rows from earlier builds need. An upgrade starts it and chat books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+        description = "The next page of what chat's rows from earlier builds need. An upgrade starts it and chat books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
     )]
     CarryOn = 85,
     #[tool_op(ends = at_once, description = "Name the room each person is seated in as their account is made, so nobody arrives to an empty list of rooms and the people there see who came, or name none with null. A room already named is replaced: one room at a time. From then on chat seats whoever makes a user account (by an invite or without), once, with the line in the room's timeline that they joined; leaving is theirs, and nobody who came before is seated. Refused for a direct room, for one archived or members-only, and where no program fills the subscriptions role, by which chat hears of the account. While the named room is archived or members-only nobody is seated. A member of the network's owners group (ownership's NameOwners) or the validators' vote.", example = examples::set_newcomers_room)]

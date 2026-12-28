@@ -25,7 +25,7 @@ own.
 
 `send` does what the reader pressed. `Press::Run` places it. Where the node lets the chain place on it and the reader's voices alone pass a vote
 (valset `Voices`, `Waiting`), it goes as valset `Vote(Role { halo, PlaceOn })`, as a founding places,
-so anyone may call it. Otherwise it goes as the owner's own `PlaceOn`, and halo's rule for an owner's
+so any account may call it. Otherwise it goes as the owner's own `PlaceOn`, and halo's rule for an owner's
 placement holds: only the owner may call it there, until the vote opens it. `Press::Stop` is the
 owner's `Unplace`.
 

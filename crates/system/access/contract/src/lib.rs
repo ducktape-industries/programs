@@ -87,7 +87,7 @@ pub enum Op {
     } = 5,
     #[tool_op(
         ends = at_once,
-        description = "The next page of what access' rows from earlier builds need. An upgrade starts it and access books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+        description = "The next page of what access' rows from earlier builds need. An upgrade starts it and access books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
     )]
     CarryOn,
     #[tool_op(ends = at_once, description = "Let parties write a key, or stop letting them, by what is to change: whoever the list that decides it names now (the key's own, else the nearest above it, else its default), less remove, plus add, becomes the key's own list, so nothing you read earlier is sent back. With nobody left on it the owner alone writes. A key anyone writes stays so: Set narrows it. Where nothing changes, nothing is written. The key's owner, or the program itself for its own keys. Each party named must exist.", example = examples::amend)]

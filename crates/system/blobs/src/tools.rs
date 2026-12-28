@@ -82,7 +82,7 @@ impl Described for Ops {
             ),
             op(
                 "Index",
-                "Index the bundles recorded before blobs indexed each one as it was put, at most limit of them after the last this walk reached, so Release finds them and Held and Taken read only the rows they are about. Anyone, and an upgrade walks it by itself; running it again after the end changes nothing. Returns whether the walk reached the last bundle.",
+                "Index the bundles recorded before blobs indexed each one as it was put, at most limit of them after the last this walk reached, so Release finds them and Held and Taken read only the rows they are about. Any account, and an upgrade walks it by itself; running it again after the end changes nothing. Returns whether the walk reached the last bundle.",
                 Op::Index { limit: 1024 },
             ),
             op(

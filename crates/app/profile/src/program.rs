@@ -52,6 +52,7 @@ impl Program for Profile {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        ctx.signed_by_an_account()?;
         match op {
             Op::Set { name, value } => set(ctx, name, value),
             Op::Clear { name } => clear(ctx, name),
