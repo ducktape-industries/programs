@@ -177,8 +177,10 @@ opt-level = 2
 [profile.dev.package.program]
 opt-level = 2
 
+# Not 2: the views' tests run no faster for it, and the kit's own, which a round waits for longest where a change
+# reaches it, take twice as long to compile.
 [profile.dev.package.view]
-opt-level = 2
+opt-level = 1
 
 [profile.dev.package.view-wire]
 opt-level = 2
