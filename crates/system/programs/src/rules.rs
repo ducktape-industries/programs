@@ -15,6 +15,7 @@ use abi::version::Version;
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
 use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Renamed, Set};
 
+use crate::laid::Codes;
 use crate::turns::{self, NEEDS, NeedsOf, Order};
 use crate::{
     Asked, Before, Built, Carried, Change, ChangeEnded, Entry, Founding, Genesis, Holder, Landed,
@@ -399,7 +400,7 @@ pub(crate) fn lets_update(ctx: &QueryCtx, account: AccountNumber) -> Result<Opti
 }
 
 fn updates_what_runs(ctx: &QueryCtx, scheduled: &Scheduled) -> Result<bool, Error> {
-    let running = roster(ctx, scheduled.height, &[])?;
+    let running = roster(ctx, scheduled.height)?;
     Ok(match &scheduled.change {
         Change::Set(entry) => running.programs.get(&entry.program).is_some_and(|runs| {
             let kept = Entry {
@@ -498,32 +499,99 @@ struct Admitted {
     takes_nothing_out: bool,
 }
 
-fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
-    let admitted = admit(ctx, &scheduled)?;
-    put(ctx, scheduled, admitted)
+/// What runs and what waits, as an op finds both before it changes either.
+#[derive(Clone)]
+pub(crate) struct Found {
+    live: Roster,
+    waiting: Schedule,
 }
 
-fn admit(ctx: &ExecCtx, scheduled: &Scheduled) -> Result<Admitted, Error> {
+impl Found {
+    pub(crate) fn now(ctx: &QueryCtx) -> Result<Found, Error> {
+        Ok(Found {
+            live: stored(ctx)?,
+            waiting: SCHEDULE.all(ctx)?.into_iter().collect(),
+        })
+    }
+
+    fn waiting_but(&self, overruled: &[At]) -> Schedule {
+        let mut waiting = self.waiting.clone();
+        waiting.retain(|at, _| !overruled.contains(at));
+        waiting
+    }
+
+    fn roster_at(&self, height: u64, overruled: &[At]) -> Roster {
+        let mut due = self.waiting_but(overruled);
+        due.retain(|at, _| at.0 <= height);
+        with(self.live.clone(), &due)
+    }
+
+    /// The code under the name a change is for, just before it lands and once all that waits has.
+    pub(crate) fn under(&self, scheduled: &Scheduled, overruled: &[At]) -> [Option<BlobId>; 2] {
+        let name = scheduled.change.program();
+        [scheduled.height, u64::MAX]
+            .map(|height| code_under(&self.roster_at(height, overruled), name))
+    }
+
+    /// The same with a change made that was admitted over it.
+    fn and(mut self, scheduled: &Scheduled, admitted: &Admitted) -> Found {
+        self.waiting = self.waiting_but(&admitted.overrules);
+        if !admitted.takes_nothing_out {
+            let change = scheduled.change.clone();
+            self.waiting.insert(at_of(scheduled), change);
+        }
+        self
+    }
+}
+
+fn at_of(scheduled: &Scheduled) -> At {
+    (scheduled.height, scheduled.change.program().to_owned())
+}
+
+/// Whether a change may be made and the schedule still holds with it.
+fn judged(
+    ctx: &ExecCtx,
+    codes: &Codes,
+    found: &Found,
+    scheduled: &Scheduled,
+    expected: Option<BlobId>,
+) -> Result<Admitted, Error> {
+    let admitted = admit(ctx, codes, found, scheduled, expected)?;
+    let wanted = found.clone().and(scheduled, &admitted);
+    holds_together(ctx, codes, found, &wanted.waiting, &[at_of(scheduled)])?;
+    Ok(admitted)
+}
+
+/// Whether a change may be made over what it expects, whatever the schedule becomes with it, which
+/// `holds_together` judges.
+fn admit(
+    ctx: &ExecCtx,
+    codes: &Codes,
+    found: &Found,
+    scheduled: &Scheduled,
+    expected: Option<BlobId>,
+) -> Result<Admitted, Error> {
+    let name = scheduled.change.program();
+    let overrules = overrules(ctx, name)?;
+    not_moved(ctx, scheduled, found.under(scheduled, &overrules), expected)?;
     if let Some(code) = scheduled.change.code() {
         held_code(ctx, code)?;
-        runs_at(ctx, code, scheduled.height)?;
+        runs_at(ctx, codes, name, code, scheduled.height)?;
     }
-    if let Change::SetView(view) = &scheduled.change
-        && let Some(id) = written(ctx, view.view)?.id
-    {
+    let put_up_as_a_view = match &scheduled.change {
+        Change::SetView(view) => states(codes, name, view.view)?.id,
+        _ => None,
+    };
+    if let Some(id) = put_up_as_a_view {
         return Err(invalid(format!(
             "this code is a program, written as {id}, and SetView puts up a screen with no program behind it: schedule it as a Set of {id}, which brings its own screen"
         )));
     }
     let env = ctx.env();
-    let by = actor(&env, scheduled.change.program())?;
-    let changes = match by {
-        Some(account) => {
-            by_account(ctx, scheduled, account)?;
-            Vec::new()
-        }
-        None => overruled(ctx, scheduled.change.program())?,
-    };
+    let by = actor(&env, name)?;
+    if let Some(account) = by {
+        by_account(ctx, scheduled, account)?;
+    }
     let in_the_future = scheduled.height > env.height;
     if !in_the_future {
         return Err(invalid(format!(
@@ -531,7 +599,6 @@ fn admit(ctx: &ExecCtx, scheduled: &Scheduled) -> Result<Admitted, Error> {
             env.height
         )));
     }
-    let name = scheduled.change.program();
     let landing = scheduled.change.lands();
     if let Some(id) = landing.filter(|id| !::program::is_id(id)) {
         return Err(invalid(format!(
@@ -558,7 +625,7 @@ fn admit(ctx: &ExecCtx, scheduled: &Scheduled) -> Result<Admitted, Error> {
     if a_new_id_without_its_owner {
         let id = landing.unwrap_or_default();
         let code = scheduled.change.code();
-        let own = code.and_then(|code| written(ctx, code).ok()?.id);
+        let own = code.and_then(|code| states(codes, id, code).ok()?.id);
         return Err(invalid(match own.filter(|own| own.contains('/')) {
             Some(own) => format!(
                 "{id} is a new id, and a new id names its owner. This code was written as {own}, and the programs that call it ask for that id alone: put it up as {own}"
@@ -571,7 +638,8 @@ fn admit(ctx: &ExecCtx, scheduled: &Scheduled) -> Result<Admitted, Error> {
     if let Change::Publish { roles, .. } = &scheduled.change {
         declarable(roles)?;
     }
-    let before = roster(ctx, scheduled.height, &changes)?;
+    let beside = found.waiting_but(&overrules);
+    let before = found.roster_at(scheduled.height, &overrules);
     let mut after = before.clone();
     apply(&mut after, scheduled.change.clone());
     if let Some(id) = landing.filter(|id| !lists(&before, id)) {
@@ -587,10 +655,7 @@ fn admit(ctx: &ExecCtx, scheduled: &Scheduled) -> Result<Admitted, Error> {
             )));
         }
     }
-    let key = (scheduled.height, name.to_owned());
-    let waiting: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
-    let mut wanted = waiting.clone();
-    wanted.retain(|at, _| !changes.contains(at));
+    let key = at_of(scheduled);
     let Roster {
         programs,
         views,
@@ -601,7 +666,7 @@ fn admit(ctx: &ExecCtx, scheduled: &Scheduled) -> Result<Admitted, Error> {
         && matches!(scheduled.change, Change::Remove(_) | Change::RemoveView(_))
         && !programs.contains_key(name)
         && !views.contains_key(name);
-    let taken_already = !gone && wanted.contains_key(&key);
+    let taken_already = !gone && beside.contains_key(&key);
     if taken_already {
         return Err(already_exists(format!(
             "{} already changes at {}",
@@ -609,7 +674,7 @@ fn admit(ctx: &ExecCtx, scheduled: &Scheduled) -> Result<Admitted, Error> {
         )));
     }
     if let Change::Rename { to, .. } = &scheduled.change {
-        let landing_on_it = wanted
+        let landing_on_it = beside
             .iter()
             .any(|(at, change)| at.1 == *to || change.lands() == Some(to.as_str()));
         if landing_on_it {
@@ -627,24 +692,25 @@ fn admit(ctx: &ExecCtx, scheduled: &Scheduled) -> Result<Admitted, Error> {
             by_a_vote(ctx)
         )));
     }
-    if !gone {
-        wanted.insert(key.clone(), scheduled.change.clone());
-    }
-    holds_together(ctx, &waiting, &wanted, Some(&key))?;
     Ok(Admitted {
         by,
-        overrules: changes,
+        overrules,
         takes_nothing_out: gone,
     })
 }
 
-fn put(ctx: &ExecCtx, scheduled: Scheduled, admitted: Admitted) -> Result<(), Error> {
+fn put(
+    ctx: &ExecCtx,
+    codes: &Codes,
+    scheduled: Scheduled,
+    admitted: Admitted,
+) -> Result<(), Error> {
     let env = ctx.env();
     let by = admitted.by;
-    let key = (scheduled.height, scheduled.change.program().to_owned());
+    let key = at_of(&scheduled);
     let mut overruled = Vec::new();
     for at in admitted.overrules {
-        let change = unland(ctx, &at, Why::Overruled)?;
+        let change = unland(ctx, codes, &at, Why::Overruled)?;
         overruled.push((at, change));
     }
     if admitted.takes_nothing_out {
@@ -875,20 +941,6 @@ fn named(code: Option<BlobId>) -> String {
     )
 }
 
-pub(crate) fn found_under(
-    ctx: &ExecCtx,
-    scheduled: &Scheduled,
-) -> Result<[Option<BlobId>; 2], Error> {
-    let name = scheduled.change.program();
-    let overruled = match actor(&ctx.env(), name)? {
-        Some(_) => Vec::new(),
-        None => overruled(ctx, name)?,
-    };
-    let before = roster_of(ctx, name, scheduled.height, &overruled)?;
-    let last = roster_of(ctx, name, u64::MAX, &overruled)?;
-    Ok([code_under(&before, name), code_under(&last, name)])
-}
-
 pub(crate) fn schedule_over(
     ctx: &ExecCtx,
     scheduled: Scheduled,
@@ -910,11 +962,11 @@ fn schedule_unmoved(
     scheduled: Scheduled,
     expected: Option<BlobId>,
 ) -> Result<At, Error> {
-    if let Some(moved) = moved_under(ctx, &scheduled, expected)? {
-        return Err(moved);
-    }
-    let at = (scheduled.height, scheduled.change.program().to_owned());
-    schedule(ctx, scheduled)?;
+    let codes = Codes::of(ctx);
+    let found = Found::now(ctx)?;
+    let admitted = judged(ctx, &codes, &found, &scheduled, expected)?;
+    let at = at_of(&scheduled);
+    put(ctx, &codes, scheduled, admitted)?;
     Ok(at)
 }
 
@@ -926,12 +978,12 @@ fn ends_as_it_lands(ctx: &ExecCtx, at: &At) -> Result<(), Error> {
     Unhindered(ctx).ending(ending)
 }
 
-fn moved_under(
+fn not_moved(
     ctx: &ExecCtx,
     scheduled: &Scheduled,
+    [before, after]: [Option<BlobId>; 2],
     expected: Option<BlobId>,
-) -> Result<Option<Error>, Error> {
-    let [before, after] = found_under(ctx, scheduled)?;
+) -> Result<(), Error> {
     let name = scheduled.change.program();
     let found = [
         (before, format!("just before block {}", scheduled.height)),
@@ -941,17 +993,17 @@ fn moved_under(
         ),
     ];
     let Some((code, when)) = found.into_iter().find(|(code, _)| *code != expected) else {
-        return Ok(None);
+        return Ok(());
     };
     let by = match last_waiting(ctx, name)? {
         Some((at, _)) => who_scheduled(ctx, &at)?,
         None => "Landed says who changed it".to_owned(),
     };
-    Ok(Some(wrong_state(format!(
+    Err(wrong_state(format!(
         "{name} has {} {when}, not the expected {}: {by}. Read Program and Scheduled again",
         named(code),
         named(expected)
-    ))))
+    )))
 }
 
 fn who_scheduled(ctx: &QueryCtx, at: &At) -> Result<String, Error> {
@@ -970,10 +1022,7 @@ fn who_scheduled(ctx: &QueryCtx, at: &At) -> Result<String, Error> {
 }
 
 fn last_waiting(ctx: &ExecCtx, name: &str) -> Result<Option<(At, Change)>, Error> {
-    let overruled = match actor(&ctx.env(), name)? {
-        Some(_) => Vec::new(),
-        None => overruled(ctx, name)?,
-    };
+    let overruled = overrules(ctx, name)?;
     let mut waiting = touching(ctx, name)?;
     waiting.retain(|(at, _)| at.1 == name && !overruled.contains(at));
     Ok(waiting.into_iter().max_by_key(|(at, _)| at.0))
@@ -1025,7 +1074,13 @@ pub(crate) fn schedule_after(
         after,
     };
     not_after_itself(&step)?;
-    let (at, after) = place(ctx, scheduled.height, step)?;
+    let Step {
+        change,
+        expected,
+        after,
+    } = step;
+    let height = scheduled.height;
+    let at = place_over(ctx, Scheduled { height, change }, expected)?;
     turns::say(ctx, &at, after)?;
     ends_as_it_lands(ctx, &at)
 }
@@ -1037,17 +1092,6 @@ fn not_after_itself(step: &Step) -> Result<(), Error> {
         return Err(invalid(format!("{name} cannot land after itself")));
     }
     Ok(())
-}
-
-/// Where the change waits, now or since before, and what it was said to need.
-fn place(ctx: &ExecCtx, height: u64, step: Step) -> Result<(At, Vec<ProgramId>), Error> {
-    let Step {
-        change,
-        expected,
-        after,
-    } = step;
-    let at = place_over(ctx, Scheduled { height, change }, expected)?;
-    Ok((at, after))
 }
 
 pub(crate) fn schedule_together(
@@ -1065,17 +1109,37 @@ pub(crate) fn schedule_together(
             return Err(invalid(format!("{name} is changed twice in one op")));
         }
     }
-    let left_out = left_out_of(ctx, height, &changes)?;
-    let mut placed = Vec::new();
-    for step in changes {
-        let name = step.change.program();
-        match left_out.get(name) {
-            Some(why) => leave_out(ctx, height, step.change, why)?,
-            None => placed.push(place(ctx, height, step)?),
+    let codes = Codes::of(ctx);
+    let found = Found::now(ctx)?;
+    let left_out = left_out_of(ctx, &codes, &found, height, &changes)?;
+    let mut together = found.clone();
+    let mut made = Vec::new();
+    let mut needs = Vec::new();
+    let stays_in = |step: &&Step| !left_out.contains_key(step.change.program());
+    for step in changes.iter().filter(stays_in) {
+        let change = step.change.clone();
+        if let Some(at) = waits_already(ctx, &change)? {
+            needs.push((at, &step.after));
+            continue;
+        }
+        let scheduled = Scheduled { height, change };
+        let admitted = admit(ctx, &codes, &together, &scheduled, step.expected)?;
+        together = together.and(&scheduled, &admitted);
+        needs.push((at_of(&scheduled), &step.after));
+        made.push((scheduled, admitted));
+    }
+    let made_at: Vec<At> = made.iter().map(|(made, _)| at_of(made)).collect();
+    holds_together(ctx, &codes, &found, &together.waiting, &made_at)?;
+    for step in &changes {
+        if let Some(why) = left_out.get(step.change.program()) {
+            leave_out(ctx, &codes, height, step.change.clone(), why)?;
         }
     }
-    for (at, after) in placed {
-        turns::say(ctx, &at, after)?;
+    for (scheduled, admitted) in made {
+        put(ctx, &codes, scheduled, admitted)?;
+    }
+    for (at, after) in needs {
+        turns::say(ctx, &at, after.clone())?;
     }
     let left_out: Vec<ProgramId> = left_out.into_keys().collect();
     ctx.set_return_data(abi::encode(&left_out));
@@ -1084,12 +1148,14 @@ pub(crate) fn schedule_together(
 
 fn left_out_of(
     ctx: &ExecCtx,
+    codes: &Codes,
+    found: &Found,
     height: u64,
     changes: &[Step],
 ) -> Result<BTreeMap<ProgramId, Error>, Error> {
     let mut left_out = BTreeMap::new();
     for step in changes {
-        if let Err(refusal) = could_be_placed(ctx, height, step) {
+        if let Err(refusal) = could_be_placed(ctx, codes, found, height, step) {
             left_out.insert(step.change.program().to_owned(), refusal);
         }
     }
@@ -1109,21 +1175,30 @@ fn left_out_of(
     }
 }
 
-fn could_be_placed(ctx: &ExecCtx, height: u64, step: &Step) -> Result<(), Error> {
+fn could_be_placed(
+    ctx: &ExecCtx,
+    codes: &Codes,
+    found: &Found,
+    height: u64,
+    step: &Step,
+) -> Result<(), Error> {
     if waits_already(ctx, &step.change)?.is_some() {
         return Ok(());
     }
     let change = step.change.clone();
     let scheduled = Scheduled { height, change };
-    if let Some(moved) = moved_under(ctx, &scheduled, step.expected)? {
-        return Err(moved);
-    }
-    admit(ctx, &scheduled).map(drop)
+    judged(ctx, codes, found, &scheduled, step.expected).map(drop)
 }
 
 /// Lists a change that was never scheduled with why. Nothing is announced: a change of the same program
 /// that waits for the same block has not ended.
-fn leave_out(ctx: &ExecCtx, height: u64, change: Change, why: &Error) -> Result<(), Error> {
+fn leave_out(
+    ctx: &ExecCtx,
+    codes: &Codes,
+    height: u64,
+    change: Change,
+    why: &Error,
+) -> Result<(), Error> {
     let env = ctx.env();
     let program = change.program().to_owned();
     let now = Asked {
@@ -1137,7 +1212,7 @@ fn leave_out(ctx: &ExecCtx, height: u64, change: Change, why: &Error) -> Result<
         by: None,
         asked: Some(now),
         source: (change.code())
-            .map(|code| provenance(ctx, &program, code))
+            .map(|code| provenance(codes, &program, code))
             .transpose()?,
         program,
         change,
@@ -1209,7 +1284,12 @@ pub(crate) fn schedule_told(
     Ok(())
 }
 
-fn overruled(ctx: &QueryCtx, name: &str) -> Result<Vec<At>, Error> {
+/// The waiting changes of a name that whoever acts takes the place of by changing it.
+pub(crate) fn overrules(ctx: &QueryCtx, name: &str) -> Result<Vec<At>, Error> {
+    let by_an_account = actor(&ctx.env(), name)?.is_some();
+    if by_an_account {
+        return Ok(Vec::new());
+    }
     let changes = touching(ctx, name)?.into_iter().map(|(at, _)| at);
     Ok(changes
         .filter(|at| at.1 == name)
@@ -1320,20 +1400,20 @@ fn index_names(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-fn unland(ctx: &ExecCtx, at: &At, why: Why) -> Result<Option<Change>, Error> {
+fn unland(ctx: &ExecCtx, codes: &Codes, at: &At, why: Why) -> Result<Option<Change>, Error> {
     let live = stored(ctx)?;
-    unlanded(ctx, at, &live, why.clone())?;
+    unlanded(ctx, codes, at, &live, why.clone())?;
     let ends_another_next = turns::lost(ctx, at)?;
     let change = left(ctx, at)?;
     let waited = at.0 <= taken_in(ctx)?;
     if waited || ends_another_next {
         TURN.put(ctx, &true);
     }
-    ended(ctx, at, change.as_ref(), Some(why))?;
+    ended(ctx, codes, at, change.as_ref(), Some(why))?;
     Ok(change)
 }
 
-fn unlanded(ctx: &ExecCtx, at: &At, live: &Roster, why: Why) -> Result<(), Error> {
+fn unlanded(ctx: &ExecCtx, codes: &Codes, at: &At, live: &Roster, why: Why) -> Result<(), Error> {
     let Some(change) = SCHEDULE.get(ctx, at)? else {
         return Ok(());
     };
@@ -1349,7 +1429,7 @@ fn unlanded(ctx: &ExecCtx, at: &At, live: &Roster, why: Why) -> Result<(), Error
         by: BY.get(ctx, at)?,
         asked: ASKED.get(ctx, at)?,
         source: (change.code())
-            .map(|code| provenance(ctx, &at.1, code))
+            .map(|code| provenance(codes, &at.1, code))
             .transpose()?,
         change,
         why,
@@ -1366,6 +1446,7 @@ fn list_unlanded(ctx: &ExecCtx, row: &Unlanded) -> Result<(), Error> {
 
 fn ended(
     ctx: &ExecCtx,
+    codes: &Codes,
     at: &At,
     change: Option<&Change>,
     unlanded: Option<Why>,
@@ -1382,7 +1463,7 @@ fn ended(
     };
     if let Some(change) = change {
         announced::ended(ctx, change, scheduled_by, &ended);
-        Unhindered(ctx).end(at, came_to(ctx, at, change, &ended.unlanded))?;
+        Unhindered(ctx).end(at, came_to(ctx, codes, at, change, &ended.unlanded))?;
     }
     let Some((hears, told)) = told else {
         return Ok(());
@@ -1395,14 +1476,20 @@ fn ended(
     Ok(())
 }
 
-fn came_to(ctx: &QueryCtx, at: &At, change: &Change, unlanded: &Option<Why>) -> WorkEnd {
+fn came_to(
+    ctx: &QueryCtx,
+    codes: &Codes,
+    at: &At,
+    change: &Change,
+    unlanded: &Option<Why>,
+) -> WorkEnd {
     let name = change.program();
     let height = ctx.env().height;
     let outcome = match unlanded {
         None => WorkEnd::done(match change {
             Change::Set(entry) | Change::Publish { entry, .. } => {
                 let lands = format!("{name} runs the new code since block {height}");
-                match asked_under_another(ctx, at, entry) {
+                match asked_under_another(ctx, codes, at, entry) {
                     Ok(Some(id)) => format!(
                         "{lands}, but the code was written as {id}: the programs that call it ask for {id} and do not find it under {name}. Unless {name} is meant as a second copy, put the code up as {id}, asking whoever holds that name where you do not, and remove {name}"
                     ),
@@ -1431,8 +1518,13 @@ fn came_to(ctx: &QueryCtx, at: &At, change: &Change, unlanded: &Option<Why>) -> 
     outcome.at(address_of(&ctx.env().program, runs_as))
 }
 
-fn asked_under_another(ctx: &QueryCtx, at: &At, entry: &Entry) -> Result<Option<ProgramId>, Error> {
-    let Some(id) = written(ctx, entry.code)?.id else {
+fn asked_under_another(
+    ctx: &QueryCtx,
+    codes: &Codes,
+    at: &At,
+    entry: &Entry,
+) -> Result<Option<ProgramId>, Error> {
+    let Some(id) = states(codes, &entry.program, entry.code)?.id else {
         return Ok(None);
     };
     let landed = LANDED.get(ctx, &(newest_first(at.0), at.1.clone()))?;
@@ -1461,11 +1553,11 @@ pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(
     if let Some(account) = by {
         held_by(ctx, &key.1, account)?;
     }
-    let waiting: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
-    let mut wanted = waiting.clone();
-    wanted.remove(&key);
-    holds_together(ctx, &waiting, &wanted, None)?;
-    let cancelled = unland(ctx, &key, Why::Cancelled { by })?;
+    let codes = Codes::of(ctx);
+    let found = Found::now(ctx)?;
+    let wanted = found.waiting_but(std::slice::from_ref(&key));
+    holds_together(ctx, &codes, &found, &wanted, &[])?;
+    let cancelled = unland(ctx, &codes, &key, Why::Cancelled { by })?;
     forget(ctx, [(key, cancelled)])
 }
 
@@ -1599,9 +1691,10 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     if changes.is_empty() {
         return Ok(());
     }
+    let codes = Codes::of(ctx);
     let before = stored(ctx)?;
     let over = made_over(before.clone(), &scheduled);
-    let needs = NeedsOf::at(ctx, &scheduled, height)?;
+    let needs = NeedsOf::at(ctx, &codes, &scheduled, height)?;
     let order = Order::of(&before.roles, &scheduled, &needs);
     let (next, mut waits) = order.in_turn(height, taken);
     let mut lands = Schedule::new();
@@ -1629,7 +1722,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
         let mut fallen = needs.needing_what_ended(&scheduled, &to_land, &ends);
         let more_may_fall = !ends.is_empty() && fallen.is_empty();
         if more_may_fall {
-            fallen = faults(ctx, before.clone(), &left, &over)?;
+            fallen = faults(ctx, &codes, before.clone(), &left, &over)?;
         }
         for Fault { at, why } in &fallen {
             for changes in [&mut lands, &mut waits, &mut to_come] {
@@ -1640,7 +1733,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
         }
         let unready = match waits.is_empty() || !fallen.is_empty() {
             true => Vec::new(),
-            false => faults(ctx, before.clone(), &landing, &over)?,
+            false => faults(ctx, &codes, before.clone(), &landing, &over)?,
         };
         for Fault { at, .. } in &unready {
             waits.extend(lands.remove_entry(at));
@@ -1661,19 +1754,19 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
             Change::Remove(program) => stopped.push(program.clone()),
             _ => {}
         }
-        let landed = landed(ctx, at, change, &after)?;
+        let landed = landed(ctx, &codes, at, change, &after)?;
         LANDED.put(ctx, &(newest_first(at.0), at.1.clone()), &landed);
         newest.insert(landed.program.clone(), landed);
         apply(&mut after, change.clone());
     }
     write(ctx, &before, &after);
     held::landed(ctx, &before, &after)?;
-    laid::landed(ctx, &before, &after);
+    laid::landed(ctx, &codes, &before, &after)?;
     for last in newest.values() {
         keep_before(ctx, &before, &after, last)?;
     }
     for (at, why) in &ends {
-        unlanded(ctx, at, &after, why.clone())?;
+        unlanded(ctx, &codes, at, &after, why.clone())?;
     }
     waits.extend(to_come);
     turns::met(ctx, &needs, &scheduled, &landing, &waits)?;
@@ -1683,13 +1776,13 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     let mut gone = Vec::new();
     for (at, why) in ended_as {
         let change = left(ctx, &at)?;
-        ended(ctx, &at, change.as_ref(), why)?;
+        ended(ctx, &codes, &at, change.as_ref(), why)?;
         gone.push((at, change));
     }
     for program in stopped {
         tell_awaits(ctx, program);
     }
-    let needs = NeedsOf::at(ctx, &waits, height)?;
+    let needs = NeedsOf::at(ctx, &codes, &waits, height)?;
     let (still_next, _) = Order::of(&after.roles, &waits, &needs).in_turn(height, height);
     if still_next.keys().any(|at| !next.contains_key(at)) {
         TURN.put(ctx, &true);
@@ -1747,7 +1840,13 @@ fn as_landed(before: &Roster, next: &Schedule, lands: &Schedule) -> Schedule {
     landing
 }
 
-fn landed(ctx: &ExecCtx, at: &At, change: &Change, before: &Roster) -> Result<Landed, Error> {
+fn landed(
+    ctx: &ExecCtx,
+    codes: &Codes,
+    at: &At,
+    change: &Change,
+    before: &Roster,
+) -> Result<Landed, Error> {
     let code = change.code();
     Ok(Landed {
         height: at.0,
@@ -1757,7 +1856,7 @@ fn landed(ctx: &ExecCtx, at: &At, change: &Change, before: &Roster) -> Result<La
         before: code_under(before, &at.1),
         by: BY.get(ctx, at)?,
         asked: ASKED.get(ctx, at)?,
-        source: (code.map(|code| provenance(ctx, &at.1, code))).transpose()?,
+        source: (code.map(|code| provenance(codes, &at.1, code))).transpose()?,
     })
 }
 
@@ -1835,27 +1934,29 @@ struct Broken {
 }
 
 // Refuses the schedule `wanted` when a change in it could not land that would have landed as
-// `waiting` stands: `made`, the change being made, answers for itself.
+// `found` stands: `made`, the changes being made, answer for themselves.
 fn holds_together(
     ctx: &QueryCtx,
-    waiting: &Schedule,
+    codes: &Codes,
+    found: &Found,
     wanted: &Schedule,
-    made: Option<&At>,
+    made: &[At],
 ) -> Result<(), Error> {
-    let live = stored(ctx)?;
+    let Found { live, waiting } = found;
     let mut over = made_over(live.clone(), waiting);
-    if let Some(made) = made {
+    for made in made {
         over.remove(made);
     }
-    let mut found = faults(ctx, live.clone(), wanted, &over)?;
-    if found.is_empty() {
+    let mut faulty = faults(ctx, codes, live.clone(), wanted, &over)?;
+    if faulty.is_empty() {
         return Ok(());
     }
-    if let Some(its_own) = found.iter().position(|fault| Some(&fault.at) == made) {
-        return Err(found.swap_remove(its_own).why);
+    let its_own = faulty.iter().position(|fault| made.contains(&fault.at));
+    if let Some(its_own) = its_own {
+        return Err(faulty.swap_remove(its_own).why);
     }
-    let already = faults(ctx, live, waiting, &over)?;
-    let brought = found
+    let already = faults(ctx, codes, live.clone(), waiting, &over)?;
+    let brought = faulty
         .into_iter()
         .find(|fault| !already.iter().any(|known| known.at == fault.at));
     match brought {
@@ -1874,6 +1975,7 @@ fn holds_together(
 // after it land over.
 fn faults(
     ctx: &QueryCtx,
+    codes: &Codes,
     mut roster: Roster,
     schedule: &Schedule,
     over: &MadeOver,
@@ -1896,7 +1998,7 @@ fn faults(
                 apply(&mut after, change.clone());
                 stands.push((at, change));
             }
-            let cause = broken(ctx, &roster, &after)?
+            let cause = broken(ctx, codes, &roster, &after)?
                 .into_iter()
                 .find(|cause| stands.iter().any(|(_, change)| (cause.by)(change)));
             let Some(Broken { why, by }) = cause else {
@@ -1970,7 +2072,12 @@ fn runs_nowhere(name: &str, height: u64) -> Error {
     not_found(format!("no program {name} runs at {height}"))
 }
 
-fn broken(ctx: &QueryCtx, before: &Roster, after: &Roster) -> Result<Vec<Broken>, Error> {
+fn broken(
+    ctx: &QueryCtx,
+    codes: &Codes,
+    before: &Roster,
+    after: &Roster,
+) -> Result<Vec<Broken>, Error> {
     let twice = after
         .views
         .keys()
@@ -1987,7 +2094,7 @@ fn broken(ctx: &QueryCtx, before: &Roster, after: &Roster) -> Result<Vec<Broken>
         })
         .collect();
     found.extend(unfilled(before, after));
-    found.extend(misspoken(ctx, before, after)?);
+    found.extend(misspoken(ctx, codes, before, after)?);
     Ok(found)
 }
 
@@ -2006,22 +2113,26 @@ fn fills(role: &str, before: &Roster, after: &Roster) -> Box<dyn Fn(&Change) -> 
     })
 }
 
-fn misspoken(ctx: &QueryCtx, before: &Roster, after: &Roster) -> Result<Vec<Broken>, Error> {
+fn misspoken(
+    ctx: &QueryCtx,
+    codes: &Codes,
+    before: &Roster,
+    after: &Roster,
+) -> Result<Vec<Broken>, Error> {
     let mut found = Vec::new();
     for (role, program) in &after.roles {
         let filled = before.roles.get(role);
-        let was = filled
-            .and_then(|filler| before.programs.get(filler))
-            .map(|entry| entry.code);
-        let is = after.programs.get(program).map(|entry| entry.code);
-        let Some(code) = is.filter(|_| is != was) else {
+        let was = filled.and_then(|filler| before.programs.get(filler));
+        let is = after.programs.get(program);
+        let same_code = is.map(|entry| entry.code) == was.map(|entry| entry.code);
+        let Some(is) = is.filter(|_| !same_code) else {
             continue;
         };
         let spoke = match was {
-            Some(replaced) if ctx.blob_stat(replaced).is_some() => spoken_by(ctx, replaced, role)?,
+            Some(was) if ctx.blob_stat(was.code).is_some() => spoken_by(codes, was, role)?,
             _ => Vec::new(),
         };
-        let speaks = spoken_by(ctx, code, role)?;
+        let speaks = spoken_by(codes, is, role)?;
         let implements_none = ::program::crosspond::is_protocol_role(role) && speaks.is_empty();
         let seated_anew = filled != Some(program);
         let why = match (speaks.starts_with(&spoke), implements_none && seated_anew) {
@@ -2044,12 +2155,12 @@ fn misspoken(ctx: &QueryCtx, before: &Roster, after: &Roster) -> Result<Vec<Brok
 }
 
 fn spoken_by(
-    ctx: &QueryCtx,
-    code: BlobId,
+    codes: &Codes,
+    entry: &Entry,
     role: &str,
 ) -> Result<Vec<::program::crosspond::Version>, Error> {
     use ::program::crosspond::{SECTION, Spoken, versions_in};
-    let Some(section) = ::program::section::read(ctx, code, SECTION)? else {
+    let Some(section) = codes.says(&entry.program, entry.code, SECTION)? else {
         return Ok(Vec::new());
     };
     let spoken: Spoken = abi::decode(&section).map_err(::program::kernel::error_from)?;
@@ -2066,9 +2177,15 @@ pub(crate) fn version_at(ctx: &QueryCtx, height: u64) -> Result<u64, Error> {
     Ok(active.map_or(abi::began::FIRST, |active| active.version))
 }
 
-fn runs_at(ctx: &QueryCtx, code: BlobId, height: u64) -> Result<(), Error> {
+fn runs_at(
+    ctx: &QueryCtx,
+    codes: &Codes,
+    program: &str,
+    code: BlobId,
+    height: u64,
+) -> Result<(), Error> {
     use ::program::since::SECTION;
-    let Some(section) = ::program::section::read(ctx, code, SECTION)? else {
+    let Some(section) = codes.says(program, code, SECTION)? else {
         return Ok(());
     };
     let needed: u64 = abi::decode(&section).map_err(::program::kernel::error_from)?;
@@ -2201,9 +2318,10 @@ pub(crate) fn at(ctx: &QueryCtx, height: u64) -> Result<Vec<Entry>, Error> {
 }
 
 pub(crate) fn sources(ctx: &QueryCtx, height: u64) -> Result<Vec<Built>, Error> {
+    let codes = Codes::of(ctx);
     let built = at(ctx, height)?.into_iter().map(|entry| {
         Ok(Built {
-            source: provenance(ctx, &entry.program, entry.code)?,
+            source: provenance(&codes, &entry.program, entry.code)?,
             program: entry.program,
             code: entry.code,
         })
@@ -2211,9 +2329,9 @@ pub(crate) fn sources(ctx: &QueryCtx, height: u64) -> Result<Vec<Built>, Error> 
     built.collect()
 }
 
-fn provenance(ctx: &QueryCtx, program: &ProgramId, code: BlobId) -> Result<Provenance, Error> {
+fn provenance(codes: &Codes, program: &str, code: BlobId) -> Result<Provenance, Error> {
     use ::program::source::SECTION;
-    let section = match laid::section(ctx, program, code, SECTION)? {
+    let section = match codes.section(program, code, SECTION)? {
         Section::Read(section) => section,
         Section::Absent => return Ok(Provenance::Unstamped),
         Section::Unread(why) => return Ok(Provenance::Unread(why)),
@@ -2235,12 +2353,13 @@ pub(crate) fn sections(
             .into_iter()
             .map(|entry| (entry.program.as_bytes().to_vec(), entry)),
     );
+    let codes = Codes::of(ctx);
     let items = entries
         .items
         .into_iter()
         .map(|entry| {
             Ok(Sectioned {
-                layout: laid::layout(ctx, &entry.program, entry.code)?,
+                layout: codes.layout(&entry.program, entry.code)?,
                 program: entry.program,
                 code: entry.code,
             })
@@ -2254,7 +2373,15 @@ pub(crate) fn sections(
 }
 
 pub(crate) fn written(ctx: &QueryCtx, code: BlobId) -> Result<Written, Error> {
-    let section = ::program::section::read(ctx, code, requires::SECTION)?;
+    stated(::program::section::read(ctx, code, requires::SECTION)?)
+}
+
+/// What a code of a change or of a program that runs states, as [`written`] reads it of any.
+pub(crate) fn states(codes: &Codes, program: &str, code: BlobId) -> Result<Written, Error> {
+    stated(codes.says(program, code, requires::SECTION)?)
+}
+
+fn stated(section: Option<Vec<u8>>) -> Result<Written, Error> {
     let stated =
         section.map_or_else(|| Ok(Stated::default()), |section| requires::read(&section))?;
     Ok(Written {
@@ -2269,9 +2396,10 @@ pub(crate) fn carried(
     section: &str,
     page: &PageRequest,
 ) -> Result<PageResponse<Carried>, Error> {
+    let codes = Codes::of(ctx);
     running(ctx, page)?.try_map(|running| {
         Ok(Carried {
-            section: laid::section(ctx, &running.program, running.code, section)?,
+            section: codes.section(&running.program, running.code, section)?,
             program: running.program,
         })
     })
@@ -2361,13 +2489,11 @@ fn with(mut roster: Roster, changes: &Schedule) -> Roster {
     roster
 }
 
-pub(crate) fn roster(ctx: &QueryCtx, height: u64, overruled: &[At]) -> Result<Roster, Error> {
-    let mut due = due(ctx, height)?;
-    due.retain(|at, _| !overruled.contains(at));
-    Ok(with(stored(ctx)?, &due))
+pub(crate) fn roster(ctx: &QueryCtx, height: u64) -> Result<Roster, Error> {
+    Ok(with(stored(ctx)?, &due(ctx, height)?))
 }
 
-fn roster_of(ctx: &QueryCtx, name: &str, height: u64, overruled: &[At]) -> Result<Roster, Error> {
+fn roster_of(ctx: &QueryCtx, name: &str, height: u64) -> Result<Roster, Error> {
     let first = in_force_from(ctx, height)?;
     let mut names = vec![name.to_owned()];
     let mut due = Schedule::new();
@@ -2375,7 +2501,7 @@ fn roster_of(ctx: &QueryCtx, name: &str, height: u64, overruled: &[At]) -> Resul
     while let Some(name) = names.get(read).cloned() {
         read += 1;
         for (at, change) in touching(ctx, &name)? {
-            let in_force = (first..=height).contains(&at.0) && !overruled.contains(&at);
+            let in_force = (first..=height).contains(&at.0);
             if !in_force {
                 continue;
             }
@@ -2419,7 +2545,7 @@ fn turn(ctx: &QueryCtx, height: u64) -> Result<Option<Turn>, Error> {
         return Ok(None);
     }
     let before = stored(ctx)?;
-    let needs = NeedsOf::at(ctx, &waiting, height)?;
+    let needs = NeedsOf::at(ctx, &Codes::of(ctx), &waiting, height)?;
     let order = Order::of(&before.roles, &waiting, &needs);
     let (next, _) = order.in_turn(height, taken_in(ctx)?);
     let as_one = order.as_one(&next);
@@ -2673,7 +2799,7 @@ pub(crate) fn program_at(
     asked: ProgramId,
 ) -> Result<Option<Entry>, Error> {
     let entry_of = |id: &ProgramId| -> Result<Option<Entry>, Error> {
-        Ok(roster_of(ctx, id, height, &[])?.programs.remove(id))
+        Ok(roster_of(ctx, id, height)?.programs.remove(id))
     };
     if let Some(entry) = entry_of(&asked)? {
         return Ok(Some(entry));
@@ -2713,7 +2839,7 @@ fn under(
     name: &ProgramId,
     height: u64,
 ) -> Result<(Option<Entry>, Option<View>), Error> {
-    let mut roster = roster_of(ctx, name, height, &[])?;
+    let mut roster = roster_of(ctx, name, height)?;
     Ok((roster.programs.remove(name), roster.views.remove(name)))
 }
 

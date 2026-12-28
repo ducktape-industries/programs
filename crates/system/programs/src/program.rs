@@ -5,6 +5,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
 use abi::{carrier, kernel};
 
+use crate::laid::Codes;
 use crate::readers::Shown;
 use crate::rules::{
     Listed, as_one, at, before, cancel, carried, fold, held_namespace, holder_of, hooks_at, init,
@@ -15,7 +16,7 @@ use crate::rules::{
     version_at, views_at, waiting, written,
 };
 use crate::turns::land_as_one;
-use crate::{Entry, Genesis, Op, Open, PROGRAM, Query, Reply, laid};
+use crate::{Entry, Genesis, Op, Open, PROGRAM, Query, Reply};
 
 pub struct Programs;
 
@@ -206,9 +207,10 @@ impl Program for Programs {
             Query::CarriedBy { program, sections } => {
                 let entry = program_at(ctx, height, program)?;
                 let entry = entry.filter(|entry| shown.reads(&entry.program));
+                let codes = Codes::of(ctx);
                 let read = entry.map(|Entry { program, code, .. }| {
                     let named = sections.iter();
-                    let read = named.map(|name| laid::section(ctx, &program, code, name));
+                    let read = named.map(|name| codes.section(&program, code, name));
                     read.collect::<Result<_, Error>>()
                 });
                 Reply::CarriedBy(read.transpose()?)

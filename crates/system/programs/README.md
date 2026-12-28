@@ -197,6 +197,13 @@ changes would each be taken alone and cannot stand beside each other, since nobo
 them should go. What each needs is kept once all of them are placed, so no step is taken to have lost what
 the next one brings.
 
+One such op may change every program a network runs, since the network furthest behind has the most to
+change and no other way than its vote. So it is judged whole before anything is written, over one reading
+of what runs and what waits: each change alone, then all that stay in together, once. What it costs grows
+with how many programs change and not with how often each is judged, since a run walks a code once
+however many ask (`Codes` in `src/laid.rs`): a run pays for the whole piece of a code that each read lies
+in, and that is most of what a change costs. Landing holds to the same.
+
 The code a name ran before its last change of code is what that change is taken back to, and it stays
 held as said above (`src/held.rs`), since whoever put it up may let go of it once it runs.
 `Query::Before { names }` answers it with the block and time of that change. Once a Set of it lands the

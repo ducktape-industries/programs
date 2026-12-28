@@ -6,8 +6,9 @@ use ::program::{Error, ExecCtx, ProgramId, QueryCtx, wrong_state};
 use abi::version::Version;
 use store::Map;
 
+use crate::laid::Codes;
 use crate::rules::{
-    ASKED, At, Fault, SCHEDULE, Schedule, code_brought, taken_in, tells, version_at, written,
+    ASKED, At, Fault, SCHEDULE, Schedule, code_brought, states, taken_in, tells, version_at,
 };
 use crate::{Change, Why, Written};
 
@@ -69,7 +70,12 @@ pub(crate) struct NeedsOf {
 }
 
 impl NeedsOf {
-    pub(crate) fn at(ctx: &QueryCtx, waiting: &Schedule, height: u64) -> Result<NeedsOf, Error> {
+    pub(crate) fn at(
+        ctx: &QueryCtx,
+        codes: &Codes,
+        waiting: &Schedule,
+        height: u64,
+    ) -> Result<NeedsOf, Error> {
         let mut needs = NeedsOf::said(ctx)?;
         if waiting.len() < 2 {
             return Ok(needs);
@@ -80,7 +86,7 @@ impl NeedsOf {
         let due: Vec<_> = due.filter(|_| version >= Version::Told as u64).collect();
         for (at, change) in due.iter().filter(|_| due.len() > 1) {
             let unsaid = code_brought(change).filter(|_| !needs.of.contains_key(at));
-            let code = unsaid.and_then(|code| written(ctx, code).ok());
+            let code = unsaid.and_then(|code| states(codes, &at.1, code).ok());
             let required = code.map(|code| ((*at).clone(), Needed::Required(code)));
             needs.of.extend(required);
         }

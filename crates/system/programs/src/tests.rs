@@ -17,6 +17,7 @@ mod renames;
 mod sections;
 mod since;
 mod sources;
+mod together;
 
 use ::program::section::{CUSTOM, MODULE};
 use ::program::{BlobId, Env, HashKind, MockHost, Origin, Program, code};
@@ -221,8 +222,13 @@ fn hooks(store: &MockHost, height: u64) -> Vec<String> {
 fn over_what_runs(store: &MockHost, env: &Env, op: Op) -> Op {
     match op {
         Op::ScheduleOver { scheduled, .. } => {
-            let found = crate::rules::found_under(&store.exec(env.clone()), &scheduled);
-            let expected = found.ok().and_then(|[before, _]| before);
+            let ctx = store.exec(env.clone());
+            let overruled = crate::rules::overrules(&ctx, scheduled.change.program());
+            let expected = overruled.ok().and_then(|overruled| {
+                let found = crate::rules::Found::now(&ctx).unwrap();
+                let [before, _] = found.under(&scheduled, &overruled);
+                before
+            });
             Op::ScheduleOver {
                 scheduled,
                 expected,
