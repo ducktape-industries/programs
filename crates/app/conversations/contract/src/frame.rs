@@ -1,6 +1,7 @@
 //! A conversation's frame: options from its embedder, notices and asks in borsh.
 //! Fields are only appended. A close-only listener takes no asks.
-use crate::{Address, Block};
+use crate::{Address, Block, KeptFile, SealedFile};
+use abi::open::Later;
 use borsh::io::{Read, Result, Write};
 use borsh::{BorshDeserialize, BorshSerialize};
 
@@ -75,6 +76,17 @@ pub struct Given {
     /// Whom the words written here go to, where that is not what the conversation is called: its field
     /// asks for a message to them. Empty while their name is being read.
     pub writes_to: Option<String>,
+    pub files: FilesHere,
+}
+
+/// Whether the embedder sends the files a post in a sealed place attaches (`PostAsk::files`): `Untold`
+/// by one that seals words alone, and `Refused` with why none go from this place, in its words.
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub enum FilesHere {
+    #[default]
+    Untold,
+    Sent,
+    Refused(String),
 }
 
 /// A room laid out as the list of its topics, with room for the one its reader reads beside it: each message
@@ -140,6 +152,7 @@ impl BorshDeserialize for Given {
         let followed_beside = Option::<u64>::deserialize(&mut rest).ok().flatten();
         let topics = Option::<Topics>::deserialize(&mut rest).ok().flatten();
         let writes_to = Option::<String>::deserialize(&mut rest).unwrap_or_default();
+        let files = FilesHere::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -167,6 +180,7 @@ impl BorshDeserialize for Given {
             followed_beside,
             topics,
             writes_to,
+            files,
         })
     }
 }
@@ -302,6 +316,8 @@ pub struct SealedOpen {
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SealedOpened {
     pub rows: Vec<(u64, Option<Vec<Block>>)>,
+    /// What opens the files the rows attach, each found by its [`SealedFile::id`].
+    pub files: Later<Vec<SealedFile>>,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
@@ -310,6 +326,8 @@ pub struct PostAsk {
     pub message_id: String,
     pub blocks: Vec<Block>,
     pub in_timeline: bool,
+    /// The files `blocks` attach. What opens each goes with the words and nowhere else.
+    pub files: Later<Vec<KeptFile>>,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
@@ -574,6 +592,7 @@ mod tests {
             followed_beside: None,
             topics: None,
             writes_to: None,
+            files: FilesHere::Untold,
         };
         let handed = Given {
             root_row: vec![1, 2, 3],
@@ -581,11 +600,12 @@ mod tests {
             followed_beside: Some(2),
             topics: Some(Topics { open: Some(9) }),
             writes_to: Some("ada".into()),
+            files: FilesHere::Refused("not there yet".into()),
             ..now.clone()
         };
         assert_eq!(decode::<Given>(&encode(&handed)), Some(handed));
         let mut previous = encode(&now);
-        for _writes_to_then_topics_then_followed_beside_then_in_a_card in 0..4 {
+        for _files_then_writes_to_then_topics_then_followed_beside_then_in_a_card in 0..5 {
             previous.pop();
             assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         }
@@ -684,6 +704,7 @@ mod tests {
             followed_beside: Some(2),
             topics: Some(Topics { open: None }),
             writes_to: Some("ada".into()),
+            files: FilesHere::Sent,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }
@@ -707,17 +728,39 @@ mod tests {
             }],
         };
         assert_eq!(decode::<NamedRooms>(&encode(&named)), Some(named));
+        let file = SealedFile {
+            key: [7; 32],
+            chunks: vec![[1; 32], [2; 32]],
+            meta: Default::default(),
+        };
+        let rows = vec![(3, Some(vec![Block::paragraph("hi")])), (4, None)];
         let opened = SealedOpened {
-            rows: vec![(3, Some(vec![Block::paragraph("hi")])), (4, None)],
+            rows: rows.clone(),
+            files: Later(vec![file.clone()]),
         };
         assert_eq!(decode::<SealedOpened>(&encode(&opened)), Some(opened));
+        let from_before_files = SealedOpened {
+            rows: rows.clone(),
+            files: Later::default(),
+        };
+        assert_eq!(decode(&encode(&rows)), Some(from_before_files));
         let post = PostAsk {
-            at,
+            at: at.clone(),
             message_id: "m1".into(),
             blocks: vec![Block::paragraph("hi")],
             in_timeline: true,
+            files: Later(vec![KeptFile {
+                file,
+                kept_as: Some("m1".into()),
+            }]),
         };
-        assert_eq!(decode::<PostAsk>(&encode(&post)), Some(post));
+        assert_eq!(decode::<PostAsk>(&encode(&post)), Some(post.clone()));
+        let words_alone = PostAsk {
+            files: Later::default(),
+            ..post
+        };
+        let kept_before_files = (at, "m1", words_alone.blocks.clone(), true);
+        assert_eq!(decode(&encode(&kept_before_files)), Some(words_alone));
         let refused = Posted::Refused("no".into());
         assert_eq!(decode::<Posted>(&encode(&refused)), Some(refused));
         let followed = ThreadFollowed {

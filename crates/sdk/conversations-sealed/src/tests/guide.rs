@@ -44,7 +44,7 @@ fn the_guides_example_comes_out_here() {
     says(&format!("group id: `{}`", hex(&group)));
     let post = SealedPost {
         message_id: "m1".into(),
-        blocks: vec![Block::paragraph("See you at 9")],
+        said: vec![Block::paragraph("See you at 9")].into(),
     };
     says(&format!("`{}`", hex(&borsh::to_vec(&post).unwrap())));
     let label = chain_label(&devices_place("ducktape-industries/chat", 1, 0), 4);

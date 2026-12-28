@@ -333,9 +333,7 @@ pub(crate) fn opens(chat: &Conversation, cx: &mut Context<Conversation>, theme: 
 
 fn attached_page(block: &Block, chain: &str) -> Option<String> {
     match block {
-        Block::Attachment(file) if drawn_by_its_view(file) => {
-            crate::links::file_link(chain, &file.path)
-        }
+        Block::Attachment(file) if drawn_by_its_view(file) => crate::links::file_link(chain, file),
         _ => None,
     }
 }
@@ -416,7 +414,7 @@ fn site_page(block: &Block, chain: &str, sites: &dyn Fn(&Attachment) -> bool) ->
         return None;
     };
     sites(file)
-        .then(|| crate::links::file_link(chain, &format!("{}/index.html", file.path)))
+        .then(|| crate::links::path_link(chain, &format!("{}/index.html", file.path)))
         .flatten()
 }
 

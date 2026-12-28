@@ -69,6 +69,7 @@ mod reports;
 mod role_vote;
 mod said_alone;
 mod sealed;
+mod sealed_files;
 mod seals;
 mod send;
 mod shared_replies;
@@ -142,6 +143,7 @@ struct Talk {
     held_unlisted: Rc<RefCell<Vec<MsgRow>>>,
     sealing: Rc<RefCell<Vec<conversations::Resource>>>,
     seal_unread: Rc<std::cell::Cell<bool>>,
+    seals_alone: Rc<std::cell::Cell<bool>>,
     posted: Rc<RefCell<Vec<conversations::Op>>>,
     busy: Option<conversations::Holder>,
     switches: Rc<RefCell<Vec<(conversations::Switch, bool)>>>,
@@ -182,6 +184,7 @@ impl Talk {
             held_unlisted: Rc::default(),
             sealing: Rc::default(),
             seal_unread: Rc::default(),
+            seals_alone: Rc::default(),
             posted: Rc::default(),
             busy: None,
             switches: Rc::default(),
@@ -435,6 +438,7 @@ impl Talk {
                     .map(|resource| (resource, 1))
                     .collect(),
             ),
+            Query::SealedOnly { .. } => Reply::SealedOnly(self.seals_alone.get()),
             Query::Label { resource } => Reply::Label(Some(conversations::Label {
                 title: format!("Block of page {}", resource.id),
                 path: vec![resource.id],

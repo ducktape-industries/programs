@@ -46,6 +46,7 @@ mod retired;
 mod rules;
 mod saved;
 mod sealed;
+mod sealed_files;
 mod searched;
 mod seats;
 mod spoken;

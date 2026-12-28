@@ -1,5 +1,6 @@
 //! What the attach button opens: a way to this device's files, and the files this conversation's
-//! messages already have, each put on the draft by a press and taken off it by the next.
+//! messages already have, each put on the draft by a press and taken off it by the next. The network
+//! cannot list a sealed conversation's, so there the button opens this device's files itself.
 use std::collections::BTreeSet;
 
 use conversations_contract::AttachedIn;
@@ -10,7 +11,7 @@ use view::{Paged, Point, Reading, ScrollHandle};
 use super::{Incoming, key_of};
 use crate::composer::{Target, focus};
 use crate::seals::Seal;
-use crate::{Conversation, Pane, queries, words};
+use crate::{Conversation, Pane, queries};
 
 pub(crate) const DEVICE: &str = "chat-attach-device";
 
@@ -73,7 +74,10 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         if self.seal_wanted(target.channel(), cx) == Seal::Sealed {
-            return self.say(&target, words::SEALED_NO_FILES.to_owned());
+            return match self.no_files_sealed() {
+                Some(why) => self.say(&target, why),
+                None => self.pick_files(target, cx),
+            };
         }
         let resource = crate::place::resource(target.channel());
         let read = move |reading: &Reading, after| {
@@ -139,14 +143,19 @@ impl Conversation {
     }
 
     /// What `Attach again` in a message's menu takes: the picture pressed, or every file of the
-    /// message, once their bytes are known.
+    /// message, once their bytes are known. One sent before the conversation was sealed is none: its
+    /// bytes lie open.
     pub(crate) fn files_to_attach(&self, pane: Pane, seq: u64) -> Vec<Attachment> {
         if !self.may_write() {
             return Vec::new();
         }
         let files = self.files();
         let mut known = self.kept_files(pane, seq);
-        known.retain(|file| files.kept(file).is_some());
+        let is_sealed = self.sealed(&self.room_id());
+        known.retain(|file| {
+            let kept = files.kept(file);
+            kept.is_some_and(|kept| kept.sealed.is_some() == is_sealed)
+        });
         let Some(pressed) = &self.menu_picture else {
             return known;
         };

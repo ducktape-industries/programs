@@ -4,7 +4,7 @@
 pub(crate) use files_sealed::NAME;
 pub(crate) use files_sealed::{
     Named, Protection, Ready, Source, beside, close, commit, crypt, index, inside, seal, sealed_by,
-    state,
+    segments, state,
 };
 pub(crate) use mls_view::{enroll, ready};
 use view::prelude::Host;

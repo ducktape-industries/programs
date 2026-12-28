@@ -1,6 +1,6 @@
 //! A sealed folder's keys and envelopes: each epoch's folder key sealed under the
 //! next, names as HMAC ids with the clear name sealed beside them, each file under a key of its own
-//! wrapped under its epoch's folder key, its bytes in segments that fill a chunk each.
+//! wrapped under its epoch's folder key, its bytes in the segments of `seal`.
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
 use hmac::{Hmac, Mac};
@@ -13,11 +13,8 @@ pub const FOLDER_KEY: &str = "files folder key";
 const NAME_KEY: &[u8] = b"files name key";
 const DIR_NAME: &[u8] = b"files directory name";
 const ROW: &[u8] = b"files program row";
-const ENVELOPE: &[u8] = b"files sealed 1";
 const VERSION: u8 = 1;
 pub const NONCE: usize = 24;
-const TAG: u64 = 16;
-pub const SEGMENT: u64 = files_contract::CHUNK_SIZE - TAG;
 
 pub type Secret = [u8; 32];
 
@@ -213,47 +210,4 @@ impl Folder<'_> {
     ) -> Option<Vec<u8>> {
         open(key, &self.row_aad(epoch, id), sealed)
     }
-}
-
-pub fn segments(size: u64) -> u64 {
-    size.div_ceil(SEGMENT)
-}
-
-pub fn sealed_size(size: u64) -> u64 {
-    size + segments(size) * TAG
-}
-
-pub fn plain_size(sealed: u64) -> Option<u64> {
-    let chunks = sealed.div_ceil(files_contract::CHUNK_SIZE);
-    sealed.checked_sub(chunks * TAG)
-}
-
-fn segment_nonce(index: u64) -> XNonce {
-    let mut nonce = [0u8; NONCE];
-    nonce[..8].copy_from_slice(&index.to_le_bytes());
-    XNonce::from(nonce)
-}
-
-fn segment_aad(index: u64, last: bool) -> Vec<u8> {
-    context(&[ENVELOPE, &index.to_le_bytes(), &[u8::from(last)]])
-}
-
-pub fn seal_segment(dek: &Secret, index: u64, last: bool, plain: &[u8]) -> Option<Vec<u8>> {
-    let cipher = XChaCha20Poly1305::new(&Key::from(*dek));
-    let aad = segment_aad(index, last);
-    let payload = Payload {
-        msg: plain,
-        aad: &aad,
-    };
-    cipher.encrypt(&segment_nonce(index), payload).ok()
-}
-
-pub fn open_segment(dek: &Secret, index: u64, last: bool, sealed: &[u8]) -> Option<Vec<u8>> {
-    let cipher = XChaCha20Poly1305::new(&Key::from(*dek));
-    let aad = segment_aad(index, last);
-    let payload = Payload {
-        msg: sealed,
-        aad: &aad,
-    };
-    cipher.decrypt(&segment_nonce(index), payload).ok()
 }

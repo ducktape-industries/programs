@@ -384,12 +384,13 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   if none are accepted) stay above any pending posts. While older messages are not read, no row
   older than the oldest one read is listed or asked for, whether that message is drawn or left out; while a window around a landing may have
   newer messages below it, no row newer than its last one is listed.
-- `Given { fold, tag, inline, intro, posts, whole, rooms, seal, accessories }`: the embedder's settings and the
+- `Given { fold, tag, inline, intro, posts, whole, rooms, seal, accessories, files }`: the embedder's settings and the
   place's facts it owns: fold long messages; the tag whose posts alone are listed; only the linked post (`inline`); the intro over
   the first message; `posts` when the embedder sends the place's posts; `whole` when, on showing the last
   main row at the foot, the loaded roots' replies are read with it; the revision of the rooms it names (0 names none);
   the revision of what its seal opens; the revision of the accessories it draws beside messages
-  (0 offers none). An embedder's frame carries these as bytes. A field appended here changes no
+  (0 offers none); whether a sealed post of this place may attach files (`FilesHere`), or why not, where an embedder from
+  before they could says nothing and none is taken. An embedder's frame carries these as bytes. A field appended here changes no
   input of the app host's: its render tests draw frames of their own, kept in the app
   repository beside its render tests (the tree `pages-comments-open` holds these), which an app change
   replaces when the host's tests need a newer frame.
@@ -445,19 +446,19 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   batch on screen are taken.
 - `ACCESSORY_ACT` (told, never answered: `AccessoryAct { at, batch, message, action }`): a press
   on an accessory that carries an action, with the batch that answered it.
-- `SEALED_OPEN` (`SealedOpen { at, seqs }`, answered `SealedOpened { rows }`): a sealed place's
-  rows, each its blocks, or none while it is not openable yet; an answer that does not read is
+- `SEALED_OPEN` (`SealedOpen { at, seqs }`, answered `SealedOpened { rows, files }`): a sealed place's
+  rows, each its blocks, or none while it is not openable yet, and what opens each file they attach (`SealedFile`); an answer that does not read is
   none for every seq asked. A row not answered yet is in no list, and rows that follow none the
   pane drew last (its first ones, or a jump's) are drawn once each has its answer; a row answered
   none says it does not open on this device, in the view's own words, and is asked again when
   `seal` moves. The answers are kept for each place while the reader stays the same. The
-  view holds no key. "Encryption details" in a sealed message's menu, and the lock by a post just
+  view holds no key of the conversation, only each opened message's files' own. "Encryption details" in a sealed message's menu, and the lock by a post just
   sent, open a card of what the network holds of it, read as the card opens (`proof.rs`): the first
   bytes and length of its `MlsSealed` row, their SHA-256, its block, and the public keys of
   `Group`'s leaves by account. With the seal it reads conversations' `Restarts`, and draws "Started again" above the
   first message past each place the conversation started again, so a reader sees why the older ones
   above it do not open.
-- `POST` (`PostAsk { at, message_id, blocks, in_timeline }`, answered `Posted::Taken` or
+- `POST` (`PostAsk { at, message_id, blocks, in_timeline, files }`, answered `Posted::Taken` or
   `Posted::Refused`): a post the embedder sends, where `posts` is given or the place is sealed;
   the view refuses an edit in a sealed place itself. The embedder may hold one unanswered for as long
   as it needs. One it still held as the app closed, as the pane was taken down, or as the reader changed
@@ -694,7 +695,11 @@ then files if the message holds no object: `Stat` at the recorded snapshot, then
 what the path holds now. Until a file is found those answers are followed, so one that lands later
 shows by itself. Only a match at the recorded snapshot is kept, never a sealed file’s wrapped object or a different version found at the head
 when files has pruned that snapshot. The object and chunks still come from the host’s
-blob store, not a second copy. Reads belong to the individual attachments in the open
+blob store, not a second copy. A file of a sealed message is in no files: the message says its chunks and
+its key, and the view hands the host both (`BlobUnseal`, `opens` in `src/attach.rs`) before it draws or saves one, so a
+picture, a video, a voice and a download take the same way as an open file's from there on, and the device
+keeps the locked bytes alone. A link to it, a page or a canvas drawn in the message and a copy of its
+path need a path of files, so none is offered. Reads belong to the individual attachments in the open
 window and drafts: one waiting for the network does not hold up any other.
 
 A file that is no picture is a card (`ui::attachment::view`) or, where its text is read, a snippet
@@ -1156,7 +1161,11 @@ no one has written in. Pictures and files are committed to files before the post
 under its room folder (`chat_contract::room_of`), any other place's under its `at/` path, each naming the
 message it was put for in its meta, and conversations as the program that may take it out again.
 conversations takes a message's own files out of files when the message is deleted or an edit drops one (its README, Attachments); the view removes only a file
-taken out of a draft, which no message names yet, at the snapshot it was put at. Once its own
+taken out of a draft, which no message names yet, at the snapshot it was put at. A sealed message's files are
+never committed to files: each goes up locked under a key drawn for it as it goes (`put_sealed`), is kept by
+conversations' `KeepFile` as an open one is by its commit, under the id its draft had then, and is let go of by
+`DropFile` when it is taken out. The file carries that name from there on (`KeptFile`), since a draft joined with
+another device's goes under another id, and the name and the key go to the embedder with the post (`PostAsk`). Once its own
 post, edit or delete lands, the view asks `Refused` for that message and says in the room's notice
 what conversations could not have done: no one was told, or a file is still there.
 
@@ -1168,8 +1177,10 @@ read or put: the chunks are committed to files as a new file under the message b
 files and the network keep one copy of them. Deleting either message leaves the other's file. Until
 its own lands the draft shows the file it is from (`Attaching::read_as`). A file whose chunks are not
 known, being gone or on its way from another network, is not offered, nor is one of a sealed folder,
-whose chunks open only by the key in its own meta (`Files::kept`), and a sealed place says it takes
-none. A picture copied and pasted goes up again as any pasted file does; its bytes are cut into the
+whose chunks open only by the key in its own meta (`Files::kept`). A file of a sealed message is attached again in a
+sealed place alone, with the key it has, and an open one in an open place: what lies readable already is not sealed by
+sending it again, and a sealed one's key is never said in the open. In a sealed place the attach button
+opens this device's files at once, since the network cannot list which files its messages have. A picture copied and pasted goes up again as any pasted file does; its bytes are cut into the
 same chunks, so it too is kept once.
 
 **Words win over a picture that came with them.** Cells copied from a sheet bring a picture of
@@ -1218,7 +1229,7 @@ the voice and waits for it, so words and voice go in one post; if nothing was re
 stand in the draft as unsent, with Restore. One draft at a time holds the microphone. Leaving the conversation keeps what was
 said in its draft, and closing the view throws an unkept recording away. The app keeps the recording
 until it has landed, so an upload that broke goes again without saying it twice. No microphone is
-offered in a sealed place, which takes no files, or in an app that records none
+offered in a sealed place that takes no files (`FilesHere`, or an app that seals none), or in an app that records none
 (`Hosted::records_takes`).
 
 **Code in the draft is drawn as it will be sent, and one line of it is not several.** What code is, the
@@ -1308,14 +1319,17 @@ only when it goes left and no scroller inside, a code block or a line of picture
 ## Gates
 
 **Nothing leaves before the seal is known.** Whether a place is sealed is one of three states
-(`src/seals.rs`, `Seal`): unknown, open or sealed. A post, an edit, a put of a picked file and a
+(`src/seals.rs`, `Seal`): unknown, open or sealed, and a place its program keeps to sealed posts counts as sealed
+before its first group (`SealedOnly`), so its first message's file goes up locked too. A post, an edit, a put of a picked file and a
 read that sends part of a message (a quote, a link, a card) go out only where the place is known
 open; unknown is never read as open. The composer stays while it is unknown, and a send waits with
 the row it drew. If the read is refused, what waited says the seal could not be checked and offers
 Send again, which reads it once more; a refused read never takes back an answer in hand. A place
 known sealed still counts as sealed when the reader comes back to it, until it is read again; one
 known open is unknown again once it is left. A file picked before the answer is put once the place
-is known open and given back otherwise, since a put blob is already readable.
+is known, locked where it is sealed. Where a place turns out sealed after a file of its draft went up open, or the other
+way, that file is given back to be attached again (`SEAL_CHANGED`), since a put blob is already readable, and a message
+goes only with files of its own kind.
 
 **An unsent draft outlives its pane and the app.** A snapshot lasts no longer than the app runs, so
 every draft with something unsent (`compose::says_nothing` says which) also has a record in the

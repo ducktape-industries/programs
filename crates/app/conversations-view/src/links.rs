@@ -4,10 +4,16 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use conversations_contract::message::Attachment;
 use conversations_contract::view::Stored;
 use conversations_contract::{Address, Block, Mark, Span};
 
-pub(crate) fn file_link(chain: &str, path: &str) -> Option<String> {
+/// The link to a message's file in Files. One a sealed message attaches is not there.
+pub(crate) fn file_link(chain: &str, file: &Attachment) -> Option<String> {
+    path_link(chain, &file.path).filter(|_| file.sealed().is_none())
+}
+
+pub(crate) fn path_link(chain: &str, path: &str) -> Option<String> {
     let tail: Vec<&str> = path
         .split('/')
         .filter(|segment| !segment.is_empty())

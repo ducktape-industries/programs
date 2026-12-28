@@ -60,7 +60,9 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
             on: false,
             ..
         } => (resource, Takes::Any),
-        Op::PostMls { at, .. } | Op::PostAccountMls { at, .. } => (&at.resource, Takes::Any),
+        Op::PostMls { at, .. } | Op::PostAccountMls { at, .. } | Op::PostMlsFiles { at, .. } => {
+            (&at.resource, Takes::Any)
+        }
         Op::React {
             resource, emoji, ..
         } => (resource, Takes::Emoji(emoji)),
@@ -94,6 +96,8 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::Move { .. }
         | Op::SettleReport { .. }
         | Op::KeepDrafts { .. }
+        | Op::KeepFile { .. }
+        | Op::DropFile { .. }
         | Op::CarryOn
         | Op::Transcribed { .. } => return None,
     };

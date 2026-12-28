@@ -128,9 +128,13 @@ pub(crate) fn register_sealing(ctx: &ExecCtx, sealed_only: Tags, news: u8) -> Re
 pub(crate) fn takes_sealed_alone(ctx: &QueryCtx, root_key: &str) -> Result<bool, Error> {
     let kept_to_peers =
         access(ctx, root_key)?.is_some_and(|access| matches!(access.readers, Readers::Peers(_)));
-    let Some(resource) = Resource::of_key(root_key).filter(|_| kept_to_peers) else {
-        return Ok(false);
-    };
+    match Resource::of_key(root_key).filter(|_| kept_to_peers) {
+        Some(resource) => sealed_only(ctx, &resource),
+        None => Ok(false),
+    }
+}
+
+pub(crate) fn sealed_only(ctx: &QueryCtx, resource: &Resource) -> Result<bool, Error> {
     let Some(sealing) = SEALINGS.get(ctx, &resource.program)? else {
         return Ok(false);
     };

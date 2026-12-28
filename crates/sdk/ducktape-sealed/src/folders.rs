@@ -9,7 +9,7 @@ use files_sealed::settings::custody::{self, Custody};
 use files_sealed::settings::{FILES, Seat, open_user_files};
 use files_sealed::{
     Below, FilesHost as _, Held, Named, Opened, Protection, Ready, SEALED_MESSAGE, Stands,
-    Unwritten, WriteHost as _, below, crypt, up_to_date,
+    Unwritten, WriteHost as _, below, segments, up_to_date,
 };
 use mls_view::{Device as _, Store as _, enroll, ready};
 
@@ -75,7 +75,7 @@ fn is_a_folder(named: &Named) -> bool {
 
 fn entry(path: String, named: &Named) -> Entry {
     let size = match &named.entry.node {
-        NodeRow::File { size, .. } => crypt::plain_size(*size),
+        NodeRow::File { size, .. } => segments::plain_size(*size),
         _ => None,
     };
     Entry { path, size }
@@ -313,6 +313,7 @@ impl<N: Net> Person<N> {
             Unwritten::Refused(refusal) => Stop::Failed(refusal),
         })?;
         hand.submit_files(opened.op(head, message, sealed)).await?;
+        hand.leaves_what_it_put().await;
         Ok(())
     }
 

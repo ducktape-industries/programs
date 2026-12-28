@@ -531,6 +531,7 @@ fn size(blobs: &[NewBlob]) -> u64 {
         .map(|blob| match &blob.body {
             BlobBody::Bytes(bytes) => bytes.len() as u64,
             BlobBody::Picked { len, .. } | BlobBody::Offered { len, .. } => *len,
+            BlobBody::Sealed { .. } => crate::sealed::segments::SEALED,
         })
         .sum()
 }

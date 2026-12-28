@@ -110,7 +110,6 @@ pub(crate) async fn deliver(host: &Host, route: &Route, post: Post) -> Delivered
 
 fn why(unsent: Unsent) -> String {
     match unsent {
-        Unsent::TakesNoFiles => words::SEALED_NO_FILES.to_owned(),
         Unsent::LinkClosed { network } => words::link_closed(&network),
         Unsent::KeysRefused { network, why } => words::keys_refused(&network, &why),
         Unsent::StillPending => words::SEAL_PENDING.to_owned(),
@@ -156,7 +155,7 @@ async fn send(
 
 async fn plain(host: &Host, route: &Route, post: Post) -> Sent {
     let waited_to_be_sealed = !route.pressed;
-    if waited_to_be_sealed {
+    if waited_to_be_sealed || !post.files.is_empty() {
         return Sent::Refused(words::NEVER_SEALED.to_owned());
     }
     let op = conversations_contract::Op::Post {

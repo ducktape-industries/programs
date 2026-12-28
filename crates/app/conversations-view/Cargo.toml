@@ -33,6 +33,8 @@ files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"
 canvas-files = { path = "../../lib/canvas-files" }
 # whether an edit no one answered for is in the message as it stands
 both-edits = { path = "../../lib/both-edits" }
+# how a file's bytes stand sealed: how many segments a size makes, and how much of it each opens to
+seal = { path = "../../lib/seal" }
 # the hash its card shows of the bytes the network holds of a sealed message
 sha2.workspace = true
 # the picker's emoji: Unicode's whole set in CLDR order, names, shortcodes, skin tones

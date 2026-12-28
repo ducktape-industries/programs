@@ -10,6 +10,7 @@ use view::{EntityMut, Level, MicHandle, Playback, Taken};
 
 use crate::attach::{FileKey, Incoming, Unread};
 use crate::composer::{Attaching, Draft, Send, Target, Upload};
+use crate::seals::Seal;
 use crate::{Conversation, words};
 
 pub(crate) const NAME: &str = as_is!("Voice message.ogg");
@@ -223,11 +224,11 @@ impl Draft {
 impl Conversation {
     pub(crate) fn offers_voices(&self, target: &Target) -> bool {
         let posts = matches!(target, Target::Post { .. });
-        posts && self.host_keeps_voices && !self.sealed(target.channel())
+        posts && self.host_keeps_voices && self.takes_files(target.channel())
     }
 
     pub(crate) fn takes_voices(&self, target: &Target) -> bool {
-        self.offers_voices(target) && self.unsealed(target.channel())
+        self.offers_voices(target) && self.seal(target.channel()) != Seal::Unknown
     }
 
     pub(crate) fn microphone_is_held(&self) -> bool {

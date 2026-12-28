@@ -1,5 +1,6 @@
 //! What a terminal shows of another person's words and names.
 use clap::CommandFactory as _;
+use conversations_contract::message::Attachment;
 
 use crate::cli::{Cli, entry, line};
 use crate::folders::Entry;
@@ -12,6 +13,7 @@ fn said(said: Said) -> Line {
         time: 1_800_000_000_000,
         who: "Bo".into(),
         said,
+        files: Vec::new(),
         replies: 0,
     }
 }
@@ -31,6 +33,26 @@ fn a_message_stands_under_who_said_it_and_when() {
     });
     let unopened = "7 2027-01-15T08:00Z Bo: (does not open on this computer)  [2 replies]\n";
     assert_eq!(shown, unopened);
+}
+
+#[test]
+fn a_file_stands_under_the_words_it_came_with_by_its_number() {
+    let file = |name: &str| Attachment {
+        path: String::new(),
+        snapshot: [0; 32],
+        name: name.into(),
+        size: 3,
+        content_type: String::new(),
+    };
+    let with_files = |words: &str| Line {
+        files: vec![file("map.png"), file("a\nb.txt")],
+        ..said(Said::Words(words.into()))
+    };
+    let shown = line(&with_files("Look"));
+    let files = "[file 1: map.png, 3 bytes]\n    [file 2: a\u{fffd}b.txt, 3 bytes]\n";
+    assert_eq!(shown, format!("7 2027-01-15T08:00Z Bo: Look\n    {files}"));
+    let shown = line(&with_files(""));
+    assert_eq!(shown, format!("7 2027-01-15T08:00Z Bo: {files}"));
 }
 
 #[test]

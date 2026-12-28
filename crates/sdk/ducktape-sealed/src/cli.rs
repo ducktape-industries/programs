@@ -14,7 +14,7 @@ use crate::folders::{Entry, Policies};
 use crate::hand::Source;
 use crate::net::{Net, Node};
 use crate::person::Person;
-use crate::rooms::{Asked, Line, Said};
+use crate::rooms::{Asked, Attaching, Line, Said};
 use crate::shelf::{self, Shelf};
 use crate::stop::{Stop, typed};
 
@@ -35,6 +35,8 @@ use crate::stop::{Stop, typed};
         "  ducktape-sealed rooms                   your encrypted conversations\n",
         "  ducktape-sealed read dm-3-12            what was said in one, the newest last\n",
         "  ducktape-sealed post 12 'See you at 9'  write to account 12\n",
+        "  ducktape-sealed post 12 --file map.png  send account 12 a file\n",
+        "  ducktape-sealed fetch 12 45 map.png     write the file that came with message 45\n",
         "  ducktape-sealed list                    your own encrypted folder\n",
         "  ducktape-sealed put plan.md plan.md     put a file in it\n",
         "  ducktape-sealed get plan.md             print one\n\n",
@@ -91,10 +93,28 @@ enum Verb {
     Post {
         #[arg(help = CONVERSATION)]
         conversation: String,
-        #[arg(help = "the message, in Markdown [default: read from stdin]")]
+        #[arg(help = "the message, in Markdown [default: read from stdin, or none with --file]")]
         text: Option<String>,
+        #[arg(
+            long = "file",
+            value_name = "FILE",
+            help = "a file here to send with it; --file again sends another"
+        )]
+        files: Vec<PathBuf>,
         #[arg(long, help = "answer in this message's thread, by its number")]
         reply_to: Option<u64>,
+    },
+    #[command(about = "print a file a message brought, or write it to a file here")]
+    Fetch {
+        #[arg(help = CONVERSATION)]
+        conversation: String,
+        #[arg(help = "the message, by its number")]
+        message: u64,
+        #[arg(help = TO)]
+        to: Option<PathBuf>,
+        #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..),
+              help = "which of its files, by the number `read` shows it under")]
+        file: u64,
     },
     #[command(about = "encrypt a members-only room for good, while everyone in it is a person")]
     Encrypt {
@@ -116,7 +136,7 @@ enum Verb {
     Get {
         #[arg(help = PATH)]
         path: String,
-        #[arg(help = "the file to write here [default: stdout]")]
+        #[arg(help = TO)]
         to: Option<PathBuf>,
     },
     #[command(about = "put a file into an encrypted folder")]
@@ -204,6 +224,7 @@ enum Verb {
 const CONVERSATION: &str =
     "the conversation, by its id, or by the account number of whom you talk with";
 const PATH: &str = "a path in an encrypted folder; with no / before it, in your own";
+const TO: &str = "the file to write here [default: stdout]";
 
 #[derive(Args)]
 struct Message {
@@ -326,6 +347,15 @@ fn source(from: &Path) -> Result<Source, Stop> {
     }
 }
 
+fn attaching(from: &Path) -> Result<Attaching, Stop> {
+    let plain = source(from)?;
+    let name = from.file_name().unwrap_or(from.as_os_str());
+    Ok(Attaching {
+        name: name.to_string_lossy().into_owned(),
+        plain,
+    })
+}
+
 fn target(from: &Path, path: String) -> String {
     let name = from.file_name().and_then(|name| name.to_str());
     match (path.ends_with('/'), name) {
@@ -343,6 +373,13 @@ fn print(bytes: &[u8]) -> Result<(), Stop> {
     }
 }
 
+fn print_or_write(bytes: &[u8], to: Option<PathBuf>) -> Result<(), Stop> {
+    match to {
+        None => print(bytes),
+        Some(to) => std::fs::write(&to, bytes).map_err(|error| here(to.display(), error)),
+    }
+}
+
 /// Another's words as a terminal shows them safely: no control character but `kept` ones reaches it.
 fn shown(text: &str, kept: &[char]) -> String {
     let safe = |c: char| match c.is_control() && !kept.contains(&c) {
@@ -356,17 +393,24 @@ pub fn line(line: &Line) -> String {
     let time = DateTime::from_timestamp_millis(line.time as i64).unwrap_or_default();
     let time = time.format("%Y-%m-%dT%H:%MZ");
     let words = match &line.said {
-        Said::Words(words) => shown(words, &['\n', '\t']).replace('\n', "\n    "),
+        Said::Words(words) => shown(words, &['\n', '\t']),
         Said::Unopened => "(does not open on this computer)".to_owned(),
         Said::Deleted => "(deleted)".to_owned(),
     };
+    let files = (1..).zip(&line.files).map(|(number, file)| {
+        let name = shown(&file.name, &[]);
+        format!("[file {number}: {name}, {} bytes]", file.size)
+    });
+    let words = std::iter::once(words).filter(|words| !words.is_empty());
+    let said: Vec<String> = words.chain(files).collect();
+    let said = said.join("\n").replace('\n', "\n    ");
     let replies = match line.replies {
         0 => String::new(),
         1 => "  [1 reply]".to_owned(),
         replies => format!("  [{replies} replies]"),
     };
     format!(
-        "{} {time} {}: {words}{replies}\n",
+        "{} {time} {}: {said}{replies}\n",
         line.seq,
         shown(&line.who, &[])
     )
@@ -422,10 +466,25 @@ impl Verb {
             Verb::Post {
                 conversation,
                 text,
+                files,
                 reply_to,
             } => {
-                let text = text_or_stdin(text)?;
-                person.post(&conversation, &text, reply_to).await
+                let files = files.iter().map(|file| attaching(file));
+                let files = files.collect::<Result<Vec<_>, _>>()?;
+                let text = match (text, files.is_empty()) {
+                    (None, false) => String::new(),
+                    (text, _) => text_or_stdin(text)?,
+                };
+                person.post(&conversation, &text, &files, reply_to).await
+            }
+            Verb::Fetch {
+                conversation,
+                message,
+                to,
+                file,
+            } => {
+                let bytes = person.fetch(&conversation, message, file).await?;
+                print_or_write(&bytes, to)
             }
             Verb::Encrypt { room } => person.encrypt(&room).await,
             Verb::Recover => {
@@ -439,12 +498,7 @@ impl Verb {
             }
             Verb::Get { path, to } => {
                 let bytes = person.get(&path).await?;
-                match to {
-                    None => print(&bytes),
-                    Some(to) => {
-                        std::fs::write(&to, bytes).map_err(|error| here(to.display(), error))
-                    }
-                }
+                print_or_write(&bytes, to)
             }
             Verb::Put {
                 from,

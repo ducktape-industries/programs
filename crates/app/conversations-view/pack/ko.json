@@ -71,6 +71,10 @@
     "Answers its manager only",
     "관리자에게만 답합니다"
   ],
+  "app_cant_send_files_in_sealed": [
+    "This app can't send files in a sealed conversation. Update it, then attach them again.",
+    "이 앱 버전으로는 봉인된 대화에 파일을 보낼 수 없습니다. 앱을 업데이트한 뒤 다시 첨부하세요."
+  ],
   "approve": [
     "Approve",
     "승인"
@@ -106,6 +110,10 @@
   "attach_files": [
     "Attach files",
     "파일 첨부"
+  ],
+  "attach_files_again_as_seal_changed": [
+    "Whether this conversation is sealed changed. Attach the files again.",
+    "대화의 봉인 여부가 바뀌었습니다. 파일을 다시 첨부하세요."
   ],
   "attach_files_files_again": [
     "Attach {files} files again",

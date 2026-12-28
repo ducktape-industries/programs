@@ -286,7 +286,7 @@ frame sends:
   only for the batch that screen shows; chat then moves `accessories`
   (`Chat::deliveries_moved`) and the frame asks again. Each room chat opens is handed a revision
   it never handed before.
-- `SEALED_OPEN`: the sealed rows chat opens. A page whose posts this device all opened before is
+- `SEALED_OPEN`: the sealed rows chat opens, with what opens their files. A page whose posts this device all opened before is
   answered from what it kept, with the room's seal unread; any other is held until the seal is
   read, and a seq past where the device has read has it read the room on in that same ask. A
   seq it does not open, or any seq of an open refused or of a seal that cannot be read, is
@@ -369,8 +369,11 @@ A direct room between two people, or a members-only channel of people, can be se
 - **Posting.** conversations-view hands chat each post of a room it posts in (`Given::posts`,
   `POST`), and refuses an edit in a sealed room itself. chat commits when the room is Behind (a key
   or a device entry of one of its readers left in identity, counted there in the block it left)
-  or owes its first commit, and sends `PostMls`: an application message whose plaintext is conversations'
-  `SealedPost { message_id, blocks }`. A post to a DM with a person is never sent plain: an unsealed room is sealed first.
+  or owes its first commit, and sends `PostMls`, or `PostMlsFiles` where the post attaches files: an application
+  message whose plaintext is conversations' `SealedPost { message_id, said }`, which says what opens each file.
+  conversations-view put the files locked and hands chat their keys with the post, so one that has any is refused
+  wherever it would go unsealed. `Given::files` says whether the room takes them, which one with someone of another
+  network does not. A post to a DM with a person is never sent plain: an unsealed room is sealed first.
   When it cannot be sealed yet (the other person has no chat entry, their network has not answered or
   cannot seal, or this device's entry isn't live) the post stays held, a line under it says why, and it
   goes by itself as the room's seal is read again: chat follows the seal of the open room and of each

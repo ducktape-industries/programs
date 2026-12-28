@@ -3,7 +3,6 @@
 //! the message it is in now.
 use super::attachments::{on_a_phone, png};
 use super::menus::holds;
-use super::sealed::{on_a, opens};
 use super::seals::lands;
 use super::staged_pictures::{chips, under};
 use super::voices::Kept;
@@ -95,7 +94,7 @@ fn toggles_the_thread(cx: &mut TestAppContext, view: &Entity<Conversation>, root
     cx.run_until_parked();
 }
 
-fn opens_the_menu(cx: &mut TestAppContext, on: &str, touch: bool) {
+pub(super) fn opens_the_menu(cx: &mut TestAppContext, on: &str, touch: bool) {
     let press = MouseDownEvent {
         button: MouseButton::Right,
         ..Default::default()
@@ -112,19 +111,19 @@ fn opens_the_menu(cx: &mut TestAppContext, on: &str, touch: bool) {
     cx.run_until_parked();
 }
 
-fn item(touch: bool) -> &'static str {
+pub(super) fn item(touch: bool) -> &'static str {
     match touch {
         true => "chat-actions-attach-again",
         false => "chat-menu-attach-again",
     }
 }
 
-fn attaches_from_the_menu(cx: &mut TestAppContext, on: &str, touch: bool) {
+pub(super) fn attaches_from_the_menu(cx: &mut TestAppContext, on: &str, touch: bool) {
     opens_the_menu(cx, on, touch);
     clicks(cx, item(touch));
 }
 
-fn clicks(cx: &mut TestAppContext, on: &str) {
+pub(super) fn clicks(cx: &mut TestAppContext, on: &str) {
     cx.simulate_click(on);
     cx.run_until_parked();
 }
@@ -142,7 +141,7 @@ fn is_taken(cx: &TestAppContext, file: &Attachment) -> bool {
     cx.interactivity(&tile(file)).aria.toggled == Some(Toggled::True)
 }
 
-fn sends(cx: &mut TestAppContext, target: &Target, touch: bool) {
+pub(super) fn sends(cx: &mut TestAppContext, target: &Target, touch: bool) {
     match touch {
         true => clicks(cx, "send"),
         false => clicks(cx, &format!("{}/send", target.key())),
@@ -158,7 +157,7 @@ fn names(view: &Entity<Conversation>, target: &Target) -> Vec<String> {
     })
 }
 
-fn note(view: &Entity<Conversation>, target: &Target) -> String {
+pub(super) fn note(view: &Entity<Conversation>, target: &Target) -> String {
     view.read(|chat| {
         let draft = chat.drafts.get(&target.key()).expect("the draft");
         draft.note.clone()
@@ -533,26 +532,6 @@ fn a_conversation_with_no_files_says_so_and_one_not_read_is_read_again_by_a_pres
             .handle::<Ask<::conversations::Conversations>>(move |query| Ok(talk.answer(query)));
         clicks(&mut cx, "chat-attach-more-retry");
         assert!(cx.find(&tile(&tape.0)).is_some());
-    }
-}
-
-#[test]
-fn a_sealed_conversation_takes_no_file_again_and_says_so() {
-    for touch in [false, true] {
-        let (talk, kept) = carrying(&[(picture(4, "tape.png"), FIRST)]);
-        talk.sealing.borrow_mut().push(at().resource);
-        let (mut cx, view, _) = on_a(touch, talk, |cx| {
-            opens(cx);
-            reads(cx, &kept);
-        });
-        let target = under(&view, None);
-        opens_the_picker(&mut cx, &target);
-        assert!(cx.find(DEVICE).is_none());
-        assert_eq!(note(&view, &target), words::SEALED_NO_FILES.said());
-        attaches_from_the_menu(&mut cx, PICTURE, touch);
-        assert_eq!(note(&view, &target), words::SEALED_NO_FILES.said());
-        assert!(names(&view, &target).is_empty());
-        assert!(changes(&cx).is_empty());
     }
 }
 

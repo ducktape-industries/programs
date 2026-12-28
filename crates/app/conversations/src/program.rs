@@ -69,6 +69,7 @@ impl Program for Conversations {
         "PostText",
         "PostMls",
         "PostAccountMls",
+        "PostMlsFiles",
         "Notify",
         "Edit",
         "EditOver",
@@ -357,6 +358,32 @@ impl Program for Conversations {
                 in_timeline,
                 Some(generation_id),
             ),
+            Op::PostMlsFiles {
+                at,
+                message_id,
+                message,
+                in_timeline,
+                generation_id,
+                files,
+            } => {
+                let place = place(&at)?;
+                crate::sealed_files::may_attach(ctx, &place.0, &files)?;
+                let named = (place.0.clone(), message_id.clone());
+                crate::sealed::post_mls(
+                    ctx,
+                    &sender,
+                    place,
+                    message_id,
+                    message,
+                    in_timeline,
+                    generation_id,
+                )?;
+                crate::sealed_files::attach(ctx, &sender, named, files)
+            }
+            Op::KeepFile { kept_as, chunks } => crate::sealed_files::keep(ctx, &kept_as, &chunks),
+            Op::DropFile { kept_as, chunks } => {
+                crate::sealed_files::drop_kept(ctx, &kept_as, &chunks)
+            }
             Op::Rejoin { resource } => crate::sealed::rejoin(ctx, &key(&resource)?),
             Op::PrepareLive { resource } => crate::live::prepare(ctx, &key(&resource)?),
             Op::Register { hooks } => crate::opened::register(ctx, hooks),
@@ -790,6 +817,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             }
             (Reply::Sealing(crate::sealed::sealing(ctx, &keys)?), vec![])
         }
+        Query::SealedOnly { resource } => (
+            Reply::SealedOnly(crate::opened::sealed_only(ctx, &resource)?),
+            vec![],
+        ),
         Query::Label { resource } => {
             let label = crate::opened::label(ctx, &resource)?;
             let label = crate::opened::shown(ctx, reader, &resource, label)?;

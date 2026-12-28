@@ -44,6 +44,13 @@ fn dm_opens(cx: &mut TestAppContext, at: Option<u64>) {
     cx.run_until_parked();
 }
 
+fn saying(rows: Vec<(u64, Option<Vec<conversations::Block>>)>) -> SealedOpened {
+    SealedOpened {
+        rows,
+        files: Default::default(),
+    }
+}
+
 fn words_of(seq: u64) -> String {
     format!("words {seq}")
 }
@@ -58,7 +65,7 @@ pub(super) fn opens(cx: &mut TestAppContext) {
                     (*seq, Some(vec![words]))
                 };
                 let rows = open.seqs.iter().map(opened).collect();
-                Ok(borsh::to_vec(&SealedOpened { rows }).expect("rows encode"))
+                Ok(borsh::to_vec(&saying(rows)).expect("rows encode"))
             }
             POST => Ok(borsh::to_vec(&Posted::Taken).expect("an answer encodes")),
             _ => Err(view::host::Error::new("unsupported", "not asked here")),
@@ -156,7 +163,7 @@ fn a_message_this_device_cannot_open_says_so_and_stays_while_it_is_asked_again()
         cx.host().handle::<FrameAsk>(|asking| {
             let open: SealedOpen = borsh::from_slice(&asking.body).expect("an open decodes");
             let rows = open.seqs.iter().map(|seq| (*seq, None)).collect();
-            Ok(borsh::to_vec(&SealedOpened { rows }).expect("rows encode"))
+            Ok(borsh::to_vec(&saying(rows)).expect("rows encode"))
         });
     };
     let embedders: [fn(&mut TestAppContext); 2] = [refused, answered_none];
@@ -524,7 +531,7 @@ fn a_link_in_a_sealed_conversation_asks_nobody_and_reads_as_its_address() {
             let open: SealedOpen = borsh::from_slice(&asking.body).expect("an open decodes");
             let opened = |seq: &u64| (*seq, Some(vec![written.clone()]));
             let rows = open.seqs.iter().map(opened).collect();
-            Ok(borsh::to_vec(&SealedOpened { rows }).expect("rows encode"))
+            Ok(borsh::to_vec(&saying(rows)).expect("rows encode"))
         });
     });
     cx.update(&view, |chat, _, cx| {

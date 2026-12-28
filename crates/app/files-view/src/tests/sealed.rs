@@ -15,6 +15,7 @@ use view::methods::{
 
 use super::*;
 use crate::sealed::crypt::{self, Folder};
+use crate::sealed::segments;
 use crate::state::PREVIEW;
 use crate::words;
 
@@ -196,8 +197,8 @@ fn a_folder_sealed_at_a_press_holds_only_envelopes_that_another_readers_device_o
     let Ok(Reply::Contents(read)) = net.query(files::PROGRAM, &asked) else {
         panic!("files reads the envelope");
     };
-    let opened = crypt::open_segment(&dek, 0, true, &read.bytes);
-    assert_eq!(opened.as_deref(), Some(&b"Q4: 12k"[..]));
+    let opened = segments::open(&dek, 0, true, &read.bytes);
+    assert_eq!(opened.as_deref(), Ok(&b"Q4: 12k"[..]));
 }
 
 #[test]
@@ -640,7 +641,7 @@ fn a_reader_who_writes_another_persons_lost_folder_starts_one_both_of_them_write
 fn a_sealed_file_past_one_segment_lands_a_segment_a_chunk_and_opens_only_its_preview() {
     let net = seeded();
     let mut cx = sealed_finance(&net);
-    let text = "a".repeat(crypt::SEGMENT as usize + 100);
+    let text = "a".repeat(segments::SEGMENT as usize + 100);
     press(&mut cx, "files/begin/new-file");
     cx.simulate_input("files/write/name", "big.txt");
     cx.simulate_input("files/write/text", &text);
@@ -650,7 +651,7 @@ fn a_sealed_file_past_one_segment_lands_a_segment_a_chunk_and_opens_only_its_pre
     let files::Node::File { size, .. } = &entries[0].node else {
         panic!("a file: {entries:?}");
     };
-    assert_eq!(*size, crypt::sealed_size(text.len() as u64));
+    assert_eq!(*size, segments::sealed_size(text.len() as u64));
     assert!(*size > files::CHUNK_SIZE, "two segments, two chunks");
 
     press(&mut cx, "files/entry/big.txt");

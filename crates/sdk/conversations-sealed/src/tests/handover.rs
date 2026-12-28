@@ -6,7 +6,7 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use conversations::{Address, Block, SealedPost};
+use conversations::{Address, Block, KeptFile, SealedPost};
 use futures::executor::block_on;
 use futures::future::{join_all, poll_fn};
 use futures::lock::{Mutex, OwnedMutexGuard};
@@ -460,12 +460,17 @@ impl<N: Named> Hand<N> {
     }
 
     fn say(&self, id: &str) -> Result<(), Error> {
+        self.say_with(id, Vec::new())
+    }
+
+    fn say_with(&self, id: &str, files: Vec<KeptFile>) -> Result<(), Error> {
         let held = self.held();
         let words = Post {
             at: Address::of(chat::room(&self.room)),
             message_id: id.to_owned(),
             blocks: vec![Block::paragraph(id)],
             in_timeline: false,
+            files,
         };
         block_on(async {
             let (_, standing) = self.standing(&held).await?;
@@ -501,7 +506,7 @@ impl<N: Named> Hand<N> {
             open_posts::<RoomsOf<N>>(host, &held, &self.room, &seqs).await
         });
         let said = |opened| match opened {
-            Opened::Blocks(blocks) => blocks[0].spans()[0].text.clone(),
+            Opened::Said(said) => said.blocks[0].spans()[0].text.clone(),
             Opened::Later => "later".to_owned(),
             Opened::Unopenable => "sealed".to_owned(),
         };
@@ -743,7 +748,7 @@ fn what_a_device_lent_opens_the_posts_that_come_after_whether_or_not_it_heard_th
         };
         let author = conversations::credential(b"net", ADA);
         let opened = SealedPost::opened(&plain, &sender, &author, &row.message_id);
-        opened.unwrap()[0].spans()[0].text.clone()
+        opened.unwrap().blocks[0].spans()[0].text.clone()
     };
     let came: Vec<String> = rows.iter().rev().take(2).map(said).collect();
     assert_eq!(came, ["or Sunday", "on Saturday?"]);
@@ -1091,7 +1096,7 @@ fn what_a_device_kept_opens_with_the_node_out_of_reach() {
     desk.machine.offline.set(true);
     let opened = block_on(open_posts::<Rooms>(&desk.machine, &held, DM, &[1, 2, 3])).unwrap();
     let opens = opened.values();
-    let opens = opens.map(|opened| matches!(opened, Opened::Blocks(_)));
+    let opens = opens.map(|opened| matches!(opened, Opened::Said(_)));
     assert_eq!(opens.collect::<Vec<_>>(), [true, true, false]);
 }
 

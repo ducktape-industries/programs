@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use chat_contract::Principal;
-use conversations_contract::{Block, SealedRow, WrapRow};
+use conversations_contract::{SealedRow, Unsealed, WrapRow};
 use conversations_sealed::{Client, Opened};
 use error::Error;
 use mls_keys::Store;
@@ -11,7 +11,7 @@ use mls_view::{Device, ready};
 
 use crate::{Holder, Rooms, Shared, Slot};
 
-pub type Shown = (u64, Option<Vec<Block>>);
+pub type Shown = (u64, Option<Unsealed>);
 
 pub(crate) fn mine(device: [u8; 32], wraps: &[WrapRow]) -> impl Iterator<Item = &WrapRow> {
     (wraps.iter()).filter(move |row| row.device == device && !row.unopenable)
@@ -21,7 +21,7 @@ pub(crate) fn open_row(
     keys: &BTreeMap<u64, [u8; 32]>,
     channel: &str,
     row: &SealedRow,
-) -> Option<Vec<Block>> {
+) -> Option<Unsealed> {
     let Principal::Account(author) = &row.author else {
         return None;
     };
@@ -43,7 +43,7 @@ pub async fn kept<S: Holder>(
     channel: &str,
     me: u64,
     seqs: &[u64],
-) -> Result<BTreeMap<u64, Vec<Block>>, Error> {
+) -> Result<BTreeMap<u64, Unsealed>, Error> {
     let held = ready(host, slot, me).await?;
     conversations_sealed::kept_posts::<Rooms<S>>(host, &held, channel, seqs).await
 }
@@ -68,7 +68,7 @@ pub async fn shown<S: Holder>(
     };
     let held = ready(host, &slot, me).await?;
     let opened = conversations_sealed::open_posts::<Rooms<S>>(host, &held, &channel, seqs).await?;
-    let closed = |opened: &Opened| !matches!(opened, Opened::Blocks(_));
+    let closed = |opened: &Opened| !matches!(opened, Opened::Said(_));
     let unopened: Vec<u64> = (opened.iter())
         .filter(|(_, opened)| closed(opened))
         .map(|(seq, _)| *seq)
@@ -92,7 +92,7 @@ pub async fn shown<S: Holder>(
     let shown = opened.into_iter().map(|(seq, opened)| {
         let before_mls = old.iter().find(|row| row.seq == seq);
         match (opened, before_mls) {
-            (Opened::Blocks(blocks), _) => (seq, Some(blocks)),
+            (Opened::Said(said), _) => (seq, Some(said)),
             (_, Some(row)) => (seq, open_row(&keys, &channel, row)),
             (Opened::Later, None) => {
                 behind |= reads_all;

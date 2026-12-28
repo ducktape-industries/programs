@@ -5,14 +5,18 @@ use std::cell::Ref;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use conversations_contract::SealedFile;
 use conversations_contract::message::Attachment;
 use files_contract::BlobId;
+use seal::segments;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
 use view::{Entity, EntityMut};
 
-use super::{FileKey, Located, Picture, Place, Shown, Tile, Unread, Watching, chunks, key_of};
+use super::{
+    FileKey, Located, Locked, Picture, Place, Shown, Tile, Unread, Watching, chunks, key_of,
+};
 use crate::composer::attachments::{Kept, is_on_its_way};
 use crate::voice::{Heard, Listening};
 use crate::{Conversation, words};
@@ -22,8 +26,15 @@ pub(crate) struct Landed;
 
 impl EventEmitter<Landed> for Files {}
 
+/// A file whose read has not ended with what it holds, and what opens it where its message is sealed.
+struct Sought {
+    file: Attachment,
+    sealed: Option<SealedFile>,
+    unread: Unread,
+}
+
 /// New code goes on from the pictures its messages show, so none of them loses its place while its
-/// file is read again.
+/// file is read again. What a sealed message attaches is left out: a snapshot lies as it is.
 #[derive(Default)]
 pub(crate) struct Files {
     /// What the host draws of a file, once it said so: nothing is read before.
@@ -33,7 +44,7 @@ pub(crate) struct Files {
     pub(crate) shown: BTreeMap<FileKey, Shown>,
     pub(crate) photos_landed: BTreeMap<FileKey, Arc<Image>>,
     held: BTreeSet<FileKey>,
-    unread: BTreeMap<FileKey, (Attachment, Unread)>,
+    unread: BTreeMap<FileKey, Sought>,
     follows: BTreeMap<FileKey, Task<()>>,
     reads: BTreeMap<FileKey, Task<()>>,
     pub(crate) watching: Option<Watching>,
@@ -53,7 +64,10 @@ struct PictureRead {
 
 impl Files {
     fn picture_read(&self, file: &FileKey) -> Option<PictureRead> {
-        let shown = self.shown.get(file).filter(|shown| !shown.sealed)?;
+        let shown = self
+            .shown
+            .get(file)
+            .filter(|shown| shown.locked == Locked::No)?;
         Some(PictureRead {
             file: file.clone(),
             chunks: shown.chunks.clone()?,
@@ -134,7 +148,7 @@ impl Files {
     }
 
     pub(crate) fn unread(&self, file: &Attachment) -> Option<Unread> {
-        self.unread.get(&key_of(file)).map(|(_, unread)| *unread)
+        self.unread.get(&key_of(file)).map(|sought| sought.unread)
     }
 
     pub(crate) fn chunks(&self, file: &Attachment) -> Option<Vec<[u8; 32]>> {
@@ -144,11 +158,17 @@ impl Files {
     /// `file` to be attached again, once its chunks are known. One of a sealed folder is none: its
     /// chunks open by a key its own meta has, which a new file of them would not.
     pub(crate) fn kept(&self, file: &Attachment) -> Option<Kept> {
-        let shown = self.shown(file).filter(|shown| !shown.sealed)?;
+        let shown = self.shown(file)?;
+        let sealed = match &shown.locked {
+            Locked::No => None,
+            Locked::ByItsMessage(sealed) => Some(sealed.clone()),
+            Locked::ByItsFolder => return None,
+        };
         Some(Kept {
             file: file.clone(),
             chunks: shown.chunks.clone()?,
             voice: shown.voice.clone(),
+            sealed,
         })
     }
 
@@ -167,7 +187,7 @@ impl Files {
         };
         self.shown.insert(key_of(&landed), shown);
         if self.unread.contains_key(again) {
-            self.read(landed, cx);
+            self.read(landed, None, cx);
         }
         cx.notify();
     }
@@ -209,8 +229,13 @@ impl Files {
     }
 
     /// Holds the files `wanted` names, in its order: one no longer wanted ends its read, and one
-    /// that is new begins its own.
-    pub(crate) fn hold(&mut self, wanted: &[&Attachment], cx: &mut Context<Self>) {
+    /// that is new begins its own, with what `opens` it where its message is sealed.
+    pub(crate) fn hold(
+        &mut self,
+        wanted: &[&Attachment],
+        opens: impl Fn(&Attachment) -> Option<SealedFile>,
+        cx: &mut Context<Self>,
+    ) {
         let mut held: BTreeSet<FileKey> = BTreeSet::new();
         let mut new: Vec<Attachment> = Vec::new();
         for file in wanted {
@@ -232,7 +257,8 @@ impl Files {
             self.drop_read(&key);
         }
         for file in new {
-            self.read(file, cx);
+            let sealed = opens(&file);
+            self.read(file, sealed, cx);
         }
         cx.notify();
     }
@@ -253,27 +279,38 @@ impl Files {
     }
 
     pub(crate) fn retry(&mut self, cx: &mut Context<Self>) {
-        let failed: Vec<Attachment> = (self.unread.values())
-            .filter(|(_, unread)| *unread == Unread::Failed)
-            .map(|(file, _)| file.clone())
+        let failed: Vec<Sought> = (self.unread)
+            .extract_if(.., |_, sought| sought.unread == Unread::Failed)
+            .map(|(_, sought)| sought)
             .collect();
         if failed.is_empty() {
             return;
         }
-        for file in failed {
+        for Sought { file, sealed, .. } in failed {
             self.drop_read(&key_of(&file));
-            self.read(file, cx);
+            self.read(file, sealed, cx);
         }
         cx.notify();
     }
 
-    fn read(&mut self, file: Attachment, cx: &mut Context<Self>) {
+    fn read(&mut self, file: Attachment, sealed: Option<SealedFile>, cx: &mut Context<Self>) {
         let key = key_of(&file);
-        let (once, sought) = (cx.host(), file.clone());
-        self.unread.insert(key.clone(), (file, Unread::Reading));
+        let (once, sought) = (cx.host(), (file.clone(), sealed.clone()));
+        let unread = Unread::Reading;
+        self.unread.insert(
+            key.clone(),
+            Sought {
+                file,
+                sealed,
+                unread,
+            },
+        );
         let at = key.clone();
         let follow = cx.keep(
-            move |_, reading| super::locate(reading.host(), once.clone(), sought.clone()),
+            move |_, reading| {
+                let (file, sealed) = sought.clone();
+                super::locate(reading.host(), once.clone(), file, sealed)
+            },
             move |files, located, cx| files.located(at.clone(), located, cx),
         );
         self.follows.insert(key, follow);
@@ -288,7 +325,7 @@ impl Files {
         let Some(shows) = self.shows else {
             return;
         };
-        let Some((file, unread)) = self.unread.get_mut(&key) else {
+        let Some(Sought { file, unread, .. }) = self.unread.get_mut(&key) else {
             return;
         };
         let was = *unread;
@@ -309,7 +346,7 @@ impl Files {
         if is_a_picture {
             let shown = self.shown.entry(key.clone()).or_default();
             shown.chunks = Some(chunks(&located.blobs));
-            shown.sealed = located.sealed;
+            shown.locked = located.locked.clone();
             cx.notify();
         }
         let at = key.clone();
@@ -324,8 +361,8 @@ impl Files {
                     cx.emit(Landed);
                 }
                 Err(_) => {
-                    if let Some((_, unread)) = files.unread.get_mut(&at) {
-                        *unread = Unread::Failed;
+                    if let Some(sought) = files.unread.get_mut(&at) {
+                        sought.unread = Unread::Failed;
                     }
                 }
             }
@@ -370,9 +407,15 @@ impl Files {
 
     fn streamed(&self, file: &Attachment) -> Option<VideoFile> {
         let blobs = self.chunks(file)?;
+        let lengths = match file.sealed() {
+            Some(_) => (0..blobs.len() as u64)
+                .map(|index| segments::length(file.size, index))
+                .collect(),
+            None => files_contract::chunk_lengths(file.size, blobs.len()),
+        };
         Some(VideoFile {
             name: file.name.clone(),
-            lengths: files_contract::chunk_lengths(file.size, blobs.len()),
+            lengths,
             blobs,
         })
     }

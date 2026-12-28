@@ -3,7 +3,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use conversations_contract::Block;
 use conversations_sealed::{Afar, Client, PeerKeys, Post, Posted, Sent as Outcome};
 use error::Error;
 use mls_view::ready;
@@ -29,8 +28,6 @@ impl Awaits {
 /// Why a post did not go.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unsent {
-    /// A sealed room takes no attachment.
-    TakesNoFiles,
     LinkClosed {
         network: String,
     },
@@ -94,9 +91,6 @@ async fn send_in<S: Holder>(
     post: Post,
     enter: impl AsyncFnOnce() -> Result<(), Error>,
 ) -> Sent {
-    if attaches(&post) {
-        return Sent::Unsent(Unsent::TakesNoFiles);
-    }
     let refused = enter().await.err().map(Unsent::Entering);
     let sent = match waits(host, route).await {
         Some(waits) => waits,
@@ -124,24 +118,22 @@ async fn send_direct<S: Holder>(
         Ok(false) => return Sent::Unsealed(post),
         Err(refusal) => return Sent::Unsent(Unsent::Refused(refusal)),
     }
-    if attaches(&post) {
-        return Sent::Unsent(Unsent::TakesNoFiles);
-    }
     if let Err(refusal) = enter().await {
         return Sent::Unsent(Unsent::Entering(refusal));
     }
-    if let Some(waits) = waits(host, route).await {
-        return waits;
-    }
-    match sealed_for_post(host, route).await {
+    match seal_for(host, route).await {
         Ok(seal) => post_in(host, &seal, post).await,
-        Err(unsealed) => unsealed,
+        Err(unsent) => unsent,
     }
 }
 
-fn attaches(post: &Post) -> bool {
-    let attached = |block: &Block| matches!(block, Block::Attachment(_));
-    post.blocks.iter().any(attached)
+/// The room's seal for a post along `route`, begun where a direct room that takes sealed posts alone
+/// has none yet, or why no post goes: read first by whoever puts a post's files on the network.
+pub async fn seal_for<S: Holder>(host: &S::Host, route: &Route<S>) -> Result<Shared<S>, Sent> {
+    match waits(host, route).await {
+        Some(waits) => Err(waits),
+        None => sealed_for_post(host, route).await,
+    }
 }
 
 async fn waits<S: Holder>(host: &S::Host, route: &Route<S>) -> Option<Sent> {

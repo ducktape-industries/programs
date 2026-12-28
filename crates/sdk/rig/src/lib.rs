@@ -857,6 +857,9 @@ impl Network {
                         methods::BlobBody::Offered { .. } => {
                             return Err(malformed("the fake node offers nothing to put"));
                         }
+                        methods::BlobBody::Sealed { .. } => {
+                            return Err(malformed("the fake node seals nothing it puts"));
+                        }
                     };
                     bodies.push((blob.kind, body));
                 }

@@ -3,6 +3,7 @@
 //! open to all is read again once it is left, for each thing about to leave the device.
 use std::collections::BTreeMap;
 
+use conversations_contract::frame::FilesHere;
 use view::prelude::*;
 
 use crate::Conversation;
@@ -195,27 +196,51 @@ impl Conversation {
         self.project(cx);
     }
 
-    pub(crate) fn drop_files_of_a_sealed_place(&mut self, target: &Target, cx: &mut Context<Self>) {
+    /// Why no file goes sealed from here, where none does: its embedder or this app sends none.
+    pub(crate) fn no_files_sealed(&self) -> Option<String> {
+        match &self.files_here {
+            FilesHere::Untold => Some(words::SEALED_NO_FILES.to_owned()),
+            FilesHere::Refused(why) => Some(why.clone()),
+            FilesHere::Sent if self.host_seals_files == Some(false) => {
+                Some(words::APP_SEALS_NO_FILES.to_owned())
+            }
+            FilesHere::Sent => None,
+        }
+    }
+
+    /// Whether a file attached in `place` goes with a message, as far as is known.
+    pub(crate) fn takes_files(&self, place: &str) -> bool {
+        !self.sealed(place) || self.no_files_sealed().is_none()
+    }
+
+    /// Stops what was going up as this place's messages went before its seal was read again.
+    pub(crate) fn drop_files_of_another_seal(&mut self, target: &Target, cx: &mut Context<Self>) {
+        let is_sealed = self.sealed(target.channel());
+        let goes_otherwise = |file: &Attaching| file.goes_sealed() != is_sealed;
         let key = target.key();
         let Some(mut draft) = self.drafts.get_mut(&key) else {
             return;
         };
         let draft = &mut *draft;
-        let composing = !draft.attachments.is_empty();
+        let composing =
+            (draft.attachments.iter()).any(|file| file.is_unfinished() && goes_otherwise(file));
         let waiting = draft.waiting.iter_mut().filter(|post| post.here);
         let files = draft
             .attachments
             .iter_mut()
-            .chain(waiting.flat_map(|post| &mut post.files));
-        let why = words::SEALED_NO_FILES;
+            .chain(waiting.flat_map(|post| &mut post.files))
+            .filter(|file| goes_otherwise(file));
+        let why = words::SEAL_CHANGED;
         let lets_go = |file: &mut Attaching| file.file.take();
         crate::attach::stop(files, &key, &why, lets_go, &mut self.uploads, cx);
         if composing {
-            draft.note = words::SEALED_NO_FILES.to_owned();
+            draft.note = words::SEAL_CHANGED.to_owned();
         }
     }
 }
 
+/// Sealed too before its first group starts, where its program takes sealed posts alone: what is
+/// attached to the message that starts it goes up sealed.
 async fn seal_of(host: Host, resource: conversations_contract::Resource) -> Result<Seal, Error> {
     let group = conversations_contract::ask::Group {
         resource: resource.clone(),
@@ -223,10 +248,14 @@ async fn seal_of(host: Host, resource: conversations_contract::Resource) -> Resu
     let sealing = conversations_contract::ask::Sealing {
         resources: vec![resource.clone()],
     };
-    let grouped = host.query(group).await?.is_some();
-    let sealed_rooms = host.query(sealing).await?;
+    let alone = conversations_contract::ask::SealedOnly {
+        resource: resource.clone(),
+    };
+    let (group, sealed_rooms, takes_sealed_alone) =
+        futures::try_join!(host.query(group), host.query(sealing), host.query(alone))?;
     let sealed_to_peers = (sealed_rooms.iter()).any(|(room, _)| *room == resource);
-    Ok(match grouped || sealed_to_peers {
+    let is_sealed = group.is_some() || sealed_to_peers || takes_sealed_alone;
+    Ok(match is_sealed {
         true => Seal::Sealed,
         false => Seal::Open,
     })

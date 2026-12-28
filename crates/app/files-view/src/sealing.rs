@@ -249,7 +249,7 @@ fn shown(path: &str, named: &Named) -> EntryRow {
     let node = match &named.entry.node {
         NodeRow::File { file, size, exec } => NodeRow::File {
             file: *file,
-            size: sealed::crypt::plain_size(*size).unwrap_or_default(),
+            size: sealed::segments::plain_size(*size).unwrap_or_default(),
             exec: *exec,
         },
         other => other.clone(),

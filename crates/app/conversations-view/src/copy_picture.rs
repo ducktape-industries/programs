@@ -31,6 +31,7 @@ impl Conversation {
                 chat.host_draws_embeds = draws(NodeKind::Embed);
                 chat.host_plays_voices = draws(NodeKind::Sound);
                 let can = |able: fn(&Hosted) -> bool| hosted.as_ref().is_some_and(able);
+                chat.host_seals_files = Some(can(Hosted::seals_files));
                 chat.host_keeps_voices = can(Hosted::records_takes);
                 chat.host_draws_tokens = can(Hosted::draws_field_tokens);
                 chat.host_draws_ranges = can(Hosted::draws_text_ranges);

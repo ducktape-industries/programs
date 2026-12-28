@@ -10,7 +10,7 @@ use crate::composer::attachments::stands_as;
 use crate::composer::{Attaching, Draft, Send, Target, Waiting, pending_row};
 use crate::seals::Seal;
 use conversations_contract::message::Attachment;
-use conversations_contract::{MsgRow, Op};
+use conversations_contract::{KeptFile, MsgRow, Op, Unsealed};
 use serde::{Deserialize, Serialize};
 use view::methods::{self, ChainTx, Held, HeldEnd, Submitted, TxAsk, TxRef, refusal};
 use view::prelude::*;
@@ -509,6 +509,8 @@ impl Conversation {
         if seal == Seal::Unknown {
             return self.project(cx);
         }
+        let is_sealed = seal == Seal::Sealed;
+        let no_files = self.no_files_sealed().filter(|_| is_sealed);
         let hears = self.reads.hears;
         let embedded = hears && self.posts_by_embedder(&channel);
         let has_no_embedder_yet = goes_again && !embedded;
@@ -521,13 +523,21 @@ impl Conversation {
         let Some(post) = draft.delivery(&attempt) else {
             return;
         };
-        let refused = match (seal, hears) {
-            (Seal::Sealed, false) => Some(crate::words::SEALED_UNHEARD),
-            (Seal::Sealed, true) if !post.files.is_empty() => Some(crate::words::SEALED_NO_FILES),
-            _ => None,
+        let sealed_otherwise = post
+            .files
+            .iter()
+            .any(|file| file.goes_sealed() != is_sealed);
+        let refused = match (is_sealed, hears) {
+            (true, false) => Some(crate::words::SEALED_UNHEARD.to_owned()),
+            _ if sealed_otherwise => Some(crate::words::SEAL_CHANGED.to_owned()),
+            _ => no_files.filter(|_| !post.files.is_empty()),
         };
+        let files: Vec<KeptFile> = (post.files.iter())
+            .filter_map(Attaching::kept)
+            .cloned()
+            .collect();
         let op = match (refused, post.message_id.clone()) {
-            (Some(why), _) => Err(why.to_owned()),
+            (Some(why), _) => Err(why),
             (None, id) => post
                 .op(id.unwrap_or_default())
                 .map_err(|error| design::sentence(&error)),
@@ -553,7 +563,9 @@ impl Conversation {
                             return Ok(None);
                         }
                     }
-                    Ok(Some(crate::sealed::post_by_embedder(&host, op).await))
+                    Ok(Some(
+                        crate::sealed::post_by_embedder(&host, op, files).await,
+                    ))
                 },
                 move |chat, sent, cx| {
                     let Some(mut draft) = chat.drafts.get_mut(&attempt.key) else {
@@ -673,7 +685,14 @@ impl Conversation {
             for post in (draft.waiting).extract_if(.., |post| is_indexed(post)) {
                 let sealed_at = (post.message_id.as_ref()).and_then(|id| sealed.get(id));
                 if let Some((seq, own)) = sealed_at.zip(post.projection()) {
-                    self.opened.hold(&room.id, *seq, own.blocks);
+                    let said = Unsealed {
+                        blocks: own.blocks,
+                        files: (post.files.iter())
+                            .filter_map(Attaching::sealed)
+                            .cloned()
+                            .collect(),
+                    };
+                    self.opened.hold(&room.id, *seq, said);
                 }
                 photos.extend(post.files.iter().filter_map(Attaching::landed_photo));
                 landed.push(post.message_id);
@@ -798,9 +817,12 @@ impl Conversation {
                 self.advance(&target, cx);
             }
             Control::Discard => {
+                let kept = post.files.iter().filter_map(Attaching::kept);
+                let kept: Vec<KeptFile> = kept.cloned().collect();
                 drop(draft);
                 self.web_pages.is_discarded(&attempt.row);
                 self.drop_post(attempt, cx);
+                self.let_go_of_kept(kept, cx);
             }
             Control::Replace(id) => {
                 let failed =

@@ -334,7 +334,7 @@ fn itself(
 
 /// The link to a file in Files, once the network's files hold it.
 fn link_to(chat: &Conversation, file: &Attachment) -> Option<String> {
-    let link = crate::links::file_link(&chat.session.chain_id, &file.path);
+    let link = crate::links::file_link(&chat.session.chain_id, file);
     link.filter(|_| !is_on_its_way(file))
 }
 

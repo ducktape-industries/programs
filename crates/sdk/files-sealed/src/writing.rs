@@ -9,7 +9,8 @@ use mls_groups::place_at;
 use mls_view::mls_keys::{Ending, Keys};
 use mls_view::{Plan, Target, mine_live, plan, targets_of};
 
-use crate::crypt::{self, SEGMENT, Secret};
+use crate::crypt::{self, Secret};
+use crate::segments::{self, SEGMENT};
 use crate::{
     FilesHost, Folders, Held, NAME, Named, Opened, crypt_secret, fault, folder_of, nonce, place,
     readers, state,
@@ -292,6 +293,25 @@ impl<H: FilesHost> Opened<'_, H> {
     }
 }
 
+/// Puts a file on the network in segments sealed under `key`, which seals this file alone.
+pub async fn put_sealed<H: WriteHost>(
+    host: &H,
+    key: &[u8; 32],
+    plain: &impl Plain<H>,
+) -> Result<Vec<BlobId>, Error> {
+    let size = plain.size();
+    let count = segments::count(size);
+    let mut chunks = Vec::new();
+    for index in 0..count {
+        let length = segments::length(size, index);
+        let read = plain.read(host, index * SEGMENT, length).await?;
+        let sealed = segments::seal(key, index, index + 1 == count, &read)
+            .map_err(|_| fault("could not seal a segment"))?;
+        chunks.push(host.chunk(sealed).await?);
+    }
+    Ok(chunks)
+}
+
 impl<H: WriteHost> Opened<'_, H> {
     pub async fn put(
         &self,
@@ -303,23 +323,13 @@ impl<H: WriteHost> Opened<'_, H> {
         seeded(host).await?;
         let id = self.id(name)?;
         let dek = host.random32().await?;
-        let size = plain.size();
-        let segments = crypt::segments(size);
-        let mut chunks = Vec::new();
-        for index in 0..segments {
-            let offset = index * SEGMENT;
-            let read = plain.read(host, offset, SEGMENT.min(size - offset)).await?;
-            let last = index + 1 == segments;
-            let sealed = crypt::seal_segment(&dek, index, last, &read)
-                .ok_or_else(|| fault("could not seal a segment"))?;
-            chunks.push(host.chunk(sealed).await?);
-        }
+        let chunks = put_sealed(host, &dek, plain).await?;
         Ok(Change::Put {
             path: format!("{}/{id}", self.path(below)?),
             exec: false,
             meta: self.meta(&id, name, &dek)?,
             content: Content::Chunks {
-                size: crypt::sealed_size(size),
+                size: segments::sealed_size(plain.size()),
                 chunks,
             },
         })

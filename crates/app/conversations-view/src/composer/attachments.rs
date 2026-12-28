@@ -1,12 +1,17 @@
 //! A draft's files: each picked, pasted, dropped or attached again from a message, named in its own
 //! message's folder (a room's `/chat/<channel>/<message>/<name>`, another place's
-//! `/chat/at/<its address>/<message>/<name>`) and committed to files with where it came from.
+//! `/chat/at/<its address>/<message>/<name>`) and committed to files with where it came from. In a
+//! sealed place it goes up sealed under a key of its own, and conversations keeps its chunks for the
+//! account (`Op::KeepFile`) under a name the file carries from there on. Its message alone says what it
+//! is called, its type and its key.
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use conversations_contract::message::Attachment;
+use conversations_contract::{KeptFile, SealedFile};
 use file_reads::picked::{framed, named};
+use seal::segments;
 use serde::{Deserialize, Serialize};
 use view::Image;
 use view::design::{Moves, Sent};
@@ -22,7 +27,7 @@ const ON_ITS_WAY: &str = "on-its-way/";
 pub enum Upload {
     // the host puts its chunks: the bytes it has sent so far
     Putting { sent: u64 },
-    // its chunks are held; the commit waits for the draft's message id
+    // its chunks are held; its commit, or its keeping, waits for the draft's message id
     Held(Vec<[u8; 32]>),
     Committing,
     Landed(Attachment),
@@ -63,12 +68,23 @@ pub struct Waiting {
     pub network_holds_it: bool,
 }
 
-/// A file a message has, to be attached again: the chunks its bytes are in, and its voice.
+/// A file a message has, to be attached again: the chunks its bytes are in, its voice, and what opens
+/// it where the message is sealed.
 #[derive(Clone, Debug)]
 pub(crate) struct Kept {
     pub(crate) file: Attachment,
     pub(crate) chunks: Vec<[u8; 32]>,
     pub(crate) voice: Option<Voice>,
+    pub(crate) sealed: Option<SealedFile>,
+}
+
+/// Whether a file goes up sealed, as the messages of its place do, and what opens it once it is up.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Sealing {
+    #[default]
+    No,
+    UnderWay,
+    Done(KeptFile),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,6 +113,8 @@ pub struct Attaching {
     // a message's file it is attached again from: read in its place till it lands
     #[serde(skip)]
     pub again: Option<Attachment>,
+    #[serde(default)]
+    pub sealing: Sealing,
 }
 
 /// How much of each picture was up when it was last drawn.
@@ -132,6 +150,21 @@ impl Attaching {
         }
     }
 
+    pub(crate) fn goes_sealed(&self) -> bool {
+        self.sealing != Sealing::No
+    }
+
+    pub(crate) fn kept(&self) -> Option<&KeptFile> {
+        match &self.sealing {
+            Sealing::Done(kept) => Some(kept),
+            Sealing::No | Sealing::UnderWay => None,
+        }
+    }
+
+    pub(crate) fn sealed(&self) -> Option<&SealedFile> {
+        Some(&self.kept()?.file)
+    }
+
     pub(crate) fn landed_photo(&self) -> Option<(FileKey, Arc<Image>)> {
         Some((key_of(self.landed()?), self.photo.clone()?))
     }
@@ -150,8 +183,12 @@ impl Attaching {
 
     // the bytes the host has sent of all it sends for the file
     pub fn progress(&self) -> Option<(u64, u64)> {
+        let goes_up = match self.goes_sealed() {
+            true => segments::sealed_size(self.size),
+            false => self.size,
+        };
         match self.upload {
-            Upload::Putting { sent } => Some((sent, framed(self.size))),
+            Upload::Putting { sent } => Some((sent, framed(goes_up))),
             Upload::Failed(_) => self.stopped,
             _ => None,
         }
@@ -205,6 +242,7 @@ impl Draft {
             voice,
             photo: None,
             again: None,
+            sealing: Sealing::No,
         });
         (self.attached, picked.file, picked.size)
     }
@@ -216,6 +254,7 @@ impl Draft {
             file,
             chunks,
             voice,
+            sealed,
         } = kept;
         let name = self.name_for(&file.name);
         self.attached += 1;
@@ -232,6 +271,7 @@ impl Draft {
             voice,
             photo: None,
             again: Some(file),
+            sealing: sealed.map_or(Sealing::No, |file| Sealing::Done(file.into())),
         });
     }
 

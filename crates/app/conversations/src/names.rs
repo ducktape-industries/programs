@@ -107,7 +107,8 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::PostText { at, .. }
         | Op::Notify { at, .. }
         | Op::PostMls { at, .. }
-        | Op::PostAccountMls { at, .. } => names.address(at),
+        | Op::PostAccountMls { at, .. }
+        | Op::PostMlsFiles { at, .. } => names.address(at),
         Op::Edit { resource, .. }
         | Op::EditOver { resource, .. }
         | Op::Delete { resource, .. }
@@ -157,6 +158,8 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::RegisterSealing { .. }
         | Op::SettleReport { .. }
         | Op::KeepDrafts { .. }
+        | Op::KeepFile { .. }
+        | Op::DropFile { .. }
         | Op::CarryOn
         | Op::Transcribed { .. } => Ok(()),
     }
@@ -216,6 +219,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::ArchivedThere { resource, .. }
         | Query::HasPosted { resource, .. }
         | Query::Hearing { resource }
+        | Query::SealedOnly { resource }
         | Query::Hears { resource, .. }
         | Query::Members { resource, .. }
         | Query::Nameable { resource, .. }
@@ -373,6 +377,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Hearers(_)
         | Reply::Members(_)
         | Reply::Nameable(_)
+        | Reply::SealedOnly(_)
         | Reply::Unread(_)
         | Reply::ThreadLinks(_)
         | Reply::Speakers(_)

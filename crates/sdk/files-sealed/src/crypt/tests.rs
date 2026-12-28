@@ -27,7 +27,7 @@ fn the_guides_example_comes_out_here() {
     says(&format!("`{}`: `{}`", crate::NAME, name.unwrap()));
     let wrap = FINANCE.wrap(&second, [5; NONCE], 1, &id, &own).unwrap();
     says(&format!("`{WRAP}`: `{wrap}`"));
-    let chunk = seal_segment(&own, 0, true, b"rent,900").unwrap();
+    let chunk = seal::segments::seal(&own, 0, true, b"rent,900").unwrap();
     says(&format!("chunk: `{}`", hex(&chunk)));
     let chain = FINANCE.chain(&second, [6; NONCE], 0, &first).unwrap();
     says(&format!("epoch 0: `{}`", hex(&chain)));

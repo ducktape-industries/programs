@@ -15,7 +15,7 @@ them.
 - The steps themselves are libraries the views use too: `chat-sealed` and `conversations-sealed` for rooms,
   `files-sealed` for folders, `mls-view` and `mls-keys` under both. Nothing of the protocol is written here. A
   step that only one of the two clients has belongs in those libraries.
-- Here are the four things a client has of its own: what it asks and sends (`net.rs`, over the workspace's node), where
+- Here are the four things a client has of its own: what it asks, sends, puts and gets (`net.rs`, over the workspace's node), where
   it keeps its state (`shelf.rs`), how the libraries reach the two (`hand.rs`), and what a person types and
   reads (`cli.rs`, `stop.rs`). `person.rs` is the device on its account; `rooms.rs` and `folders.rs` are what the
   commands do.
@@ -51,7 +51,14 @@ belongs to is sent, so a command cut off at any moment goes on where it was in t
 - **It sends nothing in the clear.** `post` to a conversation that is not encrypted is refused, and so is `put` under a
   folder that is not. A change in a group's folder is public in its message, so one without `--message` says only that it
   is a sealed change, and one in the account's own folder takes no message.
-- It attaches no files to a message and edits none, which no client does in a sealed room.
+- **It names no type for a file it sends** (`post --file`), and whoever shows the file tells it by its name.
+  `read` lists a message's files under its words by number, and `fetch` writes one here or prints it. The files are
+  put once the conversation is known to take the message, so one that cannot go leaves nothing on the network.
+- It edits no message, which no client does in a sealed room.
+
+What it puts on the network, a message's files or a folder's, is this account's own to keep until the op that
+names it lands. The command then ends that custody itself (blobs' `Taken`), as the app does, so the bytes go
+with the message or the file they are of.
 
 `encrypt-folder` makes the folder where nothing stands and guards it where it keeps no guard of its own. These and the seal are
 one act, so a refused one leaves the folder and who writes there as they were. `start-again` on a group's folder starts a new

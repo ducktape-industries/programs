@@ -687,6 +687,8 @@ pub(crate) fn downloaded(name: &str) -> String {
 }
 
 pub(crate) const SEALED_NO_FILES: Words = crate::sentences::files_cant_be_sent_in;
+pub(crate) const APP_SEALS_NO_FILES: Words = crate::sentences::app_cant_send_files_in_sealed;
+pub(crate) const SEAL_CHANGED: Words = crate::sentences::attach_files_again_as_seal_changed;
 
 pub(crate) const HANDED_UNSENT: Words = crate::sentences::this_message_wasnt_sent_what;
 

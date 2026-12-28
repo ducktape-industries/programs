@@ -2,9 +2,10 @@
 //! network orders its own person's group and keeps the other's in step, and what one tells the other
 //! is carried when a test says so. Both chains hold one name and both people one number.
 use abi::open::Open;
+use conversations::SealedFile;
 use crosspond_contract::{self as role, LinkId, Packet};
 use messaging_protocol::Op as Wire;
-use program::{AccountNumber, NetworkId, code};
+use program::{AccountNumber, BlobId, NetworkId, code};
 use protocol::Protocol as _;
 
 use super::*;
@@ -496,6 +497,25 @@ fn nothing_is_said_in_the_clear_between_two_people() {
     };
     let said = (world.here.chain).submit(signed(LAPTOP), conversations::PROGRAM, &plain);
     assert!(said.is_err());
+}
+
+#[test]
+fn a_file_is_refused_where_the_message_crosses_and_the_words_alone_go() {
+    let (world, ada, bo) = World::talking();
+    let put = world.here.chain.put_blob("chunk", vec![7; 3]).unwrap();
+    let BlobId::Sha256(chunk) = put else {
+        panic!("{put:?} is named by sha256");
+    };
+    let file = SealedFile {
+        key: [9; 32],
+        chunks: vec![chunk],
+        meta: Default::default(),
+    };
+    let refused = ada.say_with("look", vec![file.into()]).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    assert_eq!(ada.sends("the words"), None);
+    world.carry_all();
+    assert_eq!(bo.reads(), ["hello", "hi", "the words"]);
 }
 
 #[test]

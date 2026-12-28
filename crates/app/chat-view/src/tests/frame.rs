@@ -403,6 +403,7 @@ fn sealed_rows_of_a_room_with_no_seal_answer_each_unopened_once_its_seal_is_read
     let answer = asked(&mut cx, 6, SEALED_OPEN, open).expect("answered");
     let unopened = SealedOpened {
         rows: vec![(1, None)],
+        files: Default::default(),
     };
     assert_eq!(talk::decode::<SealedOpened>(&answer), Some(unopened));
     assert_eq!(given(&cx).seal, 0, "no seal was read, so none moved");
@@ -428,6 +429,7 @@ fn posts_this_device_opened_before_are_answered_before_the_rooms_seal_is_read() 
     let answer = asked(&mut cx, 6, SEALED_OPEN, open).expect("answered");
     let opened = SealedOpened {
         rows: vec![(1, Some(blocks))],
+        files: Default::default(),
     };
     assert_eq!(talk::decode::<SealedOpened>(&answer), Some(opened));
     view.read(|chat| {
@@ -481,6 +483,7 @@ fn a_post_handed_to_chat_lands_through_conversations() {
         message_id: "m2".into(),
         blocks: blocks.clone(),
         in_timeline: true,
+        files: Default::default(),
     });
     let answer = asked(&mut cx, 7, POST, post).expect("answered");
     assert_eq!(talk::decode::<Posted>(&answer), Some(Posted::Taken));
@@ -504,6 +507,7 @@ fn a_refused_post_answers_why() {
         message_id: "m3".into(),
         blocks: vec![conversations::Block::paragraph("hello")],
         in_timeline: true,
+        files: Default::default(),
     });
     let answer = asked(&mut cx, 8, POST, post).expect("answered");
     let refused = matches!(talk::decode::<Posted>(&answer), Some(Posted::Refused(_)));
@@ -561,6 +565,7 @@ fn a_send_in_a_sealed_room_waits_for_this_device_to_enter_its_account() {
         message_id: "m3".into(),
         blocks: vec![conversations::Block::paragraph("hello")],
         in_timeline: true,
+        files: Default::default(),
     });
     let answer = asked(&mut cx, 9, POST, post).expect("answered");
     let Some(Posted::Refused(said)) = talk::decode::<Posted>(&answer) else {
@@ -583,6 +588,7 @@ fn held(ask: u64, room: &str) -> crate::frame::Waits {
         message_id: "m4".into(),
         blocks: vec![conversations::Block::paragraph("hello")],
         in_timeline: true,
+        files: Default::default(),
     };
     crate::frame::Waits {
         asks: vec![ask],
@@ -651,6 +657,7 @@ fn what_one_reader_opened_of_a_sealed_room_does_not_stand_for_the_next() {
     assert!(!view.read(|chat| chat.sealed("general")));
     let unopened = SealedOpened {
         rows: vec![(1, None)],
+        files: Default::default(),
     };
     let answer = answered(&cx, 14).expect("the wait ends with the reader");
     assert_eq!(talk::decode::<SealedOpened>(&answer), Some(unopened));

@@ -225,6 +225,7 @@ impl Conversation {
         self.in_a_card = given.in_a_card;
         self.intro = given.intro.clone();
         self.posts = given.posts;
+        self.files_here = given.files;
         self.opens_latest = given.latest | given.inline;
         self.tells = given.story;
         self.said_alone = given.said_alone;

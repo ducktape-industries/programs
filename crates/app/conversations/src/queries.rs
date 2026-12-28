@@ -415,6 +415,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Reread { .. }
         | Reply::Words(_)
         | Reply::Drawn(_)
+        | Reply::SealedOnly(_)
         | Reply::Unread(_) => vec![],
     }
 }

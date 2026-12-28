@@ -22,7 +22,7 @@ pub use reading::{
     Direct, Offered, Read, RoomSeal, Shared, commit, enter, is_sealed, read_room, restart,
     seal_room, seals_as_a_group, send_archives, settled,
 };
-pub use sending::{Awaits, Route, Sent, Through, Unsent, send};
+pub use sending::{Awaits, Route, Sent, Through, Unsent, seal_for, send};
 
 /// Where a client keeps its device's member of chat's rooms, and how its ops go out.
 pub trait Holder: 'static {

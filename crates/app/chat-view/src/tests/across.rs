@@ -6,15 +6,15 @@ use std::cell::{Cell, RefCell};
 use ::chat::SealsAcross;
 use abi::Refusal;
 use conversations::frame::{
-    self as talk, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, AccessoryAct, POST,
-    Piece, PostAsk, Posted, Slot,
+    self as talk, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, AccessoryAct, FilesHere,
+    POST, Piece, PostAsk, Posted, Slot,
 };
-use conversations::{Across, Block, KeysAsked};
+use conversations::{Across, Block, KeysAsked, SealedFile};
 use conversations_sealed::{Afar, PeerKeys};
 use mls_view::mls_keys::{self, Call};
 use view::methods::KeyMls;
 
-use super::frame::{answered, asked, told};
+use super::frame::{answered, asked, given, told};
 use super::*;
 use crate::frame::Waits;
 use crate::sealing::Entering;
@@ -168,6 +168,7 @@ fn post(blocks: Vec<Block>) -> PostAsk {
         message_id: "m1".into(),
         blocks,
         in_timeline: false,
+        files: Default::default(),
     }
 }
 
@@ -464,18 +465,31 @@ fn a_direct_room_here_goes_by_what_chat_answers_and_not_by_the_other_ones_face()
 }
 
 #[test]
-fn a_file_is_refused_at_once_where_sealed_posts_alone_go() {
+fn what_opens_a_file_never_goes_where_everyone_reads_it() {
     let network = Network::new();
-    let (mut cx, _view) = network.opened();
-    let file = Block::Attachment(conversations::message::Attachment {
-        path: "/shared/plan.pdf".into(),
-        snapshot: [0; 32],
-        name: "plan.pdf".into(),
-        size: 1,
-        content_type: "application/pdf".into(),
-    });
-    let with_a_file = talk::encode(&post(vec![file]));
-    let answer = asked(&mut cx, 40, POST, with_a_file).expect("answered");
-    let refused = Posted::Refused(words::SEALED_NO_FILES.into());
+    network.a_person.set(false);
+    let (mut cx, _view) = network.opened_at(WITH_A_PERSONS_FACE);
+    let file = SealedFile {
+        key: [9; 32],
+        chunks: vec![[1; 32]],
+        meta: Default::default(),
+    };
+    let post = PostAsk {
+        files: abi::open::Later(vec![file.into()]),
+        ..hello_in(WITH_A_PERSONS_FACE)
+    };
+    let answer = asked(&mut cx, 41, POST, talk::encode(&post)).expect("answered");
+    let refused = Posted::Refused(words::NEVER_SEALED.into());
     assert_eq!(talk::decode::<Posted>(&answer), Some(refused));
+    assert_eq!(sent(&cx, is_plain), 0);
+}
+
+#[test]
+fn a_file_goes_to_a_person_here_and_is_refused_to_one_of_another_network() {
+    let network = Network::new();
+    let (cx, _view) = network.opened();
+    let refused = FilesHere::Refused(words::NO_FILES_ACROSS.into());
+    assert_eq!(given(&cx).files, refused);
+    let (cx, _view) = network.opened_at(WITH_AN_AGENTS_FACE);
+    assert_eq!(given(&cx).files, FilesHere::Sent);
 }

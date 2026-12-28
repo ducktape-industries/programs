@@ -513,7 +513,8 @@ An account's own folder has a random 32-byte root key an epoch instead, handed f
 - A file's bytes are cut in pieces of 1,048,560, each sealed into a chunk of 1 MiB under the file's own key with
   no nonce written: the nonce is the piece's number from 0 as a u64, then 16 zero bytes, and the associated data
   `"files sealed 1", u64 number, one byte: 1 for the last piece and 0 before it`. An empty file has no chunk. The
-  size files keeps is the sealed one, 16 bytes a piece more than the file's.
+  size files keeps is the sealed one, 16 bytes a piece more than the file's. A file of a sealed message is cut and
+  sealed the same way, under a key its message holds (conversations' guide, Every form).
 - The message of a `SealedCommit` is not sealed. Everyone reads it.
 
 ### Rows and settings kept by a folder's key

@@ -299,6 +299,7 @@ impl Attaching {
             photo: None,
             voice: self.voice.clone(),
             again: None,
+            sealing: self.sealing.clone(),
         })
     }
 }

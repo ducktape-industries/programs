@@ -969,9 +969,20 @@ fn a_direct_room_with_a_person_there_takes_nothing_in_the_clear_from_either_side
             other => panic!("SealedOnly answered {other:?}"),
         }
     };
-    assert!(sealed_only(&dm));
-    assert!(!sealed_only(&crate::foreign_dm_channel_id(1, 18, LINK)));
-    assert!(!sealed_only("general"));
+    let told_by_conversations = |id: &str| {
+        let asked = conversations::Query::SealedOnly {
+            resource: crate::room(id),
+        };
+        match chain.query(conversations::PROGRAM, &asked).unwrap() {
+            conversations::Reply::SealedOnly(sealed_only) => sealed_only,
+            other => panic!("SealedOnly answered {other:?}"),
+        }
+    };
+    let with_an_agent = crate::foreign_dm_channel_id(1, 18, LINK);
+    for (id, is_sealed_only) in [(&*dm, true), (&with_an_agent, false), ("general", false)] {
+        assert_eq!(sealed_only(id), is_sealed_only);
+        assert_eq!(told_by_conversations(id), is_sealed_only);
+    }
 
     let news = Wire::News {
         room: dm,

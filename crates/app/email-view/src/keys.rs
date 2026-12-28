@@ -207,10 +207,10 @@ async fn carried(host: &Host, held: &Held, mailbox: MailboxId) -> Result<Vec<Car
     let mut opened =
         conversations_sealed::open_posts::<Mailboxes>(host, held, &place, &seqs).await?;
     let read = posts.into_iter().filter_map(|post| {
-        let Some(Opened::Blocks(blocks)) = opened.remove(&post.seq) else {
+        let Some(Opened::Said(said)) = opened.remove(&post.seq) else {
             return None;
         };
-        let ring = Keyring::of_blocks(&blocks).filter(|ring| ring.mailbox == mailbox)?;
+        let ring = Keyring::of_blocks(&said.blocks).filter(|ring| ring.mailbox == mailbox)?;
         Some(Carried {
             post: post.seq,
             by: post.by,
@@ -271,6 +271,7 @@ async fn post(host: &Host, held: &Held, ring: Keyring) -> Result<(), Error> {
         message_id: format!("key-{}", abi::hex(&drawn)),
         blocks: ring.blocks(),
         in_timeline: false,
+        files: Vec::new(),
     };
     let place = place(ring.mailbox);
     match conversations_sealed::post::<Mailboxes>(host, held, &place, false, post).await? {

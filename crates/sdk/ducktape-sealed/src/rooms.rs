@@ -1,23 +1,33 @@
-//! A person's encrypted conversations: which there are, what was said in one, a message sent, and a
-//! room of several people encrypted.
+//! A person's encrypted conversations: which there are, what was said in one, a message sent, a file
+//! that came with one, and a room of several people encrypted.
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use chat_contract::{ChannelRow, PageRequest, Principal, ask as chat};
-use chat_sealed::{Read, RoomSeal, Rooms, Route, Sent, Shown, Through, settled, shown};
-use conversations_contract::{Address, MsgRow, Resource, ask, parse_message, typed_text};
+use chat_sealed::{Read, RoomSeal, Rooms, Route, Sent, Through, settled, shown};
+use conversations_contract::message::Attachment;
+use conversations_contract::{
+    Address, Block, KeptFile, MsgRow, Resource, SealedFile, Unsealed, ask, every_block,
+    parse_message, typed_text,
+};
 use conversations_sealed::Post;
+use error::Error;
+use files_contract::BlobId;
+use files_sealed::{Plain, put_sealed, segments};
 use futures::{StreamExt as _, TryStreamExt as _, stream};
 use identity_contract::Kind;
 use mls_view::{Device as _, Store as _, ready};
 
-use crate::hand::ByHand;
+use crate::hand::{ByHand, Hand, Source};
 use crate::net::Net;
 use crate::person::{Person, face_of};
 use crate::stop::Stop;
 
 const PAGE: u64 = 200;
+
+/// The type a file goes with, which leaves it to whoever shows the file to tell it by its name.
+const BYTES: &str = "application/octet-stream";
 
 /// How many conversations the node is asked about at once.
 const AT_ONCE: usize = 16;
@@ -34,7 +44,15 @@ pub struct Line {
     pub time: u64,
     pub who: String,
     pub said: Said,
+    /// The files it brings, which only a message that opened tells.
+    pub files: Vec<Attachment>,
     pub replies: u64,
+}
+
+/// A file of this computer that goes with a message.
+pub struct Attaching {
+    pub name: String,
+    pub plain: Source,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +71,13 @@ pub struct Listed {
 
 fn resource(channel: &str) -> Resource {
     chat_contract::address_of_place(channel).resource
+}
+
+fn brought(said: &Unsealed) -> impl Iterator<Item = &Attachment> {
+    every_block(&said.blocks).filter_map(|block| match block {
+        Block::Attachment(file) => file.sealed().map(|_| file),
+        _ => None,
+    })
 }
 
 impl<N: Net> Person<N> {
@@ -196,18 +221,24 @@ impl<N: Net> Person<N> {
         Ok(self.hand.query(chat::SealedOnly { kind, id }).await?)
     }
 
-    pub async fn read(&self, named: &str, asked: &Asked) -> Result<Vec<Line>, Stop> {
+    /// The conversation a person names, and how it stands, for one who only looks.
+    async fn looked_at(&self, named: &str) -> Result<(String, Read<ByHand<N>>), Stop> {
         let channel = self.conversation(named).await?;
         self.enters_its_rooms(false).await?;
         if !self.holds(&channel).await? {
             return Err(Stop::NoSuchConversation(named.to_owned()));
         }
+        let read = settled(&self.hand, &self.rooms, &channel, self.account).await?;
+        Ok((channel, read))
+    }
+
+    pub async fn read(&self, named: &str, asked: &Asked) -> Result<Vec<Line>, Stop> {
+        let (channel, read) = self.looked_at(named).await?;
         let (hand, me) = (&self.hand, self.account);
-        let read = settled(hand, &self.rooms, &channel, me).await?;
         let rows = self.rows(&channel, asked).await?;
         let sealed = rows.iter().filter(|row| row.is_sealed());
         let sealed: Vec<u64> = sealed.map(|row| row.seq).collect();
-        let mut opened = match read {
+        let opened = match read {
             Read::Sealed(seal) if !sealed.is_empty() => self.opened(seal, &sealed).await?,
             _ => BTreeMap::new(),
         };
@@ -224,8 +255,14 @@ impl<N: Net> Person<N> {
             said: match (row.deleted, row.is_sealed()) {
                 (true, _) => Said::Deleted,
                 (false, false) => Said::Words(typed_text(&row.blocks)),
-                (false, true) => opened.remove(&row.seq).unwrap_or(Said::Unopened),
+                (false, true) => match opened.get(&row.seq) {
+                    Some(said) => Said::Words(typed_text(&said.blocks)),
+                    None => Said::Unopened,
+                },
             },
+            files: opened
+                .get(&row.seq)
+                .map_or_else(Vec::new, |said| brought(said).cloned().collect()),
             replies: row.reply_count,
         };
         Ok(rows.into_iter().map(line).collect())
@@ -263,34 +300,90 @@ impl<N: Net> Person<N> {
         Ok(newest_first)
     }
 
+    /// What each of these messages says, of those that open on this computer.
     async fn opened(
         &self,
         seal: RoomSeal<ByHand<N>>,
         seqs: &[u64],
-    ) -> Result<BTreeMap<u64, Said>, Stop> {
+    ) -> Result<BTreeMap<u64, Unsealed>, Stop> {
         let (hand, channel) = (&self.hand, seal.channel.clone());
         let (mut opened, is_behind) = shown(hand, &Rc::new(RefCell::new(seal)), seqs).await?;
         if is_behind {
-            let shut = opened.extract_if(.., |(_, blocks)| blocks.is_none());
+            let shut = opened.extract_if(.., |(_, said)| said.is_none());
             let shut: Vec<u64> = shut.map(|(seq, _)| seq).collect();
             let read = chat_sealed::read_room(hand, &self.rooms, &channel, self.account).await?;
             if let Read::Sealed(seal) = read {
                 opened.extend(shown(hand, &Rc::new(RefCell::new(seal)), &shut).await?.0);
             }
         }
-        let said = |(seq, blocks): Shown| match blocks {
-            Some(blocks) => (seq, Said::Words(typed_text(&blocks))),
-            None => (seq, Said::Unopened),
-        };
-        Ok(opened.into_iter().map(said).collect())
+        let said = opened.into_iter();
+        Ok(said.filter_map(|(seq, said)| Some((seq, said?))).collect())
     }
 
-    pub async fn post(&self, named: &str, words: &str, thread: Option<u64>) -> Result<(), Stop> {
-        let blocks = parse_message(words);
-        if blocks.is_empty() {
+    /// The bytes of a file message `seq` brings, `number` counted from 1 in the order `read` shows.
+    pub async fn fetch(&self, named: &str, seq: u64, number: u64) -> Result<Vec<u8>, Stop> {
+        let (_, read) = self.looked_at(named).await?;
+        let opened = match read {
+            Read::Sealed(seal) => self.opened(seal, &[seq]).await?,
+            Read::Open { .. } => BTreeMap::new(),
+        };
+        chat_sealed::send_archives(&self.hand, &self.rooms, self.account).await?;
+        let file = opened.get(&seq).and_then(|said| {
+            let named = brought(said).nth(number.checked_sub(1)? as usize)?.sealed();
+            said.files.iter().find(|file| named == Some(file.id()))
+        });
+        let no_file = Stop::NoFile {
+            message: seq,
+            file: number,
+        };
+        self.bytes_of(file.ok_or(no_file)?).await
+    }
+
+    async fn bytes_of(&self, file: &SealedFile) -> Result<Vec<u8>, Stop> {
+        let count = file.chunks.len() as u64;
+        let mut bytes = Vec::new();
+        for (index, chunk) in (0..).zip(&file.chunks) {
+            let sealed = self.hand.net.get(BlobId::Sha256(*chunk)).await?;
+            let opened = segments::open(&file.key, index, index + 1 == count, &sealed);
+            let altered = |_| Error::new("unopenable", "the file is not the one that was sent");
+            bytes.extend(opened.map_err(altered)?);
+        }
+        Ok(bytes)
+    }
+
+    async fn put_with_message(&self, file: &Attaching) -> Result<(Attachment, SealedFile), Stop> {
+        let hand = &self.hand;
+        let key = hand.random32().await?;
+        let digest = |id| match id {
+            BlobId::Sha256(digest) => Ok(digest),
+            BlobId::Sha1(_) => Err(Stop::Newer),
+        };
+        let chunks = put_sealed(hand, &key, &file.plain).await?;
+        let sealed = SealedFile {
+            key,
+            chunks: chunks.into_iter().map(digest).collect::<Result<_, _>>()?,
+            meta: BTreeMap::new(),
+        };
+        let size = Plain::<Hand<N>>::size(&file.plain);
+        let attached = sealed.attached(file.name.clone(), size, BYTES.to_owned());
+        Ok((attached, sealed))
+    }
+
+    pub async fn post(
+        &self,
+        named: &str,
+        words: &str,
+        attaching: &[Attaching],
+        thread: Option<u64>,
+    ) -> Result<(), Stop> {
+        let mut blocks = parse_message(words);
+        if blocks.is_empty() && attaching.is_empty() {
             return Err(Stop::NothingToSay);
         }
         let channel = self.conversation(named).await?;
+        if !attaching.is_empty() && chat_contract::foreign_dm_peers(&channel).is_some() {
+            return Err(Stop::NoFilesAcross);
+        }
         self.enters_its_rooms(true).await?;
         self.begun(named, &channel).await?;
         let (hand, me) = (&self.hand, self.account);
@@ -299,17 +392,10 @@ impl<N: Net> Person<N> {
             Read::Open {
                 direct: Some(direct),
                 ..
-            } => Through::Direct {
-                sealed_only: Some(direct.sealed_only),
+            } if direct.sealed_only => Through::Direct {
+                sealed_only: Some(true),
             },
-            Read::Open { direct: None, .. } => return Err(Stop::NotEncrypted(channel)),
-        };
-        let message_id = abi::hex(&hand.random32().await?);
-        let post = Post {
-            at: Address::in_thread(resource(&channel), thread),
-            message_id: message_id.clone(),
-            blocks,
-            in_timeline: false,
+            Read::Open { .. } => return Err(Stop::NotEncrypted(channel)),
         };
         let route = Route {
             slot: self.rooms.clone(),
@@ -318,18 +404,36 @@ impl<N: Net> Person<N> {
             pressed: true,
             through,
         };
+        let mut files = Vec::new();
+        if !attaching.is_empty() {
+            let seal = chat_sealed::seal_for(hand, &route).await;
+            seal.map_err(|sent| unsent(sent, named))?;
+        }
+        for file in attaching {
+            let (attached, sealed) = self.put_with_message(file).await?;
+            blocks.push(Block::Attachment(attached));
+            files.push(KeptFile::from(sealed));
+        }
+        let message_id = abi::hex(&hand.random32().await?);
+        let post = Post {
+            at: Address::in_thread(resource(&route.channel), thread),
+            message_id: message_id.clone(),
+            blocks,
+            in_timeline: false,
+            files,
+        };
         let sent = chat_sealed::send(hand, &route, post, async || Ok(())).await;
         chat_sealed::send_archives(hand, &self.rooms, me).await?;
-        match sent {
-            Sent::Landed => Ok(()),
-            Sent::Unknown(_) => match self.was_posted(message_id).await {
-                true => Ok(()),
-                false => Err(Stop::MayHaveGone(named.to_owned())),
-            },
-            Sent::Held(awaits) => Err(Stop::Waits(awaits)),
-            Sent::Unsent(unsent) => Err(Stop::Unsent(unsent)),
-            Sent::Unsealed(_) => Err(Stop::NotEncrypted(route.channel)),
+        let is_there = match &sent {
+            Sent::Landed => true,
+            Sent::Unknown(_) => self.was_posted(message_id).await,
+            _ => false,
+        };
+        if !is_there {
+            return Err(unsent(sent, named));
         }
+        hand.leaves_what_it_put().await;
+        Ok(())
     }
 
     /// Whether a block carried the message, as far as the network answers.
@@ -389,6 +493,16 @@ impl<N: Net> Person<N> {
         settled(hand, slot, channel, me).await?;
         chat_sealed::send_archives(hand, slot, me).await?;
         Ok(())
+    }
+}
+
+/// Why a message is not known to be in the conversation.
+fn unsent(sent: Sent, named: &str) -> Stop {
+    match sent {
+        Sent::Landed | Sent::Unknown(_) => Stop::MayHaveGone(named.to_owned()),
+        Sent::Held(awaits) => Stop::Waits(awaits),
+        Sent::Unsent(unsent) => Stop::Unsent(unsent),
+        Sent::Unsealed(_) => Stop::NotEncrypted(named.to_owned()),
     }
 }
 

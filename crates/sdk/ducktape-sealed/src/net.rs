@@ -1,5 +1,5 @@
 //! The network as this device reaches it: what it asks, what it sends and waits for, and the blobs it
-//! puts. `Node` is one over a node's HTTP API, each question and frame signed by the wallet key.
+//! puts and gets. `Node` is one over a node's HTTP API, each question and frame signed by the wallet key.
 use std::sync::Arc;
 
 use abi::chain::Layer;
@@ -35,6 +35,9 @@ pub trait Net: 'static {
     fn ask(&self, program: &str, query: Vec<u8>) -> impl Future<Output = Result<Vec<u8>, Error>>;
     fn send(&self, program: &str, op: Vec<u8>) -> impl Future<Output = Landed>;
     fn put(&self, kind: &str, body: Vec<u8>) -> impl Future<Output = Result<BlobId, Error>>;
+    fn get(&self, id: BlobId) -> impl Future<Output = Result<Vec<u8>, Error>>;
+    /// Ends this account's own custody of blobs it put that a program holds by now.
+    fn taken(&self, blobs: Vec<BlobId>) -> impl Future<Output = Result<(), Error>>;
 }
 
 pub struct Node {
@@ -68,6 +71,14 @@ impl Node {
             )
         })?;
         Ok(chain.to_string())
+    }
+
+    /// The network's status, and the program that keeps its blobs.
+    async fn blobs(&self) -> Result<(Status, String), Error> {
+        let status = self.client.status().await.map_err(failed)?;
+        let keeps = status.roles.bound(role::BLOBS);
+        let keeps = keeps.map_err(program::kernel::error_from)?.to_owned();
+        Ok((status, keeps))
     }
 
     fn signed(&self, status: &Status, program: &str, op: Vec<u8>) -> Result<Frame, Error> {
@@ -133,12 +144,22 @@ impl Net for Node {
         let entry = blob::contract::Entry::of(&framed)
             .ok_or_else(|| Error::new("wrong_state", "a framed blob does not read back"))?;
         let id = entry.id;
-        let status = self.client.status().await.map_err(failed)?;
-        let holder = status.roles.bound(role::BLOBS);
-        let holder = holder.map_err(program::kernel::error_from)?;
+        let (status, keeps) = self.blobs().await?;
         let op = blob::contract::Op::Put { blobs: vec![entry] };
-        let frame = self.signed(&status, holder, abi::encode(&op))?;
+        let frame = self.signed(&status, &keeps, abi::encode(&op))?;
         let landed = self.client.land_framed(&frame, vec![framed]).await;
         ended(landed).applied().map(|_| id)
+    }
+
+    async fn get(&self, id: BlobId) -> Result<Vec<u8>, Error> {
+        let framed = self.client.blob(id).await.map_err(failed)?;
+        let body = framed.and_then(|framed| Some(blob::parse(&framed)?.1.to_vec()));
+        body.ok_or_else(|| Error::new("not_found", "the network holds these bytes no more"))
+    }
+
+    async fn taken(&self, blobs: Vec<BlobId>) -> Result<(), Error> {
+        let (_, keeps) = self.blobs().await?;
+        let op = abi::encode(&blob::contract::Op::Taken { blobs });
+        self.send(&keeps, op).await.applied().map(drop)
     }
 }

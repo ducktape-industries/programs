@@ -153,6 +153,8 @@ pub struct Conversation {
     pub(crate) intro: Option<String>,
     #[serde(skip)]
     pub(crate) posts: bool,
+    #[serde(skip)]
+    pub(crate) files_here: conversations_contract::frame::FilesHere,
     #[serde(default)]
     pub(crate) opens_latest: bool,
     #[serde(default)]
@@ -214,6 +216,9 @@ pub struct Conversation {
     pub(crate) menu_at_pointer: bool,
     #[serde(skip)]
     pub(crate) host_copies_pictures: bool,
+    /// Whether this app sends a file sealed and opens one, once it said so.
+    #[serde(skip)]
+    pub(crate) host_seals_files: Option<bool>,
     #[serde(skip)]
     pub(crate) host_reads_links: bool,
     #[serde(skip)]

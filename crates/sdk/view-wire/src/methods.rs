@@ -1210,6 +1210,14 @@ pub enum BlobBody {
         blob: String,
         len: u64,
     },
+    /// segment `index` of a picked file, sealed on the device under `key` as the library `seal`
+    /// seals a file's bytes (`seal::segments`), a key a file. A host that answers `blob.unseal`
+    /// puts one ([`Hosted::seals_files`]).
+    Sealed {
+        file: u64,
+        index: u64,
+        key: [u8; 32],
+    },
 }
 
 /// What a host that puts a [`BlobBody::Offered`] lists in `host.methods`.
@@ -1225,6 +1233,14 @@ pub enum Putting {
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct SaveFile {
     pub name: String,
+    pub blobs: Vec<[u8; 32]>,
+}
+/// The request of `blob.unseal`: the blobs one file's segments were put as ([`BlobBody::Sealed`]), in
+/// order, and the key that sealed them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Unseal {
+    pub key: [u8; 32],
     pub blobs: Vec<[u8; 32]>,
 }
 /// The request of `file.save_bytes`: `bytes` the view holds itself, such as a sealed file it opened, saved on the device as `name`. Answered as `file.save` is, and nothing of it leaves the device.
@@ -2080,6 +2096,11 @@ impl Hosted {
         self.has(PUTS_OFFERED)
     }
 
+    /// Whether a file goes up sealed here ([`BlobBody::Sealed`]) and is opened again ([`BlobUnseal`]).
+    pub fn seals_files(&self) -> bool {
+        self.has(BlobUnseal::KIND)
+    }
+
     /// Whether a link opens beside the view here ([`LinkPlace::Beside`]).
     pub fn opens_beside(&self) -> bool {
         self.has(LinkVisit::KIND) || self.has(former::LinkPane::KIND)
@@ -2472,6 +2493,11 @@ methods! {
     /// `blob.section`: one custom section of a blob, read on the host as `blob.manifest` reads
     /// the blob, so the rest of its bytes never reach the view.
     BlobSection, "blob.section", 51, SectionAsk, Option<Sectioned> => Option::is_some;
+    /// `blob.unseal`: from its answer on, and as long as this view runs, the host opens the blobs it
+    /// names wherever a view of its program names one: `blob.get`, a picture, a video, a sound,
+    /// `file.save`, `file.preview`, `file.shrink`, `clipboard.image`. A length the view names there is of
+    /// the opened bytes. They stay sealed on the device's disk and to every other program's views.
+    BlobUnseal, "blob.unseal", 124, Unseal, ();
     /// `link.read`: what a `duck://` link names, read off chain from the node that serves it
     /// (an egress link: a shared service's `GET`); refused for a link nothing serves so. A web
     /// address is no such link: `link` never fetches one, so what a view read cannot leave by it.

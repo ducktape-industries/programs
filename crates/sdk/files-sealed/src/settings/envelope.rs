@@ -11,7 +11,7 @@ use rand_core::CryptoRng;
 
 use super::{Batch, Entry, Value};
 use crate::crypt::{self, Folder, Secret};
-use crate::{NAME, fault};
+use crate::{NAME, fault, segments};
 
 const PREFIX: &str = "\0settings/";
 
@@ -90,17 +90,17 @@ impl Keys {
             ]);
             let plain = borsh::to_vec(value).map_err(fault)?;
             let first = chunks.len();
-            let parts = plain.chunks(crypt::SEGMENT as usize);
+            let parts = plain.chunks(segments::SEGMENT as usize);
             let count = parts.len();
             for (index, part) in parts.enumerate() {
                 let last = index + 1 == count;
-                let segment = crypt::seal_segment(&dek, index as u64, last, part);
-                chunks.push(segment.ok_or_else(corrupt)?);
+                let segment = segments::seal(&dek, index as u64, last, part);
+                chunks.push(segment.map_err(|_| corrupt())?);
             }
             puts.push(Put {
                 path: format!("{}/{id}", folder.path),
                 meta,
-                size: crypt::sealed_size(plain.len() as u64),
+                size: segments::sealed_size(plain.len() as u64),
                 chunks: first..chunks.len(),
             });
         }
@@ -174,10 +174,10 @@ impl Download {
         let mut plain = Vec::new();
         for (index, chunk) in chunks.iter().enumerate() {
             let last = index + 1 == chunks.len();
-            let segment = crypt::open_segment(&self.dek, index as u64, last, chunk);
-            plain.extend(segment.ok_or_else(corrupt)?);
+            let segment = segments::open(&self.dek, index as u64, last, chunk);
+            plain.extend(segment.map_err(|_| corrupt())?);
         }
-        if crypt::sealed_size(plain.len() as u64) != self.size {
+        if segments::sealed_size(plain.len() as u64) != self.size {
             return Err(corrupt());
         }
         borsh::from_slice(&plain).map_err(|_| corrupt())

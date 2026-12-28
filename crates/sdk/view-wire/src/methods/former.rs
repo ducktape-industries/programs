@@ -241,7 +241,7 @@ fn held(answer: Putting) -> Option<()> {
 fn named(put: PutBlobs) -> Result<Putting, String> {
     let digest = |blob: NewBlob| match blob.body {
         BlobBody::Offered { blob, .. } => digest(&blob),
-        BlobBody::Bytes(_) | BlobBody::Picked { .. } => {
+        BlobBody::Bytes(_) | BlobBody::Picked { .. } | BlobBody::Sealed { .. } => {
             Err("a former put names what a node offers".into())
         }
     };

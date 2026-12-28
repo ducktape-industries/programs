@@ -832,7 +832,7 @@ fn a_files_name_opens_it_beside_the_room_and_download_answers_on_its_own_button(
     cx.simulate_click(&format!("{CARD}/named"));
     cx.run_until_parked();
     let chain = view.read(|chat| chat.session.chain_id.clone());
-    let link = crate::links::file_link(&chain, &notes().path).expect("a link");
+    let link = crate::links::file_link(&chain, &notes()).expect("a link");
     assert_eq!(cx.host().visited(LinkPlace::Beside), [link]);
 
     let save = format!("{CARD}/save");

@@ -85,7 +85,7 @@ pub use reports::{ReportRow, Settled};
 pub use reread::{RowHeld, RowNow, Rows};
 pub use restarts::Restart;
 pub use saved::SavedMessage;
-pub use sealed_post::SealedPost;
+pub use sealed_post::{KeptFile, PostedFile, SealedFile, SealedPost, Unsealed};
 use serde::{Deserialize, Serialize};
 pub use speakers::{Speaker, Speakers};
 pub use state::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
@@ -375,6 +375,25 @@ pub enum Op {
         address: String,
         page: Option<Open<WebPage>>,
     } = 74,
+    #[tool_op(ends = at_once, description = "Post an MLS application message that attaches files at an address of a sealed conversation: PostMls with generation_id null, and with the generation id openmls gave it PostAccountMls. files names each file by the chunk blobs it stands in, put first, each locked under a key only the message holds; the message keeps them until it is deleted. kept_as is the name KeepFile kept that file under for you, let go of by this post, or null where it was not kept. How many files there are and how large each is stands open here, nothing else of them. A file past files' FileLimit is refused, and so is any in a conversation with someone of another network.", example = examples::post_mls_files)]
+    PostMlsFiles {
+        at: Address,
+        message_id: String,
+        message: Vec<u8>,
+        in_timeline: bool,
+        generation_id: Option<Vec<u8>>,
+        files: Vec<PostedFile>,
+    } = 75,
+    #[tool_op(ends = at_once, description = "For your own account: keep a locked file you have put for a sealed post you have not sent yet, under a name you choose, such as the id that message will have, and by the chunk blobs the file stands in, so it stays until then on whichever device you send from. Say the name again where the file goes: PostMlsFiles with it as the file's kept_as takes the file over, and DropFile with it lets go. Nothing else ends it. A post sent as soon as its files are put needs none of this. A file past files' FileLimit is refused.", example = examples::keep_file)]
+    KeepFile {
+        kept_as: String,
+        chunks: Vec<[u8; 32]>,
+    } = 76,
+    #[tool_op(ends = at_once, description = "For your own account: let go of a file KeepFile kept, by the name and the chunks it was kept by, where no message goes with it. Nothing changes where none is kept so.", example = examples::drop_file)]
+    DropFile {
+        kept_as: String,
+        chunks: Vec<[u8; 32]>,
+    } = 77,
 }
 
 #[derive(
@@ -952,6 +971,9 @@ pub enum Query {
     #[ask(Reply::LinksFound(::store::found::Found))]
     #[tool_query(description = "The messages that text finds, for whoever looks for something without saying which program keeps it: each one the reader reads that holds every word of it, newest first, as its link, its words from the first one found on, and where it was said and by whom. A page may hold fewer than its limit, or none, and still have next.", example = examples::links_found)]
     LinksFound(::store::found::LinksFound) = 116,
+    #[ask(Reply::SealedOnly(bool))]
+    #[tool_query(description = "Whether a resource's conversation takes sealed posts alone, as its program says, before its first group starts too: a client then sends nothing there in the clear, neither words nor a file.", example = examples::sealed_only)]
+    SealedOnly { resource: Resource } = 117,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1056,6 +1078,7 @@ pub enum Reply {
     WebPages(Vec<Open<LinkedPage>>) = 95,
     Following(PageResponse<Resource>) = 96,
     LinksFound(::store::found::Found) = 97,
+    SealedOnly(bool) = 98,
 }
 
 #[derive(
@@ -1532,6 +1555,9 @@ fn op_variants_only_append() {
             "AnswerAsks",
             "DropWatches",
             "ShowWebPage",
+            "PostMlsFiles",
+            "KeepFile",
+            "DropFile",
         ]
     );
 }

@@ -513,7 +513,7 @@ fn a_voice_whose_upload_broke_goes_again_from_what_was_recorded() {
 }
 
 #[test]
-fn no_microphone_stands_where_the_app_keeps_no_take_or_the_place_is_sealed() {
+fn no_microphone_stands_where_the_app_keeps_no_take_or_a_sealed_place_sends_no_file() {
     for touch in [false, true] {
         let earlier = |cx: &mut TestAppContext| {
             cx.host().handle::<HostMethods>(|()| {
@@ -538,7 +538,7 @@ fn no_microphone_stands_where_the_app_keeps_no_take_or_the_place_is_sealed() {
     }
 }
 
-fn labelled(node: &Node, offers: &dyn Fn(Option<&str>) -> bool) -> bool {
+pub(super) fn labelled(node: &Node, offers: &dyn Fn(Option<&str>) -> bool) -> bool {
     let own = node
         .interactivity()
         .and_then(|own| own.aria.label.as_deref());

@@ -24,6 +24,11 @@ pub enum Stop {
     EncryptedAlready(String),
     NotAllPeople(String),
     NothingToSay,
+    NoFilesAcross,
+    NoFile {
+        message: u64,
+        file: u64,
+    },
     WordsOpenNothing,
     Waits(Awaits),
     Unsent(Unsent),
@@ -102,6 +107,14 @@ impl fmt::Display for Stop {
                  seated in it, while everyone seated is a person"
             ),
             Stop::NothingToSay => f.write_str("there is nothing to send"),
+            Stop::NoFilesAcross => f.write_str(
+                "nothing was sent: a file does not go to a person of another network yet; send the \
+                 words alone",
+            ),
+            Stop::NoFile { message, file } => write!(
+                f,
+                "message {message} brings no file {file} that opens on this computer"
+            ),
             Stop::WordsOpenNothing => f.write_str(
                 "those words open nothing here: they are not this account's recovery words, or no \
                  device of yours sealed anything to them",
@@ -200,7 +213,6 @@ fn waits(awaits: &Awaits, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 fn unsaid(unsent: &Unsent, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     f.write_str("nothing was sent: ")?;
     match unsent {
-        Unsent::TakesNoFiles => f.write_str("an encrypted conversation takes no files"),
         Unsent::LinkClosed { network } => write!(f, "the link to {network} is closed"),
         Unsent::KeysRefused { network, why } => write!(f, "{network} gave no key: {why}"),
         Unsent::StillPending => {

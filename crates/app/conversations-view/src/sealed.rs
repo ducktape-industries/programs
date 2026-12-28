@@ -3,8 +3,11 @@
 //! sends the place's posts (`frame::POST`): a sealed place's, or one `Given::posts` names.
 use std::collections::{BTreeMap, BTreeSet};
 
+use abi::open::Later;
 use conversations_contract::frame::{POST, PostAsk, Posted, SEALED_OPEN, SealedOpen, SealedOpened};
-use conversations_contract::{Block, MsgRow, Op, Principal, Resource, Restart};
+use conversations_contract::{
+    Block, KeptFile, MsgRow, Op, Principal, Resource, Restart, SealedFile, Unsealed,
+};
 use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
@@ -13,10 +16,12 @@ use crate::words;
 use crate::{Conversation, Folded, Pane};
 use view::stamped::Stamped;
 
-/// Each place's sealed rows as its embedder answered them, and `given`, the embedder's `Given::seal`.
+/// Each place's sealed rows as its embedder answered them, what opens the files they attach by its
+/// [`SealedFile::id`], and `given`, the embedder's `Given::seal`.
 #[derive(Default)]
 pub(crate) struct Opened {
     places: BTreeMap<String, Answers>,
+    files: BTreeMap<[u8; 32], SealedFile>,
     pub(crate) given: u64,
 }
 
@@ -48,13 +53,24 @@ impl Opened {
         Some(answer.as_ref())
     }
 
-    pub(crate) fn hold(&mut self, place: &str, seq: u64, blocks: Vec<Block>) {
+    pub(crate) fn hold(&mut self, place: &str, seq: u64, said: Unsealed) {
+        self.takes_files(said.files);
         let answers = self.places.entry(place.to_owned()).or_default();
-        answers.rows.insert(seq, Some(blocks));
+        answers.rows.insert(seq, Some(said.blocks));
+    }
+
+    fn takes_files(&mut self, files: Vec<SealedFile>) {
+        self.files
+            .extend(files.into_iter().map(|file| (file.id(), file)));
+    }
+
+    pub(crate) fn file(&self, id: &[u8; 32]) -> Option<&SealedFile> {
+        self.files.get(id)
     }
 
     pub(crate) fn forget(&mut self) {
         self.places.clear();
+        self.files.clear();
     }
 }
 
@@ -101,7 +117,7 @@ async fn restarts(host: Host, resource: Resource) -> Result<Vec<u64>, Error> {
     }
 }
 
-pub(crate) async fn post_by_embedder(host: &Host, op: Op) -> Sent {
+pub(crate) async fn post_by_embedder(host: &Host, op: Op, files: Vec<KeptFile>) -> Sent {
     let Op::Post {
         at,
         message_id,
@@ -116,6 +132,7 @@ pub(crate) async fn post_by_embedder(host: &Host, op: Op) -> Sent {
         message_id,
         blocks,
         in_timeline,
+        files: Later(files),
     };
     let asking = FrameAsking {
         kind: POST.to_owned(),
@@ -164,6 +181,14 @@ impl Conversation {
 
     pub(crate) fn posts_by_embedder(&self, place: &str) -> bool {
         self.posts || self.sealed(place)
+    }
+
+    /// What a row says: a sealed one its words once they are opened, and none before.
+    pub(crate) fn blocks_of<'a>(&'a self, row: &'a MsgRow) -> &'a Vec<Block> {
+        let opened = row
+            .is_sealed()
+            .then(|| self.opened.answer(&self.room_id(), row.seq));
+        opened.flatten().flatten().unwrap_or(&row.blocks)
     }
 
     pub(crate) fn opened_row(&self, row: &MsgRow) -> MsgRow {
@@ -281,7 +306,10 @@ impl Conversation {
                 .and_then(|body| conversations_contract::frame::decode::<SealedOpened>(&body));
             let mut rows: BTreeMap<u64, Option<Vec<Block>>> =
                 seqs.iter().map(|seq| (*seq, None)).collect();
-            rows.extend(opened.into_iter().flat_map(|opened| opened.rows));
+            if let Some(opened) = opened {
+                rows.extend(opened.rows);
+                chat.opened.takes_files(opened.files.0);
+            }
             chat.sealed_opened(&place, rows, cx)
         })
         .detach();

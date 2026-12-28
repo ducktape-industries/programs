@@ -2,8 +2,8 @@
 //! them: what an agent edits rather than build one from the schema.
 use crate::message::Status;
 use crate::{
-    Address, Block, DraftWrite, Hooks, Mark, Notice, Notices, Op, PageRequest, Part, Principal,
-    Query, Resource, Span, Tags,
+    Address, Block, DraftWrite, Hooks, Mark, Notice, Notices, Op, PageRequest, Part, PostedFile,
+    Principal, Query, Resource, Span, Tags,
 };
 
 fn folder() -> Resource {
@@ -283,6 +283,34 @@ pub(crate) fn post_mls() -> Op {
         message_id: "sealed-1".into(),
         message: vec![0; 160],
         in_timeline: false,
+    }
+}
+
+pub(crate) fn post_mls_files() -> Op {
+    Op::PostMlsFiles {
+        at: Address::of(sealed_room()),
+        message_id: "sealed-2".into(),
+        message: vec![0; 260],
+        in_timeline: false,
+        generation_id: None,
+        files: vec![PostedFile {
+            chunks: vec![[0; 32]],
+            kept_as: Some("sealed-2".into()),
+        }],
+    }
+}
+
+pub(crate) fn keep_file() -> Op {
+    Op::KeepFile {
+        kept_as: "sealed-2".into(),
+        chunks: vec![[0; 32]],
+    }
+}
+
+pub(crate) fn drop_file() -> Op {
+    Op::DropFile {
+        kept_as: "sealed-2".into(),
+        chunks: vec![[0; 32]],
     }
 }
 
@@ -989,6 +1017,12 @@ pub(crate) fn as_reader() -> Query {
     Query::As {
         reader: Principal::Account(21),
         query: abi::encode(&asked),
+    }
+}
+
+pub(crate) fn sealed_only() -> Query {
+    Query::SealedOnly {
+        resource: sealed_room(),
     }
 }
 

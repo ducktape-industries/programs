@@ -31,14 +31,17 @@ use mls_view::mls_keys::{self, KeptAt, Keys, Names};
 use mls_view::{Device, Group, Program};
 
 use crypt::Folder;
-pub use crypt::{NONCE, SEGMENT, Secret};
+pub use crypt::{NONCE, Secret};
 #[cfg(feature = "view")]
 pub use in_view::{Source, keep_sealed, kept_sealed};
 #[cfg(feature = "personal")]
 pub use protection::{Below, Personal, Protection, Reader, Ready, Stands, Unwritten, up_to_date};
+pub use seal::segments::{self, SEGMENT};
 pub use writing::{
-    Plain, WriteHost, beside, close, commit, lost, next_free, seal, sealed_by, waiting,
+    Plain, WriteHost, beside, close, commit, lost, next_free, put_sealed, seal, sealed_by, waiting,
 };
+
+const _: () = assert!(segments::SEALED == files_contract::CHUNK_SIZE);
 
 pub const PAGE: u32 = 200;
 pub const NAME: &str = "sealed-name";
@@ -556,8 +559,8 @@ impl<H: FilesHost> Opened<'_, H> {
                 len: files_contract::CHUNK_SIZE,
             };
             let read = host.query(asked).await?;
-            let opened = crypt::open_segment(&dek, index, index + 1 == chunks, &read.bytes)
-                .ok_or_else(|| fault(format!("{} does not open at chunk {index}", named.name)))?;
+            let opened = segments::open(&dek, index, index + 1 == chunks, &read.bytes)
+                .map_err(|_| fault(format!("{} does not open at chunk {index}", named.name)))?;
             plain.extend(opened);
         }
         let whole = wanted == chunks && plain.len() as u64 <= limit;

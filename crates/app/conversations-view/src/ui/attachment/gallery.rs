@@ -697,10 +697,10 @@ fn foot(
                 .enabled(gallery.zoomed()),
             )
     });
-    let is_in_files = !is_on_its_way(file);
+    let is_in_files = !is_on_its_way(file) && file.sealed().is_none();
     let open = (gallery.files.len() == 1 && is_in_files).then(|| {
-        let path = file.path.clone();
-        let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_in_files(&path, cx));
+        let file = file.clone();
+        let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_in_files(&file, cx));
         super::button(
             "chat-picture/open",
             words::OPEN_IN_FILES,

@@ -473,7 +473,7 @@ pub(crate) fn press_not_to_send(why: &str) -> String {
 }
 
 pub(crate) const NEVER_SEALED: Words = crate::sentences::this_is_agent_and_conversation;
-pub(crate) const SEALED_NO_FILES: Words = crate::sentences::files_cant_be_sent_in;
+pub(crate) const NO_FILES_ACROSS: Words = crate::sentences::files_cant_go_to_another_network;
 pub(crate) const SEALING: Words = crate::sentences::sealing;
 pub(crate) const SEAL_CHANNEL: Words = crate::sentences::seal_this_channel;
 pub(crate) const SEAL_CHANNEL_CAPTION: Words = crate::sentences::from_then_on_only_members;

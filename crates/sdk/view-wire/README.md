@@ -78,6 +78,7 @@ the app, and it reads only what the node would tell anyone at that node.
 | `blob.get` | A blob the node holds, by its id. |
 | `blob.manifest` | What the view in a code blob declares, without fetching the code. |
 | `blob.section` | One custom section of a blob, without fetching the rest. |
+| `blob.unseal` | The blobs of a sealed file opened for this view's program, wherever a view of it names one of them. |
 | `lane.call` | One request to a node on a lane of the view's own program. |
 | `lane.follow` | What a node goes on saying on such a lane, or on one another program's view shares. |
 | `live.publish` | A track in a live room of the view's program, up while the subscription stands. |
@@ -105,7 +106,7 @@ first.
 |---|---|
 | `op.submit` | One op, signed by the person. |
 | `op.bulk` | Several ops kept all or none, confirmed at once. |
-| `op.put` | Blobs put on the network: bytes the view has, a file the person picked, or one the node offers. |
+| `op.put` | Blobs put on the network: bytes the view has, a file the person picked, as it is or sealed, or one the node offers. |
 | `op.allow` | The person's one yes to this view's ops on a role's program while it is open. |
 | `op.held` | What was sent and has no outcome yet. |
 | `op.out` | Whether an op this view asked is on its way, or the person is still being asked. |
@@ -375,9 +376,23 @@ the view's own: one that sets a picture on a ground of its colours asks for one 
 or more of them, one way or the other, than the picture has pixels.
 
 At wire level 114 `file.save_bytes` saves what the view holds itself, a file name and its bytes, for a
-file no blob of the network holds in the clear: one that came sealed and was opened on this device.
+file no blob of the network holds in the clear and the view opened in its own memory.
 It needs a user press or key, its answer is `file.save`'s, and it asks nothing of the node. A host
 before level 114 answers `unknown_request`.
+
+At wire level 124 a file goes up sealed and is drawn, played and saved as any other, with none of its
+bytes passing through the view. `op.put` takes a `BlobBody::Sealed`: a segment of a picked file by its
+index, which the app seals under the key the view names (`crates/lib/seal`, `segments`) before it
+leaves the device. `blob.unseal` names that key and the file's blobs in order: from its answer on, and
+while the view runs, the app opens each of them wherever a view of that program on that network names one,
+for a picture, a video, a sound, `blob.get`, `file.save`, `file.preview`, `file.shrink` and
+`clipboard.image`, and a length the view names there (`VideoFile::lengths`) is of the opened bytes. The
+key is the view's to draw (`host.random`), a new one for each file, and to keep: the app holds it in
+memory for that program's views alone, and its disk keeps the blobs sealed. A blob may be named with
+several keys, and opens under whichever of them seals it; one that opens under none reads as one that
+cannot be read, and is tried again once another key is named. An app answers both or neither
+(`Hosted::seals_files`), so ask before sealing: one before level 124 refuses an `op.put` that holds such a
+body whole.
 
 ### The device
 

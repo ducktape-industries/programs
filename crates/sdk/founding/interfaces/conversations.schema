@@ -3385,6 +3385,21 @@
               74,
               "ShowWebPage",
               "Op__ShowWebPage"
+            ],
+            [
+              75,
+              "PostMlsFiles",
+              "Op__PostMlsFiles"
+            ],
+            [
+              76,
+              "KeepFile",
+              "Op__KeepFile"
+            ],
+            [
+              77,
+              "DropFile",
+              "Op__DropFile"
             ]
           ]
         }
@@ -3641,6 +3656,25 @@
       }
     ],
     [
+      "Op__DropFile",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kept_as",
+                "String"
+              ],
+              [
+                "chunks",
+                "Vec<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__DropWatches",
       {
         "struct": {
@@ -3734,6 +3768,25 @@
               [
                 "drafts",
                 "Vec<DraftWrite>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__KeepFile",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kept_as",
+                "String"
+              ],
+              [
+                "chunks",
+                "Vec<[u8; 32]>"
               ]
             ]
           }
@@ -3915,6 +3968,41 @@
               [
                 "in_timeline",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PostMlsFiles",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "message",
+                "Vec<u8>"
+              ],
+              [
+                "in_timeline",
+                "bool"
+              ],
+              [
+                "generation_id",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "files",
+                "Vec<PostedFile>"
               ]
             ]
           }
@@ -6330,6 +6418,25 @@
       }
     ],
     [
+      "PostedFile",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "chunks",
+                "Vec<[u8; 32]>"
+              ],
+              [
+                "kept_as",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Posting",
       {
         "enum": {
@@ -7075,6 +7182,11 @@
               116,
               "LinksFound",
               "Query__LinksFound"
+            ],
+            [
+              117,
+              "SealedOnly",
+              "Query__SealedOnly"
             ]
           ]
         }
@@ -8758,6 +8870,21 @@
       }
     ],
     [
+      "Query__SealedOnly",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Sealing",
       {
         "struct": {
@@ -9787,6 +9914,11 @@
               97,
               "LinksFound",
               "Reply__LinksFound"
+            ],
+            [
+              98,
+              "SealedOnly",
+              "Reply__SealedOnly"
             ]
           ]
         }
@@ -10624,6 +10756,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<SealedRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SealedOnly",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
             ]
           }
         }
@@ -12840,6 +12984,19 @@
       {
         "sequence": {
           "elements": "PartHead",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PostedFile>",
+      {
+        "sequence": {
+          "elements": "PostedFile",
           "length_range": {
             "end": 4294967295,
             "start": 0

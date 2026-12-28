@@ -256,6 +256,19 @@ pub fn describe(op: &Op) -> Description {
             vec![field("program", Value::text(program))],
         ),
         Op::PostMls { at, .. } | Op::PostAccountMls { at, .. } => ("Sealed post", at_fields(at)),
+        Op::PostMlsFiles { at, files, .. } => {
+            let mut fields = at_fields(at);
+            fields.push(field("files", Value::text(files.len().to_string())));
+            ("Sealed post with files", fields)
+        }
+        Op::KeepFile { kept_as, .. } => (
+            "Keep a file for a sealed post",
+            vec![field("name", Value::text(kept_as))],
+        ),
+        Op::DropFile { kept_as, .. } => (
+            "Let go of a file kept for a sealed post",
+            vec![field("name", Value::text(kept_as))],
+        ),
         Op::Rejoin { resource } => ("Rejoin a sealed group", vec![resource_field(resource)]),
         Op::PrepareLive { resource } => ("Open typing", vec![resource_field(resource)]),
         Op::Register { .. } => ("Make resources discussable", vec![]),

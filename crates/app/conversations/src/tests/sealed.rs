@@ -11,6 +11,8 @@ use mls_groups::testing::{
 use super::*;
 use crate::Block;
 
+mod files;
+
 const ROOM: &str = "dm-1-2";
 const TEAM: &str = "team";
 

@@ -23,6 +23,8 @@ pub struct Hand<N> {
     pub net: N,
     pub shelf: Shelf,
     pub key: Vec<u8>,
+    /// The blobs put since an op that names them landed.
+    pub put: RefCell<Vec<BlobId>>,
 }
 
 pub async fn asked<A: Ask>(net: &impl Net, ask: A) -> Result<A::Reply, Error> {
@@ -61,6 +63,21 @@ impl<N: Net> Hand<N> {
         let sent = self.net.send(program, op);
         let shown = async || Ok(files_sealed::state(self, folder).await?.filter(&done));
         seen(sent.await, shown).await
+    }
+
+    /// Leaves what was put to the program whose op, now landed, names it: that program alone keeps it
+    /// from here on, so it goes from the network with the message or the file it is of.
+    pub async fn leaves_what_it_put(&self) {
+        let put = self.put.take();
+        if put.is_empty() {
+            return;
+        }
+        if let Err(error) = self.net.taken(put).await {
+            self.log(&format!(
+                "it is on the network, and its bytes stay there even once it is deleted: {}",
+                error.message
+            ));
+        }
     }
 
     pub fn keep_recovered(&self, opened: &[Opened]) -> Result<(), Error> {
@@ -181,7 +198,9 @@ async fn seen<T>(
 
 impl<N: Net> WriteHost for Hand<N> {
     async fn chunk(&self, bytes: Vec<u8>) -> Result<BlobId, Error> {
-        self.net.put(files_contract::CHUNK, bytes).await
+        let id = self.net.put(files_contract::CHUNK, bytes).await?;
+        self.put.borrow_mut().push(id);
+        Ok(id)
     }
 
     async fn landed(

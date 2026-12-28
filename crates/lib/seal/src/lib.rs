@@ -4,6 +4,7 @@
 mod hpke;
 pub mod hybrid;
 pub mod recovery;
+pub mod segments;
 #[cfg(test)]
 mod tests;
 

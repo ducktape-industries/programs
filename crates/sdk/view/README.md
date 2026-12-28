@@ -2593,7 +2593,7 @@ read the request and could not act on it (`file.shrink` of blobs that hold no
 picture), and a newer app could not either: no line. A variant appended to a
 request since is refused the same way by a host that does not know it, so a view
 sends one only where `Hosted` says the host takes it (`Hosted::takes_in`,
-`Hosted::puts_offered`).
+`Hosted::puts_offered`, `Hosted::seals_files`).
 A view no host refused asks nothing more.
 
 What still needs a new app: a new ability of the host's own (a method it

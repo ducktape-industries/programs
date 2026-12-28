@@ -831,6 +831,26 @@ fn every_method() -> Vec<Sampled> {
         exchange::<OpPut>(
             PutBlobs {
                 blobs: vec![NewBlob {
+                    kind: "chunk".into(),
+                    body: BlobBody::Sealed {
+                        file: 1,
+                        index: 0,
+                        key: [0x33; 32],
+                    },
+                }],
+            },
+            Putting::Held(vec![[0x44; 32]]),
+        ),
+        exchange::<methods::BlobUnseal>(
+            methods::Unseal {
+                key: [0x33; 32],
+                blobs: vec![[0x44; 32]],
+            },
+            (),
+        ),
+        exchange::<OpPut>(
+            PutBlobs {
+                blobs: vec![NewBlob {
                     kind: "program".into(),
                     body: BlobBody::Offered {
                         blob: format!("sha256:{}", "07".repeat(32)),

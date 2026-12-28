@@ -3,13 +3,14 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
-use chat_sealed::Awaits;
+use abi::open::Later;
+use chat_sealed::{Awaits, Shown};
 use conversations_contract::Address;
 use conversations_contract::frame::{
-    self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct, Given,
-    LANDED, Landed, NamedRoom, NamedRooms, POST, Piece, PostAsk, Posted, ROOMS, ROOMS_OFFERED,
-    RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, Slot, THREAD_FOLLOWED, THREAD_OPEN,
-    ThreadFollowed, ThreadOpen, ThreadOpened,
+    self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct,
+    FilesHere, Given, LANDED, Landed, NamedRoom, NamedRooms, POST, Piece, PostAsk, Posted, ROOMS,
+    ROOMS_OFFERED, RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, Slot, THREAD_FOLLOWED,
+    THREAD_OPEN, ThreadFollowed, ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
@@ -81,6 +82,13 @@ pub(crate) fn answer(host: Host, ask: u64, body: Vec<u8>, cx: &mut Context<Chat>
     .detach();
 }
 
+fn files_here(channel: &str) -> FilesHere {
+    match chat_contract::foreign_dm_peers(channel) {
+        Some(_) => FilesHere::Refused(words::NO_FILES_ACROSS.to_owned()),
+        None => FilesHere::Sent,
+    }
+}
+
 pub(crate) fn place_of(at: &Address) -> String {
     let mut place = at.clone();
     if at.thread().is_some() {
@@ -89,10 +97,23 @@ pub(crate) fn place_of(at: &Address) -> String {
     chat_contract::place(&place)
 }
 
-fn unopened(seqs: &[u64]) -> SealedOpened {
+fn opened(shown: Vec<Shown>) -> SealedOpened {
+    let mut files = Vec::new();
+    let rows = shown.into_iter().map(|(seq, said)| {
+        let blocks = said.map(|said| {
+            files.extend(said.files);
+            said.blocks
+        });
+        (seq, blocks)
+    });
     SealedOpened {
-        rows: seqs.iter().map(|seq| (*seq, None)).collect(),
+        rows: rows.collect(),
+        files: Later(files),
     }
+}
+
+fn unopened(seqs: &[u64]) -> SealedOpened {
+    opened(seqs.iter().map(|seq| (*seq, None)).collect())
 }
 
 impl Chat {
@@ -183,6 +204,7 @@ impl Chat {
                 .map_or_else(Vec::new, |room| room.thread_root.clone()),
             in_a_card: self.inline,
             writes_to: None,
+            files: files_here(id),
             followed_beside: (room.filter(|room| root.is_none() && room.thread_followed))
                 .and_then(|_| self.thread_beside(cx)),
             topics: (root.is_none()).then(|| self.topics(cx)).flatten(),
@@ -511,7 +533,7 @@ impl Chat {
                     if behind {
                         chat.read_seal(id, cx);
                     }
-                    answer(cx.host(), ask, frame::encode(&SealedOpened { rows }), cx);
+                    answer(cx.host(), ask, frame::encode(&opened(rows)), cx);
                 }
                 Err(refusal) => {
                     cx.log_refused("sealed messages", &refusal);
@@ -542,10 +564,8 @@ impl Chat {
             if !holds_all {
                 return chat.open_once_sealed(ask, id, seqs, cx);
             }
-            let rows = kept.into_iter().map(|(seq, blocks)| (seq, Some(blocks)));
-            let opened = SealedOpened {
-                rows: rows.collect(),
-            };
+            let shown = kept.into_iter().map(|(seq, said)| (seq, Some(said)));
+            let opened = opened(shown.collect());
             answer(cx.host(), ask, frame::encode(&opened), cx);
         })
         .detach();
@@ -634,6 +654,7 @@ impl Chat {
             message_id: post.message_id.clone(),
             blocks: post.blocks.clone(),
             in_timeline: post.in_timeline,
+            files: post.files.0.clone(),
         };
         let host = cx.host();
         let whose = self.whose.clone();

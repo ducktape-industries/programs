@@ -500,7 +500,11 @@ fn a_sealed_row_its_embedder_could_not_open_is_asked_again_once_the_seal_moves()
             let open: SealedOpen = borsh::from_slice(&asking.body).expect("an open decodes");
             heard.borrow_mut().push(open.seqs.clone());
             let rows = open.seqs.iter().map(|seq| (*seq, None)).collect();
-            Ok(borsh::to_vec(&SealedOpened { rows }).expect("rows encode"))
+            let opened = SealedOpened {
+                rows,
+                files: Default::default(),
+            };
+            Ok(borsh::to_vec(&opened).expect("rows encode"))
         });
     });
     let given = |seal| {

@@ -25,7 +25,7 @@ fn two() -> Two {
 fn post(ada: &mut Member, message_id: &str, blocks: Vec<Block>) -> Sealed {
     let said = SealedPost {
         message_id: message_id.into(),
-        blocks,
+        said: blocks.into(),
     };
     let plain = borsh::to_vec(&said).unwrap();
     Sealed {

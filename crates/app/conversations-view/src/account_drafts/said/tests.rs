@@ -1,10 +1,12 @@
 //! Words of two devices that wrote apart, joined: what either wrote is still there, what either took
 //! away stays away, and a message only one of them still names is not gone on with.
 use conversations_contract::message::Attachment;
+use conversations_contract::{KeptFile, SealedFile};
 use view::wire::TextRange;
 
 use super::*;
 use crate::composer::Upload;
+use crate::composer::attachments::Sealing;
 
 fn words(text: &str) -> Words {
     Words {
@@ -43,6 +45,7 @@ fn file(name: &str) -> Attaching {
         stopped: None,
         photo: None,
         again: None,
+        sealing: Default::default(),
         voice: None,
     }
 }
@@ -136,4 +139,40 @@ fn two_writes_over_one_row_are_told_apart_by_their_words() {
     let after = other.goes_on("phone", words("b"));
     assert_eq!(after.writes_of("mac"), other.writes_of("mac"));
     assert!(one.writes_of("mac") > taken.writes_of("mac"));
+}
+
+#[test]
+fn a_file_sealed_on_one_device_can_be_opened_by_the_accounts_others() {
+    let sealed = SealedFile {
+        key: [7; 32],
+        chunks: vec![[1; 32], [2; 32]],
+        meta: Default::default(),
+    };
+    let mut words = pictured("", "m1", &["plan.png"]);
+    words.files[0].sealing = Sealing::Done(sealed.clone().into());
+    let told = serde_json::to_vec(&Said::default().goes_on("laptop", words)).unwrap();
+    let read: Said = serde_json::from_slice(&told).unwrap();
+    assert_eq!(read.words.files[0].sealed(), Some(&sealed));
+}
+
+#[test]
+fn files_two_devices_sealed_apart_go_on_under_the_names_they_are_kept_by() {
+    let sealed = |name: &str, message: &str| {
+        let mut words = pictured("", message, &[name]);
+        words.files[0].sealing = Sealing::Done(KeptFile {
+            file: SealedFile {
+                key: [7; 32],
+                chunks: vec![[1; 32]],
+                meta: Default::default(),
+            },
+            kept_as: Some(message.to_owned()),
+        });
+        words
+    };
+    let (account, here) = (sealed("map.png", "m1"), sealed("film.png", "m2"));
+    let one = Words::merged(&Words::default(), account, here);
+    assert_eq!(one.message_id, None);
+    let kept = one.files.iter().filter_map(Attaching::kept);
+    let names: Vec<_> = kept.map(|kept| kept.kept_as.as_deref()).collect();
+    assert_eq!(names, [Some("m1"), Some("m2")]);
 }

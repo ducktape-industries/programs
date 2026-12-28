@@ -1,6 +1,8 @@
 //! A draft's files as they go up (picked, pasted, dropped, or attached again with their bytes up
-//! already; put, then committed to files under the draft's message), and how a file a message carries
-//! is read: by the file object conversations holds for it, else by its path and snapshot.
+//! already; put, then committed to files under the draft's message, or in a sealed place put sealed and
+//! kept by conversations for it), and how a file a message carries is read: by the file object
+//! conversations holds for it, else by its path and snapshot, and a sealed message's by what the
+//! message says opens it, which the host does (`blob.unseal`).
 pub(crate) mod files;
 pub(crate) mod gallery;
 pub(crate) mod line;
@@ -11,17 +13,18 @@ use std::sync::Arc;
 
 pub(crate) use view::pictures::Picture;
 
-use conversations_contract::Block;
 use conversations_contract::message::Attachment;
+use conversations_contract::{Block, KeptFile, SealedFile};
 use file_reads::picked::only_names;
 use files_contract::{BlobId, Change, Content};
 use futures::StreamExt;
+use seal::segments;
 use view::file_preview::{Preview, Shows, drawn_format, of_type};
 use view::picture::picture_size;
 use view::pictures::blob_get_id;
 use view::prelude::*;
 
-use crate::composer::attachments::Kept;
+use crate::composer::attachments::{Kept, Sealing};
 use crate::composer::{Attaching, Target, Upload, attachments, editor_id};
 use crate::seals::Seal;
 use crate::voice::Voice;
@@ -34,8 +37,17 @@ pub(crate) struct Shown {
     pub(crate) site: bool,
     pub(crate) text: Option<String>,
     pub(crate) voice: Option<Voice>,
-    /// Its bytes are a sealed folder's, opened by a key only its own meta has.
-    pub(crate) sealed: bool,
+    pub(crate) locked: Locked,
+}
+
+/// Whether the network holds a file's bytes sealed, and whose the key to them is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) enum Locked {
+    #[default]
+    No,
+    /// A sealed folder's: only the file's own meta has the key.
+    ByItsFolder,
+    ByItsMessage(SealedFile),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,6 +91,13 @@ impl Incoming {
         }
     }
 
+    fn was_sealed(&self) -> Option<bool> {
+        match self {
+            Incoming::Held(..) => None,
+            Incoming::Kept(kept) => Some(kept.sealed.is_some()),
+        }
+    }
+
     fn picked(&self) -> Option<&Picked> {
         match self {
             Incoming::Held(picked, _) => Some(picked),
@@ -98,7 +117,14 @@ pub(crate) fn key_of(file: &Attachment) -> FileKey {
     (file.path.clone(), file.snapshot)
 }
 
-type Filing = (u64, String, String, Selected);
+type Filing = (u64, String, Standing);
+
+/// What a draft's file stands on once its chunks are up, until its message does.
+#[derive(Clone, Debug)]
+enum Standing {
+    Filed(String, Selected),
+    Kept(String, SealedFile),
+}
 
 /// What a commit puts at an attachment's path.
 #[derive(Clone, Debug)]
@@ -120,15 +146,23 @@ fn held(
             let Upload::Held(chunks) = &file.upload else {
                 return None;
             };
-            let chunks = chunks.iter().copied().map(BlobId::Sha256).collect();
-            let path = attachments::path(channel, message, &file.name);
-            let change = Selected {
-                meta: attachments::meta(channel, message, uploader, file),
-                size: file.size,
-                chunks,
+            let standing = match &mut file.sealing {
+                Sealing::Done(kept) => {
+                    let kept_as = kept.kept_as.get_or_insert_with(|| message.to_owned());
+                    Standing::Kept(kept_as.clone(), kept.file.clone())
+                }
+                Sealing::No | Sealing::UnderWay => {
+                    let path = attachments::path(channel, message, &file.name);
+                    let change = Selected {
+                        meta: attachments::meta(channel, message, uploader, file),
+                        size: file.size,
+                        chunks: chunks.iter().copied().map(BlobId::Sha256).collect(),
+                    };
+                    Standing::Filed(path, change)
+                }
             };
             file.upload = Upload::Committing;
-            Some((file.id, file.name.clone(), path, change))
+            Some((file.id, file.name.clone(), standing))
         })
         .collect()
 }
@@ -161,14 +195,14 @@ impl Tile {
     }
 }
 
-/// The object an attachment is kept as, and the blobs its bytes are in.
+/// The object an attachment is kept as in files, where it is, and the blobs its bytes are in.
 #[derive(Clone, Debug, PartialEq)]
 struct Located {
-    file: BlobId,
+    file: Option<BlobId>,
     size: u64,
     blobs: Vec<BlobId>,
     voice: Option<Voice>,
-    sealed: bool,
+    locked: Locked,
 }
 
 pub(crate) struct Opening {
@@ -397,12 +431,20 @@ impl Conversation {
         if !self.drafts.contains_key(&target.key()) {
             return release_incoming(&files, cx);
         }
-        match self.seal_wanted(target.channel(), cx) {
-            Seal::Unknown => return self.picked_before_the_seal(target, files),
-            Seal::Sealed => {
-                return self.refuse_files(target, &files, &words::SEALED_NO_FILES, cx);
-            }
-            Seal::Open => {}
+        let seal = self.seal_wanted(target.channel(), cx);
+        if seal == Seal::Unknown {
+            return self.picked_before_the_seal(target, files);
+        }
+        let is_sealed = seal == Seal::Sealed;
+        let sent_otherwise = files
+            .iter()
+            .any(|file| file.was_sealed() == Some(!is_sealed));
+        let refused = match sent_otherwise {
+            true => Some(words::SEAL_CHANGED.to_owned()),
+            false => self.no_files_sealed().filter(|_| is_sealed),
+        };
+        if let Some(why) = refused {
+            return self.refuse_files(target, &files, &why, cx);
         }
         let Some(mut draft) = self.drafts.get_mut(&target.key()) else {
             return release_incoming(&files, cx);
@@ -479,6 +521,18 @@ impl Conversation {
         size: u64,
         cx: &mut Context<Self>,
     ) {
+        let goes_sealed = self.sealed(target.channel());
+        if let Some(mut draft) = self.drafts.get_mut(&target.key())
+            && let Some(file) = draft.file_mut(id)
+        {
+            file.sealing = match goes_sealed {
+                true => Sealing::UnderWay,
+                false => Sealing::No,
+            };
+        }
+        if goes_sealed {
+            return self.put_sealed(target, id, (file, size), cx);
+        }
         if size == 0 {
             return self.putting(target, id, Ok(Putting::Held(Vec::new())), cx);
         }
@@ -497,6 +551,50 @@ impl Conversation {
             let _ = this.update(cx, |chat, cx| chat.putting(&on, id, Err(closed), cx));
         });
         self.uploads.insert((target.key(), id), task);
+    }
+
+    fn put_sealed(
+        &mut self,
+        target: &Target,
+        id: u64,
+        (file, size): (u64, u64),
+        cx: &mut Context<Self>,
+    ) {
+        let on = target.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let host = cx.host();
+            let sent = |sent| {
+                let _ = this.update(cx, |chat, cx| {
+                    chat.putting(&on, id, Ok(Putting::Sent(sent)), cx);
+                });
+            };
+            let up = goes_up_sealed(&host, file, size, sent).await;
+            let _ = this.update(cx, |chat, cx| chat.went_up_sealed(&on, id, up, cx));
+        });
+        self.uploads.insert((target.key(), id), task);
+    }
+
+    fn went_up_sealed(
+        &mut self,
+        target: &Target,
+        id: u64,
+        up: Result<([u8; 32], Vec<[u8; 32]>), Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let up = up.map(|(key, chunks)| {
+            if let Some(mut draft) = self.drafts.get_mut(&target.key())
+                && let Some(file) = draft.file_mut(id)
+            {
+                let sealed = SealedFile {
+                    key,
+                    chunks: chunks.clone(),
+                    meta: file.voice.iter().flat_map(Voice::meta).collect(),
+                };
+                file.sealing = Sealing::Done(sealed.into());
+            }
+            Putting::Held(chunks)
+        });
+        self.putting(target, id, up, cx);
     }
 
     fn putting(
@@ -538,8 +636,7 @@ impl Conversation {
         if files_leave {
             match self.seal_wanted(target.channel(), cx) {
                 Seal::Unknown => return self.project(cx),
-                Seal::Sealed => self.drop_files_of_a_sealed_place(target, cx),
-                Seal::Open => {}
+                Seal::Sealed | Seal::Open => self.drop_files_of_another_seal(target, cx),
             }
         }
         let Some(mut held_draft) = self.drafts.get_mut(&key) else {
@@ -579,8 +676,13 @@ impl Conversation {
             .filter_map(crate::composer::Waiting::advance)
             .collect();
         drop(held_draft);
-        for (id, name, path, change) in commits {
-            self.commit(target, id, path, change, words::attached(&name), cx);
+        for (id, name, standing) in commits {
+            match standing {
+                Standing::Filed(path, change) => {
+                    self.commit(target, id, path, change, words::attached(&name), cx);
+                }
+                Standing::Kept(kept_as, file) => self.keep_sealed(target, id, kept_as, file, cx),
+            }
         }
         self.project(cx);
         for attempt in posts {
@@ -682,8 +784,37 @@ impl Conversation {
             }
             .await;
             let _ = this.update(cx, |chat, cx| {
-                chat.committed(&on, id, path, &selected, landed, cx);
+                chat.committed(&on, id, Standing::Filed(path, selected), landed, cx);
             });
+        })
+        .detach();
+    }
+
+    fn keep_sealed(
+        &mut self,
+        target: &Target,
+        id: u64,
+        kept_as: String,
+        file: SealedFile,
+        cx: &mut Context<Self>,
+    ) {
+        let op = conversations_contract::Op::KeepFile {
+            kept_as: kept_as.clone(),
+            chunks: file.chunks.clone(),
+        };
+        let (host, unsealing, landed) = (cx.host().unfelt(), unsealing(&file), file.id());
+        let kept = async move {
+            (host.ask::<BlobUnseal>(unsealing).await)
+                .map_err(|refusal| design::sentence(&refusal))?;
+            let answer = host
+                .ask::<Submit<conversations_contract::Contract>>(op)
+                .await;
+            let ended = host.ended(conversations_contract::PROGRAM, answer).await;
+            design::ended(&ended).map_or(Ok(landed), Err)
+        };
+        let on = target.clone();
+        cx.hear(kept, move |chat, landed, cx| {
+            chat.committed(&on, id, Standing::Kept(kept_as, file), landed, cx);
         })
         .detach();
     }
@@ -692,8 +823,7 @@ impl Conversation {
         &mut self,
         target: &Target,
         id: u64,
-        path: String,
-        put: &Selected,
+        standing: Standing,
         landed: Result<[u8; 32], String>,
         cx: &mut Context<Self>,
     ) {
@@ -702,27 +832,34 @@ impl Conversation {
         let file = draft.as_mut().and_then(|draft| draft.file_mut(id));
         let mut read_already = None;
         let mut put_here = None;
-        let left: Option<(String, [u8; 32])> = match file {
+        let left = match file {
             Some(file) if !matches!(file.upload, Upload::Committing) => return,
             Some(file) => {
                 file.upload = match landed {
                     Ok(snapshot) => {
                         release(file.file.take(), cx);
-                        Upload::Landed(Attachment {
-                            path,
-                            snapshot,
-                            name: file.name.clone(),
-                            size: file.size,
-                            content_type: file.content_type.clone(),
+                        let (name, content_type) = (file.name.clone(), file.content_type.clone());
+                        Upload::Landed(match &standing {
+                            Standing::Filed(path, _) => Attachment {
+                                path: path.clone(),
+                                snapshot,
+                                name,
+                                size: file.size,
+                                content_type,
+                            },
+                            Standing::Kept(_, sealed) => {
+                                sealed.attached(name, file.size, content_type)
+                            }
                         })
                     }
                     Err(why) => Upload::Failed(why),
                 };
                 tells_it_did_not_go_up(file, cx);
                 put_here = (file.landed())
-                    .zip(put_from_here(file, put, shows))
+                    .zip(put_from_here(file, &standing, shows))
                     .map(|(landed, shown)| (key_of(landed), shown));
                 read_already = (file.again.as_ref())
+                    .filter(|again| again.sealed().is_none())
                     .zip(file.landed())
                     .map(|(again, landed)| (key_of(again), landed.clone()));
                 let seen = self.enlarged.as_ref();
@@ -732,7 +869,7 @@ impl Conversation {
                 }
                 None
             }
-            None => landed.ok().map(|snapshot| (path, snapshot)),
+            None => landed.ok(),
         };
         drop(draft);
         if let Some((landed, shown)) = put_here {
@@ -741,10 +878,40 @@ impl Conversation {
         if let Some((again, landed)) = read_already {
             (self.files_held()).update(cx, |files, cx| files.reads_as(&again, landed, cx));
         }
-        if let Some(filed) = left {
-            self.remove_filed(vec![filed], cx);
+        match left.map(|snapshot| (standing, snapshot)) {
+            Some((Standing::Filed(path, _), snapshot)) => {
+                self.remove_filed(vec![(path, snapshot)], cx);
+            }
+            Some((Standing::Kept(kept_as, file), _)) => {
+                let kept_as = Some(kept_as);
+                self.let_go_of_kept(vec![KeptFile { file, kept_as }], cx);
+            }
+            None => {}
         }
         self.advance(target, cx);
+    }
+
+    /// Lets go of files no message goes with, each by the name `Op::KeepFile` kept it under.
+    pub(crate) fn let_go_of_kept(&mut self, files: Vec<KeptFile>, cx: &mut Context<Self>) {
+        let mut by_name: BTreeMap<String, Vec<[u8; 32]>> = BTreeMap::new();
+        for KeptFile { file, kept_as } in files {
+            if let Some(kept_as) = kept_as {
+                by_name.entry(kept_as).or_default().extend(file.chunks);
+            }
+        }
+        for (kept_as, chunks) in by_name {
+            let op = conversations_contract::Op::DropFile { kept_as, chunks };
+            let ask = cx
+                .host()
+                .ask::<Submit<conversations_contract::Contract>>(op);
+            cx.land(ask, |chat, answer, cx| {
+                if let Some(said) = design::failure(&answer) {
+                    chat.notice = said;
+                    cx.notify();
+                }
+            })
+            .detach();
+        }
     }
 
     pub(crate) fn remove_filed(&mut self, filed: Vec<(String, [u8; 32])>, cx: &mut Context<Self>) {
@@ -782,14 +949,20 @@ impl Conversation {
             return;
         };
         let mut gone = draft.attachments.remove(at);
+        let is_there_twice = (draft.attachments.iter())
+            .any(|file| file.kept().is_some() && file.kept() == gone.kept());
         drop(draft);
         self.uploads.remove(&(key, id));
         release(gone.file.take(), cx);
-        if let Upload::Landed(file) = gone.upload {
-            if self.files().listened(&file).is_some() {
+        if let Some(file) = gone.landed() {
+            if self.files().listened(file).is_some() {
                 self.files_mut().silence();
             }
-            self.remove_filed(vec![(file.path, file.snapshot)], cx);
+            match gone.kept() {
+                Some(kept) if !is_there_twice => self.let_go_of_kept(vec![kept.clone()], cx),
+                Some(_) => {}
+                None => self.remove_filed(vec![(file.path.clone(), file.snapshot)], cx),
+            }
         }
         self.advance(target, cx);
     }
@@ -849,7 +1022,7 @@ impl Conversation {
         let posted = (rows.iter())
             .flat_map(|rows| rows.rows())
             .filter(|row| !row.deleted)
-            .map(|row| &row.blocks)
+            .map(|row| self.blocks_of(row))
             .chain(self.hosted.rows.iter().map(|row| &row.blocks))
             .flat_map(|blocks| conversations_contract::every_block(blocks))
             .filter_map(|block| match block {
@@ -867,7 +1040,22 @@ impl Conversation {
             .flat_map(|picking| picking.contents())
             .map(|kept| &kept.file);
         let wanted: Vec<&Attachment> = posted.chain(&drafted).chain(offered).collect();
-        (self.files_held()).update(cx, |files, cx| files.hold(&wanted, cx));
+        let opens = |file: &Attachment| self.sealed_file(&file.sealed()?);
+        (self.files_held()).update(cx, |files, cx| files.hold(&wanted, opens, cx));
+    }
+
+    /// The file of a sealed message, by its [`SealedFile::id`], as a message opened here or a draft of
+    /// this reader's has it.
+    fn sealed_file(&self, id: &[u8; 32]) -> Option<SealedFile> {
+        let drafted = || {
+            self.drafts.values().find_map(|draft| {
+                let waiting = draft.waiting.iter().flat_map(|post| &post.files);
+                let mut sealed =
+                    (draft.attachments.iter().chain(waiting)).filter_map(Attaching::sealed);
+                sealed.find(|file| file.id() == *id).cloned()
+            })
+        };
+        self.opened.file(id).cloned().or_else(drafted)
     }
 
     pub(crate) fn leave_gallery_video(&self) {
@@ -963,9 +1151,9 @@ impl Conversation {
         cx.notify();
     }
 
-    pub(crate) fn open_in_files(&mut self, path: &str, cx: &mut Context<Self>) {
+    pub(crate) fn open_in_files(&mut self, file: &Attachment, cx: &mut Context<Self>) {
         self.enlarge(None);
-        match crate::links::file_link(&self.session.chain_id, path) {
+        match crate::links::file_link(&self.session.chain_id, file) {
             Some(url) => cx.host().open_link(&url),
             None => cx.host().log("no link to open: the session names no chain"),
         }
@@ -994,7 +1182,82 @@ async fn held_at(host: &Host, path: &str, selected: &Selected) -> Result<Option<
     }
 }
 
-async fn locate(standing: Host, once: Host, file: Attachment) -> Result<Option<Located>, Error> {
+/// A chunk blob for each segment of the held file, sealed by the host under `key`.
+fn sealed_chunks(file: u64, size: u64, key: [u8; 32]) -> Vec<NewBlob> {
+    (0..segments::count(size))
+        .map(|index| NewBlob {
+            kind: files_contract::CHUNK.into(),
+            body: BlobBody::Sealed { file, index, key },
+        })
+        .collect()
+}
+
+/// Puts a held file sealed under a key drawn for it alone, and answers the key and its chunks.
+async fn goes_up_sealed(
+    host: &Host,
+    file: u64,
+    size: u64,
+    mut sent: impl FnMut(u64),
+) -> Result<([u8; 32], Vec<[u8; 32]>), Error> {
+    let drawn = host.ask::<HostRandom>(seal::KEY as u32).await?;
+    let key = (drawn.try_into())
+        .map_err(|_| view::host::malformed(as_is!("the host drew no key").to_owned()))?;
+    let blobs = sealed_chunks(file, size, key);
+    if blobs.is_empty() {
+        return Ok((key, Vec::new()));
+    }
+    let mut putting = host.subscribe::<OpPut>(PutBlobs { blobs });
+    while let Some(item) = putting.next().await {
+        match item? {
+            Putting::Sent(bytes) => sent(bytes),
+            Putting::Held(chunks) => return Ok((key, chunks)),
+        }
+    }
+    Err(Error::new(
+        view::methods::refusal::REQUEST_CLOSED,
+        words::PUT_CLOSED,
+    ))
+}
+
+fn unsealing(file: &SealedFile) -> Unseal {
+    Unseal {
+        key: file.key,
+        blobs: file.chunks.clone(),
+    }
+}
+
+/// A sealed message's file, which the host opens from here on. Its author said its size, so one its
+/// chunks do not make up is no file.
+async fn unsealed(
+    host: &Host,
+    file: &Attachment,
+    sealed: SealedFile,
+) -> Result<Option<Located>, Error> {
+    if segments::count(file.size) != sealed.chunks.len() as u64 {
+        return Ok(None);
+    }
+    host.ask::<BlobUnseal>(unsealing(&sealed)).await?;
+    Ok(Some(Located {
+        file: None,
+        size: file.size,
+        blobs: sealed.chunks.iter().copied().map(BlobId::Sha256).collect(),
+        voice: Voice::in_meta(&sealed.meta),
+        locked: Locked::ByItsMessage(sealed),
+    }))
+}
+
+async fn locate(
+    standing: Host,
+    once: Host,
+    file: Attachment,
+    sealed: Option<SealedFile>,
+) -> Result<Option<Located>, Error> {
+    if file.sealed().is_some() {
+        return match sealed {
+            Some(sealed) => unsealed(&once, &file, sealed).await,
+            None => Ok(None),
+        };
+    }
     let key = format!("attachment/{}/{}", abi::hex(&file.snapshot), file.path);
     let kept = view::store::get::<BlobId>(&once, &key).await.ok().flatten();
     let (id, reusable) = match kept {
@@ -1019,17 +1282,20 @@ async fn locate(standing: Host, once: Host, file: Attachment) -> Result<Option<L
         return Ok(None);
     };
     let held = file_reads::whole(&standing, &id).await?;
-    let sealed = held.meta.contains_key(files_contract::sealed::WRAP);
-    let keep = reusable && !sealed;
+    let locked = match held.meta.contains_key(files_contract::sealed::WRAP) {
+        true => Locked::ByItsFolder,
+        false => Locked::No,
+    };
+    let keep = reusable && locked == Locked::No;
     if keep {
         view::store::set(&once, &key, Some(&id));
     }
     Ok(Some(Located {
-        file: id,
+        file: Some(id),
         size: held.size,
         blobs: file_reads::blobs(&held),
         voice: Voice::in_meta(&held.meta),
-        sealed,
+        locked,
     }))
 }
 
@@ -1044,7 +1310,7 @@ async fn read_attachment(
         size,
         blobs,
         voice,
-        sealed,
+        locked,
     } = located;
     let preview = of_type(&file.content_type, &file.name, shows);
     let picture = match preview {
@@ -1055,9 +1321,9 @@ async fn read_attachment(
         (true, Some(first)) => crate::snippets::text(&blob(&host, first).await?),
         _ => None,
     };
-    let site = match is_zipped(&file.name) {
-        true => holds_a_site(&host, &id, size).await.unwrap_or(false),
-        false => false,
+    let site = match id.filter(|_| is_zipped(&file.name)) {
+        Some(id) => holds_a_site(&host, &id, size).await.unwrap_or(false),
+        None => false,
     };
     Ok(Shown {
         chunks: Some(chunks(&blobs)),
@@ -1065,20 +1331,27 @@ async fn read_attachment(
         site,
         text,
         voice,
-        sealed,
+        locked,
     })
 }
 
 /// What a read of a file this device put up would find, where the put itself tells all of it: a
 /// text's first lines, the site in a zip and a picture whose photo is not here are read.
-fn put_from_here(file: &Attaching, put: &Selected, shows: Shows) -> Option<Shown> {
+fn put_from_here(file: &Attaching, standing: &Standing, shows: Shows) -> Option<Shown> {
+    let (blobs, meta, locked) = match standing {
+        Standing::Filed(_, put) => (put.chunks.clone(), &put.meta, Locked::No),
+        Standing::Kept(_, sealed) => {
+            let blobs = sealed.chunks.iter().copied().map(BlobId::Sha256).collect();
+            (blobs, &sealed.meta, Locked::ByItsMessage(sealed.clone()))
+        }
+    };
     let preview = of_type(&file.content_type, &file.name, shows);
     let picture = match preview {
         Preview::Picture => {
             let photo = file.photo.as_ref()?.bytes();
             drawn_format(photo, shows)?;
             Some(Picture {
-                blobs: put.chunks.iter().map(blob_get_id).collect(),
+                blobs: blobs.iter().map(blob_get_id).collect(),
                 size: picture_size(photo)?,
             })
         }
@@ -1086,9 +1359,10 @@ fn put_from_here(file: &Attaching, put: &Selected, shows: Shows) -> Option<Shown
     };
     let is_still_read = shows_its_text(preview) || is_zipped(&file.name);
     (!is_still_read).then(|| Shown {
-        chunks: Some(chunks(&put.chunks)),
+        chunks: Some(chunks(&blobs)),
         picture,
-        voice: Voice::in_meta(&put.meta),
+        voice: Voice::in_meta(meta),
+        locked,
         ..Shown::default()
     })
 }

@@ -262,13 +262,13 @@ given, by anchor, in the order asked, leaving out one that holds no message: wha
 ## Threads
 
 A reply's thread is its thread's root, its address's anchor `[{kind: message, id: <root seq>}]`.
-Every op that names a thread (`Post`, `PostText`, `Notify`, `PostMls`, `Take`, `Release`, `Break`) may name the root or any reply under it: a
+Every op that names a thread (`Post`, `PostText`, `Notify`, `PostMls`, `PostMlsFiles`, `Take`, `Release`, `Break`) may name the root or any reply under it: a
 reply's seq stands for its root, so a reply to a reply lands under the root, and the root counts
 it once. The queries (`Thread`, `Busy`, `Holders`) take the root's seq.
 
 `Post { at, message_id, blocks, in_timeline: true }` posts a reply the resource's
 timeline shows too: one message, under its root in `Thread` and at its own seq in `Roots`, so an
-edit, a delete or a reaction is the same in both. `PostMls` and `PostAccountMls` take the same
+edit, a delete or a reaction is the same in both. `PostMls`, `PostAccountMls` and `PostMlsFiles` take the same
 `in_timeline` in a sealed room. Anyone who may post in the room may send either. A row's `thread` alone does not say where it
 is shown, so `InTimelineAt { at, seqs }` answers which of `seqs` the timeline at `at` shows (its roots
 and these replies), for a reader holding rows `MessagesAround` served.
@@ -420,7 +420,7 @@ for the file object each one holds, whose chunks it answers; the messages kept b
 upgrade's walk of `attached/`. Two files of the same bytes have the same chunks, whatever else their
 objects say, so a reader tells one content by them. A file of a sealed folder is left out: its chunks
 are ciphertext that opens by the key in its own meta (`sealed-wrap`), so a new file of them would open
-for no one.
+for no one. A file of a sealed message is none of files' and in none of these (Sealed rooms, Files).
 
 A file attached again is a new file of the new message's own, put with the chunks the first one has: the
 network keeps a blob once however many lines hold it, so the bytes are neither sent nor kept twice, each
@@ -704,7 +704,8 @@ stands by then the whole op is refused as `stale`: a device takes in what anothe
 over it. The numbers of an account go on rising, so a row taken away and kept again is never taken for the
 one before. `Query::KeptDrafts { account, places }` answers that account alone, a row or none for each
 place asked. How the view names and seals a row, and joins the words of two devices, is
-conversations-view's (its README).
+conversations-view's (its README). A file attached to a sealed message that is not sent yet is kept for its
+writer's account beside these, by `KeepFile` (Sealed rooms, Files).
 
 A reader that keeps one of these answers is told when a row it was read from moves, and reads it
 again whole: no helper here names what a block wrote. A client that keeps keys of its
@@ -905,11 +906,13 @@ A direct room between two people, or a members-only room of people, can be seale
 
 **A person of another network.** A direct conversation with one has two groups (`src/across.rs`): the one its posts here go to, ordered here, and the copy of theirs, which follows that network's commits in their order and is answered by `GroupThere`, `CommitsThere`, `WelcomeThere` and `ArchivedThere` (`ArchiveThere` keeps its epochs). `Across { resource }` answers the two people, the link, the id the next group takes, how the ask for the other's KeyPackage stands and whether the other network refused this group; `AskKeys { resource }` asks for that KeyPackage and lends this person's, and one asked for before it exists is lent as a device publishes it (`AnswerAsks`). What has to reach the other network goes to the resource's program as `NewsTold`; what arrives comes from it alone, as `TakeNews`, and what the other network refused as `NewsRefused`. A group whose news was refused takes no post or commit until `RestartGroup`. The whole of it: A person of another network, in the next section.
 
-**What a sealed room takes.** Its own posts (`PostMls`), `SealGroup`, `Commit` and `Rejoin`, and the ops that carry no text: reactions, `Delete`, `Take`/`Release`/`Break`, `Listen`, `SetNotices`, `Watch` and `ChooseForMany`. `React` there takes only a fully-qualified emoji from Unicode's `emoji-test.txt` (`src/emoji.rs`). Every op of conversations that carries text (`Post`, `PostText`, `Edit`, `EditOver`, `Notify`) is refused `wrong_state`, and so is `ShowWebPage`, since a page named in the clear would say what a sealed message links. A `Relay`, by which chat lands a linked network's write, is taken by what it carries: a sealed post, a delete or a reaction is, a post, a notice or an edit is refused the same way. A direct conversation its program keeps to sealed posts (`RegisterSealing`) holds to all of this before its first group. Only the messages are sealed: a room's seats, name, description, rules, post policy and link are chat's and public, and chat changes any of them there, save that the room stays members-only. `sealed::in_conversation` classes every op in one exhaustive match, so an op added later has to be classed on purpose.
+**What a sealed room takes.** Its own posts (`PostMls`, `PostAccountMls`, `PostMlsFiles`), `SealGroup`, `Commit` and `Rejoin`, and the ops that carry no text: reactions, `Delete`, `Take`/`Release`/`Break`, `Listen`, `SetNotices`, `Watch` and `ChooseForMany`. `React` there takes only a fully-qualified emoji from Unicode's `emoji-test.txt` (`src/emoji.rs`). Every op of conversations that carries text (`Post`, `PostText`, `Edit`, `EditOver`, `Notify`) is refused `wrong_state`, and so is `ShowWebPage`, since a page named in the clear would say what a sealed message links. A `Relay`, by which chat lands a linked network's write, is taken by what it carries: a sealed post, a delete or a reaction is, a post, a notice or an edit is refused the same way. A direct conversation its program keeps to sealed posts (`RegisterSealing`) holds to all of this before its first group. Only the messages are sealed: a room's seats, name, description, rules, post policy and link are chat's and public, and chat changes any of them there, save that the room stays members-only. `sealed::in_conversation` classes every op in one exhaustive match, so an op added later has to be classed on purpose.
 
 **Posting.** `PostMls { at, message_id, message, in_timeline }` posts a PrivateMessage at the group's current epoch, from a device holding a leaf of the group. It's refused "commit first" while the room is Behind, so nothing is sealed to a group that still holds a gone device. In a direct conversation it is refused until both hold a leaf, since a person without one would never open it: "commit first" while they offer a KeyPackage to add, else naming that they offer none, which no commit mends.
 
-**Reading.** A sealed post is listed once a block carries it: its readers keep its words, its MLS message key and how far they have read by its seq, which only a block fixes. So whatever a reader keeps or compares that place with is as the last block has it: the rows listed, a root's `reply_count` and `last_reply_seq`, `Heads`, `Newest`, `SpokenAt`, `Parts`, `PartHeads`, `Unread`, `Speakers`, `Started` and `MlsSealed`. `MessageById` answers the post from the node's prediction, so its sender hears it is there at once (`src/carried.rs`). Every existing read shows a sealed post as one paragraph, `conversations::SEALED` ("🔒 Sealed message"), so an older reader sees that line. Its notice carries no line of it: it says who wrote and why it reached the one it is for. `MlsSealed { resource, after, limit }` answers the MLS posts past a seq, in seq order, each with its author, message id and epoch; the program whose resource it is reads them as the state stands, since it carries a post to another network in the frame that wrote it. A room sealed before MLS keeps its wraps and ciphertext: `Sealed { resource, seqs }`, `Wraps { resource, devices }` and `Sealing { resources }` answer them, and a device holding its X25519 key opens them as before. `TextSearch` and `TagSearch` leave sealed rooms out, history from before the seal included. Deleting a sealed post drops its ciphertext.
+**Files.** A file of a sealed post is locked on its writer's device before any of it leaves, under a key drawn for that file alone, and only the post says the key, the name, the type and what else is known of the file (Every form). files holds nothing of it: its chunks are put as blobs of kind `chunk`, and `PostMlsFiles { at, message_id, message, in_timeline, generation_id, files }` posts the message and names them in the same op, each file by its chunks and by the name it was kept under till then, if any, so a post is never there without its files. With a `generation_id` it posts as `PostAccountMls`, without one as `PostMls`, and is refused as they are. conversations holds the chunks on a line of the message's until its `Delete` (`src/sealed_files.rs`), and says that no block of its reads one. A file attached to a message that is not sent yet is kept by `KeepFile { kept_as, chunks }`, for the sender's account under a name the client chooses, so it stays while its uploader ends its own custody and the post may go from another of the account's devices. The name is the file's, not the message's: a draft joined from two devices' words goes under an id neither file was kept under, so the client carries each file's name with it, and nothing but that name lets go of the file. The post says it (`PostedFile::kept_as`) and takes the file over; `DropFile` says it where the file goes with no message. A client that posts as soon as the chunks are put needs neither. `KeepFile` and `PostMlsFiles` refuse a file past files' `FileLimit`, and a chunk that is of another kind, larger than 1 MiB or not on the network. How many files a message has, how large each is and which are the same locked bytes stays open to everyone, as who wrote it and when does. `SealedOnly { resource }` says whether the resource's program keeps the conversation to sealed posts (`RegisterSealing`) before it has a group, for a client that puts a file before the first message starts one.
+
+**Reading.** A sealed post is listed once a block carries it: its readers keep its words, its MLS message key and how far they have read by its seq, which only a block fixes. So whatever a reader keeps or compares that place with is as the last block has it: the rows listed, a root's `reply_count` and `last_reply_seq`, `Heads`, `Newest`, `SpokenAt`, `Parts`, `PartHeads`, `Unread`, `Speakers`, `Started` and `MlsSealed`. `MessageById` answers the post from the node's prediction, so its sender hears it is there at once (`src/carried.rs`). Every existing read shows a sealed post as one paragraph, `conversations::SEALED` ("🔒 Sealed message"), so an older reader sees that line. Its notice carries no line of it: it says who wrote and why it reached the one it is for. `MlsSealed { resource, after, limit }` answers the MLS posts past a seq, in seq order, each with its author, message id and epoch; the program whose resource it is reads them as the state stands, since it carries a post to another network in the frame that wrote it. A room sealed before MLS keeps its wraps and ciphertext: `Sealed { resource, seqs }`, `Wraps { resource, devices }` and `Sealing { resources }` answer them, and a device holding its X25519 key opens them as before. `TextSearch` and `TagSearch` leave sealed rooms out, history from before the seal included. Deleting a sealed post drops its ciphertext and lets go of its files.
 
 What came before the seal stays plaintext in every block anyone kept.
 
@@ -1029,7 +1032,7 @@ same over this network's id, since two networks may hold one chain name.
 - `PostMls { at, message_id, message, in_timeline }` posts a
   PrivateMessage at the current epoch, from a device that holds a leaf of the group. It is
   refused "commit first" while the room is Behind, so nothing is sealed to a group that still
-  holds a gone device.
+  holds a gone device. `PostMlsFiles` posts the same with the locked files the message attaches.
 
 ### Starting again
 
@@ -1092,8 +1095,8 @@ sealed post as `conversations::SEALED` ("🔒 Sealed message"); `TextSearch` and
 rooms out, and a sealed post's notice says who wrote it and why it reached its reader, with no line
 of it.
 
-The plaintext of a post is `SealedPost { message_id, blocks }` (conversations' contract), so a post's
-text is bound to its id: the one its author's network keeps it under. A post of another network is a copy
+The plaintext of a post is `SealedPost { message_id, said }` (conversations' contract), `said` its blocks
+and what opens each file they attach, so a post's text is bound to its id: the one its author's network keeps it under. A post of another network is a copy
 here, under chat's id for it (`chat_contract::copy_id`), and is opened as the id it was copied from
 (conversations-sealed's `written_as`). The author the network names for it must be the account the
 MLS sender's credential names, or the post is not theirs. A device keeps what it opened, sealed under
@@ -1330,6 +1333,9 @@ network whose person posts to it. Neither person waits for the other network to 
 - **A group whose news the other network refused** takes no more: `PostMls` and `Commit` are refused
   there naming `RestartGroup`, and the device that posts next starts the next generation, which the
   copy follows whatever state it is in.
+- **No file crosses.** `PostMlsFiles` is refused `wrong_state` in such a room, and nothing is posted: a
+  sealed post crosses as its MLS message, which `crosspond/messaging` carries with no blob beside it, and
+  a post held there until its chunks came would meet a group that has moved on. The words alone go.
 - **While it cannot cross** a post waits with its writer, with the reason. The app keeps it and sends it
   by itself while Chat is open (chat-view's README, Posting); a client that does not run on says why and
   sends nothing. Nobody asks first what the other network runs: the ask for a key goes, and a network
@@ -1396,7 +1402,8 @@ devices. Only the device's entry (step 1) goes by the id the program runs under 
    MLS does not let remove itself, and the device's leaf goes in a commit of the account's. A Welcome binds
    no emulation epoch, so a device that joined by one commits once for the account's leaf before it posts.
    Then post: `PostAccountMls` from an account's leaf, with the generation id MLS gave the message, or
-   `PostMls` from a device's. The message counts as used once the network took it. Refused because another
+   `PostMls` from a device's. One that attaches files goes as `PostMlsFiles` once every chunk is on the
+   network, from either leaf. The message counts as used once the network took it. Refused because another
    device of the account posted at that generation, read the room on, which moves the ratchet, and post
    again under the same message id. Where no answer came at all, the post may stand: ask `MessageById`
    for its id before you say that it did not go or send the words under another. A room nobody has sealed yet is sealed first (`SealGroup`), and one
@@ -1431,6 +1438,15 @@ MLS as every client here speaks it:
 A post's plaintext is `text message_id` and then its blocks, in the bytes the op `Post` carries them in
 (`SealedPost`; a notice calls the form `conversations/sealed-post/1`). It opens as a post only if the id is
 the message's and the sender's credential is its author's.
+
+Where the blocks attach files, a list of them follows, and where they attach none nothing does. Each is
+`32 bytes key`, a list of the SHA-256 ids of its chunks, 32 bytes each, and a list of `text name, text value`
+in the order of the names, which says of the file what files' meta would (`sound.ms`, a recording's length).
+Its `Attachment` block gives its name, the size of the file itself and its type, with `sealed` for the path and, for the
+snapshot, the SHA-256 of those bytes, which is how the block and the file are told to belong together. The
+key is never in the block. A file is cut and sealed as one of a sealed folder is (files' guide, A sealed
+folder, byte by byte): pieces of 1,048,560 bytes, each a chunk under the file's own key. A key seals one
+file's bytes and no other's: a message that attaches again what one before it did names the same key and chunks.
 
 The archive key of a device group's epoch is `MLS-Exporter("conversations archive", "", 32)` there. What a
 device leaves on chain is sealed under one, as these labels, where `<devices>` is the device group's place

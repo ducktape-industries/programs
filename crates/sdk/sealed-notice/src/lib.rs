@@ -30,8 +30,8 @@ pub fn words(reader: &[u8], sealed: &Sealed, said: &Said) -> Option<String> {
     let words = match sealed.form.as_str() {
         SealedPost::FORM => {
             let author = credential(said.network, said.by);
-            let blocks = SealedPost::opened(&plain, &sender, &author, said.item)?;
-            plain_text(&blocks)
+            let post = SealedPost::opened(&plain, &sender, &author, said.item)?;
+            plain_text(&post.blocks)
         }
         _ => return None,
     };

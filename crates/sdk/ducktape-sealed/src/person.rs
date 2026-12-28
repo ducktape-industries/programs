@@ -38,6 +38,7 @@ impl<N: Net> Person<N> {
             net,
             shelf: shelf(account)?,
             key: key.clone(),
+            put: Default::default(),
         };
         let folders = Reader {
             personal: Default::default(),

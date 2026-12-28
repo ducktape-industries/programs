@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use conversations_contract::{
-    Address, Block, Group, MlsRow, Op, Principal, SealedPost, generation_of, place_at,
+    Address, Block, Group, KeptFile, MlsRow, Op, PostedFile, Principal, SealedPost, Unsealed,
+    generation_of, place_at,
 };
 use error::Error;
 use futures::future::try_join_all;
@@ -37,6 +38,8 @@ pub struct Post {
     pub message_id: String,
     pub blocks: Vec<Block>,
     pub in_timeline: bool,
+    /// Each file `blocks` attach.
+    pub files: Vec<KeptFile>,
 }
 
 /// What became of a post.
@@ -47,7 +50,7 @@ pub enum Posted {
 }
 
 pub enum Opened {
-    Blocks(Vec<Block>),
+    Said(Unsealed),
     Later,
     Unopenable,
 }
@@ -109,22 +112,22 @@ async fn group_now<C: Client>(host: &C::Host, place: &str) -> Result<Group, Erro
     group.ok_or_else(|| fault("the room has no group"))
 }
 
-async fn keep_blocks<C: Client>(
+async fn keep_said<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     label: &str,
-    blocks: &[Block],
+    said: &Unsealed,
 ) -> Result<(), Error> {
-    let plain = borsh::to_vec(blocks).map_err(fault)?;
+    let plain = borsh::to_vec(said).map_err(fault)?;
     let sealed = held.keys(host).seal(label.to_owned(), plain).await?;
     host.keep(label, sealed).await
 }
 
-async fn kept_blocks<C: Client>(
+async fn kept_said<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     label: &str,
-) -> Result<Option<Vec<Block>>, Error> {
+) -> Result<Option<Unsealed>, Error> {
     let Some(kept) = host.kept(label).await? else {
         return Ok(None);
     };
@@ -294,33 +297,34 @@ async fn hear_post<C: Client>(
     let label = post_key(place, row.seq);
     let sent = sent_key(place, &row.message_id);
     let own = match row.author == Principal::Account(held.account) {
-        true => kept_blocks::<C>(host, held, &sent).await?,
+        true => kept_said::<C>(host, held, &sent).await?,
         false => None,
     };
-    if let Some(blocks) = own {
-        keep_blocks::<C>(host, held, &label, &blocks).await?;
+    if let Some(said) = own {
+        keep_said::<C>(host, held, &label, &said).await?;
         return host.remove(&sent).await;
     }
     let heard = (held.keys(host))
         .hear(named.to_owned(), row.message.clone())
         .await;
     let author = across::credential::<C>(host, held, place, &row.author).await?;
-    let blocks = match heard {
-        Ok(Heard::Said { plain, sender }) => {
-            said_blocks::<C>(author.as_deref(), row, &plain, &sender)
-        }
+    let said = match heard {
+        Ok(Heard::Said { plain, sender }) => said_in::<C>(author.as_deref(), row, &plain, &sender),
         _ => None,
     };
-    let blocks = blocks.unwrap_or_else(|| vec![Block::paragraph(C::words().unopened)]);
-    keep_blocks::<C>(host, held, &label, &blocks).await
+    keep_said::<C>(host, held, &label, &said.unwrap_or_else(unopened::<C>)).await
 }
 
-fn said_blocks<C: Client>(
+fn unopened<C: Client>() -> Unsealed {
+    vec![Block::paragraph(C::words().unopened)].into()
+}
+
+fn said_in<C: Client>(
     author: Option<&[u8]>,
     row: &MlsRow,
     plain: &[u8],
     sender: &[u8],
-) -> Option<Vec<Block>> {
+) -> Option<Unsealed> {
     let written_as = across::written_as::<C>(row)?;
     SealedPost::opened(plain, sender, author?, written_as)
 }
@@ -330,14 +334,14 @@ pub async fn kept_posts<C: Client>(
     held: &Held<C>,
     place: &str,
     seqs: &[u64],
-) -> Result<BTreeMap<u64, Vec<Block>>, Error> {
-    let unopened = [Block::paragraph(C::words().unopened)];
+) -> Result<BTreeMap<u64, Unsealed>, Error> {
+    let unopened = unopened::<C>();
     let read = seqs.iter().map(|&seq| async move {
-        let kept = kept_blocks::<C>(host, held, &post_key(place, seq)).await?;
-        Ok::<_, Error>(kept.map(|blocks| (seq, blocks)))
+        let kept = kept_said::<C>(host, held, &post_key(place, seq)).await?;
+        Ok::<_, Error>(kept.map(|said| (seq, said)))
     });
     let kept = try_join_all(read).await?.into_iter().flatten();
-    Ok(kept.filter(|(_, blocks)| *blocks != unopened).collect())
+    Ok(kept.filter(|(_, said)| *said != unopened).collect())
 }
 
 /// The posts at `seqs`, each by itself: what this device kept opens whatever becomes of the rest,
@@ -362,7 +366,7 @@ pub async fn open_posts<C: Client>(
     });
     let kept = kept
         .into_iter()
-        .map(|(seq, blocks)| (seq, Opened::Blocks(blocks)));
+        .map(|(seq, said)| (seq, Opened::Said(said)));
     Ok(kept.chain(read).collect())
 }
 
@@ -396,7 +400,7 @@ async fn open_unread<C: Client>(
             true => Opened::Unopenable,
             false => Opened::Later,
         };
-        let read = opened.remove(&seq).map(Opened::Blocks);
+        let read = opened.remove(&seq).map(Opened::Said);
         let read = read.or_else(|| recovered.remove(&seq));
         (seq, read.unwrap_or(closed))
     };
@@ -477,11 +481,11 @@ async fn recover_one<C: Client>(
         return Ok(None);
     };
     let author = across::credential::<C>(host, held, place, &row.author).await?;
-    let Some(blocks) = said_blocks::<C>(author.as_deref(), row, &plain, &sender) else {
+    let Some(said) = said_in::<C>(author.as_deref(), row, &plain, &sender) else {
         return Ok(None);
     };
-    keep_blocks::<C>(host, held, &post_key(place, row.seq), &blocks).await?;
-    Ok(Some(Opened::Blocks(blocks)))
+    keep_said::<C>(host, held, &post_key(place, row.seq), &said).await?;
+    Ok(Some(Opened::Said(said)))
 }
 
 pub async fn read<C: Client>(
@@ -706,15 +710,18 @@ pub async fn post<C: Client>(
     if !seats_both::<C>(host, place).await? {
         return Ok(Posted::Unseated);
     }
-    let said = SealedPost {
+    let sealed = SealedPost {
         message_id: post.message_id.clone(),
-        blocks: post.blocks.clone(),
+        said: Unsealed {
+            blocks: post.blocks.clone(),
+            files: post.files.iter().map(|kept| kept.file.clone()).collect(),
+        },
     };
-    let plain = borsh::to_vec(&said).map_err(fault)?;
+    let plain = borsh::to_vec(&sealed).map_err(fault)?;
     let sent = sent_key(place, &post.message_id);
     let keys = held.keys(host);
     if keys.shared(now.clone()).await? {
-        keep_blocks::<C>(host, held, &sent, &said.blocks).await?;
+        keep_said::<C>(host, held, &sent, &sealed.said).await?;
         let sent = post_as_account::<C>(host, held, place, now, &plain, &post).await?;
         return Ok(Posted::Sent(sent));
     }
@@ -722,14 +729,37 @@ pub async fn post<C: Client>(
     let made = keys.say(now, plain).await;
     turn.end().await?;
     let message = made?;
-    keep_blocks::<C>(host, held, &sent, &said.blocks).await?;
-    let op = Op::PostMls {
-        at: post.at,
-        message_id: post.message_id,
-        message,
-        in_timeline: post.in_timeline,
-    };
+    keep_said::<C>(host, held, &sent, &sealed.said).await?;
+    let op = op_of(&post, message, None);
     Ok(Posted::Sent(C::submit(host, op).await))
+}
+
+fn op_of(post: &Post, message: Vec<u8>, generation_id: Option<Vec<u8>>) -> Op {
+    let (at, message_id) = (post.at.clone(), post.message_id.clone());
+    let in_timeline = post.in_timeline;
+    match (post.files.is_empty(), generation_id) {
+        (false, generation_id) => Op::PostMlsFiles {
+            at,
+            message_id,
+            message,
+            in_timeline,
+            generation_id,
+            files: post.files.iter().map(PostedFile::from).collect(),
+        },
+        (true, None) => Op::PostMls {
+            at,
+            message_id,
+            message,
+            in_timeline,
+        },
+        (true, Some(generation_id)) => Op::PostAccountMls {
+            at,
+            message_id,
+            message,
+            in_timeline,
+            generation_id,
+        },
+    }
 }
 
 async fn current<C: Client>(host: &C::Host, held: &Held<C>, place: &str) -> Result<String, Error> {
@@ -772,13 +802,7 @@ async fn send_as_account<C: Client>(
     let said = said?;
     let generation_id =
         (said.generation_id).ok_or_else(|| fault("an account leaf's post names no generation"))?;
-    let op = Op::PostAccountMls {
-        at: post.at.clone(),
-        message_id: post.message_id.clone(),
-        message: said.message,
-        in_timeline: post.in_timeline,
-        generation_id,
-    };
+    let op = op_of(post, said.message, Some(generation_id));
     let sent = C::submit(host, op).await;
     if let Sent::Refused(_) = sent {
         return Ok(sent);

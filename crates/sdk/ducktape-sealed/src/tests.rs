@@ -1,6 +1,7 @@
 //! People at computers with no app, over the real identity, conversations, chat, files and ownership
 //! on one chain founded as a network is. Every command opens its shelf anew, as the program does.
 mod folders;
+mod message_files;
 mod rooms;
 mod shelf;
 mod shown;
@@ -18,7 +19,7 @@ use tempfile::TempDir;
 use crate::hand::Source;
 use crate::net::{Landed, Net};
 use crate::person::Person;
-use crate::rooms::{Asked, Said};
+use crate::rooms::{Asked, Attaching, Line, Said};
 use crate::shelf::Shelf;
 use crate::stop::Stop;
 
@@ -52,7 +53,12 @@ struct Near {
 fn is_a_message(program: &str, op: &[u8]) -> bool {
     use conversations::Op;
     let op = (program == conversations::PROGRAM).then(|| abi::decode::<Op>(op));
-    matches!(op, Some(Ok(Op::PostMls { .. } | Op::PostAccountMls { .. })))
+    matches!(
+        op,
+        Some(Ok(Op::PostMls { .. }
+            | Op::PostAccountMls { .. }
+            | Op::PostMlsFiles { .. }))
+    )
 }
 
 impl Net for Near {
@@ -78,6 +84,19 @@ impl Net for Near {
 
     async fn put(&self, kind: &str, body: Vec<u8>) -> Result<BlobId, Error> {
         self.chain.put_blob(kind, body)
+    }
+
+    async fn get(&self, id: BlobId) -> Result<Vec<u8>, Error> {
+        let host = self.chain.host(conversations::PROGRAM).borrow();
+        let body = host.blobs.get(&id).map(|blob| blob.body.clone());
+        body.ok_or_else(|| Error::new("not_found", "no node holds it"))
+    }
+
+    async fn taken(&self, blobs: Vec<BlobId>) -> Result<(), Error> {
+        for id in &blobs {
+            self.chain.end_custody_as_its_putter_does(id);
+        }
+        Ok(())
     }
 }
 
@@ -116,19 +135,37 @@ impl Computer {
     }
 
     fn read(&self, conversation: &str) -> Result<Vec<Said>, Stop> {
+        let lines = self.lines(conversation)?;
+        Ok(lines.into_iter().map(|line| line.said).collect())
+    }
+
+    fn lines(&self, conversation: &str) -> Result<Vec<Line>, Stop> {
         let asked = Asked {
             limit: 20,
             before: None,
             thread: None,
         };
         let person = self.person()?;
-        let lines = block_on(person.read(conversation, &asked))?;
-        Ok(lines.into_iter().map(|line| line.said).collect())
+        block_on(person.read(conversation, &asked))
     }
 
     fn post(&self, conversation: &str, words: &str) -> Result<(), Stop> {
+        self.sends(conversation, words, &[])
+    }
+
+    fn sends(&self, conversation: &str, words: &str, files: &[(&str, &[u8])]) -> Result<(), Stop> {
+        let attaching = files.iter().map(|(name, bytes)| Attaching {
+            name: (*name).to_owned(),
+            plain: Source::Bytes(bytes.to_vec()),
+        });
+        let attaching: Vec<Attaching> = attaching.collect();
         let person = self.person()?;
-        block_on(person.post(conversation, words, None))
+        block_on(person.post(conversation, words, &attaching, None))
+    }
+
+    fn fetch(&self, conversation: &str, message: u64, file: u64) -> Result<Vec<u8>, Stop> {
+        let person = self.person()?;
+        block_on(person.fetch(conversation, message, file))
     }
 
     fn put(&self, path: &str, text: &str, replaces: bool) -> Result<(), Stop> {
