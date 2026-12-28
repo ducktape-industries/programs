@@ -242,6 +242,50 @@
       }
     ],
     [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Call",
       {
         "struct": {
@@ -387,6 +431,16 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<Vec<Open<PanelDrawn>>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Vec<Open<PanelDrawn>>>"
+          ]
         }
       }
     ],
@@ -1502,6 +1556,32 @@
       }
     ],
     [
+      "Open<PanelDrawn>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<PanelPiece>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Progress>",
       {
         "sequence": {
@@ -1635,6 +1715,26 @@
       }
     ],
     [
+      "Option<Open<PanelPiece>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<PanelPiece>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<Progress>>",
       {
         "enum": {
@@ -1669,6 +1769,46 @@
               1,
               "Some",
               "Over"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<PanelColor>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PanelColor"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<PanelInk>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PanelInk"
             ]
           ]
         }
@@ -1789,6 +1929,26 @@
               1,
               "Some",
               "Vec<Knocking>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<Open<PanelDrawn>>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Open<PanelDrawn>>"
             ]
           ]
         }
@@ -2004,6 +2164,952 @@
       }
     ],
     [
+      "PanelAt",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Start",
+              "PanelAt__Start"
+            ],
+            [
+              1,
+              "Middle",
+              "PanelAt__Middle"
+            ],
+            [
+              2,
+              "End",
+              "PanelAt__End"
+            ],
+            [
+              255,
+              "Other",
+              "PanelAt__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PanelAt__End",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelAt__Middle",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelAt__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelAt__Start",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelColor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "light",
+                "[u8; 3]"
+              ],
+              [
+                "dark",
+                "[u8; 3]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelDrawn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "frame",
+                "PanelFrame"
+              ],
+              [
+                "ground",
+                "Option<PanelInk>"
+              ],
+              [
+                "piece",
+                "Open<PanelPiece>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelFrame",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Small",
+              "PanelFrame__Small"
+            ],
+            [
+              1,
+              "Medium",
+              "PanelFrame__Medium"
+            ],
+            [
+              2,
+              "Large",
+              "PanelFrame__Large"
+            ],
+            [
+              3,
+              "Circle",
+              "PanelFrame__Circle"
+            ],
+            [
+              4,
+              "Strip",
+              "PanelFrame__Strip"
+            ],
+            [
+              5,
+              "Line",
+              "PanelFrame__Line"
+            ],
+            [
+              6,
+              "Card",
+              "PanelFrame__Card"
+            ],
+            [
+              7,
+              "Sign",
+              "PanelFrame__Sign"
+            ],
+            [
+              8,
+              "Tail",
+              "PanelFrame__Tail"
+            ],
+            [
+              255,
+              "Other",
+              "PanelFrame__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PanelFrame__Card",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelFrame__Circle",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelFrame__Large",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelFrame__Line",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelFrame__Medium",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelFrame__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelFrame__Sign",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelFrame__Small",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelFrame__Strip",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelFrame__Tail",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelGraph",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Bars",
+              "PanelGraph__Bars"
+            ],
+            [
+              1,
+              "Line",
+              "PanelGraph__Line"
+            ],
+            [
+              255,
+              "Other",
+              "PanelGraph__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PanelGraph__Bars",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelGraph__Line",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelGraph__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelGroup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "way",
+                "PanelWay"
+              ],
+              [
+                "of",
+                "Vec<Open<PanelPiece>>"
+              ],
+              [
+                "gap",
+                "u8"
+              ],
+              [
+                "at",
+                "PanelAt"
+              ],
+              [
+                "fills",
+                "bool"
+              ],
+              [
+                "inset",
+                "u8"
+              ],
+              [
+                "ground",
+                "Option<PanelInk>"
+              ],
+              [
+                "round",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelInk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tone",
+                "PanelTone"
+              ],
+              [
+                "own",
+                "Option<PanelColor>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelPiece",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Group",
+              "PanelPiece__Group"
+            ],
+            [
+              1,
+              "Words",
+              "PanelPiece__Words"
+            ],
+            [
+              2,
+              "Time",
+              "PanelPiece__Time"
+            ],
+            [
+              3,
+              "Face",
+              "PanelPiece__Face"
+            ],
+            [
+              4,
+              "Picture",
+              "PanelPiece__Picture"
+            ],
+            [
+              5,
+              "Bar",
+              "PanelPiece__Bar"
+            ],
+            [
+              6,
+              "Ring",
+              "PanelPiece__Ring"
+            ],
+            [
+              7,
+              "Graph",
+              "PanelPiece__Graph"
+            ],
+            [
+              8,
+              "Space",
+              "PanelPiece__Space"
+            ],
+            [
+              9,
+              "Fits",
+              "PanelPiece__Fits"
+            ],
+            [
+              10,
+              "Press",
+              "PanelPiece__Press"
+            ],
+            [
+              11,
+              "Opens",
+              "PanelPiece__Opens"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PanelPiece__Bar",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "part",
+                "u32"
+              ],
+              [
+                "ink",
+                "PanelInk"
+              ],
+              [
+                "thick",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelPiece__Face",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "side",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelPiece__Fits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<PanelPiece>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelPiece__Graph",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "values",
+                "Vec<u32>"
+              ],
+              [
+                "how",
+                "PanelGraph"
+              ],
+              [
+                "ink",
+                "PanelInk"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelPiece__Group",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PanelGroup"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelPiece__Opens",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "String"
+              ],
+              [
+                "of",
+                "Open<PanelPiece>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelPiece__Picture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blobs",
+                "Vec<BlobId>"
+              ],
+              [
+                "side",
+                "u8"
+              ],
+              [
+                "round",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelPiece__Press",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "press",
+                "PanelPress"
+              ],
+              [
+                "of",
+                "Open<PanelPiece>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelPiece__Ring",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "part",
+                "u32"
+              ],
+              [
+                "ink",
+                "PanelInk"
+              ],
+              [
+                "thick",
+                "u8"
+              ],
+              [
+                "of",
+                "Option<Open<PanelPiece>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelPiece__Space",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelPiece__Time",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "how",
+                "PanelTime"
+              ],
+              [
+                "style",
+                "PanelStyle"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelPiece__Words",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "also",
+                "Vec<PanelTongue>"
+              ],
+              [
+                "style",
+                "PanelStyle"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelPress",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "says",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelStyle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "size",
+                "u8"
+              ],
+              [
+                "bold",
+                "bool"
+              ],
+              [
+                "ink",
+                "PanelInk"
+              ],
+              [
+                "lines",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelTime",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Said",
+              "PanelTime__Said"
+            ],
+            [
+              1,
+              "Counts",
+              "PanelTime__Counts"
+            ],
+            [
+              2,
+              "Runs",
+              "PanelTime__Runs"
+            ],
+            [
+              255,
+              "Other",
+              "PanelTime__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PanelTime__Counts",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTime__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTime__Runs",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTime__Said",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTone",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Plain",
+              "PanelTone__Plain"
+            ],
+            [
+              1,
+              "Quiet",
+              "PanelTone__Quiet"
+            ],
+            [
+              2,
+              "Accent",
+              "PanelTone__Accent"
+            ],
+            [
+              3,
+              "Good",
+              "PanelTone__Good"
+            ],
+            [
+              4,
+              "Warning",
+              "PanelTone__Warning"
+            ],
+            [
+              5,
+              "Danger",
+              "PanelTone__Danger"
+            ],
+            [
+              255,
+              "Other",
+              "PanelTone__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PanelTone__Accent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTone__Danger",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTone__Good",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTone__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTone__Plain",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTone__Quiet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTone__Warning",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTongue",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tag",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelWay",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Across",
+              "PanelWay__Across"
+            ],
+            [
+              1,
+              "Down",
+              "PanelWay__Down"
+            ],
+            [
+              2,
+              "Over",
+              "PanelWay__Over"
+            ],
+            [
+              255,
+              "Other",
+              "PanelWay__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PanelWay__Across",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelWay__Down",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelWay__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelWay__Over",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Place",
       {
         "struct": {
@@ -2131,6 +3237,10 @@
               [
                 "over",
                 "Option<Over>"
+              ],
+              [
+                "drawn",
+                "Later<Option<Vec<Open<PanelDrawn>>>>"
               ]
             ]
           }
@@ -3274,6 +4384,19 @@
       }
     ],
     [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Door>",
       {
         "sequence": {
@@ -3339,6 +4462,45 @@
       }
     ],
     [
+      "Vec<Open<PanelDrawn>>",
+      {
+        "sequence": {
+          "elements": "Open<PanelDrawn>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<PanelPiece>>",
+      {
+        "sequence": {
+          "elements": "Open<PanelPiece>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PanelTongue>",
+      {
+        "sequence": {
+          "elements": "PanelTongue",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<PublicRoom>",
       {
         "sequence": {
@@ -3395,6 +4557,19 @@
       {
         "sequence": {
           "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u32>",
+      {
+        "sequence": {
+          "elements": "u32",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3524,6 +4699,19 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
         }
       }
     ],

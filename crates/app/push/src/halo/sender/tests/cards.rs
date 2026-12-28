@@ -1,8 +1,9 @@
 //! The cards the sender moves: each move said once to every card that still stands, the last word of
 //! what is over, nothing where its program is silent, and a card nothing can be sent to dropped.
+use abi::open::Later;
 use push_contract::EnrolledCard;
 use push_contract::cards::{ROOM, Turn};
-use store::progress::{Over, ProgressAsk, StageMark, Tone};
+use store::progress::{Over, ProgressAsk, StageMark, Tone, look};
 
 use super::*;
 use crate::cards::MOVED;
@@ -36,6 +37,7 @@ fn going() -> Progress {
         at: 1,
         running: None,
         over: None,
+        drawn: Later(None),
     }
 }
 
@@ -63,6 +65,10 @@ fn raises_at(address: &str, key: u8, stands: bool) {
 }
 
 fn raises_with(address: &str, key: u8, stands: bool, room: u32) {
+    raises_drawn(address, key, stands, (room, false));
+}
+
+fn raises_drawn(address: &str, key: u8, stands: bool, (room, draws): (u32, bool)) {
     let enrollment = Enrollment::Card(EnrolledCard {
         holder: Holder {
             network: b"net".to_vec(),
@@ -75,6 +81,7 @@ fn raises_with(address: &str, key: u8, stands: bool, room: u32) {
         words: Reads::new([key; 32]),
         token: Sealed::new(vec![key]),
         room,
+        draws: Later(draws),
     });
     let card = Card {
         account: ADA,
@@ -257,6 +264,28 @@ fn words_are_cut_to_the_room_the_card_s_device_has_and_no_more_than_a_push_holds
     };
     assert!(small <= HAS as usize, "{small}");
     assert!((HAS as usize..=ROOM).contains(&whole), "{whole}");
+}
+
+#[test]
+fn a_device_that_draws_is_sent_the_card_its_program_drew_and_one_from_before_the_words() {
+    let chain = started();
+    says(Some(Some(Progress {
+        drawn: Later(Some(look(&going(), Some("ada")))),
+        ..going()
+    })));
+    raises_drawn(ADDRESS, 1, true, (HAS, true));
+    raises(2, true);
+    hears(&chain, moves(2)).unwrap();
+    let told: Vec<Progress> = shown()
+        .into_iter()
+        .filter_map(|(.., words)| words)
+        .collect();
+    let [draws, before] = &told[..] else {
+        panic!("{told:?}")
+    };
+    assert_eq!((draws.title.as_str(), draws.at), ("", 1));
+    assert_eq!(draws.drawn.0.as_ref().map(Vec::len), Some(3));
+    assert_eq!(*before, going());
 }
 
 #[test]

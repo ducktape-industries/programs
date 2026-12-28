@@ -5,7 +5,7 @@ use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::progress::ProgressAsk;
 
-use crate::{AccountNumber, PanelDrawn, PanelTongue};
+use crate::{AccountNumber, PanelDrawn, PanelPress, PanelTongue};
 
 /// The tag of the query that takes one `PanelsFor`, and of the reply that answers `Vec<Open<Panel>>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -52,16 +52,6 @@ abi::words! {
         /// How much is left of what runs out and fills up again.
         Levels = 2,
     }
-}
-
-/// What one press does.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct PanelPress {
-    /// What the press says, whole, in the words of the one who presses.
-    pub says: String,
-    /// An op of the program that makes the panel, which a device sends to that program alone, signed by
-    /// the one the panel is for.
-    pub op: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

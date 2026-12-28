@@ -2,9 +2,9 @@
 //! subscriptions role alone, and gone with the last device that shows them.
 use std::cell::RefCell;
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSerialize};
-use store::progress::{LinkProgress, Over, Progress, ProgressAsk, Progresses, Tone, answer};
+use store::progress::{LinkProgress, Over, Progress, ProgressAsk, Progresses, Tone, answer, look};
 use subscriptions_contract::{Announcement, Op as Subscribing};
 
 use super::*;
@@ -40,7 +40,8 @@ impl Program for Task {
     type Reply = Said;
 
     fn query(ctx: &QueryCtx, Asked::Progress(ask): Asked) -> Result<Said, Error> {
-        answer(ctx, ask, |_| Ok(SAYS.with_borrow(Clone::clone))).map(Said::Progress)
+        let says = |_: &[String]| Ok(SAYS.with_borrow(Clone::clone));
+        answer(ctx, ask, says, |progress| Ok(look(progress, None))).map(Said::Progress)
     }
 }
 
@@ -53,6 +54,7 @@ fn going() -> Progress {
         at: 0,
         running: None,
         over: None,
+        drawn: Later(None),
     }
 }
 

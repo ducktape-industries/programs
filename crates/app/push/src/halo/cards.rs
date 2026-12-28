@@ -150,7 +150,7 @@ async fn served(ctx: &Ctx, card: &Card, times: [u64; 2], now: u64) -> Result<Ser
         return Ok(Served::Sent(Vec::new()));
     };
     let room = ROOM.min(usize::try_from(enrolled.room).unwrap_or(ROOM));
-    let progress = progress.map(|progress| progress.within(room));
+    let progress = progress.map(|progress| progress.within(room, enrolled.draws.0));
     let letter: Option<Vec<u8>> = match &progress {
         Some(progress) => {
             let ask = SecretAsk::Seal {

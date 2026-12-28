@@ -1918,11 +1918,34 @@
               "PanelFrame__Line"
             ],
             [
+              6,
+              "Card",
+              "PanelFrame__Card"
+            ],
+            [
+              7,
+              "Sign",
+              "PanelFrame__Sign"
+            ],
+            [
+              8,
+              "Tail",
+              "PanelFrame__Tail"
+            ],
+            [
               255,
               "Other",
               "PanelFrame__Other"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "PanelFrame__Card",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1967,6 +1990,14 @@
       }
     ],
     [
+      "PanelFrame__Sign",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "PanelFrame__Small",
       {
         "struct": {
@@ -1976,6 +2007,14 @@
     ],
     [
       "PanelFrame__Strip",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelFrame__Tail",
       {
         "struct": {
           "fields": "empty"
@@ -2637,6 +2676,11 @@
               "PanelTime__Counts"
             ],
             [
+              2,
+              "Runs",
+              "PanelTime__Runs"
+            ],
+            [
               255,
               "Other",
               "PanelTime__Other"
@@ -2655,6 +2699,14 @@
     ],
     [
       "PanelTime__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTime__Runs",
       {
         "struct": {
           "fields": "empty"

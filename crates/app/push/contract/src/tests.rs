@@ -104,6 +104,7 @@ fn a_card_enrolls_as_itself_and_its_words_open_with_the_seed_it_keeps_alone() {
         words: Reads::new(phone(4).recipient()),
         token: Sealed::new(vec![1]),
         room: 900,
+        draws: Later(true),
     };
     let sealed = Enrollment::Card(card.clone())
         .seal(PROGRAM, &seeds(2))
@@ -113,6 +114,11 @@ fn a_card_enrolls_as_itself_and_its_words_open_with_the_seed_it_keeps_alone() {
     let read = |address: &str| Enrollment::card(&opened, &holder(), address, &card.sender);
     assert_eq!(read(ADDRESS), Some(card.clone()));
     assert_eq!(read("task/7"), None);
+    let mut before = abi::encode(&Enrollment::Card(card.clone()));
+    assert_eq!(before.pop(), Some(1));
+    let before = abi::encode(&Open::<Enrollment>::carried(before));
+    let before = Enrollment::card(&before, &holder(), ADDRESS, &card.sender);
+    assert!(!before.unwrap().draws.0, "a device from before it draws");
     assert_eq!(Enrollment::of(&opened, &holder(), &card.sender), None);
 
     let progress = Progress {
@@ -123,6 +129,7 @@ fn a_card_enrolls_as_itself_and_its_words_open_with_the_seed_it_keeps_alone() {
         at: 0,
         running: None,
         over: None,
+        drawn: Later(None),
     };
     let letter = sealed_to(&phone(4), &abi::encode(&Open::of(&progress)));
     assert_eq!(words([4; 32], &letter), Some(progress));

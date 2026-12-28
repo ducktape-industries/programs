@@ -306,9 +306,9 @@ changes only through the program's own ops, which an agent sends with its own ac
 At wire level 97 a view can put one thing of its program on the device's lock screen: `host.card` (`CardAsk`: the
 thing's own link path and how the program is asked its progress), `host.card_lower`, and `host.cards`,
 which tells the view which of its things are up. The view names nothing the card says: the app asks the
-program its `link_progress` as anyone may, draws that, and has the network's push program move it
-while the app is closed, so a card is the same whatever program it is of and a view's update changes
-none that is up. The person puts one up, by a press, and nothing else does. A device without such cards
+program its `link_progress` as anyone may, shows the card as that program drew it, and has the network's
+push program move it while the app is closed, so how a card looks is its program's to change and a view's
+update changes none that is up. The person puts one up, by a press, and nothing else does. A device without such cards
 and a host before level 97 list none of the three in `host.methods` and answer them `unknown_request`;
 a view looks there first, and where they are missing asks for none and offers no card.
 

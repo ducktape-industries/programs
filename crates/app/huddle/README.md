@@ -54,7 +54,8 @@ InPlace, InChannels and HeldAt read what is live where; LinkPreviews labels
 `call/<id>` links for chat, and LinkProgress answers how each stands, in the
 store crate's `progress` contract: a public room's title or Huddle, who
 called, the names of who is in it, since when it runs and one stage, On the
-call, whose icon and colour are a call's own, over the moment it ends. As someone joins or leaves and as it ends, huddle announces kind
+call, whose icon and colour are a call's own, over the moment it ends, and, where
+one call alone is asked, its look on a card (`queries::look`). As someone joins or leaves and as it ends, huddle announces kind
 `progress` at the call's address, by nobody and settling nothing, so whoever
 shows a call hears it move and a task that links it gains no step. Each seat also publishes `voice/{account}`, the
 voice its holder called in, and `words/{account}`, that voice's transcript,

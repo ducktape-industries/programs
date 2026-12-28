@@ -1,7 +1,6 @@
 //! The notifications role's interface: how a program reports whom one of its objects concerns and
 //! how strongly, how a reader follows one account's notices, their words, and how far it has received
 //! and read them, and the rows node code follows. Whatever program a network seats at the role speaks it.
-mod drawn;
 mod examples;
 mod panels;
 mod words;
@@ -9,15 +8,13 @@ mod words;
 pub use abi::AccountNumber;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use drawn::{
-    DEEPEST, MOST, PanelAt, PanelColor, PanelDrawn, PanelFrame, PanelGraph, PanelGroup, PanelInk,
-    PanelPiece, PanelStyle, PanelTime, PanelTone, PanelTongue, PanelWay,
-};
-pub use panels::{
-    Panel, PanelAbout, PanelMark, PanelPress, PanelRoom, PanelRow, PanelsAsk, PanelsFor,
-};
+pub use panels::{Panel, PanelAbout, PanelMark, PanelRoom, PanelRow, PanelsAsk, PanelsFor};
 use program::Error;
 pub use program::{Cause, Env, ProgramId};
+pub use store::drawn::{
+    DEEPEST, MOST, PanelAt, PanelColor, PanelDrawn, PanelFrame, PanelGraph, PanelGroup, PanelInk,
+    PanelPiece, PanelPress, PanelStyle, PanelTime, PanelTone, PanelTongue, PanelWay,
+};
 pub use store::{PageRequest, PageResponse};
 pub use words::{
     NoticeDrawn as Drawn, NoticeFiled as Filed, NoticePicture as Picture, NoticeSaid as Said,

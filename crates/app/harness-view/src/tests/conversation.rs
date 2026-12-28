@@ -289,6 +289,7 @@ pub(super) fn task_answers(cx: &TestAppContext, net: &Shared) {
                     at: 1,
                     running: None,
                     over: None,
+                    drawn: abi::open::Later(None),
                 };
                 let paths = ask.paths.into_iter();
                 let goes = paths.map(|path| (path, Some(abi::open::Open::of(&progress))));

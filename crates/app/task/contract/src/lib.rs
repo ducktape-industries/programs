@@ -452,7 +452,7 @@ pub enum Query {
     #[tool_query(description = "The stages a task goes through, each with its name, icon and colour, and the one under way, counted from 0; null for a task with none.", example = crate::examples::stages)]
     Stages { task: TaskId },
     #[ask(Reply::LinkProgress(::store::progress::Progresses))]
-    #[tool_query(description = "How far along the tasks a reader's links [n] name are, a page at a time: title, owner, NOW, stages and the one under way, and how it ended; null for a task that does not exist. What a card outside the app shows. task announces at a task's own address whatever changes it. An omitted limit returns one reference.", example = crate::examples::link_progress)]
+    #[tool_query(description = "How far along the tasks a reader's links [n] name are, a page at a time: title, owner, NOW, stages and the one under way, and how it ended; null for a task that does not exist. What a card outside the app shows, and, where one link alone is asked, how it looks in each size there (drawn). task announces at a task's own address whatever changes it. An omitted limit returns one reference.", example = crate::examples::link_progress)]
     LinkProgress(::store::progress::LinkProgress),
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
     #[tool_query(description = "The tasks an account owned or asked for that finished (done or cancelled, as each row's status says) at or after since, in milliseconds: the last to finish first, a page at a time.", example = crate::examples::finished)]

@@ -154,7 +154,7 @@ that program is asked how far along what a row links is (link_progress), for a d
 one thing.
 
 A device draws a panel's rows in a way of its own, in its reader's language and for every size it
-has. A program that wants another look gives the panel one itself (`drawn`, `contract/src/drawn.rs`):
+has. A program that wants another look gives the panel one itself (`drawn`, the store crate's `drawn`):
 for each size it draws, a tree of a few pieces every device knows how to draw. `Group` lays pieces
 across, down or over one another; `Words`, `Time`, `Face` and `Picture` say what is there; `Bar`,
 `Ring` and `Graph` show how much; `Press` is a button that holds what it looks like and sends what a

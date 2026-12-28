@@ -1,14 +1,12 @@
-//! The look a program gives a panel of its own, where the rows every panel has don't say it well: a
+//! The look a program gives what stands of it outside the app, a panel or how far along one thing is: a
 //! drawing for each size it draws, made of a few pieces every device knows how to draw, so a new look
-//! needs no new build of an app. A size it draws none for shows the panel's rows.
+//! needs no new build of an app.
 //!
 //! A device leaves out a piece it has no name for, with all the piece holds, and whatever stands deeper
 //! than `DEEPEST` or after the first `MOST` pieces of one drawing.
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::BlobId;
-
-use crate::{AccountNumber, PanelPress};
+use program::{AccountNumber, BlobId};
 
 pub const DEEPEST: usize = 12;
 pub const MOST: usize = 200;
@@ -27,6 +25,12 @@ abi::words! {
         Strip = 4,
         /// The line over a lock screen's clock: the words of the drawing alone, one after another.
         Line = 5,
+        /// A card of a lock screen, as wide as the screen and as high as what it holds.
+        Card = 6,
+        /// The one sign of that card, where there is no room for the card.
+        Sign = 7,
+        /// A few letters or a time across from that sign.
+        Tail = 8,
     }
 }
 
@@ -65,6 +69,8 @@ abi::words! {
         Said = 0,
         /// How long until then or since, which counts on by itself.
         Counts = 1,
+        /// The same as a clock says it that runs, by the second.
+        Runs = 2,
     }
 }
 
@@ -81,6 +87,16 @@ pub struct PanelDrawn {
     /// Behind it all, and none for the device's own.
     pub ground: Option<PanelInk>,
     pub piece: Open<PanelPiece>,
+}
+
+/// What one press does.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PanelPress {
+    /// What the press says, whole, in the words of the one who presses.
+    pub says: String,
+    /// An op of the program whose drawing or row it stands on, which a device sends to that program
+    /// alone, signed by the one it is shown to.
+    pub op: Vec<u8>,
 }
 
 /// A tone, or a colour of the program's own in its place.

@@ -782,6 +782,16 @@
       }
     ],
     [
+      "Later<Option<Vec<Open<PanelDrawn>>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Vec<Open<PanelDrawn>>>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<u64>>",
       {
         "tuple": {
@@ -2538,6 +2548,26 @@
       }
     ],
     [
+      "Option<Vec<Open<PanelDrawn>>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Open<PanelDrawn>>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<Status>>",
       {
         "enum": {
@@ -3300,11 +3330,34 @@
               "PanelFrame__Line"
             ],
             [
+              6,
+              "Card",
+              "PanelFrame__Card"
+            ],
+            [
+              7,
+              "Sign",
+              "PanelFrame__Sign"
+            ],
+            [
+              8,
+              "Tail",
+              "PanelFrame__Tail"
+            ],
+            [
               255,
               "Other",
               "PanelFrame__Other"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "PanelFrame__Card",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -3349,6 +3402,14 @@
       }
     ],
     [
+      "PanelFrame__Sign",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "PanelFrame__Small",
       {
         "struct": {
@@ -3358,6 +3419,14 @@
     ],
     [
       "PanelFrame__Strip",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelFrame__Tail",
       {
         "struct": {
           "fields": "empty"
@@ -4019,6 +4088,11 @@
               "PanelTime__Counts"
             ],
             [
+              2,
+              "Runs",
+              "PanelTime__Runs"
+            ],
+            [
               255,
               "Other",
               "PanelTime__Other"
@@ -4037,6 +4111,14 @@
     ],
     [
       "PanelTime__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelTime__Runs",
       {
         "struct": {
           "fields": "empty"
@@ -4393,6 +4475,10 @@
               [
                 "over",
                 "Option<Over>"
+              ],
+              [
+                "drawn",
+                "Later<Option<Vec<Open<PanelDrawn>>>>"
               ]
             ]
           }

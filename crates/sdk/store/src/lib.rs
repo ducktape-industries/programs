@@ -9,6 +9,7 @@ mod asked;
 mod budget;
 pub mod contents;
 mod counted;
+pub mod drawn;
 pub mod ends;
 pub mod glance;
 mod indexed;

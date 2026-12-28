@@ -339,7 +339,7 @@ pub enum Query {
         change: Box<notifications_contract::Reported>,
     },
     #[ask(Reply::LinkProgress(::store::progress::Progresses))]
-    #[tool_query(description = "How each call a link path [\"call\", id] names is going: its room's title or Huddle, its caller, the names of who is in it, since when it runs, and that it ended; null for no such call. What a card outside the app shows. huddle announces at the call's own address whoever comes in or goes out, and its end. An omitted limit returns one reference.", example = examples::link_progress)]
+    #[tool_query(description = "How each call a link path [\"call\", id] names is going: its room's title or Huddle, its caller, the names of who is in it, since when it runs, and that it ended; null for no such call. What a card outside the app shows, and, where one link alone is asked, how it looks in each size there (drawn). huddle announces at the call's own address whoever comes in or goes out, and its end. An omitted limit returns one reference.", example = examples::link_progress)]
     LinkProgress(::store::progress::LinkProgress),
     #[ask(Reply::CallsOf(PageRows<Listed>))]
     #[tool_query(description = "The calls of `account` that are `which` (open: it is in or asked into, not declined and not ended; ringing: ring it now; let_in: let it in at their door and wait for it), newest first, a page at a time. A page looks through that many of its open calls, so it may hold fewer than its limit, or none, and still have next.", example = examples::calls_of)]

@@ -2,7 +2,10 @@
 //! outside the app shows of the whole task. Stages written, or one reached, over others than their
 //! writer read are refused with the ones that stand.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, stale, wrong_state};
+use abi::open::{Later, Open};
 use conversations_contract::{naming_mentions, parse_message, plain_text};
+use identity_contract::CallsAccount as _;
+use store::drawn::PanelDrawn;
 use store::progress::{Over, Progress, StageMark, Tone};
 
 use crate::rules::stored;
@@ -166,5 +169,12 @@ pub(crate) fn progress(ctx: &QueryCtx, task: TaskRow) -> Result<Progress, Error>
         at: stages.at,
         running: None,
         over,
+        drawn: Later(None),
     })
+}
+
+pub(crate) fn look(ctx: &QueryCtx, progress: &Progress) -> Result<Vec<Open<PanelDrawn>>, Error> {
+    let owner = progress.who.map(|account| ctx.called(account));
+    let owner = owner.transpose()?;
+    Ok(store::progress::look(progress, owner.as_deref()))
 }

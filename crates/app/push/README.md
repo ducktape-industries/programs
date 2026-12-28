@@ -143,8 +143,8 @@ A card shows how far along one thing is (a task, a call) outside the app, for as
 under way. Its person puts it up, from the app: push starts none, since a card nobody asked for is
 noise and Apple refuses an app that pushes one. push knows no program that has cards. A device names an
 address and how that address's program is asked its `link_progress` (`ProgressAsk`, the two tags), and
-that is all a program owes to be shown: it answers the query, and it announces at the thing's address
-what changes the answer (the store crate's `progress`).
+that is all a program owes to be shown: it answers the query, with how the card looks, and it announces
+at the thing's address what changes the answer (the store crate's `progress`).
 
 `RaiseCard` keeps the card under its device, `cards/`, and under its address, `cards-at/`, and
 subscribes push to the address with the first card of it; the last one to go unsubscribes. What is
@@ -152,9 +152,10 @@ announced there puts the next order in `moved/<address>`, and so does raising a 
 how things stand once it is raised even where they moved while its op was on its way.
 
 The sender follows `moved/`. For each address that moved it asks the program its progress once per card
-standing there, as anyone may read it, cuts it to the room the card's device has, and never past what
-one push holds (`Progress::within`), fills it up to that room with zeros behind the words, so that its
-size tells the relay and the provider nothing of what it says, and seals it to the key that card alone
+standing there, as anyone may read it, takes the card the program drew of it, or for a device from before
+that (`EnrolledCard::draws`) and a drawing too large its words cut to the room the card's device has, and
+never past what one push holds (`Progress::within`), fills it up to that room with zeros behind, so that
+its size tells the relay and the provider nothing of what it says, and seals it to the key that card alone
 holds: the phone's system draws the card with the app closed, and may read no key kept anywhere else
 then. A thing that is over is told as such, and its card's end is sent in the next batch, since the
 relay hands one batch's wakes out together, to come down after as long as the program says it `stays`;

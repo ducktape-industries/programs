@@ -57,7 +57,8 @@ pub struct Enrolled {
 
 /// One card a device shows outside its app: the thing whose progress it shows, the key its words are
 /// sealed to, made for this card and kept in it alone, the token that moves it and nothing else, and how many
-/// bytes of words its device has room for before they are sealed.
+/// bytes of words its device has room for before they are sealed. A device from before it `draws` what the
+/// thing's program drew takes the words alone.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct EnrolledCard {
     pub holder: Holder,
@@ -66,6 +67,7 @@ pub struct EnrolledCard {
     pub words: Reads<Open<Progress>>,
     pub token: Sealed<Open<Token>>,
     pub room: u32,
+    pub draws: Later<bool>,
 }
 
 /// The device an enrollment or a letter is of: on which network, for which account, under which of

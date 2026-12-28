@@ -139,11 +139,12 @@ impl Program for Task {
             }
             Query::Panels(of) => Reply::Panels(crate::panels::panels(ctx, of)?),
             Query::Stages { task } => Reply::Stages(way(ctx, task)?.map(Open::from)),
-            Query::LinkProgress(ask) => {
-                Reply::LinkProgress(::store::progress::answer(ctx, ask, |path| {
-                    crate::kept::link_progress(ctx, path)
-                })?)
-            }
+            Query::LinkProgress(ask) => Reply::LinkProgress(::store::progress::answer(
+                ctx,
+                ask,
+                |path| crate::kept::link_progress(ctx, path),
+                |progress| crate::stages::look(ctx, progress),
+            )?),
             Query::LinkGlances(ask) => {
                 Reply::LinkGlances(::store::glance::answer(ctx, ask, |path| {
                     crate::glance::glance(ctx, path)

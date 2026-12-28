@@ -1,7 +1,9 @@
 //! One function per [`Query`](crate::Query), each named by [`Huddle::query`](crate::Huddle)'s
 //! match and each a bounded read of the tables in `state.rs`.
 use ::program::{Error, QueryCtx, Range, corrupt};
+use abi::open::{Later, Open};
 use identity_contract::CallsAccount as _;
+use store::drawn::PanelDrawn;
 use store::progress::{Over, Progress, StageMark, Tone};
 use store::{PageRequest, PageResponse, PageRows};
 
@@ -280,7 +282,14 @@ pub(crate) fn progress(ctx: &QueryCtx, path: &[String]) -> Result<Option<Progres
             tone: Tone::Quiet,
             stays: 0,
         }),
+        drawn: Later(None),
     }))
+}
+
+pub(crate) fn look(ctx: &QueryCtx, progress: &Progress) -> Result<Vec<Open<PanelDrawn>>, Error> {
+    let caller = progress.who.map(|account| ctx.called(account));
+    let caller = caller.transpose()?;
+    Ok(store::progress::look(progress, caller.as_deref()))
 }
 
 pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {

@@ -21,8 +21,13 @@ a reader names by that link's own `link_previews`, so no program words another's
 program whose links name things that move on their way to an end answers for the same paths: a
 `Progress` each (title, who does it, its line now, its stages and the one under way, how it ended),
 none for a path that names nothing of the kind. It announces at the thing's address what changes that
-answer, and a `ProgressAsk` lets a reader that knows no program's queries carry the question. `within` fits a
-`Progress` in a room of bytes: its line gives way first, then its title, then its stages. `glance` is the link_glances contract a
+answer, and a `ProgressAsk` lets a reader that knows no program's queries carry the question. Asked of one link
+alone, the answer comes with its look (`Progress::drawn`): a drawing for each size it is shown in outside the
+app, a card of a lock screen with its sign and its tail, and the widget that shows one thing. `look` draws the
+usual one, which a program sends or replaces with its own, and which a device draws for a program that sends
+none. `within` fits a `Progress` in a room of bytes: the drawing of its card in place of its words for a device
+that draws, or else its words, of which its line gives way first, then its title, then its stages. `drawn` is
+what such a look is made of, for a panel of the notifications role too. `glance` is the link_glances contract a
 program with something to say of itself answers for the same paths: a `Glance` each, the few words that
 stand now beside its name for whoever reads them, what they are to that reader (`GlanceMark`: it rests,
 something works there, or a person's hand is wanted) and the accounts they count. The path with

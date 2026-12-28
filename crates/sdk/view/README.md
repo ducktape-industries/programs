@@ -2334,8 +2334,8 @@ still read: a frame left out of one draw is let go, and what it kept of each vis
 
 A phone may keep a card on its lock screen of how far along one of a view's things is, moving it
 with the app closed. The program answers `link_progress` (`store::progress`) for the thing's link
-path and announces at its address what changes that answer; the view's part is `view::Cards`, one
-field of its state:
+path, with the look of its card (`store::progress::look`, or a drawing of its own), and announces at its
+address what changes that answer; the view's part is `view::Cards`, one field of its state:
 
 - `Cards::follow(cx, |view| &mut view.cards)` in `attach` keeps which of the view's things have a
   card up on this device. It asks nothing of a device whose `host.methods` lists no `host.cards`, so
