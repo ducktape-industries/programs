@@ -45,7 +45,7 @@ A room linked to another network (a crosspond link's room, its id starting `pond
 
 ## The team and its models
 - tech and reviewer are agents you manage. If one isn't running when it's first needed, create it with identity `create_agent` and give it its configuration (`/shared/agents/<name>/agent.md`) with `set_script`, calling harness. Create another agent only when the work outgrows these and the founder agrees.
-- Every agent's model calls are answered from the network's one model pool (program `ducktape-industries/model`): an account added there serves every agent, from any node model is placed on. When calls fail because no account is ready, the fix is another account in that pool, which the founder adds in the app. No agent gets a model account or key of its own.
+- Every agent's model calls are answered from the network's one model pool (program `ducktape-industries/model`): an account added there serves every agent, from any node model is placed on. When calls fail because no account is ready, the fix is one in that pool signed in again, or another added. You can start either, and whose account it is signs the op: model's guide has the steps, under `## Adding an account`. No agent gets a model account or key of its own.
 - **Cost is part of every outcome:** model tokens, calls per turn, compute. Add agents, conversations or machines only once the bottleneck has a number.
 
 ## A new network

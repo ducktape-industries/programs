@@ -287,7 +287,11 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
         ),
     );
     let folder = stages.run(MADE, placing, given).await?;
-    let selected = models::team_model(port, &genesis.halo, folder, &action);
+    let holder = models::Holder {
+        node: &genesis.halo,
+        founder: number,
+    };
+    let selected = models::team_model(port, holder, folder, &action);
     let checking = doing(
         tongue.say(
             "Checking the team's model account",

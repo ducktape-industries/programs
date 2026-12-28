@@ -6,6 +6,7 @@ use abi::role::halo::http::{Head, Method};
 use contract::{Kind, Op, Registered, handed};
 use model_wire::adapt::Credential;
 use program::{Ctx, Error, QueryCtx, invalid};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::hosted;
@@ -25,6 +26,14 @@ pub(crate) struct Account {
     pub auth: Auth,
     #[serde(default)]
     pub headers: Vec<(String, String)>,
+}
+
+/// An account as it goes sealed on chain, where anyone reads the sealed bytes: good for its owner alone.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct Owned {
+    pub owner: u64,
+    #[serde(flatten)]
+    pub account: Account,
 }
 
 impl Account {
@@ -117,12 +126,20 @@ pub(crate) enum Reached {
     Expired(String),
 }
 
+/// Why it stops is told on chain, and serde_json's own words quote the key or token that stands there.
+pub(crate) fn unquoted<T: DeserializeOwned>(secret: &[u8]) -> Result<T, String> {
+    let stops = |error: serde_json::Error| {
+        let (line, column) = (error.line(), error.column());
+        format!("it stops reading at line {line}, column {column}")
+    };
+    serde_json::from_slice(secret).map_err(stops)
+}
+
 pub(crate) async fn kept(ctx: &Ctx) -> Result<Vec<Account>, Error> {
     let Some(text) = hosted::secret(ctx, ACCOUNTS).await? else {
         return Ok(Vec::new());
     };
-    serde_json::from_slice(&text)
-        .map_err(|error| invalid(format!("the {ACCOUNTS} secret is not accounts: {error}")))
+    unquoted(&text).map_err(|why| invalid(format!("the {ACCOUNTS} secret is not accounts: {why}")))
 }
 
 pub(crate) async fn keep_all(ctx: &Ctx, accounts: &[Account]) -> Result<(), Error> {
@@ -153,9 +170,9 @@ pub(crate) async fn rotated(ctx: &Ctx, secret: &str) -> Result<Option<Grant>, Er
     if text.is_empty() {
         return Ok(None);
     }
-    serde_json::from_slice(&text)
-        .map(Some)
-        .map_err(|error| invalid(format!("the {secret} secret is not a grant: {error}")))
+    let grant = unquoted(&text)
+        .map_err(|why| invalid(format!("the {secret} secret is not a grant: {why}")))?;
+    Ok(Some(grant))
 }
 
 impl Grant {
@@ -265,9 +282,16 @@ pub(crate) fn token_body(fields: &[(&str, String)], form: bool) -> (String, Vec<
     ("application/json".to_owned(), body)
 }
 
+pub(crate) fn grants(status: u16) -> bool {
+    (200..300).contains(&status)
+}
+
+pub(crate) fn tokens(url: &str, answered: &[u8]) -> Result<Tokens, String> {
+    unquoted(answered).map_err(|why| format!("{url} answered no tokens: {why}"))
+}
+
 pub(crate) fn renewed(grant: &Grant, answered: &[u8], now_ms: u64) -> Result<Grant, Error> {
-    let tokens: Tokens = serde_json::from_slice(answered)
-        .map_err(|error| invalid(format!("{} answered no tokens: {error}", grant.token_url)))?;
+    let tokens = tokens(&grant.token_url, answered).map_err(invalid)?;
     Ok(Grant {
         expires_at: tokens.expires_at(now_ms),
         refresh: tokens
@@ -302,7 +326,7 @@ pub(crate) fn answered_refresh(
     answered: &[u8],
     now_ms: u64,
 ) -> Result<Grant, Error> {
-    if status == 200 {
+    if grants(status) {
         return renewed(grant, answered, now_ms);
     }
     let sentence = refusal(&grant.token_url, status, answered);

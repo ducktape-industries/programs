@@ -171,6 +171,8 @@ def sharing_off():
 
 
 def login():
+    for begun in (HOME, os.path.dirname(AGY)):
+        shutil.rmtree(begun, ignore_errors=True)
     try:
         os.makedirs(HOME + "/tmp")
         os.makedirs(os.path.dirname(AGY))

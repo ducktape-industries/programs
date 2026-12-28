@@ -186,7 +186,7 @@ one request the browser then makes to `back`, a loopback address with a port
 back to, telling the tab it may be closed. It needs a press or key (`needs_gesture`), so a view
 sends it inside the press; dropping the request stops the listening. The host reads nothing past
 the scheme, host and port: which page, which port and what the answer means are the view's (an
-OAuth sign-in's code and state, read by model-view from model-wire's catalog). It is in the app
+OAuth sign-in's code and state, which model-view hands to the model program whole). It is in the app
 only because only the app runs on the person's computer, where `127.0.0.1` is theirs. A host that
 cannot listen there (a phone, the web) and a host before level 91 answer `unknown_request`, and a
 view opens the page with `link.visit` and takes what the person pastes.

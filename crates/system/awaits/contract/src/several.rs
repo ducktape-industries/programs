@@ -54,6 +54,21 @@ impl Several {
         by.ending(Ending::later(&(self.name, ticket), about))
     }
 
+    pub fn goes_on(
+        &self,
+        by: &impl Ends,
+        piece: &impl BorshSerialize,
+        next: &impl BorshSerialize,
+    ) -> Result<(), Error> {
+        let ctx: &ExecCtx = by.frame();
+        let (piece, next) = (abi::encode(piece), abi::encode(next));
+        for (_, ticket) in self.waited.scan(ctx, self.waited.prefix_of(&piece))? {
+            self.waited.remove(ctx, &(piece.clone(), ticket));
+            self.waited.insert(ctx, &(next.clone(), ticket));
+        }
+        Ok(())
+    }
+
     pub fn over(
         &self,
         by: &impl Ends,
@@ -131,6 +146,25 @@ mod tests {
         let left = CALLS.left.get(&ctx, &7).unwrap();
         assert_eq!(left.map(|left| left.pieces), Some(1));
         assert!(CALLS.over(&ctx, &"a", WorkEnd::done("ready")).unwrap());
+        assert_eq!(CALLS.left.get(&ctx, &7).unwrap(), None);
+    }
+
+    #[test]
+    fn a_call_ends_with_the_piece_its_own_went_on_as() {
+        let host = MockHost::default();
+        let ctx = host.exec(Env {
+            cause: Cause::Call { ticket: 7 },
+            ..MockHost::env("shop")
+        });
+        CALLS.ending(&ctx, &["order"], None).unwrap();
+        CALLS.goes_on(&ctx, &"order", &"parcel").unwrap();
+        assert!(!CALLS.over(&ctx, &"order", WorkEnd::done("sent")).unwrap());
+        assert!(CALLS.left.get(&ctx, &7).unwrap().is_some());
+        assert!(
+            CALLS
+                .over(&ctx, &"parcel", WorkEnd::done("arrived"))
+                .unwrap()
+        );
         assert_eq!(CALLS.left.get(&ctx, &7).unwrap(), None);
     }
 }

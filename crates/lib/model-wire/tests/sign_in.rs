@@ -1,5 +1,5 @@
 use model_wire::adapt::Provider;
-use model_wire::sign_in::{self, Entry, OFFERINGS};
+use model_wire::sign_in::{self, Entry, OFFERINGS, Part};
 
 #[test]
 fn every_way_is_found_by_its_provider_and_id_and_ids_are_unique() {
@@ -55,6 +55,37 @@ fn a_verifier_is_challenged_as_rfc_7636_says() {
     assert_eq!(
         sign_in::challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
         "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+    );
+}
+
+#[test]
+fn a_verifier_is_the_same_whenever_it_is_asked_and_another_for_each_sign_in_and_secret() {
+    let verifier = sign_in::verifier(&[1; 32], 7);
+    assert_eq!(verifier, sign_in::verifier(&[1; 32], 7));
+    assert_ne!(verifier, sign_in::verifier(&[1; 32], 8));
+    assert_ne!(verifier, sign_in::verifier(&[2; 32], 7));
+    let is_allowed = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
+    assert!(verifier.len() == 43 && verifier.bytes().all(is_allowed));
+    let seat = sign_in::derived(&[1; 32], 7, Part::Seat);
+    assert_ne!(seat, sign_in::derived(&[1; 32], 7, Part::Verifier));
+}
+
+#[test]
+fn an_account_is_signed_in_again_by_the_way_its_base_and_kind_name() {
+    for offering in OFFERINGS {
+        for way in offering.ways {
+            let word = offering.provider.word();
+            assert_eq!(
+                sign_in::way_held(word, way.base, way.is_plan()),
+                Some(way),
+                "{} is the one way of its base and kind",
+                way.id
+            );
+        }
+    }
+    assert_eq!(
+        sign_in::way_held("anthropic", "https://proxy.example", true),
+        None
     );
 }
 

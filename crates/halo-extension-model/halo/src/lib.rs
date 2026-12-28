@@ -1,6 +1,6 @@
 //! The model extension's placed code: it answers the calls model assigns to this node as its accounts
 //! (one a restart left is lost, one whose run broke fails with why), takes added accounts, renews
-//! grants, names a login to its registrant, makes a signed-in account, keeps the opener secret; and
+//! grants, opens and finishes sign-ins, names a login to its owner, keeps the opener secret; and
 //! does the work handed to an Antigravity account in that account's own folder.
 mod accounts;
 mod answer;
@@ -16,7 +16,7 @@ mod sign_in;
 mod taking;
 mod usage;
 
-use abi::role::halo::{Arrived, Event, Heads};
+use abi::role::halo::{Event, Heads};
 use contract::{Ask, Call, handed};
 use halo_queue::Assigned;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
@@ -91,11 +91,6 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
 
-async fn opened(ctx: &Ctx) -> Result<(), Error> {
-    let lanes = contract::lanes(&ctx.env().program);
-    halo_contract::placed_opens(ctx, &lanes, &contract::Op::OpenLanes).await
-}
-
 async fn taken_up(ctx: &Ctx) -> Result<(), Error> {
     followed(ctx).await?;
     let renewal = accounts::renew(ctx).await;
@@ -111,6 +106,9 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     halo_queue::placed_follow(ctx, &opening::following(&ctx.env().program)).await?;
     halo_queue::placed_follow(ctx, &antigravity::following(&ctx.env().program)).await?;
     halo_queue::placed_follow(ctx, &antigravity::leaving(&ctx.env().program)).await?;
+    let sign_ins = sign_in::following(&ctx.env().program, &placement.node);
+    halo_queue::placed_follow(ctx, &sign_ins).await?;
+    halo_queue::placed_follow(ctx, &login::following(&ctx.env().program, &placement.node)).await?;
     let lost = contract::Op::Lost {
         node: Vec::new(),
         limit: 0,
@@ -144,11 +142,7 @@ impl Placed for ModelHalo {
 impl Awaiting for ModelHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
-            Event::Placed { .. } => {
-                let opened = opened(&ctx).await;
-                opened.and(taken_up(&ctx).await)
-            }
-            Event::Unfinished { .. } => taken_up(&ctx).await,
+            Event::Placed { .. } | Event::Unfinished { .. } => taken_up(&ctx).await,
             Event::Seeded {
                 id: taking::FOLLOWED,
                 ..
@@ -225,19 +219,35 @@ impl Awaiting for ModelHalo {
                 entries,
                 ..
             } => usage::read(&ctx, entries, None).await,
-            Event::Lane {
-                lane,
-                arrived: Arrived::Opened { stream, .. },
-            } if lane == contract::login::lane(&ctx.env().program) => {
-                let placement = hosted::placement(&ctx).await?;
-                login::asked(&ctx, &placement.node, stream).await
+            event @ (Event::Seeded {
+                id: sign_in::FOLLOWED,
+                ..
             }
-            Event::Lane {
-                lane,
-                arrived: Arrived::Opened { stream, .. },
-            } if lane == contract::sign_in::lane(&ctx.env().program) => {
+            | Event::Changed {
+                id: sign_in::FOLLOWED,
+                ..
+            }
+            | Event::Unanswered {
+                id: sign_in::FOLLOWED,
+                ..
+            }) => {
                 let placement = hosted::placement(&ctx).await?;
-                sign_in::asked(&ctx, &placement.node, stream).await
+                sign_in::followed(&ctx, &placement.node, &event).await
+            }
+            event @ (Event::Seeded {
+                id: login::FOLLOWED,
+                ..
+            }
+            | Event::Changed {
+                id: login::FOLLOWED,
+                ..
+            }
+            | Event::Unanswered {
+                id: login::FOLLOWED,
+                ..
+            }) => {
+                let placement = hosted::placement(&ctx).await?;
+                login::followed(&ctx, &placement.node, &event).await
             }
             event => match halo_queue::placed_assigned(&ctx, event)? {
                 Some(assigned) => answered(&ctx, assigned).await,

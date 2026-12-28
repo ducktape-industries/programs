@@ -1,14 +1,12 @@
 //! The ways model offers a person to give its pool an account, in the language its reader reads, a page
 //! at a time: each provider's key or plan sign-in whose account answers turns, from model-wire's catalog,
-//! apart from those whose account is handed work; and the page a catalog plan's sign-in opens for what
-//! its signer drew, with the loopback address it returns to.
+//! apart from those whose account is handed work.
 use ::program::{Error, QueryCtx, invalid};
 use abi::role::halo::MAX_PAGE;
 use contract::handed;
-use model_wire::sign_in::{Entry, OFFERINGS, Said, way};
+use contract::sign_in::Offered;
+use model_wire::sign_in::{self, OFFERINGS, Said};
 use store::{PageRequest, PageResponse};
-
-use crate::sign_in::{Offered, Opening};
 
 fn worded(languages: &[String]) -> impl Fn(Said) -> String + Copy + use<> {
     let korean = abi::locale::pick(languages, "en", &["ko"]) == "ko";
@@ -26,7 +24,7 @@ fn answering(languages: &[String]) -> Vec<Offered> {
             provider_name: offering.name.to_owned(),
             way: way.id.to_owned(),
             name: worded(way.name),
-            plan: matches!(way.entry, Entry::Plan(_)),
+            plan: way.is_plan(),
             terms: None,
         })
     });
@@ -104,23 +102,42 @@ pub(crate) fn ways_handed(
     paged(ctx, handing(languages), page)
 }
 
-pub(crate) fn opening(
-    provider: &str,
-    way_id: &str,
-    challenge: &str,
-    state: &str,
-) -> Option<Opening> {
-    let Entry::Plan(plan) = &way(provider, way_id)?.entry else {
-        return None;
-    };
-    let back = match plan.comes_back_here() {
-        true => plan.redirect_uri.to_owned(),
-        false => String::new(),
-    };
-    Some(Opening {
-        url: plan.authorize(challenge, state),
-        back,
-    })
+/// A way as an account joins by it: its id, the base the account calls and whether it signs in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Way {
+    pub id: &'static str,
+    pub base: &'static str,
+    pub is_plan: bool,
+}
+
+const HANDED: Way = Way {
+    id: handed::WAY,
+    base: handed::BASE,
+    is_plan: true,
+};
+
+impl From<&'static sign_in::Way> for Way {
+    fn from(way: &'static sign_in::Way) -> Way {
+        Way {
+            id: way.id,
+            base: way.base,
+            is_plan: way.is_plan(),
+        }
+    }
+}
+
+pub(crate) fn named(provider: &str, id: &str) -> Option<Way> {
+    match provider == handed::PROVIDER {
+        true => (id == HANDED.id).then_some(HANDED),
+        false => sign_in::way(provider, id).map(Way::from),
+    }
+}
+
+pub(crate) fn held(provider: &str, base: &str, is_plan: bool) -> Option<Way> {
+    match provider == handed::PROVIDER {
+        true => (base == HANDED.base && is_plan).then_some(HANDED),
+        false => sign_in::way_held(provider, base, is_plan).map(Way::from),
+    }
 }
 
 #[cfg(test)]
@@ -167,8 +184,22 @@ mod tests {
             (answering(&[]).iter())
                 .all(|way| handed.iter().all(|other| other.provider != way.provider))
         );
-        let opened = opening(handed::PROVIDER, handed::WAY, "c", "s");
-        assert_eq!(opened, None, "its node opens its page, not SignIn");
+    }
+
+    #[test]
+    fn every_way_listed_is_one_an_account_joins_and_is_signed_in_again_by() {
+        for offered in [answering(&[]), handing(&[])].concat() {
+            let way = named(&offered.provider, &offered.way).expect("a listed way is offered");
+            assert_eq!(way.is_plan, offered.plan);
+            assert_eq!(held(&offered.provider, way.base, way.is_plan), Some(way));
+            assert_eq!(
+                held(&offered.provider, "https://proxy.example", way.is_plan),
+                None
+            );
+        }
+        assert_eq!(named("anthropic", handed::WAY), None);
+        assert_eq!(named(handed::PROVIDER, "claude"), None);
+        assert_eq!(held(handed::PROVIDER, handed::BASE, false), None);
     }
 
     #[test]
@@ -197,23 +228,5 @@ mod tests {
             assert_eq!(same, *english);
         }
         assert_eq!(written(&["ko"])[0].name, "Claude 구독");
-    }
-
-    #[test]
-    fn a_plan_opens_its_page_for_the_drawn_challenge_and_a_key_opens_none() {
-        let opened = opening("openai", "chatgpt", "the-challenge", "the-state").unwrap();
-        assert!(opened.url.contains("code_challenge=the-challenge"));
-        assert!(opened.url.contains("state=the-state"));
-        assert!(
-            opened.back.starts_with("http://localhost:")
-                || opened.back.starts_with("http://127.0.0.1:")
-        );
-        assert_eq!(opening("openai", "openai-key", "c", "s"), None);
-        assert_eq!(opening("openai", "no-such-way", "c", "s"), None);
-        let claude = opening("anthropic", "claude", "c", "s").unwrap();
-        assert!(
-            claude.back.is_empty(),
-            "claude's page shows a code to paste"
-        );
     }
 }

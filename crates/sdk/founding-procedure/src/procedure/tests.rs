@@ -23,6 +23,7 @@ use valset_contract as valset;
 use super::folder::WORKSPACE;
 use crate::port::Port;
 use crate::words::Tongue;
+use model::sign_in::Stage;
 
 mod folder;
 mod welcome;
@@ -59,6 +60,7 @@ struct Chain {
     attached: bool,
     account: Option<model::Availability>,
     added: Vec<String>,
+    sign_ins: Vec<model::sign_in::SignIn>,
     rooms: Vec<String>,
     filed: Vec<String>,
     newcomers_room: Option<String>,
@@ -116,10 +118,113 @@ impl Chain {
             self.written.push(path);
         }
     }
+
+    fn joins(&mut self, account: model::sign_in::Joining) {
+        self.added.push(match account {
+            model::sign_in::Joining::New { way, .. } => way,
+            model::sign_in::Joining::Again { name } => name,
+        });
+    }
+
+    fn pooled(&mut self, op: model::Op) -> Vec<u8> {
+        match op {
+            model::Op::OpenSignIn {
+                provider,
+                account,
+                node,
+                helper: None,
+            } => {
+                assert_eq!(node.as_deref(), Some(&HALO[..]));
+                let model::sign_in::Joining::New { way, .. } = account else {
+                    panic!("{provider} holds no account of the founder's");
+                };
+                let number = self.sign_ins.len() as u64 + 1;
+                let row = model::sign_in::SignIn {
+                    number,
+                    opener: FOUNDER_ACCOUNT,
+                    helper: None,
+                    node: HALO.to_vec(),
+                    provider,
+                    name: format!("{way}-{FOUNDER_ACCOUNT}-1"),
+                    way,
+                    stage: Stage::Opening,
+                };
+                self.sign_ins.insert(0, row);
+                return abi::encode(&number);
+            }
+            model::Op::FinishSignIn { number, returned } => {
+                let mut opened = self.sign_ins.iter_mut();
+                let row = opened.find(|row| row.number == number).unwrap();
+                let Stage::Open { page, .. } = row.stage.clone() else {
+                    panic!("{:?} takes no code", row.stage);
+                };
+                row.stage = Stage::Finishing { page, returned };
+            }
+            model::Op::AddKey {
+                account,
+                node,
+                sealed,
+                ..
+            } => {
+                assert_eq!(node, HALO);
+                assert!(!sealed.is_empty());
+                self.joins(account);
+            }
+            model::Op::AskUsage => match self.account {
+                Some(model::Availability::NeedsUsage { .. }) => (),
+                Some(model::Availability::Limited { .. }) => {
+                    self.account = Some(model::Availability::NeedsUsage { after: 3 });
+                }
+                _ => panic!("asked for usage without a login to measure"),
+            },
+            other => panic!("unexpected model op {other:?}"),
+        }
+        Vec::new()
+    }
+
+    /// The founder's node takes the step its newest sign-in waits for, if one does.
+    fn signs_in(&mut self, refuses: Option<&str>) -> bool {
+        let Some(row) = self.sign_ins.first_mut() else {
+            return false;
+        };
+        let back = match row.way.as_str() {
+            "chatgpt" => "http://localhost:1455/auth/callback",
+            _ => "",
+        };
+        let opening = model::sign_in::Opening {
+            url: format!("https://sign-in.example/{}?state=drawn", row.way),
+            back: back.into(),
+        };
+        let stage = match (&row.stage, refuses) {
+            (Stage::Opening, _) => Stage::Open {
+                page: opening,
+                refused: None,
+            },
+            (Stage::Finishing { page, .. }, Some(why)) => Stage::Open {
+                page: page.clone(),
+                refused: Some(why.into()),
+            },
+            (Stage::Finishing { .. }, None) => Stage::SignedIn(model::Registered {
+                provider: row.provider.clone(),
+                name: row.name.clone(),
+                number: Some(1),
+            }),
+            _ => return false,
+        };
+        if let Stage::SignedIn(_) = &stage {
+            self.added.push(row.way.clone());
+        }
+        row.stage = stage;
+        true
+    }
 }
 
 const TERMS: &str = "The provider may review what is sent.";
 const KEY: &str = "anthropic/anthropic-key";
+const HOLDER: super::models::Holder<'static> = super::models::Holder {
+    node: &HALO,
+    founder: FOUNDER_ACCOUNT,
+};
 
 fn choose(way: &str) -> Reply {
     Reply::Chosen(vec![way.to_owned()])
@@ -413,16 +518,9 @@ impl Fake {
                     };
                     abi::encode(&model::Reply::WaysIn(page))
                 }
-                model::Query::SignIn { way, state, .. } => {
-                    let back = match way.as_str() {
-                        "chatgpt" => "http://localhost:1455/auth/callback",
-                        _ => "",
-                    };
-                    let opening = model::sign_in::Opening {
-                        url: format!("https://sign-in.example/{way}?state={state}"),
-                        back: back.into(),
-                    };
-                    abi::encode(&model::Reply::SignIn(Some(opening)))
+                model::Query::SignIns { opener } => {
+                    assert_eq!(opener, FOUNDER_ACCOUNT);
+                    abi::encode(&model::Reply::SignIns(chain.sign_ins.clone()))
                 }
                 other => panic!("model is asked {other:?}"),
             },
@@ -654,23 +752,7 @@ impl Fake {
                 }
                 abi::encode(&valset::Voted::Enacted)
             }
-            model::PROGRAM => {
-                match decoded::<model::Op>(op) {
-                    model::Op::Add { node, name, .. } => {
-                        assert_eq!(node, HALO);
-                        chain.added.push(name);
-                    }
-                    model::Op::AskUsage => match chain.account {
-                        Some(model::Availability::NeedsUsage { .. }) => (),
-                        Some(model::Availability::Limited { .. }) => {
-                            chain.account = Some(model::Availability::NeedsUsage { after: 3 });
-                        }
-                        _ => panic!("asked for usage without a login to measure"),
-                    },
-                    other => panic!("unexpected model op {other:?}"),
-                }
-                Vec::new()
-            }
+            model::PROGRAM => chain.pooled(decoded(op)),
             "halo" => {
                 match decoded(op) {
                     halo::Op::Attach { attached, .. } => chain.attached = attached,
@@ -770,6 +852,7 @@ impl Fake {
     fn written(&self, program: &str, after: u64) -> u64 {
         let mut chain = self.chain.borrow_mut();
         match program {
+            model::PROGRAM if chain.signs_in(self.refuses) => (),
             model::PROGRAM => {
                 use model::Availability::*;
                 chain.account = Some(match chain.account.take().unwrap() {
@@ -845,20 +928,6 @@ impl Port for Fake {
                 Answer::Answered(reply)
             }
             Request::Random { len } => Answer::Random(vec![3; len as usize]),
-            Request::Lane { node, lane, body } => {
-                assert_eq!(node, HALO);
-                assert_eq!(lane, model::sign_in::lane(model::PROGRAM));
-                assert!(abi::decode::<model::sign_in::Request>(&body).is_ok());
-                let made = match self.refuses {
-                    Some(why) => model::sign_in::Answer::Failed(why.into()),
-                    None => model::sign_in::Answer::Made {
-                        base: "https://api.anthropic.com".into(),
-                        kind: model::Kind::Key,
-                        sealed: vec![5],
-                    },
-                };
-                Answer::Laned(Ok(abi::encode(&made)))
-            }
             Request::FounderKey { network } => {
                 assert_eq!(network, "pond");
                 Answer::Keyed(Key {
@@ -1201,7 +1270,7 @@ fn a_team_starts_on_the_newest_model_of_a_provider_that_answers_and_nothing_is_a
             .count(),
         1
     );
-    let starts = super::models::team_model(&fake, &HALO, true, &Action::Continue);
+    let starts = super::models::team_model(&fake, HOLDER, true, &Action::Continue);
     let starts = futures::executor::block_on(starts).unwrap().unwrap();
     assert_eq!(
         (starts.provider.as_str(), starts.id.as_str()),
@@ -1232,7 +1301,7 @@ fn a_network_with_no_model_account_signs_one_in_with_a_key_and_goes_on() {
     assert_eq!(
         ops(&fake, model::PROGRAM),
         [
-            "ducktape-industries/model Add",
+            "ducktape-industries/model AddKey",
             "ducktape-industries/model AskUsage"
         ]
     );
@@ -1444,20 +1513,25 @@ fn a_plan_sign_in_opens_its_page_and_takes_back_the_address_it_returns_to() {
 }
 
 #[test]
-fn a_sign_in_the_node_refuses_is_asked_again_with_its_reason_and_adds_nothing() {
-    let said = [choose(KEY), Reply::Text("sk-old".into()), choose("later")];
+fn a_code_the_node_refuses_is_asked_again_with_its_reason_and_adds_nothing() {
+    let claude = choose("anthropic/claude");
+    let said = [claude, Reply::Text("old".into()), choose("later")];
     let fake = Fake {
         unpooled: true,
         said: RefCell::new(said.into()),
-        refuses: Some("the provider refused the key"),
+        refuses: Some("the provider refused the code"),
         ..Fake::default()
     };
     run(&fake, new()).unwrap();
     let asked = fake.asked.borrow();
     assert_eq!(asked.len(), 3);
     assert_eq!(asked[2].title, asked[1].title);
-    assert!(asked[2].caption.starts_with("the provider refused the key"));
-    assert!(ops(&fake, model::PROGRAM).is_empty());
+    let caption = &asked[2].caption;
+    assert!(
+        caption.starts_with("the provider refused the code"),
+        "{caption}"
+    );
+    assert!(fake.chain.borrow().added.is_empty());
 }
 
 #[test]
@@ -1500,7 +1574,7 @@ fn a_listing_waits_for_its_own_answer_and_for_no_call_before_it() {
     let fake = Fake::default();
     let of_a_turn = owed_harness(LISTING - 1, HEIGHT);
     fake.chain.borrow_mut().owed.push(of_a_turn.clone());
-    let starts = super::models::team_model(&fake, &HALO, true, &Action::Continue);
+    let starts = super::models::team_model(&fake, HOLDER, true, &Action::Continue);
     let starts = futures::executor::block_on(starts).unwrap().unwrap();
     assert_eq!(starts.id, "claude-opus-4-1");
     assert_eq!(fake.chain.borrow().owed, [of_a_turn]);

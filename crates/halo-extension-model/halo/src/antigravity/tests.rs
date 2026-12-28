@@ -91,8 +91,8 @@ fn a_sign_in_google_ended_is_refused_and_not_failed_work() {
 }
 
 #[test]
-fn a_seat_is_only_a_name_a_node_drew() {
-    assert!(drawn_here(&"0a".repeat(32)).is_ok());
+fn a_seat_is_only_a_name_a_node_made() {
+    assert!(made_here(&"0a".repeat(32)).is_ok());
     for seat in [
         "",
         "../x",
@@ -100,7 +100,7 @@ fn a_seat_is_only_a_name_a_node_drew() {
         &"0a".repeat(31),
         &"/.".repeat(32),
     ] {
-        assert!(drawn_here(seat).is_err(), "{seat}");
+        assert!(made_here(seat).is_err(), "{seat}");
     }
 }
 

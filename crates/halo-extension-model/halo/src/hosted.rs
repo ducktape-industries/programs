@@ -1,14 +1,14 @@
 //! The host calls the model placement makes: its secrets (the accounts and opener secret it holds,
 //! their grants, a value sealed to it or another node), its randomness, a command in a folder of the
-//! placement, this placement, the node's ops landed, queries, lane streams, HOLD and a lock.
+//! placement, this placement, the node's ops landed, queries, HOLD and a lock.
 use abi::role::halo::{
-    BLOBS_READ, BlobsRead, HOLD, LAND, LANE, LOCK, LaneAsk, Lock, LockAsk, PLACEMENT, PROCESS,
-    Placement, ProcessAsk, QUERY, QueryAsk, SECRETS, SecretAsk, StreamId,
+    BLOBS_READ, BlobsRead, HOLD, LAND, LOCK, Lock, LockAsk, PLACEMENT, PROCESS, Placement,
+    ProcessAsk, QUERY, QueryAsk, SECRETS, SecretAsk,
 };
-use abi::{BLOCK_BYTES, Blob, BlobId};
+use abi::{Blob, BlobId};
 use borsh::{BorshDeserialize, BorshSerialize};
 use contract::Op;
-use program::{Ctx, Error, decoded, invalid};
+use program::{Ctx, Error, decoded};
 
 fn read<T: BorshDeserialize>(shape: &str, bytes: &[u8]) -> Result<T, Error> {
     decoded(contract::PROGRAM, shape, bytes)
@@ -27,6 +27,15 @@ pub(crate) async fn secret(ctx: &Ctx, name: &str) -> Result<Option<Vec<u8>>, Err
     };
     let answer = ctx.call_raw(SECRETS, abi::encode(&ask)).await?;
     read("Option<Vec<u8>>", &answer)
+}
+
+pub(crate) async fn made(ctx: &Ctx, name: &str, len: u8) -> Result<Vec<u8>, Error> {
+    let ask = SecretAsk::Make {
+        name: name.to_owned(),
+        len,
+    };
+    let answer = ctx.call_raw(SECRETS, abi::encode(&ask)).await?;
+    read("Vec<u8>", &answer)
 }
 
 pub(crate) async fn opened(ctx: &Ctx, sealed: Vec<u8>) -> Result<Vec<u8>, Error> {
@@ -94,10 +103,6 @@ pub(crate) async fn random(ctx: &Ctx, len: u8) -> Result<Vec<u8>, Error> {
     read("Vec<u8>", &answer)
 }
 
-pub(crate) async fn lane(ctx: &Ctx, ask: &LaneAsk) -> Result<Vec<u8>, Error> {
-    ctx.call_raw(LANE, abi::encode(ask)).await
-}
-
 pub(crate) async fn asked<Q: BorshSerialize, R: BorshDeserialize>(
     ctx: &Ctx,
     program: &str,
@@ -109,19 +114,4 @@ pub(crate) async fn asked<Q: BorshSerialize, R: BorshDeserialize>(
     };
     let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
     abi::decode(&answer).map_err(program::kernel::error_from)
-}
-
-pub(crate) async fn lane_read(ctx: &Ctx, stream: StreamId) -> Result<Vec<u8>, Error> {
-    let mut whole = Vec::new();
-    loop {
-        let bytes = lane(ctx, &LaneAsk::Read { stream }).await?;
-        if bytes.is_empty() {
-            return Ok(whole);
-        }
-        whole.extend(bytes);
-        if whole.len() > BLOCK_BYTES {
-            let past = format!("a lane ask past {BLOCK_BYTES} bytes is past a block's");
-            return Err(invalid(past));
-        }
-    }
 }

@@ -8,13 +8,15 @@ license.workspace = true
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-# a sign-in's credential sealed to the node that makes the account
+# a key sealed to the node that will hold it
 delivery = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }
 # a usage window's name from its length, as the provider's wire tells it
 model-wire = { path = "../../lib/model-wire" }
 # `#[derive(Described)]`: each op told to agents with an example
 program = { path = "../../sdk/program" }
-seal = { path = "../../lib/seal" }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+ed25519-dalek = { workspace = true }

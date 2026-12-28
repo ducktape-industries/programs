@@ -62,7 +62,7 @@ pub(super) fn unknown(key: &Key) -> Error {
     ))
 }
 
-pub(super) fn rename(ctx: &ExecCtx, account: Registered, label: &str) -> Result<(), Error> {
+pub(super) fn owned(ctx: &ExecCtx, account: &Registered) -> Result<Kept, Error> {
     let key = account.key();
     let current = ACCOUNTS.get(ctx, &key)?.ok_or_else(|| unknown(&key))?;
     let registered = number(ctx, &key)?;
@@ -75,14 +75,19 @@ pub(super) fn rename(ctx: &ExecCtx, account: Registered, label: &str) -> Result<
     }
     if ctx.sender_account()? != current.owner {
         return Err(unauthorized(format!(
-            "{} account {} is named by account {}, which added it. {}",
+            "{} account {} belongs to account {}, which added it. {}",
             key.0,
             key.1,
             current.owner,
             ctx.ask_account_to_sign(current.owner, "this op")?
         )));
     }
-    named(ctx, &key, label);
+    Ok(current)
+}
+
+pub(super) fn rename(ctx: &ExecCtx, account: Registered, label: &str) -> Result<(), Error> {
+    owned(ctx, &account)?;
+    named(ctx, &account.key(), label);
     Ok(())
 }
 

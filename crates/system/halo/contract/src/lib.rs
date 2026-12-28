@@ -48,6 +48,19 @@ pub fn open_lane(ctx: &ExecCtx, name: &str, cap: Class) -> Result<(), Error> {
     Ok(())
 }
 
+pub fn close_lane(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let name = name.to_owned();
+    match ctx.query(halo.clone(), &Query::Lane { name: name.clone() })? {
+        Reply::Lane(Some(lane)) if !lane.pinned => {
+            ctx.emit(halo, &Op::Close { name }, Wanted::None);
+        }
+        Reply::Lane(_) => {}
+        other => return Err(unexpected_reply(&halo, "Lane", &other)),
+    }
+    Ok(())
+}
+
 pub async fn placed_opens(
     ctx: &Ctx,
     lanes: &[impl AsRef<str>],

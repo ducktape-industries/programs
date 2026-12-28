@@ -4,11 +4,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use model::login::{Answer, Drawn, Request, sealed};
-use model::sign_in::Offered;
+use model::login::{Login as Asked, Named};
+use model::sign_in::{Joining, Offered, Opening, SignIn, Stage};
 use model::{Account, AccountStatus, Kind, Observation, Observations, OriginOfReading, State};
 use view::methods::{
-    CallLane, ChainDoor, ClipboardWrite, HostRandom, KeySign, LinkCatch, LinkPlace, StoreSecretGet,
+    ChainDoor, ClipboardWrite, HostRandom, LinkCatch, LinkPlace, NamedChanges, StoreSecretGet,
     StoreSecretSet, Submit, Submitted,
 };
 use view::testing::TestAppContext;
@@ -27,6 +27,7 @@ const RUNS_AS: &str = "ducktape-industries/model";
 const ROW: &str = "anthropic-claude-18-1";
 
 type Sent = Rc<RefCell<Vec<model::Op>>>;
+type SignIns = Rc<RefCell<Vec<SignIn>>>;
 
 fn node() -> Vec<u8> {
     let signing = ed25519_dalek::SigningKey::from_bytes(&[0x0c; 32]);
@@ -124,14 +125,21 @@ pub(crate) fn providers() -> Vec<Offered> {
     providers
 }
 
-fn opening(way: &str, state: &str) -> model::sign_in::Opening {
-    let back = match way {
-        "chatgpt" => "http://localhost:1455/auth/callback",
+fn opening(provider: &str) -> Opening {
+    let back = match provider {
+        "openai" => "http://localhost:1455/auth/callback",
         _ => "",
     };
-    model::sign_in::Opening {
-        url: format!("https://sign-in.example/{way}?state={state}"),
+    Opening {
+        url: format!("https://sign-in.example/{provider}?state=drawn"),
         back: back.into(),
+    }
+}
+
+fn open(refused: Option<&str>) -> Stage {
+    Stage::Open {
+        page: opening("anthropic"),
+        refused: refused.map(str::to_owned),
     }
 }
 
@@ -157,6 +165,15 @@ fn placed(program: String) -> halo_contract::Placement {
 }
 
 fn holding(cx: &TestAppContext, accounts: Vec<AccountStatus>) {
+    answering(cx, accounts, SignIns::default(), None);
+}
+
+fn answering(
+    cx: &TestAppContext,
+    accounts: Vec<AccountStatus>,
+    sign_ins: SignIns,
+    login: Option<Asked>,
+) {
     cx.host().handle::<Query<model::Model>>(move |query| {
         Ok(match query {
             model::Query::Status { .. } => model::Reply::Status(page(accounts.clone())),
@@ -171,9 +188,12 @@ fn holding(cx: &TestAppContext, accounts: Vec<AccountStatus>) {
             model::Query::Unreached { .. } => model::Reply::Unreached(page(Vec::new())),
             model::Query::Ways { .. } => model::Reply::Ways(page(offered_ways())),
             model::Query::WaysHanded { .. } => model::Reply::WaysHanded(page(handed_ways())),
-            model::Query::SignIn { way, state, .. } => {
-                model::Reply::SignIn(Some(opening(&way, &state)))
+            model::Query::SignIns { opener } => {
+                let opened = sign_ins.borrow().clone();
+                assert!(opened.iter().all(|sign_in| sign_in.opener == opener));
+                model::Reply::SignIns(opened)
             }
+            model::Query::Login { .. } => model::Reply::Login(login.clone()),
             other => panic!("unexpected model query: {other:?}"),
         })
     });
@@ -463,22 +483,61 @@ fn an_account_is_removed_only_once_its_removal_is_confirmed() {
     assert_eq!(*sent.borrow(), vec![removed]);
 }
 
-fn names_the_login(cx: &TestAppContext) {
+fn answers_the_login(cx: &TestAppContext, named: Option<Named>) {
     cx.host()
         .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
-    cx.host().handle::<KeySign>(|_| Ok(vec![7; 64]));
-    cx.host().handle::<CallLane>(|call| {
-        assert_eq!(call.lane, format!("{RUNS_AS}/login"));
-        assert_eq!(call.node, node());
-        let asked: Request = borsh::from_slice(&call.body).unwrap();
-        let drawn = Drawn {
-            key: [5; 32],
-            nonce: [6; 24],
-            ephemeral: [8; 32],
-        };
-        let named = sealed(&asked.to, &asked.account, EDDY, "eddy@example.com", &drawn);
-        Ok(borsh::to_vec(&Answer::Named(named.unwrap())).unwrap())
-    });
+    let to = delivery::public(&[4; delivery::KEY]);
+    let asked = Asked { to, named };
+    let accounts = vec![held("claude-18-1", None, State::Ready)];
+    answering(cx, accounts, SignIns::default(), Some(asked));
+}
+
+fn email() -> Named {
+    let seeds = delivery::Seeds {
+        ephemeral: [8; delivery::KEY],
+        file_key: [5; delivery::FILE_KEY],
+        nonce: [6; delivery::PAYLOAD_NONCE],
+    };
+    let to = delivery::public(&[4; delivery::KEY]);
+    Named::Sealed(delivery::seal(to, &seeds, b"eddy@example.com").unwrap())
+}
+
+fn names_the_login(cx: &TestAppContext) {
+    answers_the_login(cx, Some(email()));
+}
+
+#[test]
+fn a_login_is_asked_of_model_and_shown_once_its_node_has_answered() {
+    let (mut cx, sent) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    let wrote = cx.host().stream::<NamedChanges>();
+    answers_the_login(&cx, None);
+    tap(&mut cx, &format!("account-email-{ROW}"));
+    let account = model::Registered {
+        provider: "anthropic".into(),
+        name: "claude-18-1".into(),
+        number: Some(4),
+    };
+    let to = delivery::public(&[4; delivery::KEY]);
+    assert_eq!(*sent.borrow(), [model::Op::AskLogin { account, to }]);
+    assert!(shows(&cx, login::ASKING), "{:?}", cx.texts());
+    names_the_login(&cx);
+    wrote.send(None);
+    cx.run_until_parked();
+    assert!(says(&cx, "eddy@example.com"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_login_asked_again_from_elsewhere_is_waited_for_no_more() {
+    let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    answers_the_login(&cx, None);
+    let elsewhere = Asked {
+        to: [1; delivery::KEY],
+        named: None,
+    };
+    let accounts = vec![held("claude-18-1", None, State::Ready)];
+    answering(&cx, accounts, SignIns::default(), Some(elsewhere));
+    tap(&mut cx, &format!("account-email-{ROW}"));
+    assert!(says(&cx, "asked again elsewhere"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -634,14 +693,6 @@ fn a_key_its_provider_refused_is_replaced_from_its_row() {
     let (mut cx, sent) = seated(vec![refused]);
     cx.host()
         .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
-    cx.host().handle::<CallLane>(|_| {
-        let made = model::sign_in::Answer::Made {
-            base: "https://api.anthropic.com".into(),
-            kind: Kind::Key,
-            sealed: vec![1, 2, 3],
-        };
-        Ok(borsh::to_vec(&made).unwrap())
-    });
     assert!(shows(&cx, "Enter a new key"), "{:?}", cx.texts());
     tap(&mut cx, "account-again-anthropic-anthropic-key-18-1");
     assert!(shows(&cx, "New key: Work"), "{:?}", cx.texts());
@@ -649,7 +700,7 @@ fn a_key_its_provider_refused_is_replaced_from_its_row() {
     cx.run_until_parked();
     tap(&mut cx, "account-add");
     let sent = sent.borrow();
-    let added = matches!(sent.as_slice(), [model::Op::Add { name, kind: Kind::Key, .. }]
+    let added = matches!(sent.as_slice(), [model::Op::AddKey { account: Joining::Again { name }, .. }]
         if name == "anthropic-key-18-1");
     assert!(added, "{sent:?}");
 }
@@ -842,12 +893,8 @@ fn an_account_is_added_only_where_a_node_can_hold_it_and_the_form_says_what_to_d
 #[test]
 fn a_login_its_provider_did_not_name_says_so_in_its_own_column_without_the_nodes_reason() {
     let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
-    cx.host()
-        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
-    cx.host().handle::<KeySign>(|_| Ok(vec![7; 64]));
     let why = "the grant of claude-18-1 expired at 1796208740990 ms";
-    let unnamed = borsh::to_vec(&Answer::Unnamed(why.into())).unwrap();
-    cx.host().handle::<CallLane>(move |_| Ok(unnamed.clone()));
+    answers_the_login(&cx, Some(Named::Unnamed(why.into())));
     tap(&mut cx, &format!("account-email-{ROW}"));
     let shown = cx.texts();
     let said = |text: &str| shown.iter().any(|line| line.contains(text));
@@ -899,6 +946,10 @@ fn open_picker(cx: &mut TestAppContext, picker: &str) {
         "{:?}",
         cx.texts()
     );
+}
+
+fn says(cx: &TestAppContext, part: &str) -> bool {
+    cx.texts().iter().any(|said| said.contains(part))
 }
 
 fn shows(cx: &TestAppContext, words: &str) -> bool {
@@ -1032,28 +1083,71 @@ fn pressing_the_picker_while_its_list_is_open_closes_it() {
     assert!(shows(&cx, "Anthropic"), "{:?}", cx.texts());
 }
 
-#[test]
-fn a_sign_in_pressed_through_catches_its_return_and_registers_what_the_node_made() {
-    let (mut cx, sent) = seated(Vec::new());
-    cx.host()
-        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
-    let drawn = [4; model::sign_in::DRAWN];
-    let state = model::sign_in::Begun::new(&drawn).unwrap().state;
-    cx.host().handle::<LinkCatch>(move |ask| {
-        assert!(ask.url.contains(&format!("state={state}")), "{}", ask.url);
-        Ok(format!("{}?code=c0de&state={state}", ask.back))
-    });
-    cx.host().handle::<CallLane>(|call| {
-        assert_eq!(call.lane, format!("{RUNS_AS}/sign-in"));
-        assert_eq!(call.node, node());
-        let asked: model::sign_in::Request = borsh::from_slice(&call.body).unwrap();
-        assert!(!asked.sealed.is_empty());
-        let made = model::sign_in::Answer::Made {
-            base: "https://chatgpt.com/backend-api/codex".into(),
-            kind: Kind::Grant,
-            sealed: vec![1, 2, 3],
+fn signing_in(cx: &TestAppContext, sent: &Sent, accounts: Vec<AccountStatus>) -> SignIns {
+    let sign_ins = SignIns::default();
+    answering(cx, accounts, sign_ins.clone(), None);
+    let (ops, opened) = (sent.clone(), sign_ins.clone());
+    cx.host().handle::<Submit<model::Model>>(move |op| {
+        let mut opened = opened.borrow_mut();
+        let output = match &op {
+            model::Op::OpenSignIn { provider, node, .. } => {
+                let number = opened.len() as u64 + 1;
+                let row = SignIn {
+                    number,
+                    opener: EDDY,
+                    helper: None,
+                    node: node.clone().expect("the form names the node"),
+                    provider: provider.clone(),
+                    way: "a way".into(),
+                    name: "a name".into(),
+                    stage: Stage::Opening,
+                };
+                opened.insert(0, row);
+                borsh::to_vec(&number).unwrap()
+            }
+            model::Op::FinishSignIn { number, returned } => {
+                let row = opened.iter_mut().find(|row| row.number == *number);
+                let row = row.expect("a sign-in that was opened");
+                let Stage::Open { page, .. } = row.stage.clone() else {
+                    panic!("{:?} takes no code", row.stage);
+                };
+                let returned = returned.clone();
+                row.stage = Stage::Finishing { page, returned };
+                Vec::new()
+            }
+            _ => Vec::new(),
         };
-        Ok(borsh::to_vec(&made).unwrap())
+        ops.borrow_mut().push(op);
+        Ok(Submitted::Applied {
+            frame: [0; 32],
+            until: 0,
+            output,
+        })
+    });
+    sign_ins
+}
+
+fn node_says(cx: &mut TestAppContext, sign_ins: &SignIns, stage: Stage) {
+    sign_ins.borrow_mut()[0].stage = stage;
+    cx.host().stand::<model::Model>().moved();
+    cx.run_until_parked();
+}
+
+fn in_the_pool() -> Stage {
+    Stage::SignedIn(model::Registered {
+        provider: "anthropic".into(),
+        name: "claude-18-2".into(),
+        number: Some(9),
+    })
+}
+
+#[test]
+fn a_sign_in_pressed_through_catches_its_return_and_ends_once_the_account_is_in_the_pool() {
+    let (mut cx, sent) = seated(Vec::new());
+    let sign_ins = signing_in(&cx, &sent, Vec::new());
+    cx.host().handle::<LinkCatch>(|ask| {
+        assert_eq!(ask.url, opening("openai").url);
+        Ok(format!("{}?code=c0de&state=drawn", ask.back))
     });
     tap(&mut cx, "accounts-add");
     open_picker(&mut cx, "account-provider");
@@ -1061,20 +1155,87 @@ fn a_sign_in_pressed_through_catches_its_return_and_registers_what_the_node_made
     cx.simulate_input("account-label", "Work ChatGPT");
     cx.run_until_parked();
     tap(&mut cx, "account-add");
+    let opened = model::Op::OpenSignIn {
+        provider: "openai".into(),
+        account: Joining::New {
+            way: "chatgpt".into(),
+            label: "Work ChatGPT".into(),
+        },
+        node: Some(node()),
+        helper: None,
+    };
+    assert_eq!(*sent.borrow(), [opened]);
+    assert!(cx.find("account-open").is_none(), "{:?}", cx.texts());
+    let page = opening("openai");
+    node_says(
+        &mut cx,
+        &sign_ins,
+        Stage::Open {
+            page,
+            refused: None,
+        },
+    );
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
     tap(&mut cx, "account-page");
     let copied = cx.host().requests::<ClipboardWrite>();
-    let page = "https://sign-in.example/chatgpt?state=";
-    assert!(copied[0].starts_with(page), "{copied:?}");
-    assert!(shows(&cx, "https://sign-in.example/chatgpt"));
+    assert_eq!(copied, [opening("openai").url]);
+    assert!(shows(&cx, "https://sign-in.example/openai"));
     tap(&mut cx, "account-open");
     assert_eq!(cx.host().requests::<LinkCatch>().len(), 1);
-    let ops = sent.borrow();
-    let registered = ops.iter().any(|op| {
-        matches!(op, model::Op::Register { name, sealed, label, .. }
-            if name == "chatgpt-18-1" && sealed == &[1, 2, 3] && label == "Work ChatGPT")
+    let finished = model::Op::FinishSignIn {
+        number: 1,
+        returned: format!("{}?code=c0de&state=drawn", opening("openai").back),
+    };
+    assert_eq!(sent.borrow().last(), Some(&finished));
+    assert!(cx.find("account-adding").is_some(), "its node trades it");
+    node_says(&mut cx, &sign_ins, in_the_pool());
+    assert!(cx.find("account-adding").is_none(), "{:?}", cx.texts());
+    assert_eq!(told(&cx), politely("Account added"));
+}
+
+#[test]
+fn a_code_its_page_would_give_again_says_why_and_is_pasted_anew_on_the_same_page() {
+    let (mut cx, sent) = seated(Vec::new());
+    let sign_ins = signing_in(&cx, &sent, Vec::new());
+    tap(&mut cx, "accounts-add");
+    cx.simulate_input("account-label", "Work Claude");
+    cx.run_until_parked();
+    tap(&mut cx, "account-add");
+    node_says(&mut cx, &sign_ins, open(None));
+    cx.simulate_input("account-pasted", "old");
+    cx.run_until_parked();
+    tap(&mut cx, "account-finish");
+    node_says(&mut cx, &sign_ins, open(Some("the code is old")));
+    assert!(shows(&cx, "The code is old"), "{:?}", cx.texts());
+    cx.simulate_input("account-pasted", "c0de");
+    cx.run_until_parked();
+    tap(&mut cx, "account-finish");
+    let codes = sent.borrow();
+    let codes = codes.iter().filter_map(|op| match op {
+        model::Op::FinishSignIn { number, returned } => Some((*number, returned.as_str())),
+        _ => None,
     });
-    assert!(registered, "{ops:?}");
+    assert_eq!(codes.collect::<Vec<_>>(), [(1, "old"), (1, "c0de")]);
+}
+
+#[test]
+fn a_sign_in_open_as_its_window_went_goes_on_in_the_next_one() {
+    let (mut cx, sent) = seated(Vec::new());
+    let sign_ins = signing_in(&cx, &sent, Vec::new());
+    tap(&mut cx, "accounts-add");
+    cx.simulate_input("account-label", "Work Claude");
+    cx.run_until_parked();
+    tap(&mut cx, "account-add");
+    node_says(&mut cx, &sign_ins, open(None));
+    let left = cx.snapshot().expect("the view is saved");
+    cx.restore::<Models>(&left).expect("the view is restored");
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(EDDY),
+        signer: "ab".repeat(32),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.find("account-pasted").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1137,124 +1298,114 @@ fn continue_with_a_key(cx: &mut TestAppContext) {
     tap(cx, "account-provider-openai");
     tap(cx, "account-way-openai-key");
     cx.simulate_input("account-label", "Work OpenAI");
-    cx.simulate_input("account-key", "sk-live");
+    cx.simulate_input("account-key", " sk-live ");
     cx.run_until_parked();
     tap(cx, "account-add");
 }
 
 #[test]
-fn a_form_waiting_on_a_node_that_does_not_answer_is_closed_and_the_rest_goes_on() {
-    let (mut cx, sent) = seated(vec![held("claude-18-1", None, State::Ready)]);
-    cx.host().never::<CallLane>();
+fn a_key_goes_to_model_sealed_to_the_node_for_its_owner_and_provider_alone() {
+    let (mut cx, sent) = seated(Vec::new());
     continue_with_a_key(&mut cx);
+    let ops = sent.borrow();
+    let [
+        model::Op::AddKey {
+            sealed,
+            node: to,
+            account,
+            ..
+        },
+    ] = ops.as_slice()
+    else {
+        panic!("{ops:?}");
+    };
+    assert_eq!(*to, node());
+    let named = Joining::New {
+        way: "openai-key".into(),
+        label: "Work OpenAI".into(),
+    };
+    assert_eq!(*account, named);
+    let opened = delivery::open_as_node(&[0x0c; 32], sealed).expect("the node opens it");
+    let (program, bound): (String, Vec<u8>) = borsh::from_slice(&opened).unwrap();
+    assert_eq!(program, RUNS_AS);
+    let bound: model::sign_in::Bound = borsh::from_slice(&bound).unwrap();
+    assert_eq!(bound.bound_to, model::sign_in::bound_to(EDDY, "openai"));
+    assert_eq!(bound.value, b"sk-live");
+    assert!(cx.find("account-adding").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_form_whose_node_never_opens_the_page_is_closed_and_the_rest_goes_on() {
+    let (mut cx, sent) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    let accounts = vec![held("claude-18-1", None, State::Ready)];
+    let sign_ins = signing_in(&cx, &sent, accounts);
+    tap(&mut cx, "accounts-add");
+    cx.simulate_input("account-label", "Work Claude");
+    cx.run_until_parked();
+    tap(&mut cx, "account-add");
     tap(&mut cx, "account-cancel");
     assert!(cx.find("account-adding").is_none(), "{:?}", cx.texts());
     renamed(&mut cx, "Eddy's Max");
-    cx.host().handle::<CallLane>(|_| {
-        let made = model::sign_in::Answer::Made {
-            base: "https://api.openai.com".into(),
-            kind: Kind::Key,
-            sealed: vec![1, 2, 3],
-        };
-        Ok(borsh::to_vec(&made).unwrap())
-    });
-    cx.host().answer_held::<CallLane>();
-    cx.run_until_parked();
+    node_says(&mut cx, &sign_ins, open(None));
+    assert!(cx.find("account-open").is_none(), "{:?}", cx.texts());
     let ops = sent.borrow();
     assert!(
-        matches!(ops.as_slice(), [model::Op::Label { .. }]),
+        matches!(
+            ops.as_slice(),
+            [model::Op::OpenSignIn { .. }, model::Op::Label { .. }]
+        ),
         "{ops:?}"
     );
 }
 
 #[test]
-fn a_node_that_could_not_make_the_account_says_why_and_registers_nothing() {
-    let (mut cx, sent) = seated(Vec::new());
-    cx.host().handle::<CallLane>(|_| {
-        let failed = model::sign_in::Answer::Failed("the key was refused".into());
-        Ok(borsh::to_vec(&failed).unwrap())
+fn a_key_model_refuses_says_why_and_leaves_the_form_open() {
+    let (mut cx, _) = seated(Vec::new());
+    cx.host().handle::<Submit<model::Model>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 9,
+            refusal: Error::new("wrong_state", "the node runs model no more"),
+        })
     });
     continue_with_a_key(&mut cx);
-    assert!(shows(&cx, "The key was refused"), "{:?}", cx.texts());
-    assert!(sent.borrow().is_empty());
+    assert!(says(&cx, "runs model no more"), "{:?}", cx.texts());
+    assert!(cx.find("account-key").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
-fn an_account_handed_work_is_signed_in_to_on_its_node_and_a_wrong_code_opens_a_new_page() {
+fn an_account_handed_work_whose_page_took_its_one_code_is_begun_on_a_new_page() {
     let (mut cx, sent) = seated(Vec::new());
-    cx.host()
-        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
-    let answers = Rc::new(RefCell::new(vec![
-        model::sign_in::Answer::Made {
-            base: "https://antigravity.google".into(),
-            kind: Kind::Grant,
-            sealed: vec![1, 2, 3],
-        },
-        opened_on_the_node("second"),
-        model::sign_in::Answer::Failed("the code was refused".into()),
-        opened_on_the_node("first"),
-    ]));
-    cx.host().handle::<CallLane>(move |call| {
-        assert_eq!(call.node, node());
-        let answer = answers.borrow_mut().pop().expect("one answer an ask");
-        Ok(borsh::to_vec(&answer).unwrap())
-    });
+    let sign_ins = signing_in(&cx, &sent, Vec::new());
     tap(&mut cx, "accounts-add");
     open_picker(&mut cx, "account-provider");
     tap(&mut cx, "account-provider-antigravity");
     assert!(shows(&cx, TERMS), "{:?}", cx.texts());
-    cx.simulate_input("account-label", "Eddy's Ultra");
-    cx.run_until_parked();
-    tap(&mut cx, "account-add");
-    assert!(shows(&cx, TERMS), "{:?}", cx.texts());
-    cx.simulate_input("account-pasted", "wr0ng");
-    cx.run_until_parked();
-    tap(&mut cx, "account-finish");
-    assert!(shows(&cx, "The code was refused"), "{:?}", cx.texts());
-    assert!(
-        cx.find("account-pasted").is_none(),
-        "its page took one code"
-    );
-    tap(&mut cx, "account-add");
-    cx.simulate_input("account-pasted", "c0de");
-    cx.run_until_parked();
-    tap(&mut cx, "account-finish");
-    let ops = sent.borrow();
-    let registered = ops.iter().any(|op| {
-        matches!(op, model::Op::Register { name, sealed, label, .. }
-            if name == "google-ai-plan-18-1" && sealed == &[1, 2, 3] && label == "Eddy's Ultra")
-    });
-    assert!(registered, "{ops:?}");
-}
-
-#[test]
-fn a_node_that_takes_long_to_open_its_page_is_waited_for_in_words_and_its_page_is_shown() {
-    let (mut cx, _) = seated(Vec::new());
-    cx.host()
-        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
-    cx.host().never::<CallLane>();
-    tap(&mut cx, "accounts-add");
-    open_picker(&mut cx, "account-provider");
-    tap(&mut cx, "account-provider-antigravity");
     cx.simulate_input("account-label", "Eddy's Ultra");
     cx.run_until_parked();
     let waits = crate::ui::OPENING;
     assert!(!shows(&cx, waits), "{:?}", cx.texts());
     tap(&mut cx, "account-add");
     assert!(shows(&cx, waits), "{:?}", cx.texts());
-    cx.host()
-        .handle::<CallLane>(|_| Ok(borsh::to_vec(&opened_on_the_node("late")).unwrap()));
-    cx.host().answer_held::<CallLane>();
-    cx.run_until_parked();
+    node_says(&mut cx, &sign_ins, open(None));
     assert!(!shows(&cx, waits), "{:?}", cx.texts());
-    assert!(cx.find("account-open").is_some(), "{:?}", cx.texts());
-}
-
-fn opened_on_the_node(seat: &str) -> model::sign_in::Answer {
-    model::sign_in::Answer::Opened {
-        url: format!("https://accounts.google.com/{seat}"),
-        seat: seat.into(),
-    }
+    assert!(shows(&cx, TERMS), "{:?}", cx.texts());
+    cx.simulate_input("account-pasted", "wr0ng");
+    cx.run_until_parked();
+    tap(&mut cx, "account-finish");
+    let failed = Stage::Failed("the code was refused".into());
+    node_says(&mut cx, &sign_ins, failed);
+    assert!(shows(&cx, "The code was refused"), "{:?}", cx.texts());
+    assert!(
+        cx.find("account-pasted").is_none(),
+        "its page took one code"
+    );
+    tap(&mut cx, "account-add");
+    node_says(&mut cx, &sign_ins, open(None));
+    assert!(!shows(&cx, "The code was refused"), "{:?}", cx.texts());
+    assert_eq!(field(&cx, "account-pasted"), (false, String::new()));
+    node_says(&mut cx, &sign_ins, in_the_pool());
+    assert!(cx.find("account-adding").is_none(), "{:?}", cx.texts());
 }
 
 #[test]

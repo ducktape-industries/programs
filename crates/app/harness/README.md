@@ -16,7 +16,7 @@ snake_case (`CreateAgent` is `create_agent`). `network_schema` gives an example 
    over at the end, with identity `SetManager`.
 2. See what can answer: `ListModels { provider }` asks a provider for the models it has now, then
    `ProviderModels` reads them. A provider with no ready account (model's `Ready`) answers
-   nothing, and a person adds an account in the app, on its Models screen.
+   nothing: model's guide says how one is added or signed in again, under its `## Adding an account`.
 3. Write its settings file, for one at `settings.md` in the home files' `Homes` answers for the new
    account. Settings go between the `+++` lines, what the agent is told goes under them:
 

@@ -6,8 +6,8 @@ use view::design::{Ladder, Nav, space, width};
 use view::prelude::*;
 use view::{Div, Entity, FontWeight, Stateful};
 
-use crate::accounts::{Adding, ModelNodes, Needed, Press, Problem, Served};
-use crate::form::{Asks, Form, Sending};
+use crate::accounts::{Adding, ModelNodes, Needed, Press, Problem};
+use crate::form::{Asks, Form};
 use crate::login::Shown;
 use crate::words::Told;
 use crate::{MENU, Models, Picked, RowMenu, key, login, registered, words};
@@ -104,9 +104,8 @@ fn identity(
     let asks = names_login && matches!(shown, None | Some(Shown::Failed(_)));
     let ask = asks.then(|| {
         let asked = account.clone();
-        let node = told.account.node.clone();
         let press = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
-            view.ask_login(asked.clone(), node.clone(), cx);
+            view.ask_login(asked.clone(), cx);
         });
         let id = SharedString::from(format!("account-email-{slug}"));
         design::button(id, "Show email", ladder, theme, press)
@@ -476,14 +475,13 @@ fn menu_sheet(
     Some(sheet.on_dismiss(dismiss).child(rows).into_any_element())
 }
 
-fn problem(form: &Form, theme: &Theme) -> Option<AnyElement> {
-    let problem = form.problem.as_ref()?;
-    let is_said_at_its_field = matches!(problem, Problem::Empty(_));
+fn problem(view: &Models, form: &Form, theme: &Theme) -> Option<AnyElement> {
+    let problem = form.refused(&view.served)?;
     let line = div()
         .id("account-problem")
         .text_color(theme.danger)
-        .child(problem.words().to_owned());
-    (!is_said_at_its_field).then(|| line.into_any_element())
+        .child(problem);
+    Some(line.into_any_element())
 }
 
 fn missed(form: &Form, needed: Needed, typed: &TextField) -> Option<String> {
@@ -493,13 +491,14 @@ fn missed(form: &Form, needed: Needed, typed: &TextField) -> Option<String> {
 }
 
 /// What the form waits for while a node works on it, for as long as it takes.
-fn awaited(form: &Form, draft: &Adding, served: &Served) -> Option<&'static str> {
-    if !matches!(form.sending, Some(Sending::Step { .. })) {
+fn awaited(view: &Models, draft: &Adding) -> Option<&'static str> {
+    let served = &view.served;
+    if !draft.waits_for_its_node(served) {
         return None;
     }
     let offered = draft.offered(served);
-    let opens_there = offered.is_some_and(|offered| served.is_handed(&offered.provider));
-    Some(match opens_there && draft.login.is_none() {
+    let runs_its_program = offered.is_some_and(|offered| served.is_handed(&offered.provider));
+    Some(match runs_its_program && draft.page(served).is_none() {
         true => OPENING,
         false => ANSWERING,
     })
@@ -773,7 +772,7 @@ fn adding(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let busy = form.sending.is_some();
+    let busy = form.is_busy(&view.served);
     let offered = draft.offered(&view.served);
     let title = match &draft.again {
         Some(again) => {
@@ -788,7 +787,7 @@ fn adding(
     let cancel = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.dismiss(cx));
     let cancel = design::button("account-cancel", "Cancel", ladder, theme, cancel);
     let cancel = cancel.kind(design::Kind::Quiet);
-    let instead = no_node_yet(view, cx, theme, ladder).filter(|_| draft.login.is_none());
+    let instead = no_node_yet(view, cx, theme, ladder).filter(|_| draft.sign_in.is_none());
     if let Some(instead) = instead {
         let has_none = view.served.model_nodes.ready().is_some();
         let open = open_nodes(view, theme, ladder).filter(|_| has_none);
@@ -838,10 +837,10 @@ fn adding(
             );
         parts.push(field.into_any_element());
     }
-    let awaited = awaited(form, draft, &view.served);
+    let awaited = awaited(view, draft);
     let awaited = awaited.map(|words| caption(words, theme, ladder).into_any_element());
-    match &draft.login {
-        Some(login) => {
+    match draft.page(&view.served) {
+        Some(opening) => {
             parts.push(caption(SIGN_IN, theme, ladder).into_any_element());
             let open = design::button(
                 "account-open",
@@ -851,7 +850,7 @@ fn adding(
                 pressing(Press::Open, cx),
             );
             parts.push(open.kind(design::Kind::Outline).into_any_element());
-            let address = login.opening.url.clone();
+            let address = opening.url.clone();
             let page = address.split('?').next().unwrap_or_default().to_owned();
             let what = "the address of the sign-in page";
             let address = design::value_to_copy("account-page", what, address, ladder, theme);
@@ -865,7 +864,7 @@ fn adding(
                 design::Field::problem,
             );
             parts.push(field.into_any_element());
-            parts.extend(problem(form, theme));
+            parts.extend(problem(view, form, theme));
             parts.extend(awaited);
             let finish = pressing(Press::Finish, cx);
             let finish = design::button("account-finish", "Finish", ladder, theme, finish);
@@ -873,7 +872,7 @@ fn adding(
             parts.push(design::form_verbs(cancel, finish).into_any_element());
         }
         None => {
-            parts.extend(problem(form, theme));
+            parts.extend(problem(view, form, theme));
             parts.extend(awaited);
             let add = pressing(Press::Add, cx);
             let goes_on = offered.is_some_and(|offered| offered.plan);
@@ -912,7 +911,7 @@ fn renaming(
         .label("Name")
         .caption(UNNAMED);
     let mut parts = vec![field.into_any_element()];
-    parts.extend(problem(form, theme));
+    parts.extend(problem(view, form, theme));
     parts.push(verbs.into_any_element());
     let title = match view.told(account) {
         Some(told) => format!("Rename {}", words::title(told)),
@@ -939,7 +938,7 @@ fn removing(
         confirm.kind(design::Kind::Primary).busy(busy),
     );
     let mut parts = vec![caption(REMOVES, theme, ladder).into_any_element()];
-    parts.extend(problem(form, theme));
+    parts.extend(problem(view, form, theme));
     parts.push(verbs.into_any_element());
     let title = match view.told(account) {
         Some(told) => format!("Remove {}?", words::title(told)),

@@ -22,7 +22,7 @@ ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }
 # the one-time key a login's name is sealed to
-seal = { path = "../../lib/seal" }
+delivery.workspace = true
 # the providers, their ways in and each sign-in's plan
 abi.workspace = true
 ducklink = { workspace = true }
@@ -33,7 +33,7 @@ serde.workspace = true
 model = { path = "../../halo-extension-model/chain" }
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
-# the node's key a sign-in is sealed to, made from a seed
+# the node's key a pasted key is sealed to, made from a seed
 ed25519-dalek = { workspace = true }
 
 [package.metadata.ducktape]

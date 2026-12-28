@@ -38,7 +38,7 @@ async fn hostable(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
         return Ok(false);
     };
     let machine = || halo::ask::Machine { key: node.to_vec() };
-    let able = call::awaited(port, HALO, machine).await?;
+    let able = call::awaited(port, HALO, machine, |held| held).await?;
     Ok(needs.grants.iter().all(|need| able.contains(need)))
 }
 

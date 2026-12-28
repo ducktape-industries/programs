@@ -1,4 +1,4 @@
-//! A Google Antigravity account on this node: a folder of its own (its seat, a name this node drew) that
+//! A Google Antigravity account on this node: a folder of its own (its seat, a name this node made) that
 //! holds Antigravity's program, the sign-in that program keeps and the work it does, all run there by
 //! `agy.py` in an env that reaches no other seat. The node keeps one copy of that program, which every
 //! sign-in starts from, and puts Google's newest in its place after each page it opened. What is sealed
@@ -25,7 +25,8 @@ mod tests;
 pub(crate) const FOLLOWED: u32 = 4;
 pub(crate) const LEAVING: u32 = 5;
 const AGY: &str = include_str!("antigravity/agy.py");
-const SEAT: u8 = 32;
+const SEAT: usize = 32;
+const PROVEN: [&str; 2] = ["code_challenge=", "code_challenge_method=S256"];
 const PROGRAM: &str = "program";
 const RAN_OUT: &str = "The sign-in page ran out. Open it again for a new one.";
 const NAMES: [&str; 5] = ["name", "display_name", "id", "description", "window"];
@@ -51,12 +52,12 @@ struct Ran {
     limits: String,
 }
 
-fn drawn_here(seat: &str) -> Result<(), String> {
-    let is_drawn = seat.len() == usize::from(SEAT) * 2
+fn made_here(seat: &str) -> Result<(), String> {
+    let is_made = seat.len() == SEAT * 2
         && seat
             .bytes()
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
-    match is_drawn {
+    match is_made {
         true => Ok(()),
         false => Err("this names no sign-in a node opened".to_owned()),
     }
@@ -161,27 +162,37 @@ async fn ran(ctx: &Ctx, folder: &str, asked: &[&str]) -> Result<Told, Error> {
     Ok(told(&ended))
 }
 
+/// The page's code goes over the chain, where only the program that opened the page may trade it.
+fn proven(url: &str) -> bool {
+    PROVEN.iter().all(|part| url.contains(part))
+}
+
 /// Opens Google's sign-in page on this node, and leaves the program that opened it waiting for its code.
-pub(crate) async fn opened(ctx: &Ctx) -> Result<Result<(String, String), String>, Error> {
+pub(crate) async fn opened(ctx: &Ctx, seat: &str) -> Result<Result<String, String>, Error> {
     let folder = match ran(ctx, PROGRAM, &["program"]).await? {
         Told::Program(folder) => folder,
         told => return Ok(Err(failure(told))),
     };
-    let seat = abi::hex(&hosted::random(ctx, SEAT).await?);
     // The folder and not the file: a file put in its place meanwhile is read by the same leave.
     let reading = Opened {
         path: folder.clone(),
         writable: false,
     };
-    let env = env_reading(&seat, vec![reading]);
-    let command = started(ctx, env, signing(&seat), &["login", &folder]).await?;
-    Ok(match next(ctx, &seat, command.id).await? {
-        Next::Ended(told) => Err(failure(told)),
-        Next::Asked { body, .. } => match body.get("opened").and_then(Value::as_str) {
-            Some(url) => Ok((url.to_owned(), seat)),
-            None => Err("Antigravity asked for something before it opened its page".to_owned()),
-        },
-    })
+    let env = env_reading(seat, vec![reading]);
+    let command = started(ctx, env, signing(seat), &["login", &folder]).await?;
+    let (ask, body) = match next(ctx, seat, command.id).await? {
+        Next::Ended(told) => return Ok(Err(failure(told))),
+        Next::Asked { ask, body } => (ask, body),
+    };
+    let why = match body.get("opened").and_then(Value::as_str) {
+        Some(url) if proven(url) => return Ok(Ok(url.to_owned())),
+        Some(_) => {
+            "Antigravity opened a page whose code anyone who reads it could use, so it is not taken here"
+        }
+        None => "Antigravity asked for something before it opened its page",
+    };
+    answered(ctx, seat, command.id, ask, json!({ "refused": why })).await?;
+    Ok(Err(why.to_owned()))
 }
 
 /// Fetches Google's newest program for the next sign-in on this node. Nobody waits for it.
@@ -198,9 +209,6 @@ pub(crate) async fn finished(
     seat: &str,
     code: &str,
 ) -> Result<Result<(), String>, Error> {
-    if let Err(why) = drawn_here(seat) {
-        return Ok(Err(why));
-    }
     let name = signing(seat);
     let held: Option<Started> = hosted::process(ctx, &ProcessAsk::Held { name }).await?;
     let Some(command) = held else {
@@ -227,7 +235,7 @@ pub(crate) fn leaving(program: &str) -> FollowAsk {
 }
 
 async fn forgotten(ctx: &Ctx, seat: &str) -> Result<(), Error> {
-    drawn_here(seat).map_err(invalid)?;
+    made_here(seat).map_err(invalid)?;
     for call in strays(ctx, seat, &[]).await? {
         stop(ctx, seat, call).await?;
     }
@@ -270,7 +278,7 @@ pub(crate) async fn left(ctx: &Ctx) -> Result<(), Error> {
 }
 
 pub(crate) async fn usage(ctx: &Ctx, seat: &str) -> Result<Vec<UsageWindow>, String> {
-    drawn_here(seat)?;
+    made_here(seat)?;
     match ran(ctx, seat, &["usage"]).await {
         Ok(Told::Limits(limits)) => windows(&limits),
         Ok(told) => Err(failure(told)),

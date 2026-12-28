@@ -10,6 +10,7 @@ use crate::opening;
 use crate::reply::Replying;
 use crate::taking;
 
+mod naming;
 mod renewal;
 mod seats;
 mod signing_in;
@@ -465,19 +466,84 @@ fn an_unanswered_follow_finishes_inherited_and_new_checks_but_not_replacements()
     assert_eq!(left("anthropic", true, None, 10), None);
 }
 
+fn owned(owner: u64, account: Account) -> Vec<u8> {
+    serde_json::to_vec(&accounts::Owned { owner, account }).unwrap()
+}
+
 #[test]
-fn a_sealed_account_is_taken_only_as_the_provider_and_name_it_was_added_as() {
-    let opened = serde_json::to_vec(&account("anthropic", "team")).unwrap();
-    assert_eq!(
-        taking::checked(&sealed("anthropic", "team"), &opened),
-        Ok(account("anthropic", "team"))
-    );
-    let elsewhere = taking::checked(&sealed("anthropic", "other"), &opened).unwrap_err();
+fn a_sealed_account_is_taken_only_as_the_provider_and_name_it_was_added_as_and_from_its_owner() {
+    let base = "https://api.anthropic.com";
+    let checked =
+        |name: &str, opened: &[u8]| taking::checked(&sealed("anthropic", name), base, opened);
+    let opened = owned(1, account("anthropic", "team"));
+    assert_eq!(checked("team", &opened), Ok(account("anthropic", "team")));
+    let elsewhere = checked("other", &opened).unwrap_err();
     assert!(elsewhere.contains("not anthropic other"), "{elsewhere}");
-    let garbled = taking::checked(&sealed("anthropic", "team"), b"{").unwrap_err();
+    let anothers = checked("team", &owned(2, account("anthropic", "team")));
+    assert!(anothers.unwrap_err().contains("not account 1's"));
+    let unowned = serde_json::to_vec(&account("anthropic", "team")).unwrap();
+    assert!(checked("team", &unowned).unwrap_err().contains("owner"));
+    let garbled = checked("team", b"{").unwrap_err();
     assert!(garbled.contains("not an account"), "{garbled}");
     assert!(accounts::lapses(400) && accounts::lapses(401));
     assert!(!accounts::lapses(500) && !accounts::lapses(429));
+}
+
+#[test]
+fn no_reason_said_on_chain_quotes_the_secret_it_is_about() {
+    const KEY: &str = "sk-ant-secret";
+    let base = "https://api.anthropic.com";
+    let told = |opened: &[u8]| taking::checked(&sealed("anthropic", "team"), base, opened);
+    for by_hand in [
+        r#""sk-ant-secret""#,
+        r#"{"owner":"sk-ant-secret"}"#,
+        r#"{"owner":1,"name":"team","service":"anthropic","base":"https://api.anthropic.com","auth":"sk-ant-secret"}"#,
+        r#"{"owner":1,"name":"team","service":"anthropic","base":"https://api.anthropic.com","auth":{"key":"sk-ant-secret"}}"#,
+        r#"{"owner":1,"name":"sk-ant-secret","service":"anthropic","base":"https://api.anthropic.com","auth":"none"}"#,
+        r#"{"owner":1,"name":"team","service":"anthropic","base":"https://sk-ant-secret.example","auth":"none"}"#,
+    ] {
+        let why = told(by_hand.as_bytes()).unwrap_err();
+        assert!(!why.contains(KEY), "{by_hand}: {why}");
+    }
+    for status in [200, 201] {
+        for answered in [
+            r#""sk-ant-secret""#,
+            r#"{"access_token":["sk-ant-secret"]}"#,
+            r#"{"access_token":"a","expires_in":"sk-ant-secret"}"#,
+        ] {
+            let refreshed =
+                accounts::answered_refresh(&grant(false), status, answered.as_bytes(), 0);
+            let why = refreshed.unwrap_err().message;
+            assert!(!why.contains(KEY), "{status} {answered}: {why}");
+        }
+    }
+}
+
+#[test]
+fn a_sealed_key_is_taken_only_for_the_account_and_provider_it_is_bound_to() {
+    use contract::sign_in::{Bound, bound_to};
+    let base = "https://api.anthropic.com";
+    let taken = |bound_to: String, value: &[u8]| {
+        let bound = Bound {
+            bound_to,
+            value: value.to_vec(),
+        };
+        taking::checked(&sealed("anthropic", "spare"), base, &abi::encode(&bound))
+    };
+    let account = taken(bound_to(1, "anthropic"), b"sk-ant").unwrap();
+    assert_eq!(account.name, "spare");
+    let Auth::Key { header, value } = &account.auth else {
+        panic!("a key makes a key's account: {:?}", account.auth);
+    };
+    assert_eq!((header.as_str(), value.as_str()), ("x-api-key", "sk-ant"));
+    assert!(taken(bound_to(2, "anthropic"), b"sk-ant").is_err());
+    assert!(taken(bound_to(1, "openai"), b"sk-ant").is_err());
+    assert!(taken(bound_to(1, "anthropic"), b" ").is_err());
+    let swapped = taken("sk-ant-secret".to_owned(), b"1/anthropic").unwrap_err();
+    assert!(
+        !swapped.contains("sk-ant"),
+        "the reason is public: {swapped}"
+    );
 }
 
 #[test]
@@ -741,7 +807,14 @@ fn every_follow_a_refused_run_left_is_worked_again_as_the_change_it_was_handed()
         let _step = program::awaiting::start::<crate::ModelHalo>(exec, &abi::encode(&event));
         host.take_calls().len()
     };
-    for id in [0, taking::FOLLOWED, opening::FOLLOWED] {
+    let follows = [
+        0,
+        taking::FOLLOWED,
+        opening::FOLLOWED,
+        crate::sign_in::FOLLOWED,
+        crate::login::FOLLOWED,
+    ];
+    for id in follows {
         let changed = began(Event::Changed {
             id,
             since: 1,
@@ -1004,47 +1077,4 @@ fn a_limit_its_provider_names_reports_which_and_waits_for_that_windows_reset() {
         None,
         "a limit named with no end leaves the account in rotation and answers the caller"
     );
-}
-
-fn listed(name: &str) -> abi::role::halo::Lane {
-    abi::role::halo::Lane {
-        name: name.into(),
-        id: 3,
-        cap: abi::role::halo::Class::Client,
-        enabled: true,
-        pinned: false,
-        since: 1,
-    }
-}
-
-fn sent_on_loading(open: &[&str]) -> Vec<Vec<u8>> {
-    use abi::role::halo::{Event, QUERY, QueryAsk, SUBMIT};
-    let placed = Event::Placed { id: 4 };
-    let (_, calls) = program::MockHost::default().run_placed::<crate::ModelHalo>(&placed, |call| {
-        if call.target != QUERY {
-            return Err(program::invalid("only the lanes are asked about here"));
-        }
-        let ask: QueryAsk = abi::decode(&call.payload).unwrap();
-        let halo_contract::Query::Lane { name } = abi::decode(&ask.query).unwrap() else {
-            panic!("the lanes are asked about first");
-        };
-        let lane = open.contains(&name.as_str()).then(|| listed(&name));
-        Ok(abi::encode(&halo_contract::Reply::Lane(lane)))
-    });
-    (calls.into_iter())
-        .filter(|call| call.target == SUBMIT)
-        .map(|call| call.payload)
-        .collect()
-}
-
-#[test]
-fn a_node_that_loads_model_where_halo_lacks_one_of_its_lanes_has_model_open_it() {
-    let [login, sign_in] = contract::lanes(contract::PROGRAM);
-    let open = [abi::encode(&(
-        contract::PROGRAM.to_owned(),
-        abi::encode(&Op::OpenLanes),
-    ))];
-    assert_eq!(sent_on_loading(&[]), open);
-    assert_eq!(sent_on_loading(&[&login]), open);
-    assert!(sent_on_loading(&[&login, &sign_in]).is_empty());
 }

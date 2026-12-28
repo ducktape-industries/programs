@@ -1084,6 +1084,60 @@
       }
     ],
     [
+      "Joining",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "New",
+              "Joining__New"
+            ],
+            [
+              1,
+              "Again",
+              "Joining__Again"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Joining__Again",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Joining__New",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "way",
+                "String"
+              ],
+              [
+                "label",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Kept",
       {
         "struct": {
@@ -1307,6 +1361,25 @@
       }
     ],
     [
+      "Login",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "[u8; 32]"
+              ],
+              [
+                "named",
+                "Option<Named>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Measurement",
       {
         "struct": {
@@ -1499,6 +1572,50 @@
     ],
     [
       "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Named",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sealed",
+              "Named__Sealed"
+            ],
+            [
+              1,
+              "Unnamed",
+              "Named__Unnamed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Named__Sealed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Named__Unnamed",
       {
         "struct": {
           "fields": {
@@ -1722,11 +1839,6 @@
               "Op__RequestFor"
             ],
             [
-              29,
-              "OpenLanes",
-              "Op__OpenLanes"
-            ],
-            [
               30,
               "Hear",
               "Op__Hear"
@@ -1760,6 +1872,36 @@
               37,
               "Hand",
               "Op__Hand"
+            ],
+            [
+              38,
+              "OpenSignIn",
+              "Op__OpenSignIn"
+            ],
+            [
+              39,
+              "FinishSignIn",
+              "Op__FinishSignIn"
+            ],
+            [
+              40,
+              "ReportSignIn",
+              "Op__ReportSignIn"
+            ],
+            [
+              41,
+              "AddKey",
+              "Op__AddKey"
+            ],
+            [
+              42,
+              "AskLogin",
+              "Op__AskLogin"
+            ],
+            [
+              43,
+              "ReportLogin",
+              "Op__ReportLogin"
             ]
           ]
         }
@@ -1786,6 +1928,33 @@
               [
                 "kind",
                 "Kind"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AddKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "account",
+                "Joining"
+              ],
+              [
+                "node",
+                "Vec<u8>"
               ],
               [
                 "sealed",
@@ -1839,6 +2008,25 @@
       }
     ],
     [
+      "Op__AskLogin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Registered"
+              ],
+              [
+                "to",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__AskUsage",
       {
         "struct": {
@@ -1861,6 +2049,25 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(Registered, State)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FinishSignIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "returned",
+                "String"
+              ]
             ]
           }
         }
@@ -1990,10 +2197,29 @@
       }
     ],
     [
-      "Op__OpenLanes",
+      "Op__OpenSignIn",
       {
         "struct": {
-          "fields": "empty"
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "account",
+                "Joining"
+              ],
+              [
+                "node",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "helper",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2144,6 +2370,48 @@
               [
                 "report",
                 "Report"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ReportLogin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Registered"
+              ],
+              [
+                "to",
+                "[u8; 32]"
+              ],
+              [
+                "named",
+                "Named"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ReportSignIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "report",
+                "SignInReport"
               ]
             ]
           }
@@ -2382,6 +2650,46 @@
       }
     ],
     [
+      "Option<Login>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Login"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Named>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Named"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<Glance>>",
       {
         "enum": {
@@ -2396,26 +2704,6 @@
               1,
               "Some",
               "Open<Glance>"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Opening>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Opening"
             ]
           ]
         }
@@ -2952,11 +3240,6 @@
               "Query__Ways"
             ],
             [
-              21,
-              "SignIn",
-              "Query__SignIn"
-            ],
-            [
               22,
               "DeliveringCalls",
               "Query__DeliveringCalls"
@@ -2980,6 +3263,16 @@
               26,
               "WaysHanded",
               "Query__WaysHanded"
+            ],
+            [
+              27,
+              "SignIns",
+              "Query__SignIns"
+            ],
+            [
+              28,
+              "Login",
+              "Query__Login"
             ]
           ]
         }
@@ -3127,6 +3420,25 @@
       }
     ],
     [
+      "Query__Login",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Node",
       {
         "struct": {
@@ -3226,30 +3538,14 @@
       }
     ],
     [
-      "Query__SignIn",
+      "Query__SignIns",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "provider",
-                "String"
-              ],
-              [
-                "way",
-                "String"
-              ],
-              [
-                "challenge",
-                "String"
-              ],
-              [
-                "state",
-                "String"
-              ],
-              [
-                "nonce",
-                "String"
+                "opener",
+                "u64"
               ]
             ]
           }
@@ -3592,11 +3888,6 @@
               "Reply__Ways"
             ],
             [
-              21,
-              "SignIn",
-              "Reply__SignIn"
-            ],
-            [
               22,
               "DeliveringCalls",
               "Reply__DeliveringCalls"
@@ -3620,6 +3911,16 @@
               26,
               "WaysHanded",
               "Reply__WaysHanded"
+            ],
+            [
+              27,
+              "SignIns",
+              "Reply__SignIns"
+            ],
+            [
+              28,
+              "Login",
+              "Reply__Login"
             ]
           ]
         }
@@ -3722,6 +4023,18 @@
       }
     ],
     [
+      "Reply__Login",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Login>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Node",
       {
         "struct": {
@@ -3806,12 +4119,12 @@
       }
     ],
     [
-      "Reply__SignIn",
+      "Reply__SignIns",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Option<Opening>"
+              "Vec<SignIn>"
             ]
           }
         }
@@ -4095,6 +4408,14 @@
               [
                 "Hand",
                 "Done"
+              ],
+              [
+                "OpenSignIn",
+                "u64"
+              ],
+              [
+                "AddKey",
+                "Registered"
               ]
             ]
           }
@@ -4181,6 +4502,251 @@
                 "sealed",
                 "Vec<u8>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SignIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "opener",
+                "u64"
+              ],
+              [
+                "helper",
+                "Option<u64>"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "way",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "stage",
+                "Stage"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SignInReport",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Opened",
+              "SignInReport__Opened"
+            ],
+            [
+              1,
+              "SignedIn",
+              "SignInReport__SignedIn"
+            ],
+            [
+              2,
+              "Refused",
+              "SignInReport__Refused"
+            ],
+            [
+              3,
+              "Failed",
+              "SignInReport__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "SignInReport__Failed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SignInReport__Opened",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Opening"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SignInReport__Refused",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SignInReport__SignedIn",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SignInRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sign_in",
+                "SignIn"
+              ],
+              [
+                "label",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Opening",
+              "Stage__Opening"
+            ],
+            [
+              1,
+              "Open",
+              "Stage__Open"
+            ],
+            [
+              2,
+              "Finishing",
+              "Stage__Finishing"
+            ],
+            [
+              3,
+              "SignedIn",
+              "Stage__SignedIn"
+            ],
+            [
+              4,
+              "Failed",
+              "Stage__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stage__Failed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage__Finishing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "Opening"
+              ],
+              [
+                "returned",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage__Open",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "Opening"
+              ],
+              [
+                "refused",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage__Opening",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__SignedIn",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Registered"
             ]
           }
         }
@@ -4511,6 +5077,30 @@
               [
                 "work/",
                 "Work"
+              ],
+              [
+                "sign-in/",
+                "SignInRow"
+              ],
+              [
+                "to-sign-in/",
+                "()"
+              ],
+              [
+                "sign-in-of/",
+                "()"
+              ],
+              [
+                "last-sign-in",
+                "u64"
+              ],
+              [
+                "login/",
+                "Login"
+              ],
+              [
+                "to-name/",
+                "()"
               ],
               [
                 "queue/request/",
@@ -4981,6 +5571,19 @@
       {
         "sequence": {
           "elements": "Sealed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<SignIn>",
+      {
+        "sequence": {
+          "elements": "SignIn",
           "length_range": {
             "end": 4294967295,
             "start": 0

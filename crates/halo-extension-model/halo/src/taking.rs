@@ -3,12 +3,14 @@
 //! said Ready, or Failed with why; one the chain no longer holds here leaves the secret, its grant too,
 //! save a seat's, which stays until `antigravity::left` let the seat go outside HOLD.
 use abi::role::halo::FollowAsk;
+use contract::sign_in::{self, Bound};
 use contract::{Kind, Op, Registered, Sealed, State};
 use program::{Ctx, Error, QueryCtx};
 use std::collections::BTreeSet;
 
-use crate::accounts::{self, Account, Auth, Grant};
+use crate::accounts::{self, Account, Auth, Grant, Owned};
 use crate::hosted;
+use crate::sign_in::keyed;
 
 pub(crate) const FOLLOWED: u32 = 1;
 
@@ -42,15 +44,36 @@ pub(crate) fn reconciled(
     })
 }
 
-pub(crate) fn checked(sealed: &Sealed, opened: &[u8]) -> Result<Account, String> {
-    let account: Account = serde_json::from_slice(opened)
-        .map_err(|error| format!("the sealed account is not an account: {error}"))?;
+fn bound(sealed: &Sealed, base: &str, bound: Bound) -> Result<Account, String> {
+    let for_this = sign_in::bound_to(sealed.owner, &sealed.provider);
+    // What it is bound to is not repeated: this reason is public, and may be the key by mistake.
+    if bound.bound_to != for_this {
+        return Err(format!("the key was not sealed for {for_this}"));
+    }
+    let key =
+        String::from_utf8(bound.value).map_err(|_| "the sealed key is not text".to_owned())?;
+    keyed(&sealed.provider, base, sealed.name.clone(), &key)
+}
+
+pub(crate) fn checked(sealed: &Sealed, base: &str, opened: &[u8]) -> Result<Account, String> {
+    if let Ok(key) = abi::decode::<Bound>(opened) {
+        return bound(sealed, base, key);
+    }
+    let Owned { owner, account } = accounts::unquoted(opened).map_err(|why| {
+        format!("what was sealed is not an account with owner, name, base and auth: {why}")
+    })?;
+    if owner != sealed.owner {
+        return Err(format!(
+            "the sealed account is not account {}'s, which added it",
+            sealed.owner
+        ));
+    }
     let added_as = (sealed.provider.clone(), sealed.name.clone());
     match account.key() == Some(added_as) {
         true => Ok(account),
         false => Err(format!(
-            "the sealed account is {} at {}, not {} {}",
-            account.name, account.base, sealed.provider, sealed.name
+            "the sealed account is not {} {}, which it was added as",
+            sealed.provider, sealed.name
         )),
     }
 }
@@ -69,11 +92,16 @@ pub(crate) fn verified(account: &Account, id: &Registered, kind: Kind) -> Result
     Ok(())
 }
 
-async fn opened(ctx: &Ctx, sealed: &Sealed, id: &Registered, kind: Kind) -> Result<Account, Error> {
+async fn opened(
+    ctx: &Ctx,
+    sealed: &Sealed,
+    id: &Registered,
+    added: &model::Kept,
+) -> Result<Account, Error> {
     let value = hosted::opened(ctx, sealed.sealed.clone()).await?;
-    let mut account = checked(sealed, &value).map_err(program::invalid)?;
+    let mut account = checked(sealed, added.base(), &value).map_err(program::invalid)?;
     account.registration = id.number;
-    verified(&account, id, kind)?;
+    verified(&account, id, added.kind())?;
     Ok(account)
 }
 
@@ -198,7 +226,7 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
             owner: kept.owner(),
             sealed: sealed.unwrap_or_default(),
         };
-        waiting.push((id, kept.kind(), entry));
+        waiting.push((id, kept, entry));
     }
     let on_node: Vec<(String, String)> = model::ON_NODE
         .rows_of(ctx, &ctx.env().program, model::ON_NODE.prefix_of(&node))?
@@ -228,7 +256,7 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
         };
         said.push((id, state));
     }
-    for (id, kind, sealed) in waiting {
+    for (id, added, sealed) in waiting {
         let previous = now
             .iter()
             .position(|account| account.key() == Some(id.key()) && account.seat().is_none());
@@ -238,7 +266,7 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
                 forgotten(ctx, &account).await?;
             }
         }
-        let state = match opened(ctx, &sealed, &id, kind).await {
+        let state = match opened(ctx, &sealed, &id, &added).await {
             Ok(account) => {
                 now = merged(now, account);
                 State::Ready

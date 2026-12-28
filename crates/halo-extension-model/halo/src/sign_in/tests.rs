@@ -6,6 +6,7 @@ use super::{Signed, Tokens, code_of, exchange_body, granted, keyed, planned};
 use crate::accounts::Auth;
 
 const NOW_MS: u64 = 1_800_000_000_000;
+const OPENAI: &str = "https://api.openai.com/v1";
 
 fn id_token(claims: Value) -> String {
     let part = |value: Value| URL_SAFE_NO_PAD.encode(value.to_string());
@@ -27,13 +28,8 @@ fn tokens(id_token: Option<String>) -> Tokens {
 
 #[test]
 fn a_key_is_sent_in_the_header_its_way_names() {
-    let anthropic = keyed(
-        "anthropic",
-        "anthropic-key",
-        "work".to_owned(),
-        " sk-ant \n",
-    )
-    .unwrap();
+    let base = "https://api.anthropic.com";
+    let anthropic = keyed("anthropic", base, "work".to_owned(), " sk-ant \n").unwrap();
     assert_eq!(anthropic.base, "https://api.anthropic.com");
     assert_eq!(
         anthropic.auth,
@@ -42,8 +38,8 @@ fn a_key_is_sent_in_the_header_its_way_names() {
             value: "sk-ant".to_owned()
         }
     );
-    let openai = keyed("openai", "openai-key", "work".to_owned(), "sk-oai").unwrap();
-    assert_eq!(openai.base, "https://api.openai.com/v1");
+    let openai = keyed("openai", OPENAI, "work".to_owned(), "sk-oai").unwrap();
+    assert_eq!(openai.base, OPENAI);
     assert_eq!(
         openai.auth,
         Auth::Key {
@@ -51,7 +47,8 @@ fn a_key_is_sent_in_the_header_its_way_names() {
             value: "Bearer sk-oai".to_owned()
         }
     );
-    let google = keyed("google", "gemini-key", "work".to_owned(), "AIza").unwrap();
+    let google_base = model_wire::google::BASE;
+    let google = keyed("google", google_base, "work".to_owned(), "AIza").unwrap();
     assert_eq!(
         google.auth,
         Auth::Key {
@@ -62,10 +59,11 @@ fn a_key_is_sent_in_the_header_its_way_names() {
 }
 
 #[test]
-fn a_key_is_refused_for_a_sign_in_an_unknown_way_or_when_empty() {
-    assert!(keyed("anthropic", "claude", "a".to_owned(), "sk").is_err());
-    assert!(keyed("anthropic", "nowhere", "a".to_owned(), "sk").is_err());
-    assert!(keyed("anthropic", "anthropic-key", "a".to_owned(), "  ").is_err());
+fn a_key_is_refused_where_its_provider_takes_none_or_when_empty() {
+    let chatgpt = "https://chatgpt.com/backend-api/codex";
+    assert!(keyed("openai", chatgpt, "a".to_owned(), "sk").is_err());
+    assert!(keyed("anthropic", OPENAI, "a".to_owned(), "sk").is_err());
+    assert!(keyed("openai", OPENAI, "a".to_owned(), "  ").is_err());
     assert!(planned("openai", "openai-key").is_err());
 }
 

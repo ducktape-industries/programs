@@ -4,8 +4,10 @@
 
 use abi::founding::{Action, Choice, Input, InputKind, Reply};
 use awaits_contract::Ticket;
-use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, SEALING};
-use model_contract::{Availability, PROGRAM, PageRequest, UsageCheck};
+use model_contract::sign_in::{
+    Joining, Offered, Opening, RANDOM, SignIn, Stage, bound_to, sealed_key,
+};
+use model_contract::{Account, Availability, Kind, Op, PROGRAM, PageRequest, UsageCheck};
 use model_wire::naming::{self, Model};
 use model_wire::sign_in;
 use store::LISTED;
@@ -29,6 +31,13 @@ pub struct Selected {
     pub id: String,
 }
 
+/// The founder an account is added for, and the node that holds it.
+#[derive(Clone, Copy)]
+pub struct Holder<'a> {
+    pub node: &'a [u8],
+    pub founder: u64,
+}
+
 async fn availability(
     port: &impl Port,
     provider: &str,
@@ -41,22 +50,28 @@ async fn availability(
     call::asked(port, PROGRAM, ask).await
 }
 
-async fn pooled(port: &impl Port) -> Result<Vec<String>, Refused> {
-    let mut providers: Vec<String> = Vec::new();
+async fn accounts(port: &impl Port) -> Result<Vec<Account>, Refused> {
+    let mut accounts = Vec::new();
     let mut after = None;
     loop {
         let page = PageRequest { after, limit: None };
         let held = call::asked(port, PROGRAM, model_contract::ask::Status { page }).await?;
-        for status in held.items {
-            if !providers.contains(&status.account.provider) {
-                providers.push(status.account.provider);
-            }
-        }
+        accounts.extend(held.items.into_iter().map(|status| status.account));
         match held.next {
             Some(next) => after = Some(next),
-            None => return Ok(providers),
+            None => return Ok(accounts),
         }
     }
+}
+
+async fn pooled(port: &impl Port) -> Result<Vec<String>, Refused> {
+    let mut providers: Vec<String> = Vec::new();
+    for account in accounts(port).await? {
+        if !providers.contains(&account.provider) {
+            providers.push(account.provider);
+        }
+    }
+    Ok(providers)
 }
 
 async fn ways(port: &impl Port) -> Result<Vec<Offered>, Refused> {
@@ -231,19 +246,88 @@ fn ways_of(tongue: Tongue, product: &Product, refused: Option<Refused>) -> Input
     }
 }
 
+/// What the founder is asked, and the sign-in whose page it opens.
 struct Asked {
-    begun: Option<Begun>,
+    sign_in: Option<u64>,
     input: Input,
 }
 
 impl Asked {
     fn plain(input: Input) -> Self {
-        Self { begun: None, input }
+        Self {
+            sign_in: None,
+            input,
+        }
+    }
+}
+
+/// The founder's account of this way, which pool() found not to answer, or a new one.
+async fn joining(port: &impl Port, founder: u64, way: &Offered) -> Result<Joining, Refused> {
+    let kind = match way.plan {
+        true => Kind::Grant,
+        false => Kind::Key,
+    };
+    let same = |account: &Account| {
+        (&account.provider, account.kind, account.owner) == (&way.provider, kind, founder)
+    };
+    let held = accounts(port).await?.into_iter().find(same);
+    Ok(match held {
+        Some(account) => Joining::Again { name: account.name },
+        None => Joining::New {
+            way: way.way.clone(),
+            label: way.name.clone(),
+        },
+    })
+}
+
+/// Where a sign-in stands once its node has done the step it was given.
+async fn stage(port: &impl Port, founder: u64, number: u64) -> Result<Stage, Refused> {
+    let ask = || model_contract::ask::SignIns { opener: founder };
+    let settled = |opened: Vec<SignIn>| {
+        let mut opened = opened.into_iter();
+        let stage = opened.find(|sign_in| sign_in.number == number)?.stage;
+        let is_settled = !matches!(stage, Stage::Opening | Stage::Finishing { .. });
+        is_settled.then_some(stage)
+    };
+    call::awaited(port, PROGRAM, ask, settled).await
+}
+
+fn unsigned(tongue: Tongue, why: String) -> Refused {
+    tongue.fault("로그인하지 못했습니다", why)
+}
+
+fn stopped(tongue: Tongue, stage: Stage) -> Refused {
+    let why = match stage {
+        Stage::Failed(why) => why,
+        Stage::Open {
+            refused: Some(why), ..
+        } => why,
+        other => format!("model left the sign-in at {other:?}"),
+    };
+    unsigned(tongue, why)
+}
+
+async fn opened(
+    port: &impl Port,
+    holder: Holder<'_>,
+    way: &Offered,
+) -> Result<(u64, Opening), Refused> {
+    let open = Op::OpenSignIn {
+        provider: way.provider.clone(),
+        account: joining(port, holder.founder, way).await?,
+        node: Some(holder.node.to_vec()),
+        helper: None,
+    };
+    let number = call::made(port, PROGRAM, &open).await?;
+    match stage(port, holder.founder, number).await? {
+        Stage::Open { page, .. } => Ok((number, page)),
+        stage => Err(stopped(port.tongue(), stage)),
     }
 }
 
 async fn asking(
     port: &impl Port,
+    holder: Holder<'_>,
     way: &Offered,
     refused: Option<Refused>,
 ) -> Result<Asked, Refused> {
@@ -260,22 +344,8 @@ async fn asking(
         };
         return Ok(Asked::plain(input));
     }
-    let drawn = call::random(port, DRAWN).await?;
-    let begun = Begun::new(&drawn).map_err(|why| unsigned(tongue, why))?;
-    let ask = model_contract::ask::SignIn {
-        provider: way.provider.clone(),
-        way: way.way.clone(),
-        challenge: begun.challenge(),
-        state: begun.state.clone(),
-        nonce: begun.nonce.clone(),
-    };
-    let Some(opening) = call::asked(port, PROGRAM, ask).await? else {
-        return Err(tongue.say(
-            format!("model offers no sign-in called {}", way.way),
-            format!("model이 열 수 없는 로그인입니다: {}", way.way),
-        ));
-    };
-    let said = match opening.back.is_empty() {
+    let (number, page) = opened(port, holder, way).await?;
+    let said = match page.back.is_empty() {
         true => tongue.say(
             "Sign in on the page, and paste the code it shows.",
             "열린 페이지에서 로그인하고, 나오는 코드를 붙여 넣으세요.",
@@ -289,85 +359,77 @@ async fn asking(
         ),
         caption: caption(said),
         kind: InputKind::Open {
-            url: opening.url,
-            back: opening.back,
+            url: page.url,
+            back: page.back,
         },
     };
     Ok(Asked {
-        begun: Some(begun),
+        sign_in: Some(number),
         input,
     })
 }
 
-fn given(
-    tongue: Tongue,
-    way: &Offered,
-    begun: Option<&Begun>,
-    text: &str,
-) -> Result<Given, Refused> {
-    let (provider, name) = (way.provider.as_str(), way.way.as_str());
-    if text.is_empty() {
-        return Err(match begun {
-            Some(_) => tongue.say(
-                "Paste the code the sign-in page showed.",
-                "로그인 페이지에 나온 코드를 붙여 넣으세요.",
-            ),
-            None => tongue.say("Paste the key to go on.", "키를 붙여 넣어야 이어집니다."),
-        });
+async fn finished(
+    port: &impl Port,
+    founder: u64,
+    number: u64,
+    returned: String,
+) -> Result<(), Refused> {
+    call::send(port, PROGRAM, &Op::FinishSignIn { number, returned }).await?;
+    match stage(port, founder, number).await? {
+        Stage::SignedIn(_) => Ok(()),
+        stage => Err(stopped(port.tongue(), stage)),
     }
-    if let Some(begun) = begun {
-        let given = begun.given(provider, name, name, text);
-        return given.map_err(|why| unsigned(tongue, why));
-    }
-    Ok(Given::Key {
-        provider: provider.to_owned(),
-        way: name.to_owned(),
-        name: name.to_owned(),
-        key: text.to_owned(),
-    })
 }
 
-fn unsigned(tongue: Tongue, why: String) -> Refused {
-    tongue.fault("로그인하지 못했습니다", why)
+async fn keyed(
+    port: &impl Port,
+    holder: Holder<'_>,
+    way: &Offered,
+    key: &str,
+) -> Result<(), Refused> {
+    let random = call::random(port, RANDOM).await?;
+    let bound_to = bound_to(holder.founder, &way.provider);
+    let sealed = sealed_key(PROGRAM, holder.node, bound_to, key, &random)
+        .map_err(|why| unsigned(port.tongue(), why))?;
+    let add = Op::AddKey {
+        provider: way.provider.clone(),
+        account: joining(port, holder.founder, way).await?,
+        node: holder.node.to_vec(),
+        sealed,
+    };
+    call::send(port, PROGRAM, &add).await?;
+    Ok(())
 }
 
 async fn sign_in(
     port: &impl Port,
-    node: &[u8],
-    way: &Offered,
-    given: Given,
+    holder: Holder<'_>,
+    (way, opened): (&Offered, Option<u64>),
+    text: &str,
     action: &Action,
 ) -> Result<Selected, Refused> {
-    let failed = |why: String| unsigned(port.tongue(), why);
-    let drawn = call::random(port, SEALING).await?;
-    let body = model_contract::sign_in::request(PROGRAM, node, &given, &drawn).map_err(failed)?;
-    let lane = model_contract::sign_in::lane(PROGRAM);
-    let answer = call::laned(port, node, lane, body).await?;
-    let made = abi::decode(&answer).map_err(|refusal| failed(refusal.sentence))?;
-    let (base, kind, sealed) = match made {
-        Answer::Made { base, kind, sealed } => (base, kind, sealed),
-        Answer::Failed(why) => return Err(failed(why)),
-        Answer::Opened { .. } => {
-            return Err(failed(
-                "the node opened a sign-in page and made no account".to_owned(),
+    let tongue = port.tongue();
+    match (opened, text) {
+        (Some(_), "") => {
+            return Err(tongue.say(
+                "Paste the code the sign-in page showed.",
+                "로그인 페이지에 나온 코드를 붙여 넣으세요.",
             ));
         }
-    };
-    let op = model_contract::Op::Add {
-        node: node.to_vec(),
-        name: way.way.clone(),
-        base,
-        kind,
-        sealed,
-    };
-    call::send(port, PROGRAM, &op).await?;
+        (None, "") => {
+            return Err(tongue.say("Paste the key to go on.", "키를 붙여 넣어야 이어집니다."));
+        }
+        (Some(number), code) => finished(port, holder.founder, number, code.to_owned()).await?,
+        (None, key) => keyed(port, holder, way, key).await?,
+    }
     ready(port, &way.provider, action).await?;
     newest(port, &way.provider).await
 }
 
 async fn signed_in(
     port: &impl Port,
-    node: &[u8],
+    holder: Holder<'_>,
     folder: bool,
     mut refused: Option<Refused>,
     action: &Action,
@@ -376,13 +438,16 @@ async fn signed_in(
     let products = products(ways(port).await?);
     let mut at = At::Products;
     loop {
-        let Asked { begun, input } = match at {
+        let Asked {
+            sign_in: opened,
+            input,
+        } = match at {
             At::Products => {
                 let held = !pooled(port).await?.is_empty();
                 Asked::plain(which(tongue, &products, held, folder, refused.take()))
             }
             At::Ways(product) => Asked::plain(ways_of(tongue, product, refused.take())),
-            At::Way(way) => asking(port, way, refused.take()).await?,
+            At::Way(way) => asking(port, holder, way, refused.take()).await?,
         };
         let (way, text) = match (call::answered(port, input).await?, at) {
             (Reply::Text(text), At::Way(way)) => (way, text),
@@ -407,11 +472,7 @@ async fn signed_in(
             }
             _ => continue,
         };
-        let tried = match given(tongue, way, begun.as_ref(), text.trim()) {
-            Ok(given) => sign_in(port, node, way, given, action).await,
-            Err(why) => Err(why),
-        };
-        match tried {
+        match sign_in(port, holder, (way, opened), text.trim(), action).await {
             Ok(model) => return Ok(Some(model)),
             Err(why) => refused = Some(why),
         }
@@ -610,7 +671,7 @@ async fn pool(port: &impl Port, action: &Action) -> Result<Pool, Refused> {
 
 pub async fn team_model(
     port: &impl Port,
-    node: &[u8],
+    holder: Holder<'_>,
     folder: bool,
     action: &Action,
 ) -> Result<Option<Selected>, Refused> {
@@ -619,5 +680,5 @@ pub async fn team_model(
         Pool::Refuses(why) => Some(why),
         Pool::Empty => None,
     };
-    signed_in(port, node, folder, refused, action).await
+    signed_in(port, holder, folder, refused, action).await
 }

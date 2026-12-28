@@ -12,7 +12,7 @@ fn none_free(owner: u64, pool: Destinations) -> Error {
     let name = handed::PROVIDER_NAME;
     if !pool.registered {
         return not_found(format!(
-            "account {owner} has no {name} account to hand work to: its person adds one on the app's Models screen"
+            "account {owner} has no {name} account to hand work to: OpenSignIn starts adding one"
         ));
     }
     let why = match (pool.soonest, pool.unavailable) {

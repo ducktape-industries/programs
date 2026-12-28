@@ -4647,10 +4647,10 @@ dependencies = [
  "abi",
  "borsh",
  "delivery",
+ "ed25519-dalek",
  "halo-queue",
  "model-wire",
  "program",
- "seal",
  "serde_json",
  "store",
 ]
@@ -4670,7 +4670,6 @@ dependencies = [
  "halo-contract",
  "halo-extension-model-contract",
  "halo-queue",
- "identity-contract",
  "model",
  "model-wire",
  "program",
@@ -6825,6 +6824,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "delivery",
  "ducklink",
  "ed25519-dalek",
  "halo-contract",
@@ -6836,7 +6836,6 @@ dependencies = [
  "program",
  "programs",
  "programs-contract",
- "seal",
  "serde",
  "view",
 ]

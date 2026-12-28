@@ -12,18 +12,21 @@ handed to an account, below). Shapes: `../contract`; the placed code: `../halo`.
 | Op | Who may call it |
 |---|---|
 | `Add`, `AddMany`, `Register` | any account, on a node model is placed on. A name another account added at that provider is refused. On a name of the sender's own, `Add` replaces the account, `AddMany` keeps it as it is and `Register` is refused |
-| `Remove`, `Label` | the account that added it |
+| `OpenSignIn`, `AddKey` | any account, on a node model is placed on, for an account that becomes the sender's; naming one that stands (`again`), the account that added it |
+| `FinishSignIn` | the account that opened the sign-in, or the helper it named |
+| `Remove`, `Label`, `AskLogin` | the account that added it |
 | `Order`, `Ahead` | a member of the network's owners group; refused while ownership names none |
 | `Opener { node, .. }` | another node model is placed on, or the owner of `node`; `node` itself only while no node model runs on holds an opener key and the validators' vote names none |
 | `Request`, `RequestFor` | a program, as a call it awaits |
 | `Hand` | a program, as a call it awaits. `owner` is the word of whoever asks: say it is the account whose task the work is |
 | `Withdraw`, `Rejoin` | the program that asked the call |
 | `Report` | the node the call names |
-| `Checked`, `Holds`, `Lapsed` | the node the account is on |
+| `Checked`, `Holds`, `Lapsed`, `ReportLogin` | the node the account is on |
+| `ReportSignIn` | the node of the sign-in |
 | `Measured` | a node model is placed on, of its own accounts |
 | `Renew` | model's own scheduled run, which `Holds` books |
 | `Lost` | anyone, for a node that holds model's placement no more; refused while it holds it |
-| `Unroutable`, `AskUsage`, `OpenLanes`, `Hear`, `CarryOn` | anyone |
+| `Unroutable`, `AskUsage`, `Hear`, `CarryOn` | anyone |
 
 Every query is answered for anyone. None answers a credential: `Sealed` answers an account as it was
 sealed.
@@ -33,11 +36,76 @@ its name (`store::glance`): for the empty path, how many accounts are signed out
 one who added each signs it in again. An account whose access lapsed while its renewal is under way is
 not counted. Nothing for any other path or while none is out.
 
+## Adding an account
+
+An account is an API key, or a plan's login its holder signs in to on the provider's own page. It
+belongs to whoever signs the op that adds it: that account alone signs it in again, renames or removes
+it and is told which login it is. Every step is an op or a query that an agent, a command line and the
+Models screen send alike. `Ways` (`WaysIn` in a reader's language) and `WaysHanded` list what each
+provider offers, with `plan` telling a login from a key.
+
+### By a plan's sign-in
+
+1. `OpenSignIn { provider, account, node, helper }` answers the sign-in's number. `account` is `new`,
+   with a way and what people are to call it, or `again`, with its name in `Status`, which keeps its
+   label and its place. `node` is where the login will be held, so whoever owns that computer holds it:
+   left out, it is the account's own node or the only one model runs on, and where there are several
+   the refusal lists them with their owners.
+2. The node opens the page. That ends the op, with the address, and `SignIns { opener }` shows it at
+   the stage `open`: `page.url` to sign in on, `page.back` where it goes on to.
+3. Whoever has the login signs in there. Where `back` is empty the page shows a code. Else it goes on
+   to an address of the computer it was opened on, which the app catches. Where nothing does, the
+   browser says that it cannot open the page, and the whole address it stands on is what to give back.
+4. `FinishSignIn { number, returned }` takes the code or that address, from the opener or the helper.
+   Its node trades it and the stage goes from `finishing` to `signed_in`, with the account. A code the
+   provider did not take leaves it at `open` with why in `refused`, and signing in on the same page
+   once more gives another. At `failed` it is over: open a new one.
+
+```
+ducktape op --land ducktape-industries/model '{"open_sign_in": {"provider": "anthropic", "account": {"again": {"name": "claude-15-1"}}}}'
+ducktape query ducktape-industries/model '{"sign_ins": {"opener": 15}}'
+ducktape op --land ducktape-industries/model '{"finish_sign_in": {"number": 7, "returned": "<what the page gave>"}}'
+```
+
+The code stands on chain for everyone to read and is worth nothing to them: the node trades it with a
+verifier it derives from a secret of its own, which never leaves it, and it opens no page that does not
+ask for one. For the same reason a restart of the node loses no page. A sign-in waits as long as it
+takes. The newest eight of each opener are kept, and opening another lets the oldest go.
+
+**For somebody else.** An agent that signs `OpenSignIn` itself adds an account of its own. For a person's,
+new or lapsed, it writes the op with `helper` its own number and asks the person to sign it (approvals
+`ask_from`). Once that ran it reads `SignIns` with the person as the opener, gives them the page and sends
+`FinishSignIn` with what they bring back.
+
+### By a key
+
+Anyone may read an op, so a key never stands in one as it is, nor in a message: its holder seals it on
+their own computer, to the node that will hold it, and nobody else sees it.
+
+```
+ducktape query halo '{"slots_of": {"program": "ducktape-industries/model", "after": null, "limit": null}}'
+ducktape seal ducktape-industries/model <node> 15/anthropic
+ducktape op --land ducktape-industries/model '{"add_key": {"provider": "anthropic", "account": {"new": {"way": "anthropic-key", "label": "Team key"}}, "node": "<node>", "sealed": "<what seal printed>"}}'
+```
+
+`15/anthropic` is the account that will sign the op and the provider (`sign_in::bound_to`). The node takes
+the key for those two alone, so nobody adds sealed bytes read here as an account of theirs. Without
+`ducktape`, the sealed bytes are an age file to the node's key (its ed25519 key read as X25519) of the
+borsh of (the program's id, bytes), those bytes the borsh of (`15/anthropic`, the key's bytes).
+
+### Which login an account is
+
+`AskLogin { account, to }` has the account's node ask the provider, and `Login` then shows the email as an
+age file to `to`, an X25519 key of the asker's, which its holder alone opens. `ducktape wallet recipient`
+prints one and `ducktape open` opens what is sealed to it. Sealed bytes stay in the chain's history, so
+an answer is as private as that key stays.
+
 ## How a call ends
 
-`Add`, `AddMany` and `Register` answer as the account is kept, and end once its node checked it: ready,
-failed with why, removed before it was, or on a node that left before it said anything. `AddMany`
-ends once every account it added has.
+`Add`, `AddMany`, `Register` and `AddKey` answer as the account is kept, and end once its node checked it:
+ready, failed with why, removed before it was, or on a node that left before it said anything. `AddMany`
+ends once every account it added has. `OpenSignIn` ends with its page, `FinishSignIn` as `Add` does or with
+why its code was not taken, and `AskLogin` with the node's answer.
 
 ## A sealed account
 
@@ -46,6 +114,7 @@ What `Add`, `AddMany` and `Register` carry as `sealed` is an age file to the nod
 
 ```json
 {
+  "owner": 15,
   "name": "team-key",
   "base": "https://api.anthropic.com",
   "auth": { "key": { "header": "x-api-key", "value": "<the key>" } },
@@ -53,17 +122,17 @@ What `Add`, `AddMany` and `Register` carry as `sealed` is an age file to the nod
 }
 ```
 
+- `owner` is the account that sends the op: another that sends these bytes, read here, is refused.
 - `name` is the op's, and `base` calls the same provider as the op's.
 - `auth` is of the op's `kind`: `"none"`, `{ "key": .. }`, or a login's `{ "grant": .. }`,
   or `{ "kept": { "seat": .. } }` of a sign-in the provider's own program keeps on the node.
 - `headers` may be left out: `[name, value]` pairs every call of the account carries.
 
-The node says `Failed`, with why, of one it cannot open or that is not the account the op names.
+The node says `Failed`, with why, of one it cannot open or that is not the account the op names. That
+reason is public, so it says where the JSON stops reading and never what stands there.
 
-Nobody needs to write one by hand. A device that holds a key, or what a plan's sign-in page returned,
-gives it sealed to the node over the lane `<model>/sign-in` (`sign_in::request`), and the node answers
-the account sealed to itself, ready to add. `WaysIn` lists the ways a provider offers and `SignIn` the
-page a plan opens.
+Nobody needs to write one by hand: `AddKey` and `OpenSignIn` have the node make it (Adding an account,
+above).
 
 ## Work handed to an account
 
@@ -75,12 +144,13 @@ a patch, and each step it was not let take (`handed::Done`).
 
 - `owner` names whose work it is, and the first of that account's own sign-ins that is not limited
   takes it. That is the word of whoever asks, which nothing checks: any agent can spend a person's
-  plan by naming them, and the op stands on chain. The sign-in form says so.
+  plan by naming them, and the op stands on chain. The way's `terms` say so.
 - Each run spends the owner's limits, so work is assigned at once or refused with why, never queued,
   moved to another account or done twice: a run its node lost fails.
 - `agy` signs in, keeps the sign-in and works on the node, in a folder of the account's own
   (`../halo/src/antigravity.rs`). That takes commands, so the node's placement of model needs the
-  optional `Shell` grant, and without it the sign-in is refused.
+  optional `Shell` grant, and without it the sign-in is refused. Its page takes one code, so after a
+  wrong one a new sign-in is opened.
 - Only `gemini-` models are taken, since others need data sharing. A patch past 262,144 bytes, or one
   of a file that is not UTF-8, is left out of the answer, which says so.
 - `agy` comes from Google's installer and updates itself: what runs on the node is what Google serves.

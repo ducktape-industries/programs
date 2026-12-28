@@ -52,23 +52,21 @@ button under the row. In large letters, where they have no room beside each othe
   or the provider's sign-in page. The providers and their ways are what model answers to `Ways`
   and, for an account that is handed work and answers no agent's turn, `WaysHanded` (read with the
   nodes that run model), so a provider or a way model adds joins the picker and the
-  form with no change here and no app release; this view holds no fact of any provider. What
-  the person gives is made into an account by the chosen node (see The sign-in below); the view
-  sends `Register`. A way with a `terms` line shows it under the provider, before and after the
-  sign-in page is opened. An account that is handed work is held only by a node that lets model run a
-  command (its placement's `Shell` grant), so the form offers those nodes alone, and says so where there
-  is none.
+  form with no change here and no app release; this view holds no fact of any provider. A way with a
+  `terms` line shows it under the provider, before and after the sign-in page is opened. An account that
+  is handed work is held only by a node that lets model run a command (its placement's `Shell` grant), so
+  the form offers those nodes alone, and says so where there is none.
 - On the rows they added a person sees **Rename** (`Label`), **Show email** on a subscription
   sign-in whose email this device does not hold yet (never on one that is handed work, whose node is
   told no email), and on one out of use **Sign in again**, or
-  **Enter a new key** for an API key, which sends `Add`, replacing the login and keeping its name.
+  **Enter a new key** for an API key: the same form and the same ops, with the account named as it stands.
 - A field left empty as the form is sent (the name, the key, the code) says so where it is, until something
   is typed in it (`accounts::Problem`); what else went wrong stands over the form's buttons.
-- One form is open at a time, and it holds what it asks for: closing it (Cancel, Back) ends that,
-  whether its node answers or not, and the rest of the page is free. A write already sent is not taken
-  back by closing its form. How it ended is said on the form that sent it, or on the page once that
-  form is closed, and never on another form. A write a row sent with no form (a move, **Read again**)
-  shows on that row while it is on its way, and why it was refused after (`OnRow`). Each is counted
+- One form is open at a time, and closing it (Cancel, Back) frees the rest of the page, whether a node
+  has answered or not. A write already sent is not taken back by closing its form. How it ended is said
+  on the form that sent it, or on the page once that form is closed, and never on another form. A write a
+  row sent with no form (a move, **Read again**) shows on that row while it is on its way, and why it was
+  refused after (`OnRow`). Each is counted
   until it ends, so another press puts away only what was said already, never what is still to come;
   where the row is gone by then, the page says it.
 - The row's menu holds **Move up** and **Move down** for a member of model's owners group
@@ -83,52 +81,35 @@ button under the row. In large letters, where they have no room beside each othe
   a press asked for and what a sign-in waits for are told from one place (`unseen.rs`), since each
   shows away from where the person is.
 
-## The sign-in
+## The sign-in and the key
 
-A subscription sign-in is the OAuth code flow with a proof key, run from this view. On
-**Continue** the view draws 128 bytes (`host.random`), the verifier and the state among them. It asks
-model's `SignIn` with the verifier's challenge and the state, which answers the page to open and where
-it returns, and shows
-**Open the sign-in page**. Pressed, that page opens one of two ways. When it returns to this
-computer (a loopback `back`) and the host answers `link.catch`, the view asks it to open the page
-and hand back the address the browser returns to; the ask is sent inside the press, which a
-browser open needs. Otherwise (Claude's page shows a code, or an app that predates `link.catch`)
-it opens the page with `link.visit` and the person pastes the code into **Code**. The page's
-address stands under the button and is copied by a press, for whoever signs in in another browser.
+The view sends model's ops and follows its rows, and holds none of the procedure: that is in model's guide
+(`crates/halo-extension-model/chain/README.md`, Adding an account), where an agent and a command line
+read the same steps.
 
-What came back, or an API key, is then made into an account by the node that will hold it: the view
-seals `(the name model runs as, Given)` to that node's key (model's `sign_in::request`) and
-calls the lane `<the name model runs as>/sign-in` on it (`lane.call`). The node's model halo opens
-it, reads the code from what came back and checks its state, trades it at the plan's token URL
-itself, checks the grant, and answers the account
-sealed to its own key with its base and kind, or why it failed. The view sends that as `Register`
-(or `Add` on a sign-in again). The verifier and the code never reach the chain, and the app knows
-nothing of any provider. A key or a code being typed is a secret, so it is in neither the view's
-saved state nor its store: closing the pane loses it, and the rest of the form stays.
-
-An account that is handed work is signed in to by its provider's own program on the node, so there the
-node opens the page: **Continue** sends `Given::Open` on the same lane and gets the page and the name
-of the sign-in the node now holds (its `seat`), and **Finish** sends `Given::Finish` with that name and
-the code. The node's sign-in takes one code and is over, so after a wrong one **Continue** opens a new
-page (`Signing`).
+- **Continue** sends `OpenSignIn` and keeps the number it answers, in the view's saved state too, so a
+  window opened anew goes on where the last one was. From then on `SignIns` says what the form shows:
+  waiting for the node, the page, why a code was not taken, or that it is over.
+- **Open the sign-in page** opens it one of two ways. When it returns to this computer (a loopback `back`)
+  and the host answers `link.catch`, the view asks it to open the page and hand back the address the
+  browser returns to; the ask is sent inside the press, which a browser open needs. Otherwise it opens
+  the page with `link.visit` and the person pastes what it gave into **Code**. The page's address stands
+  under the button and is copied by a press, for whoever signs in in another browser. **Finish**, or the
+  address caught, is sent as `FinishSignIn`.
+- **Add**, or **Save**, of an API key seals it here (`sign_in::sealed_key`, over `host.random`) and sends
+  `AddKey`. A key or a code being typed is in neither the view's saved state nor its store: closing the
+  pane loses it, and the rest of the form stays.
 
 ## The sign-in email
 
 Which provider login an account is stays with the node that holds its grant and is told only to
-the account that added it. On **Show email** the view draws a one-time X25519 key
-(`host.random`), has the device's key sign `(node, registration, reply key)` under
-`model-login/v1` (`key.sign`, which needs the person's press), and sends the ask to that node on
-the lane `<the name model runs as>/login` (`lane.call`). The node checks the signature against
-identity, checks the signer is the registrant, reads the provider's own answer and seals it to
-the one-time key. The view shows it on the row and keeps the emails it was told in this device's
-secret store (`store.secret_set` under `logins`, apart per network and account), so the row
-shows it from then on without another press. The store holds one list, so an email told is added to
-the list as the store has it then, never to what the view happens to hold. It is never written to chain, to the view's saved
-state or to the public name, and no other account is shown it. Because the lane is named after
-the view's own program, this view rides `model`. model opens both lanes (`<model>/login`,
-`<model>/sign-in`) itself as it is founded or added, and its code states the lane grant its placed
-code needs (`Program::REQUIRES`); on a network already running, a node that places model sends
-model's `OpenLanes` as it loads for the ones halo does not list yet.
+the account that added it. On **Show email** the view draws a one-time X25519 key (`host.random`), sends
+`AskLogin` with it and waits for model's `Login` to hold the answer, which it opens with that key. The
+view shows it on the row and keeps the emails it was told in this device's secret store
+(`store.secret_set` under `logins`, apart per network and account), so the row shows it from then on
+without another press. The store holds one list, so an email told is added to
+the list as the store has it then, never to what the view happens to hold. It stands on chain only sealed
+to that key, is in neither the view's saved state nor the public name, and no other account is shown it.
 
 ## What draws
 
@@ -140,8 +121,8 @@ or the form changed. Each read stands at the node, so a block that moves none of
 - `lib.rs`: the view's state, the row menu, who added each account and the emails kept on this
   device.
 - `accounts.rs`: what is read of the network (`Served`: model's accounts, the nodes that run it with
-  each one's owner, the ways it offers), and the add form (`Adding`): the way and node chosen, the
-  sign-in begun and the account made on the node's sign-in lane.
+  each one's owner, the ways it offers, the sign-ins this account opened), and the add form (`Adding`):
+  the way and node chosen, the sign-in it follows and the op each press comes to.
 - `form.rs`: the one form open (add, rename or remove), each write sent and where its end is said.
 - `login.rs`: the ask for a login's name.
 - `words.rs`: every word a row says, from one `AccountStatus`.

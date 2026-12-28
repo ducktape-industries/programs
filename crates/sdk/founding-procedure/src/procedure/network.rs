@@ -329,7 +329,7 @@ async fn place(
         return Ok(Vec::new());
     }
     let listed = || halo::ask::Hosting { key: node.to_vec() };
-    let hosting = call::awaited(port, HALO, listed).await?;
+    let hosting = call::awaited(port, HALO, listed, |held| held).await?;
     if hosting.node.owner.is_none() {
         let claim = halo::Op::Claim {
             node: node.to_vec(),

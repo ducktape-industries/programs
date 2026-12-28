@@ -1,8 +1,9 @@
-//! Which login an account is, asked of the node that holds it over model's login lane: a one-time
-//! key drawn here, the ask signed by this device's key, the answer opened here and kept nowhere.
-//! The node answers only the account that added the registration, so nobody else is told.
-use model_contract::login::{Answer, PURPOSE, Request, opened, signed};
-use view::methods::{CallLane, HostRandom, KeySign, LaneCall, Signing};
+//! Which login an account is, asked with a one-time key drawn here: model's AskLogin carries it to the
+//! node that holds the account, which seals the provider's answer to it, and only this device opens that.
+use delivery::{KEY, Pending};
+use model_contract::login::Named;
+use model_contract::{Contract, Op, PROGRAM, Registered};
+use view::methods::{HostRandom, Submit};
 use view::prelude::*;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -13,67 +14,59 @@ pub(crate) enum Shown {
     Failed(String),
 }
 
-pub(crate) struct Asked {
-    pub node: Vec<u8>,
-    pub lane: String,
-    pub account: model_contract::Registered,
-    pub me: u64,
-    pub signer: Vec<u8>,
-}
-
-pub(crate) fn unhex(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) {
-        return None;
-    }
-    let pairs = (0..text.len()).step_by(2);
-    pairs
-        .map(|at| u8::from_str_radix(text.get(at..at + 2)?, 16).ok())
-        .collect()
-}
-
 fn said(error: Error) -> String {
     design::sentence(&error)
 }
 
-async fn named(host: &Host, asked: &Asked) -> Result<Shown, String> {
-    let drawn = host.ask::<HostRandom>(32).await.map_err(said)?;
-    let secret: [u8; 32] = drawn
-        .try_into()
-        .map_err(|_| "the app drew no one-time key".to_owned())?;
-    let to = seal::device_public(&secret);
-    let signing = Signing {
-        purpose: PURPOSE.into(),
-        message: signed(&asked.node, &asked.account, &to),
+async fn answered(
+    host: &Host,
+    account: &Registered,
+    to: [u8; KEY],
+) -> Result<Option<Named>, Error> {
+    let asked = model_contract::ask::Login {
+        provider: account.provider.clone(),
+        name: account.name.clone(),
     };
-    let signature = host.ask::<KeySign>(signing).await.map_err(said)?;
-    let request = Request {
-        account: asked.account.clone(),
-        to,
-        key: asked.signer.clone(),
-        signature,
-    };
-    let body = borsh::to_vec(&request).map_err(|_| "the ask could not be written".to_owned())?;
-    let call = LaneCall {
-        node: asked.node.clone(),
-        lane: asked.lane.clone(),
-        meta: Vec::new(),
-        body,
-    };
-    let answer = host.ask::<CallLane>(call).await.map_err(said)?;
-    let answer: Answer = borsh::from_slice(&answer)
-        .map_err(|_| "its node answered something that is not a login's name".to_owned())?;
-    Ok(match answer {
-        Answer::Named(sealed) => Shown::Named(opened(&secret, &asked.account, asked.me, &sealed)?),
-        Answer::Unnamed(why) => Shown::Unnamed(why),
-        Answer::Failed(why) => Shown::Failed(why),
-    })
+    let asked = host.query(asked).await?;
+    let ours = asked.filter(|asked| asked.to == to);
+    let gone = "it was asked again elsewhere, or the account was added anew";
+    let ours = ours.ok_or_else(|| Error::new(program::code::NOT_FOUND, gone))?;
+    Ok(ours.named)
 }
 
-pub(crate) async fn shown(host: Host, asked: Asked) -> Shown {
-    match named(&host, &asked).await {
-        Ok(shown) => shown,
-        Err(why) => Shown::Failed(why),
+async fn named(host: &Host, account: &Registered) -> Result<Shown, String> {
+    let drawn = host.ask::<HostRandom>(KEY as u32).await.map_err(said)?;
+    let seed = (drawn.try_into()).map_err(|_| "the app drew no one-time key".to_owned())?;
+    let pending = Pending::from_seed(seed);
+    let to = pending.recipient();
+    let ask = Op::AskLogin {
+        account: account.clone(),
+        to,
+    };
+    let sent = host.ask::<Submit<Contract>>(ask).await;
+    if let Some(problem) = design::ended(&host.ended(PROGRAM, sent).await) {
+        return Err(problem);
     }
+    let answer = host.landed_by(PROGRAM, u64::MAX, async || {
+        answered(host, account, to).await
+    });
+    match answer.await.map_err(said)? {
+        Some(Named::Sealed(file)) => {
+            let opened = pending
+                .accept(&file)
+                .map_err(|refused| refused.to_string())?;
+            let email = String::from_utf8(opened);
+            let email =
+                email.map_err(|_| "its node sealed something that is no email".to_owned())?;
+            Ok(Shown::Named(email))
+        }
+        Some(Named::Unnamed(why)) => Ok(Shown::Unnamed(why)),
+        None => Err("its node has not answered".to_owned()),
+    }
+}
+
+pub(crate) async fn shown(host: Host, account: Registered) -> Shown {
+    named(&host, &account).await.unwrap_or_else(Shown::Failed)
 }
 
 pub(crate) fn words(shown: &Shown) -> String {
