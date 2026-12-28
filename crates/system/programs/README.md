@@ -567,10 +567,13 @@ by hand.
 **What a program cannot run without is its `Program::REQUIRES`**
 (`crates/sdk/program/src/requires.rs`), what it needs of a network at its first block: the roles and
 the programs it cannot run without, by id only a program it calls by that id, and for node code
-the grants, reachable programs and optional grants halo's row holds. The part is
+the grants, reachable programs and optional grants halo's row holds. Every grant but `submit` and `lane` is
+a power over somebody's computer, and `crates/sdk/founding/powers.toml` lists which program here asks for which:
+a line gains one once a person has said yes to that program and that power, both by name, and
+`crates/sdk/founding/tests/powers.rs` holds the code to it. The part is
 `<program>.requires`, the `ducktape.requires` section, which names the program's `NAME` too, the id
 its view and its callers ask for. No list elsewhere
-repeats them: the catalog a founding packs, the grants it seeds and the votes an older network is
+is read for them: the catalog a founding packs, the grants it seeds and the votes an older network is
 asked for are all read from there. **The roles it fills are its `Program::FILLS` and each protocol
 role its `Program::CROSSPOND` speaks**, in the same part: the founding file a pack writes gives them,
 and an update or an add gives the ones no other program fills, always by a person's press, since a
