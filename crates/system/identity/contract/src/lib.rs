@@ -1344,6 +1344,43 @@ impl CallsAccount for program::QueryCtx {
     }
 }
 
+/// Whom an account answers to.
+pub trait Manages {
+    /// Whether `account` is `manager` itself, or an agent it manages, through however many agents that
+    /// act now.
+    fn manages(
+        &self,
+        manager: AccountNumber,
+        account: AccountNumber,
+    ) -> Result<bool, program::Error>;
+}
+
+impl Manages for program::QueryCtx {
+    fn manages(
+        &self,
+        manager: AccountNumber,
+        account: AccountNumber,
+    ) -> Result<bool, program::Error> {
+        let mut met = BTreeSet::new();
+        let mut at = account;
+        while met.insert(at) {
+            if at == manager {
+                return Ok(true);
+            }
+            let Some(Kind::Program {
+                manager: above,
+                standing: Standing::Active,
+                ..
+            }) = profile_of(self, at)?.map(|held| held.kind)
+            else {
+                return Ok(false);
+            };
+            at = above;
+        }
+        Ok(false)
+    }
+}
+
 /// Whom a refusal for want of an account's signature sends the refused to.
 pub trait AsksAccount {
     fn why_nobody_signs(&self, number: AccountNumber) -> Result<Option<String>, program::Error>;

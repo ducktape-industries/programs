@@ -8,8 +8,8 @@ use crate::placements::{
 use crate::rules::{LANES, NEXT};
 use ::program::schema::Table;
 use halo_contract::tables::{
-    ACCEPTS, COORDINATORS, GRANTS, HEARS, NODES, OPEN_SLOTS, OWNER_GRANTS, PLACED_FOR, TERMS,
-    UNRUNNABLE,
+    ACCEPTS, COORDINATORS, GRANTS, HEARS, NODES, OPEN_SLOTS, OWNER_GRANTS, PLACED_FOR,
+    STARTS_AGAIN, TERMS, UNRUNNABLE,
 };
 
 pub(crate) const TABLES: &[Table] = &[
@@ -33,6 +33,7 @@ pub(crate) const TABLES: &[Table] = &[
     LACKS.table(),
     UNRUNNABLE.table(),
     RUNS.table(),
+    STARTS_AGAIN.table(),
     PLACERS_OF.table(),
     FOLLOWING.table(),
     OWNER_GRANTS.table(),

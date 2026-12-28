@@ -1322,6 +1322,7 @@ fn each_members_node_says_what_it_runs_and_the_row_leaves_with_the_member() {
             protocol: 3,
             leaves: crate::Later(None),
             went_back: crate::Later(None),
+            starts_again: crate::Later(false),
         })
     };
     let newer = |commit: u8| {

@@ -199,6 +199,9 @@ pub enum Op {
         add: Vec<Coordinator>,
         remove: Vec<Vec<u8>>,
     } = 28,
+    /// The node's owner, or an agent it manages, has the node's computer start its halo again, and the
+    /// node that runs it.
+    StartAgain { node: Vec<u8> } = 29,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
@@ -500,7 +503,8 @@ fn op_variants_only_append() {
             "ChangeTerms",
             "ChangeGrants",
             "ChangeOptional",
-            "ChangeCoordinators"
+            "ChangeCoordinators",
+            "StartAgain"
         ]
     );
 }

@@ -783,6 +783,16 @@
       }
     ],
     [
+      "Later<bool>",
+      {
+        "tuple": {
+          "elements": [
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
       "Limits",
       {
         "struct": {
@@ -4823,6 +4833,10 @@
               [
                 "went_back",
                 "Later<Option<WentBack>>"
+              ],
+              [
+                "starts_again",
+                "Later<bool>"
               ]
             ]
           }

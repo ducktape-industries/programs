@@ -549,6 +549,23 @@ fn manual(chain: &MockChain) -> String {
 }
 
 #[test]
+fn the_guides_have_each_heading_the_manual_sends_an_agent_to() {
+    let world = world();
+    world.opened("m1", "why is chief silent?", Some(WINDOW));
+    let told = manual(&world.chain);
+    let own = include_str!("../../README.md");
+    let halo = include_str!("../../../../system/halo/README.md");
+    for (guide, heading) in [
+        (own, "## An agent that does not answer"),
+        (own, "## Later, and when something happens"),
+        (halo, "## When a computer is in trouble"),
+    ] {
+        assert!(told.contains(heading), "the manual names no {heading}");
+        assert!(guide.lines().any(|line| line == heading), "{heading}");
+    }
+}
+
+#[test]
 fn the_agent_says_in_one_line_what_its_conversation_is_about_and_the_manual_names_its_tool() {
     let world = world();
     let chain = &world.chain;

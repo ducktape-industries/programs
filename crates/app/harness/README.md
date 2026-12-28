@@ -108,6 +108,14 @@ and the members of the network's owners group; anyone else asks one of them, thr
 3. `Retry { thread }` asks again at once; nothing said is lost.
 4. `Owed { agent }`: the messages it has not answered yet, and who wrote them.
 5. identity `Hears` says whether it takes that person's messages at all.
+6. A turn that neither goes on nor fails waits for a computer. model `Queued` lists the calls no
+   computer has yet, model `Calls` those the computer you name took and has not answered, and model
+   `Unreached` the accounts whose computer could not send one. Halo's guide says how that computer is, under
+   `## When a computer is in trouble`. The calls of one that is gone stay with it until halo `Unplace`
+   takes model's slot off it, by whoever that guide lets send it, often its owner through approvals:
+   model then gives them to another account that can take them, or ends them. Read halo
+   `PlacedSlot` and `Terms` before, since they go with the slot, and place model there again as they
+   were once the computer is back.
 
 ## Later, and when something happens
 

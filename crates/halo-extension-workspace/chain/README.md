@@ -136,8 +136,15 @@ node stops it.
 
 ## What a command asks
 
-A command (`bash`) run for a call with a `carry` may send ops and ask queries as the call's agent. An op
-goes by `Act`, in a block: workspace appends its `Carried` to the caller's `carry` and calls the caller.
+A command (`bash`) run for a call with a `carry`, as one a tool file makes has, finds a `ducktape` first on
+its `PATH`. `ducktape call <program> '<op>'` and `ducktape query <program> '<query>'` send and ask as the
+call's agent. Three more the computer's halo answers itself: `ducktape logs [<how many lines>]` prints the
+newest lines of that computer's own log (`/v1/logs` at `DUCKTAPE_NODE` is the log of the node it goes
+through, often another computer); `ducktape left` lists what earlier commands in this folder left running,
+and `ducktape end <pid> [--now]` stops one of those, which `kill` can't from a confined command. With no
+words it prints every one it has.
+
+An op goes by `Act`, in a block: workspace appends its `Carried` to the caller's `carry` and calls the caller.
 An op whose program answers it in a later block, as egress does, leaves that `Act` unanswered as it lands,
 and the command is told `under_way` in place of the answer, which only the caller then hears.
 A query of a call with `reads` takes no block: the placement appends a `CarriedQuery` to the caller's

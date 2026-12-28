@@ -36,6 +36,43 @@ fn every_member_has_a_prompt_that_takes_any_model() {
 }
 
 #[test]
+fn a_guide_has_each_heading_a_prompt_sends_its_agent_to() {
+    let named = |text: &str, before: &str| {
+        let after = text.split_once(before).unwrap().1;
+        after.split_once('"').unwrap().0.to_owned()
+    };
+    let mut sent = 0;
+    for prompt in ["agents/chief.md", "agents/tech.md", "agents/reviewer.md"] {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let body = fs::read_to_string(here.join(prompt)).unwrap();
+        for asked in body.split("`network_schema {").skip(1) {
+            let asked = asked.split_once("}`").unwrap().0;
+            if !asked.contains("heading: ") {
+                continue;
+            }
+            let program = named(asked, "program: \"");
+            let heading = named(asked, "heading: \"");
+            let name = program.trim_start_matches("ducktape-industries/");
+            let crates = here.join("../..");
+            let guide = [
+                format!("system/{name}"),
+                format!("app/{name}"),
+                format!("halo-extension-{name}/chain"),
+            ]
+            .iter()
+            .find_map(|of| fs::read_to_string(crates.join(of).join("README.md")).ok())
+            .unwrap();
+            assert!(
+                guide.lines().any(|line| line == heading),
+                "{prompt} sends its agent to {program}'s {heading}"
+            );
+            sent += 1;
+        }
+    }
+    assert!(sent > 0);
+}
+
+#[test]
 fn every_workspace_tool_names_a_workspace_tool_and_leaves_the_node_to_the_founding() {
     let onboarding = onboarding();
     let folder = onboarding["workspace"]["tools"].as_str().unwrap();

@@ -29,6 +29,7 @@ fn runs(core: Option<u8>, protocol: u64) -> Runs {
         protocol,
         leaves: Later(None),
         went_back: Later(None),
+        starts_again: Later(false),
     }
 }
 
@@ -57,6 +58,7 @@ fn goes_back(store: &MockHost, member: u8, decision: u64) {
     };
     let told = Runs {
         went_back: Later(Some(went_back)),
+        starts_again: Later(false),
         ..runs(None, TOLD)
     };
     tells(store, member, 7, &told);

@@ -11,8 +11,8 @@ use crate::placements::{
     allow, answered, attach, claim, describe, follow, grants, grants_of, hears, held_slots,
     hosting, lacks, leave, machine, node, nodes, nodes_of, optional, place_on, placed_slot,
     placement, placements, placers, ran, register, renamed, running, set_grants, set_optional,
-    set_placers_of, set_terms, slot_of, slots, slots_of, tell_unrunnable, terms, told_runs, unlist,
-    unplace, unrunnable, writes,
+    set_placers_of, set_terms, slot_of, slots, slots_of, start_again, tell_unrunnable, terms,
+    told_runs, unlist, unplace, unrunnable, writes,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Coordinators, Genesis, Op, PROGRAM, Query, Reply};
@@ -126,6 +126,7 @@ impl Program for Halo {
                 remove,
             } => changed::optional(ctx, program, add, remove),
             Op::ChangeCoordinators { add, remove } => crate::coordinators::change(ctx, add, remove),
+            Op::StartAgain { node } => start_again(ctx, node),
         }
     }
 

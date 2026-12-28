@@ -16,4 +16,6 @@ pub const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> = Map::new(abi::role::halo::OWNER_GRANTS);
 pub const UNRUNNABLE: Map<(Vec<u8>, PlacementId), (BlobId, String)> = Map::new("unrunnable/");
 pub const TERMS: Map<PlacementId, Shrunk<Terms>> = Map::new("t/");
+/// The height each node was last asked to start again at, which its halo follows.
+pub const STARTS_AGAIN: Map<Vec<u8>, u64> = Map::new(abi::role::halo::STARTS_AGAIN);
 pub const OPEN_SLOTS: Set<(String, PlacementId)> = Set::new("open-slots/");

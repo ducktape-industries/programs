@@ -214,6 +214,7 @@ fn every_node_executes(chain: &MockChain, protocol: u64) {
         protocol,
         leaves: Later(None),
         went_back: Later(None),
+        starts_again: Later(false),
     };
     let host = chain.host(crate::PROGRAM);
     for validator in [1, 2, 3, NOBODYS] {

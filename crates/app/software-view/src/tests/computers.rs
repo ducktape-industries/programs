@@ -117,6 +117,7 @@ pub fn runs(core: Option<u8>, commit: u8) -> Option<Runs> {
         protocol: RUNNING,
         leaves: Later(None),
         went_back: Later(None),
+        starts_again: Later(false),
     })
 }
 

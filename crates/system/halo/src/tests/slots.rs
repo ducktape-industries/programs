@@ -1036,6 +1036,7 @@ fn each_listed_nodes_halo_says_what_it_runs_and_the_row_leaves_with_the_node() {
             protocol: 3,
             leaves: Later(None),
             went_back: Later(None),
+            starts_again: Later(false),
         })
     };
     let own = told(2, None);

@@ -219,6 +219,18 @@ pub fn describe(op: &Op) -> describe::Description {
                 fields.into_iter().flatten().collect(),
             )
         }
+        Op::StartAgain { node } => (
+            "Start a computer's node again".to_owned(),
+            vec![
+                field("node", Value::text(abi::hex(node))),
+                field(
+                    "meanwhile",
+                    Value::text(
+                        "agents' answers and new calls there wait some seconds; commands and builds under way go on",
+                    ),
+                ),
+            ],
+        ),
         Op::ChangeCoordinators { add, remove } => {
             let at = |coordinator: &Coordinator| {
                 format!("{} at {}", abi::hex(&coordinator.key), coordinator.at)

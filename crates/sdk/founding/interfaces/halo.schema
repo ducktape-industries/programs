@@ -425,6 +425,16 @@
       }
     ],
     [
+      "Later<bool>",
+      {
+        "tuple": {
+          "elements": [
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
       "MoveReached",
       {
         "enum": {
@@ -621,6 +631,11 @@
               28,
               "ChangeCoordinators",
               "Op__ChangeCoordinators"
+            ],
+            [
+              29,
+              "StartAgain",
+              "Op__StartAgain"
             ]
           ]
         }
@@ -1024,6 +1039,21 @@
               [
                 "enabled",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__StartAgain",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2563,6 +2593,10 @@
               [
                 "went_back",
                 "Later<Option<WentBack>>"
+              ],
+              [
+                "starts_again",
+                "Later<bool>"
               ]
             ]
           }
@@ -2741,6 +2775,10 @@
               [
                 "ru/",
                 "Open<Runs>"
+              ],
+              [
+                "again/",
+                "u64"
               ],
               [
                 "y/",

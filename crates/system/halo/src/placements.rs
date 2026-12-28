@@ -11,8 +11,8 @@ use abi::BlobId;
 use abi::carrier::halo::{Granted, Held};
 use abi::open::Open;
 use abi::role::halo::Code;
-use halo_contract::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, UNRUNNABLE};
-use identity_contract::{AccountNumber, AsksAccount as _};
+use halo_contract::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, STARTS_AGAIN, UNRUNNABLE};
+use identity_contract::{AccountNumber, AsksAccount as _, Manages as _};
 use store::{Item, Map};
 
 use crate::open_slots;
@@ -799,6 +799,34 @@ pub(crate) fn attach(ctx: &ExecCtx, node: Vec<u8>, attached: bool) -> Result<(),
     Ok(())
 }
 
+/// The node's halo follows the row: a height later than it started at ends it, and its process runs
+/// its program anew.
+pub(crate) fn start_again(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
+    let by = ctx.sender_account()?;
+    let listed = listed_node(ctx, &key)?;
+    let looks_after_it = match listed.owner {
+        Some(owner) => ctx.manages(owner, by)?,
+        None => false,
+    };
+    if !looks_after_it {
+        return Err(unauthorized(format!(
+            "only node {}'s owner and the agents that owner manages have it start again. {}",
+            abi::hex(&key),
+            ask_its_owner(ctx, &listed, "this op")?
+        )));
+    }
+    let told = RUNS.get(ctx, &key)?.and_then(|told| told.read());
+    let hears_it = told.is_some_and(|runs| runs.starts_again.0);
+    if !hears_it {
+        return Err(wrong_state(format!(
+            "node {} runs a release whose halo starts again for nobody on the network: only the person at that computer can start it again there",
+            abi::hex(&key)
+        )));
+    }
+    STARTS_AGAIN.put(ctx, &key, &ctx.env().height);
+    Ok(())
+}
+
 pub(crate) fn leave(ctx: &ExecCtx) -> Result<(), Error> {
     let key = ctx.env().signer()?;
     let listed = listed_node(ctx, &key)?;
@@ -845,6 +873,7 @@ fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<(), Error> {
     ACCEPTS.remove(ctx, &key);
     LACKS.remove(ctx, &key);
     RUNS.remove(ctx, &key);
+    STARTS_AGAIN.remove(ctx, &key);
     OWNER_GRANTS.remove(ctx, &key);
     CHAIN_PLACES.remove(ctx, &key);
     NO_ACCOUNT.remove(ctx, &key);

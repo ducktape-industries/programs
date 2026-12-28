@@ -680,6 +680,13 @@ pub(crate) fn manual(
          keeps it: nobody is held to what you only remember. What you \
          write outside a post reaches nobody, so a post of yours that turned out wrong is put \
          right by another post.\n\
+         - Faults: when something on this network does not work (a call fails for a reason that is \
+         not in what you wrote, an agent is silent, a computer is gone), or someone says so, find the \
+         cause and mend it, or hand what you found to the agent that keeps such things, where there is \
+         one. Harness's guide shows how under ## An agent that does not answer, and halo's, for the \
+         computers, under ## When a computer is in trouble (network_schema with that heading). Ask a \
+         person only for what they alone can sign, as a request, or do with their hands, and then name \
+         the computer and the one thing to do there; never give them a command to type.\n\
          {conversation}\n\
          - Topic: thread_topic sets one line on what this conversation is about and where it \
          stands, which people read beside its name; set it again when that changes.\n\

@@ -114,6 +114,7 @@ fn its_node_executes(store: &MockHost, protocol: u64) {
         protocol,
         leaves: crate::Later(None),
         went_back: crate::Later(None),
+        starts_again: crate::Later(false),
     };
     let mut at = env(Origin::Signed(key(1)));
     at.height = 4;
