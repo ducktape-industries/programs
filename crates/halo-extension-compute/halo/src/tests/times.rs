@@ -50,7 +50,7 @@ impl Machine {
         fs::remove_dir_all(self.tree().join("cache")).unwrap();
     }
 
-    fn git(&self, args: &[&str]) -> String {
+    pub(super) fn git(&self, args: &[&str]) -> String {
         let ran = (Command::new("git").args(args).current_dir(self.origin()))
             .output()
             .unwrap();
@@ -89,12 +89,13 @@ impl Machine {
         for folder in ["cache", "git", "sources"] {
             fs::create_dir_all(tree.join(folder)).unwrap();
         }
-        body["env"] = json!({
-            "CARGO": env!("CARGO"),
-            "CARGO_HOME": "${TREE}/cache/cargo",
-            "CARGO_NET_GIT_FETCH_WITH_CLI": "true",
-            "CARGO_TARGET_DIR": "${TREE}/cache/target",
-        });
+        body["env"] = json!({"CARGO": env!("CARGO")});
+        body["toolchain"] = json!("rust");
+        let of_the_toolchain = [
+            ("CARGO_HOME", tree.join("cache/cargo")),
+            ("CARGO_NET_GIT_FETCH_WITH_CLI", "true".into()),
+            ("CARGO_TARGET_DIR", tree.join("cache/target")),
+        ];
         let run = steps::steps("1-1".into(), &read(body).unwrap(), 7, &offer()).unwrap();
         for step in &run.steps {
             let env = step.env.iter().map(|(name, value)| {
@@ -104,7 +105,10 @@ impl Machine {
                 };
                 (name, value)
             });
-            let ran = (Command::new(&step.argv[0]).args(&step.argv[1..]).envs(env))
+            let toolchain = (of_the_toolchain.iter()).filter(|_| step.toolchain.is_some());
+            let ran = (Command::new(&step.argv[0]).args(&step.argv[1..]))
+                .envs(toolchain.map(|(name, value)| (name, value)))
+                .envs(env)
                 .current_dir(tree.join(step.workdir.as_deref().unwrap_or_default()))
                 .output()
                 .unwrap();

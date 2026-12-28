@@ -208,7 +208,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_and_its_command(
         [
             ("7 core", "cache"),
             (GIT_LINE, "git"),
-            ("sources 7 core", "sources")
+            ("fetched sources 7 core", "sources")
         ]
     );
     let places: Vec<&str> = steps
@@ -218,7 +218,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_and_its_command(
         .collect();
     assert_eq!(places, ["work/notes/a.md"]);
     assert!(matches!(steps.places[0].content, Content::Chunks(_)));
-    let [fetch, times, sources, main] = &steps.steps[..] else {
+    let [fetch, times, sources, main, kept] = &steps.steps[..] else {
         panic!("{:?}", steps.steps);
     };
     let tail = ["work/core", COMMIT, "1", "git/core.git", "main", BASE, ""];
@@ -236,13 +236,22 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_and_its_command(
     );
     assert_eq!(times.argv[4..], ["work/core"]);
     assert_eq!(times.lines, main.lines);
-    assert_eq!(sources.toolchain.as_deref(), Some("rust"));
-    assert_eq!(sources.env, [("A".to_owned(), "1".to_owned())]);
     let only_read = |line| LineUse {
         line,
         writes: false,
     };
-    assert_eq!(sources.lines, [only_read(0), only_read(2)]);
+    let written = LineUse {
+        line: 2,
+        writes: true,
+    };
+    for step in [sources, kept] {
+        assert_eq!(step.toolchain.as_deref(), Some("rust"));
+        assert!(
+            step.env.is_empty(),
+            "no word of a body reaches a step that writes for others"
+        );
+        assert_eq!(step.lines, [only_read(0), written]);
+    }
     assert_eq!(main.argv, ["cargo", "test"]);
     assert_eq!(main.workdir.as_deref(), Some("work/core"));
     assert_eq!(main.toolchain.as_deref(), Some("rust"));
@@ -261,7 +270,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_and_its_command(
         ("CACHE", "${TREE}/cache"),
     ];
     assert_eq!(env, set);
-    for step in [fetch, times, sources, main] {
+    for step in [fetch, times, sources, main, kept] {
         assert_eq!(step.lend, [LENT]);
     }
     let keep: Vec<(&str, &KeptAs)> = (steps.keep.iter())

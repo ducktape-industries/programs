@@ -1,31 +1,51 @@
-//! The git dependencies a repository's builds fetched, kept once beside its build lines. cargo fetches
-//! a dependency's every branch with its whole history to find the one commit a build names, so a build
-//! line that holds none starts from the newest fetch that repository's runs kept.
+//! The git dependencies a repository's builds fetched, kept once beside its build lines, since cargo
+//! fetches a dependency's every branch with its whole history where it lacks the commit a build names.
+//! git fetches them from a run's folder, whose command may have written anything there, and never copies.
 
 pub const START: &str = r#"set -eu
 [ -n "${CARGO_HOME:-}" ] || exit 0
-for kept in sources/*; do
+for kept in "$(pwd)"/sources/*; do
+  [ -d "$kept" ] || continue
   db=$CARGO_HOME/git/db/${kept##*/}
-  if [ -d "$kept" ] && [ ! -e "$db" ]; then
+  if [ ! -e "$db" ]; then
     mkdir -p "$CARGO_HOME/git/db"
     cp -a "$kept" "$db" || rm -rf "$db"
+  elif git ls-remote --refs "$kept" | cut -f 1 |
+    git -C "$db" cat-file --batch-check | grep -q ' missing$'; then
+    git -c gc.autoDetach=false -C "$db" fetch --quiet --prune --no-tags --no-write-fetch-head \
+      "$kept" '+refs/kept/*:refs/kept/*' || :
   fi
 done
 "#;
 
 pub const KEEP: &str = r#"set -eu
 [ -n "${CARGO_HOME:-}" ] || exit 0
-for db in "$CARGO_HOME"/git/db/*; do
-  kept=sources/${db##*/}
-  [ -f "$db/FETCH_HEAD" ] || continue
-  if [ -f "$kept/FETCH_HEAD" ] && [ ! "$db/FETCH_HEAD" -nt "$kept/FETCH_HEAD" ]; then
-    continue
-  fi
-  if cp -a "$db" sources/.new; then
-    rm -rf "$kept"
-    mv sources/.new "$kept"
+export GIT_CONFIG_GLOBAL=/dev/null
+new=sources/.new
+came_whole() {
+  if [ -d "$kept" ]; then
+    cp -a "$kept" "$new"
   else
-    rm -rf sources/.new
+    git init --quiet --bare --template= "$new"
+  fi &&
+    git -c gc.autoDetach=false -C "$new" fetch --quiet --prune --no-tags --no-write-fetch-head \
+      "$db" '+refs/*:refs/kept/*' '^refs/kept/*' '^refs/replace/*' &&
+    git -C "$new" cat-file --batch-all-objects --batch-check='%(objecttype) %(objectname)' |
+    sed -nE 's/^(commit|tag) //p' |
+      git -C "$new" rev-list --objects --quiet --stdin --not --all
+}
+for db in "$CARGO_HOME"/git/db/*; do
+  [ -d "$db" ] || continue
+  kept=sources/${db##*/}
+  if [ -d "$kept" ]; then
+    git ls-remote --refs "$db" | cut -f 1 |
+      git -C "$kept" cat-file --batch-check | grep -q ' missing$' || continue
+  fi
+  if came_whole; then
+    rm -rf "$kept"
+    mv "$new" "$kept"
+  else
+    rm -rf "$new"
   fi
 done
 "#;

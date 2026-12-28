@@ -139,19 +139,17 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
             at: GIT.into(),
         });
         lines.push(Line {
-            name: format!("{SOURCES} {requester} {}", repos(&run.inputs)),
+            name: format!("fetched {SOURCES} {requester} {}", repos(&run.inputs)),
             at: SOURCES.into(),
         });
     }
+    let kept_sources = LineUse {
+        line: 2,
+        writes: true,
+    };
     let by_its_toolchain = |script| Step {
         toolchain: run.toolchain.clone(),
-        env: run.env.clone(),
-        ..shell(
-            script,
-            SOURCES,
-            Vec::new(),
-            vec![build, LineUse { line: 2, writes }],
-        )
+        ..shell(script, SOURCES, Vec::new(), vec![build, kept_sources])
     };
     let given = shell(times::GIVE_BACK, TIMES, fetched.clone(), vec![build]);
     steps.push(given);
@@ -173,7 +171,7 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
     if writes {
         steps.push(shell(times::KEEP, TIMES, fetched, vec![build]));
     }
-    if writes && has_forge_inputs {
+    if has_forge_inputs {
         steps.push(by_its_toolchain(sources::KEEP));
     }
     Ok(Steps {
