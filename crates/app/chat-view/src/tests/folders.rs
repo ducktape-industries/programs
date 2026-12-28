@@ -84,13 +84,8 @@ fn desk_with(
     setup(&cx);
     let reads = BTreeMap::from([("infra".to_owned(), 0u64), ("ci".to_owned(), 6)]);
     let folded: BTreeSet<u64> = folded.iter().copied().collect();
-    cx.host().handle::<StoreGet>(move |key| {
-        Ok(match key.as_str() {
-            "reads/0102" => Some(methods::encode(&reads)),
-            "folded" => Some(methods::encode(&folded)),
-            _ => None,
-        })
-    });
+    cx.host().keep("reads/0102", &reads);
+    cx.host().keep("folded", &folded);
     answer_both(&cx.host(), |query| {
         Ok(match query {
             Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(rooms())),

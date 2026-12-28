@@ -71,8 +71,12 @@ where
 const RECEIVES: Kem = Kem::MlKem768;
 
 pub(super) async fn turn<H: SecretHost>(host: &H, program: &str) -> Result<Option<H::Turn>, Error> {
+    turn_at(host, &format!("files-settings/{program}")).await
+}
+
+pub(super) async fn turn_at<H: SecretHost>(host: &H, key: &str) -> Result<Option<H::Turn>, Error> {
     Ok(match host.shares_turns().await {
-        true => Some(host.turn(&format!("files-settings/{program}")).await?),
+        true => Some(host.turn(key).await?),
         false => None,
     })
 }

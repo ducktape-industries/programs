@@ -33,7 +33,8 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   A value of another kind under a declared name is never read as this one.
 - **Values.** `Values` holds what Files accepted, this device's first values, edits not yet sent
   and the one batch in flight until Files acknowledges it. It is kept in the view's device store,
-  so an edit made offline is sent when the view next opens. A view writes in one of three ways
+  so an edit made offline is sent when the view next opens. An edit is there as soon as it is made,
+  whatever Files does meanwhile (**Two turns**). A view writes in one of three ways
   (`Write`). `Edit` is what the person set: the latest stands. `Add` is what the view makes up for
   a thing new to this device, such as the place of a row just opened: it stands only where the
   account has no value. `Offer` is what an earlier build kept on this device, offered at every
@@ -45,6 +46,16 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   place draws the settings in its first picture. Only what is declared and visible crosses, which this
   store keeps in the clear beside it anyway; it is for drawing alone, and nothing is sent from it: the
   store is read again as after any start, and `Shared::loaded` is false until it was.
+- **Two turns.** What this device keeps and how far it has exchanged it with the account are two
+  facts, each with a turn of the device's store (`store.turn`) of its own. What is kept is changed
+  under `files-settings/values` (`OnDevice::change`): a change reads what stands there, puts in what the
+  person did since, does its one thing and writes, and asks the network nothing. Under
+  `files-settings/<program>` one view of the device at a time exchanges with Files, for as long as
+  Files takes, and keeps each step of it (a page read, a batch staged, a batch acknowledged) by such
+  a change of what stands by then. So an edit is on the device at once, in this window or in one
+  beside it, whatever a pass waits for, and no pass writes over one. An edit the device cannot keep
+  is said as `Refused`. In a browser, whose pages take no such turns, one page's own changes still go
+  one after another.
 - **Joining.** A device joins the account once it has read the folder to its end for the first
   time. What the account keeps then stands, its removals too, and what this device had set in a field
   the account keeps anything of, without having received it, is let go, so a second device shows what
@@ -111,7 +122,8 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   then the exchange, which reads updates past its cursor and publishes staged batches with
   `PublishPersonal`. It reads by the page (Files' `PersonalContents`, the rows with what their
   files hold), one page a pass: each is kept and shown as its pass ends, and the next pass goes on
-  from it, so a view closed midway goes on where it was. Edits made during a pass wait for it.
+  from it, so a view closed midway goes on where it was. An edit made during a pass is kept beside it
+  and sent by it, where it has yet to stage its last batch, or by the next.
   What another view of the program keeps on this device, in a pane or a window beside this one, is
   read as the device's store tells of it (`StoreChanges`) and shown with no pass, so it doesn't wait
   for Files to bring it round, and it comes to a reader with no account too.

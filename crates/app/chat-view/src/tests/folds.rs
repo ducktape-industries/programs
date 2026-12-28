@@ -3,7 +3,7 @@
 //! `Given::fold`.
 use super::*;
 use files_sealed::settings::{self, Declared, Kind, Values};
-use view::methods::{self, StoreGet, StoreSet};
+use view::methods::{self, StoreSet};
 
 pub(super) fn kept(cx: &TestAppContext, key: &str) -> Option<bool> {
     let sets = cx.host().requests::<StoreSet>();
@@ -56,12 +56,7 @@ fn folding_is_off_until_the_reader_turns_it_on_and_the_room_is_handed_it() {
 fn what_an_earlier_build_kept_on_the_device_folds_from_the_start() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host().handle::<StoreGet>(|key| {
-        Ok(match key.as_str() {
-            "fold" => Some(methods::encode(&true)),
-            _ => None,
-        })
-    });
+    cx.host().keep("fold", &true);
     let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.run_until_parked();

@@ -1,7 +1,6 @@
-//! A program's view follows its settings folder while it is open. An answer Files pushes that
-//! moves what this device must do runs a pass under the device's store turn: it reloads what
-//! another instance kept, keeps this view's edits, then holds the key and exchanges values. What
-//! another instance keeps meanwhile is read and shown as the device's store tells of it.
+//! A program's view follows its settings folder while it is open. What this device keeps is changed
+//! in short turns (`OnDevice::change`), an edit in one of its own and at once. What it exchanges with
+//! the account goes in passes, one view of the device at a time, that keep each step by such a turn.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -9,13 +8,14 @@ use borsh::BorshDeserialize;
 use error::Error;
 use files_contract::delivery::{Admission, State};
 use files_contract::{BlobId, CHUNK_SIZE, Node, Op, PageRequest, PersonalContent, ask};
+use futures::lock::Mutex;
 use mls_view::mls_keys::Store as _;
 use rand_chacha::ChaCha20Rng;
 use rand_core::SeedableRng;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use view::methods::{BlobBody, NewBlob, PutBlobs, StoreChanges};
+use view::methods::{self, BlobBody, NewBlob, PutBlobs, StoreChanges, StoreSet};
 use view::prelude::*;
-use view::{AskAgain, Standing, Task, View};
+use view::{AskAgain, AsyncApp, Standing, Task, View, WeakEntity};
 
 use super::custody::{self, Custody, Device, PassedOver, Seat, files};
 use super::envelope::{self, Keys};
@@ -40,9 +40,65 @@ fn kept(host: &Host) -> impl Future<Output = Result<Values, Error>> + 'static + 
     }
 }
 
-fn keep(host: &Host, values: &Values) {
-    view::store::set(host, KEPT, Some(values));
-    view::store::set(host, JOINING, Some(values.joining()));
+async fn keep(host: &Host, values: &Values) -> Result<(), Error> {
+    let joining = methods::encode(values.joining());
+    let values = methods::encode(values);
+    let values = host.ask::<StoreSet>((KEPT.to_owned(), Some(values)));
+    let joining = host.ask::<StoreSet>((JOINING.to_owned(), Some(joining)));
+    values.await?;
+    joining.await
+}
+
+/// What this device keeps of one view's settings, for work that goes on beside the view.
+struct OnDevice<'a, V> {
+    host: Host,
+    view: &'a WeakEntity<V>,
+    cx: &'a mut AsyncApp,
+}
+
+impl<'a, V: Sharing> OnDevice<'a, V> {
+    fn of(view: &'a WeakEntity<V>, cx: &'a mut AsyncApp) -> Self {
+        Self {
+            host: cx.host(),
+            view,
+            cx,
+        }
+    }
+
+    fn shared<T>(&mut self, read: impl FnOnce(&Shared) -> T) -> Result<T, Error> {
+        let read = self.view.update(self.cx, |view, _| read(view.shared()));
+        read.map_err(|_| fault("the view of these settings is gone"))
+    }
+
+    async fn change<T>(
+        &mut self,
+        change: impl FnOnce(&Declared, &mut Values) -> T,
+    ) -> Result<T, Error> {
+        let one_at_a_time_here = self.shared(|shared| shared.one_change_at_a_time.clone())?;
+        let _turn_in_this_view = one_at_a_time_here.lock().await;
+        let _turn_on_the_device = custody::turn_at(&self.host, KEPT).await?;
+        let stood = kept(&self.host).await?;
+        let (declared, edits) =
+            self.shared(|shared| (shared.declared.clone(), shared.queued.clone()))?;
+        let taken = edits.len();
+        let mut values = stood.clone();
+        for (write, items) in edits {
+            values.keep(&declared, write, items)?;
+        }
+        let made = change(&declared, &mut values);
+        if values != stood {
+            keep(&self.host, &values).await?;
+        }
+        let moved = (self.view).update(self.cx, |view, cx| {
+            Shared::was_changed(view, values, taken, cx);
+        });
+        moved.map_err(|_| fault("the view of these settings is gone"))?;
+        Ok(made)
+    }
+
+    async fn through(&self) -> Result<u64, Error> {
+        Ok(kept(&self.host).await?.through())
+    }
 }
 
 impl Seat {
@@ -163,9 +219,8 @@ impl Followed {
     }
 }
 
+/// A pass that kept what the person had changed, and how it went on with the account.
 struct Passed {
-    values: Values,
-    taken: usize,
     followed: Result<Option<Followed>, Error>,
 }
 
@@ -183,13 +238,16 @@ pub struct Shared {
     program: &'static str,
     declared: Declared,
     values: Values,
+    found_at_joining: Option<BTreeSet<String>>,
     seat: Option<Seat>,
-    opening: u64,
+    opened: bool,
     loaded: bool,
     told: Option<Task<()>>,
     reading: Option<Task<()>>,
     queued: Edits,
-    passing: bool,
+    one_change_at_a_time: Rc<Mutex<()>>,
+    keeping: Option<Task<()>>,
+    passing: Option<Task<()>>,
     again: bool,
     exchanged: bool,
     settled: bool,
@@ -252,7 +310,7 @@ impl Shared {
 
     /// Whether what this device keeps of them was asked for and is still out.
     pub fn loading(&self) -> bool {
-        self.opening > 0 && !self.loaded
+        self.opened && !self.loaded
     }
 
     pub fn settled(&self) -> bool {
@@ -264,7 +322,7 @@ impl Shared {
     }
 
     pub fn found_at_joining(&self, field: &str) -> Option<bool> {
-        self.values.found_at_joining(field)
+        Some(self.found_at_joining.as_ref()?.contains(field))
     }
 
     pub fn lost(&self) -> bool {
@@ -276,7 +334,7 @@ impl Shared {
     }
 
     pub fn abreast(&self) -> Abreast {
-        match (&self.failed, self.passing, self.has_others) {
+        match (&self.failed, self.passing.is_some(), self.has_others) {
             (Some(Failed::Refused(_)), true, _) => return Abreast::TriesAgain,
             (Some(Failed::Refused(_)), false, _) => return Abreast::Refused,
             (Some(Failed::FilesCannotShare), _, true) => return Abreast::OnItsOwn,
@@ -365,15 +423,11 @@ impl Shared {
         let ended = match passed {
             Ok(Passed {
                 followed: Ok(followed),
-                ..
             }) => {
                 let founds = |followed: &Followed| followed.watched == Watched::Folder;
                 (!followed.as_ref().is_some_and(founds)).then_some(Ok(()))
             }
-            Ok(Passed {
-                followed: Err(why), ..
-            })
-            | Err(why) => {
+            Ok(Passed { followed: Err(why) }) | Err(why) => {
                 let is_asked_again = is_founding && view::host::unanswered(why);
                 (!is_asked_again).then(|| Err(why.clone()))
             }
@@ -457,10 +511,12 @@ impl Shared {
         }
         shared.program = program;
         shared.declared = declared;
-        shared.opening += 1;
+        shared.found_at_joining = None;
+        shared.opened = true;
         shared.seat = seat;
         shared.loaded = false;
-        shared.passing = false;
+        shared.keeping = None;
+        shared.passing = None;
         shared.exchanged = false;
         shared.settled = false;
         shared.lost = false;
@@ -554,6 +610,31 @@ impl Shared {
         }
     }
 
+    fn was_changed<V: Sharing>(view: &mut V, values: Values, taken: usize, cx: &mut Context<V>) {
+        let shared = view.shared();
+        let stands = taken == 0 && shared.values == values;
+        if stands {
+            return;
+        }
+        let told = shared.tells();
+        let before = shared.visible();
+        shared.queued.drain(..taken);
+        let was_not_kept = shared.refusal().is_some_and(|refusal| !refusal.is_kept);
+        if was_not_kept {
+            shared.failed = None;
+        }
+        shared.let_go_of_edits_made_before_joining(&values);
+        if values.found_at_joining.is_some() {
+            shared.found_at_joining.clone_from(&values.found_at_joining);
+        }
+        shared.values = values;
+        Self::read_what_was_kept_since(view, cx);
+        let has_changed = Self::tell_changed(view, &before, cx);
+        if has_changed | (view.shared().tells() != told) {
+            cx.notify();
+        }
+    }
+
     pub fn edit<V: Sharing>(
         view: &mut V,
         write: Write,
@@ -610,56 +691,63 @@ impl Shared {
         if !shared.loaded {
             return;
         }
-        if shared.passing {
+        if shared.passing.is_some() {
             shared.again = true;
-            return;
+            return Self::keep_beside_the_pass(view, cx);
         }
-        shared.passing = true;
         shared.again = false;
-        let opening = shared.opening;
-        let first = !shared.exchanged;
         let start = match shared.starting {
             Some(Starting::Asked(start)) => Some(start),
             Some(Starting::Founding) | None => None,
         };
-        let keys = shared.keys.clone();
-        let from = shared.goes_on_from.clone();
-        let work = pass(
-            cx.host(),
-            shared.program,
-            shared.seat.clone(),
-            shared.declared.clone(),
-            shared.queued.clone(),
-            Turn {
-                first,
-                start,
-                keys,
-                from,
-            },
-        );
-        cx.land(work, move |view: &mut V, passed, cx| {
-            Self::landed(view, opening, start, passed, cx);
-        })
-        .detach();
+        let turn = Turn {
+            first: !shared.exchanged,
+            start,
+            keys: shared.keys.clone(),
+            from: shared.goes_on_from.clone(),
+        };
+        let (program, seat) = (shared.program, shared.seat.clone());
+        let passing = cx.spawn(async move |this, cx| {
+            let passed = pass(&mut OnDevice::of(&this, cx), program, seat, turn).await;
+            let _ = this.update(cx, |view, cx| Self::landed(view, start, passed, cx));
+        });
+        view.shared().passing = Some(passing);
+    }
+
+    fn keep_beside_the_pass<V: Sharing>(view: &mut V, cx: &mut Context<V>) {
+        let shared = view.shared();
+        let has_nothing_to_begin = shared.queued.is_empty() || shared.keeping.is_some();
+        if has_nothing_to_begin {
+            return;
+        }
+        let keeping = cx.spawn(async move |this, cx| {
+            let kept = OnDevice::of(&this, cx).change(|_, _| ()).await;
+            let _ = this.update(cx, |view, cx| {
+                view.shared().keeping = None;
+                let Err(why) = kept else {
+                    return Self::keep_beside_the_pass(view, cx);
+                };
+                cx.log_refused("keeping shared settings", &why);
+                view.shared().failed = Some(Failed::of(&why, false));
+                cx.notify();
+            });
+        });
+        view.shared().keeping = Some(keeping);
     }
 
     fn landed<V: Sharing>(
         view: &mut V,
-        opening: u64,
         start: Option<Start>,
         passed: Result<Passed, Error>,
         cx: &mut Context<V>,
     ) {
         let shared = view.shared();
-        if shared.opening != opening {
-            return;
-        }
         let told = shared.tells();
-        let mut has_changed = false;
-        shared.passing = false;
+        shared.passing = None;
         let start_ended = shared.start_ended(start, &passed);
+        let is_kept = shared.queued.is_empty();
         let failed = match &passed {
-            Ok(passed) => passed.followed.as_ref().err().map(|why| (why, true)),
+            Ok(passed) => passed.followed.as_ref().err().map(|why| (why, is_kept)),
             Err(why) => Some((why, false)),
         };
         let has_no_answer = failed.is_some_and(|(why, _)| view::host::unanswered(why));
@@ -680,11 +768,8 @@ impl Shared {
         let shared = view.shared();
         match passed {
             Ok(passed) => {
-                let before = shared.visible();
-                shared.queued.drain(..passed.taken);
-                shared.let_go_of_edits_made_before_joining(&passed.values);
-                shared.again |= passed.values.found_anything_at_joining();
-                shared.values = passed.values;
+                let found = shared.found_at_joining.as_ref();
+                shared.again |= found.is_some_and(|fields| !fields.is_empty());
                 let settled = match passed.followed {
                     Ok(Some(followed)) => {
                         if shared.keys != followed.keys {
@@ -717,10 +802,10 @@ impl Shared {
                         !has_no_answer
                     }
                 };
-                has_changed = Self::tell_changed(view, &before, cx);
                 if settled {
                     view.shared().settled = true;
                     view.shared_settled(cx);
+                    view.shared().found_at_joining = None;
                 }
             }
             Err(error) => cx.log_refused("keeping shared settings", &error),
@@ -729,7 +814,7 @@ impl Shared {
         if view.shared().failed == Some(Failed::FilesCannotShare) {
             Self::stand(view, Watched::WhichFilesRuns, cx);
         }
-        if has_changed | (view.shared().tells() != told) {
+        if view.shared().tells() != told {
             cx.notify();
         }
         if view.shared().again {
@@ -745,7 +830,7 @@ impl Shared {
         let asks = cx.spawn(async move |this, cx| {
             while again.due().await {
                 let asked = this.update(cx, |view: &mut V, cx| {
-                    if !view.shared().passing {
+                    if view.shared().passing.is_none() {
                         Self::kick(view, cx);
                     }
                 });
@@ -840,43 +925,28 @@ impl Shared {
     }
 }
 
-async fn pass(
-    host: Host,
+async fn pass<V: Sharing>(
+    settings: &mut OnDevice<'_, V>,
     program: &'static str,
     seat: Option<Seat>,
-    declared: Declared,
-    queued: Edits,
     turn: Turn,
 ) -> Result<Passed, Error> {
-    let _turn = custody::turn(&host, program).await?;
-    let mut values = kept(&host).await?;
-    let taken = queued.len();
-    for (write, items) in queued {
-        values.keep(&declared, write, items)?;
-    }
-    keep(&host, &values);
+    settings.change(|_, _| ()).await?;
     let followed = match seat {
-        Some(seat) => follow(&host, program, seat, &declared, &mut values, turn)
-            .await
-            .map(Some),
+        Some(seat) => follow(settings, program, seat, turn).await.map(Some),
         None => Ok(None),
     };
-    keep(&host, &values);
-    Ok(Passed {
-        values,
-        taken,
-        followed,
-    })
+    Ok(Passed { followed })
 }
 
-async fn follow(
-    host: &Host,
+async fn follow<V: Sharing>(
+    settings: &mut OnDevice<'_, V>,
     program: &str,
     seat: Seat,
-    declared: &Declared,
-    values: &mut Values,
     turn: Turn,
 ) -> Result<Followed, Error> {
+    let host = &settings.host.clone();
+    let _turn = custody::turn(host, program).await?;
     let device = Device::of(host, seat).await?;
     let mut custody = custody::hold(host, &device, program, turn.keys.as_deref()).await?;
     let mut started_again = false;
@@ -888,8 +958,7 @@ async fn follow(
     if let Some(start) = start
         && let Custody::Lost(state) = custody
     {
-        values.start_again();
-        keep(host, values);
+        settings.change(|_, values| values.start_again()).await?;
         match start {
             Start::Beside => custody::beside(host, &device, program, state).await?,
             Start::Over => custody::close(host, state).await?,
@@ -913,11 +982,10 @@ async fn follow(
                 open_user_files(host, &keys).await?;
             }
             let mut unread = Unread::load(host).await?;
-            let goes_on_from =
-                exchange(host, &device, &keys, declared, values, &mut unread, turn).await?;
+            let goes_on_from = exchange(settings, &device, &keys, &mut unread, turn).await?;
             passed.append(&mut unread.passed);
             Followed {
-                watched: Watched::Held(keys.state.clone(), values.through()),
+                watched: Watched::Held(keys.state.clone(), settings.through().await?),
                 seen: Some(keys.state.clone()),
                 keys: Some(Rc::new(keys)),
                 goes_on_from,
@@ -953,16 +1021,16 @@ impl Unread {
         view::store::set(host, UNREAD, kept);
     }
 
-    async fn again(
+    async fn again<V: Sharing>(
         &mut self,
-        host: &Host,
+        settings: &mut OnDevice<'_, V>,
         keys: &Keys,
-        declared: &Declared,
-        values: &mut Values,
     ) -> Result<(), Error> {
         if self.paths.is_empty() {
             return Ok(());
         }
+        let host = &settings.host.clone();
+        let through = settings.through().await?;
         let mut rows = Vec::new();
         for path in std::mem::take(&mut self.paths) {
             let within = path.rsplit_once('/').map(|(folder, _)| folder);
@@ -980,14 +1048,17 @@ impl Unread {
                 false => Vec::new(),
             };
             rows.push(PersonalContent {
-                seq: values.through(),
+                seq: through,
                 path,
                 entry,
                 bytes,
             });
         }
         let arrived = open(host, keys, rows, self).await?;
-        values.arrive(declared, values.through(), arrived, None);
+        let arrives = |declared: &Declared, values: &mut Values| {
+            values.arrive(declared, through, arrived, None);
+        };
+        settings.change(arrives).await?;
         self.keep(host);
         Ok(())
     }
@@ -1019,24 +1090,27 @@ async fn chunk(host: &Host, path: &str, index: u64) -> Result<Vec<u8>, Error> {
     Ok(files(host, asked).await?.bytes)
 }
 
-async fn exchange(
-    host: &Host,
+async fn exchange<V: Sharing>(
+    settings: &mut OnDevice<'_, V>,
     device: &Device,
     keys: &Keys,
-    declared: &Declared,
-    values: &mut Values,
     unread: &mut Unread,
     turn: Turn,
 ) -> Result<Option<Place>, Error> {
+    let host = &settings.host.clone();
     let path = keys.state.folder.clone();
     let epoch = keys.state.personal.epoch;
     let mut previous = applied(host, &path, &device.admission).await?;
-    values.start_joining(previous > 0);
+    let begins = |_: &Declared, values: &mut Values| {
+        values.start_joining(previous > 0);
+        values.flight().cloned()
+    };
+    let flight = settings.change(begins).await?;
     if turn.first {
-        unread.again(host, keys, declared, values).await?;
+        unread.again(settings, keys).await?;
     }
     let mut acknowledged = None;
-    if let Some(batch) = values.flight().cloned() {
+    if let Some(batch) = flight {
         let same = batch.device == device.admission;
         let landed = match same {
             true => previous,
@@ -1045,22 +1119,22 @@ async fn exchange(
         if landed >= batch.sequence {
             acknowledged = Some(batch);
         } else if !same || batch.sequence != previous + 1 {
-            values.release(&batch);
+            settings.change(|_, values| values.release(&batch)).await?;
         }
     }
-    let from = turn.from;
-    let goes_on_from = pull(host, keys, declared, values, unread, acknowledged, from).await?;
-    let is_shown_first = goes_on_from.is_some() || values.found_anything_at_joining();
+    let pulled = pull(settings, keys, unread, acknowledged, turn.from).await?;
+    let is_shown_first = pulled.goes_on_from.is_some() || pulled.found_anything_at_joining;
     if is_shown_first {
-        return Ok(goes_on_from);
+        return Ok(pulled.goes_on_from);
     }
     let mut random = ChaCha20Rng::from_seed(host.random32().await?);
     loop {
-        let staged = values.stage(device.admission.clone(), previous, PAGE as usize)?;
-        let Some(batch) = staged else {
+        let admission = device.admission.clone();
+        let stages =
+            |_: &Declared, values: &mut Values| values.stage(admission, previous, PAGE as usize);
+        let Some(batch) = settings.change(stages).await?? else {
             return Ok(None);
         };
-        keep(host, values);
         let (chunks, puts) = keys.seal(&batch, &mut random)?;
         let blobs = chunks
             .into_iter()
@@ -1089,26 +1163,29 @@ async fn exchange(
             return Err(fault("Files did not apply this batch"));
         }
         previous = landed;
-        let landed = Some(batch);
-        let goes_on_from = pull(host, keys, declared, values, unread, landed, None).await?;
-        if goes_on_from.is_some() {
-            return Ok(goes_on_from);
+        let pulled = pull(settings, keys, unread, Some(batch), None).await?;
+        if pulled.goes_on_from.is_some() {
+            return Ok(pulled.goes_on_from);
         }
     }
 }
 
-async fn pull(
-    host: &Host,
+struct Pulled {
+    goes_on_from: Option<Place>,
+    found_anything_at_joining: bool,
+}
+
+async fn pull<V: Sharing>(
+    settings: &mut OnDevice<'_, V>,
     keys: &Keys,
-    declared: &Declared,
-    values: &mut Values,
     unread: &mut Unread,
     completed: Option<Batch>,
     from: Option<Place>,
-) -> Result<Option<Place>, Error> {
+) -> Result<Pulled, Error> {
+    let host = &settings.host.clone();
     let (since, after) = match from {
         Some(place) => (place.since, Some(place.after)),
-        None => (values.through(), None),
+        None => (settings.through().await?, None),
     };
     let asked = ask::PersonalContents {
         path: keys.state.folder.clone(),
@@ -1128,11 +1205,17 @@ async fn pull(
     let arrived = open(host, keys, rows, unread).await?;
     unread.keep(host);
     let acknowledged = completed.as_ref().filter(|_| finished);
-    values.arrive(declared, through, arrived, acknowledged);
-    if finished {
-        values.join(declared);
-    }
-    Ok(page.next.map(|after| Place { since, after }))
+    let arrives = |declared: &Declared, values: &mut Values| {
+        values.arrive(declared, through, arrived, acknowledged);
+        if finished {
+            values.join(declared);
+        }
+        values.found_anything_at_joining()
+    };
+    Ok(Pulled {
+        found_anything_at_joining: settings.change(arrives).await?,
+        goes_on_from: page.next.map(|after| Place { since, after }),
+    })
 }
 
 async fn open(

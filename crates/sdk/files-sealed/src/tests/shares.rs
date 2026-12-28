@@ -1,13 +1,15 @@
 //! Settings shared across an account's devices go on where one part of them cannot: a folder whose
-//! key no device holds is started again with what this device had, an item that does not open is
-//! passed over and read once it does, and so is a request nobody here can answer. A Files that runs
-//! here and does not know what a pass asks leaves them on the device, until a newer one runs.
+//! key no device holds, an item that does not open, a Files that does not know what a pass asks. What
+//! a person changes is on the device whatever Files does, and no pass that ends writes over it.
 use std::collections::BTreeMap;
 
 use abi::open::Open;
 use files::delivery::{Admission, Recipient, Request};
 use files::{Query, Reply};
-use view::methods::{ChainHeads, Head, Query as Ask, StoreChanges, StoreGet, refusal};
+use view::methods::{
+    self, ChainHeads, Head, HostMethods, Hosted, Method, OpPut, Query as Ask, StoreChanges,
+    StoreGet, StoreSet, StoreTurn, refusal,
+};
 
 use super::*;
 
@@ -530,6 +532,117 @@ fn what_this_device_refuses_is_no_word_of_files_and_is_not_said_to_be_kept() {
         is_kept: false,
     };
     assert_eq!(laptop.refusal(), Some(refusal));
+}
+
+#[test]
+fn a_change_the_device_cannot_keep_is_said_not_to_be_kept_until_it_is() {
+    let net = network();
+    let mut laptop = Laptop::new(&net);
+    laptop.cx.host().never::<Ask<files::Files>>();
+    laptop.follows();
+    let full = || Error::new(refusal::HOST_FAULT, "the disk is full");
+    let is_full = Rc::new(Cell::new(true));
+    let finds_it_full = is_full.clone();
+    (laptop.cx.host()).handle::<StoreSet>(move |_| match finds_it_full.get() {
+        true => Err(full()),
+        false => Ok(()),
+    });
+    laptop.sets(&[("desk/plan", "Mondays")]);
+    let refusal = Refusal {
+        why: full(),
+        is_kept: false,
+    };
+    assert_eq!(laptop.refusal(), Some(refusal));
+    assert_eq!(laptop.reads("desk/plan"), some("Mondays"));
+
+    is_full.set(false);
+    laptop.sets(&[("desk/walk", "the river")]);
+    assert_eq!(laptop.refusal(), None);
+    let both = desk(&[("desk/plan", "Mondays"), ("desk/walk", "the river")]);
+    assert_eq!(laptop.shows(), both);
+}
+
+#[test]
+fn a_change_made_while_nothing_answers_is_on_the_device_for_the_next_opening() {
+    let never_answers: [fn(&Laptop); 2] = [
+        |laptop| laptop.cx.host().never::<Ask<files::Files>>(),
+        |laptop| laptop.cx.host().never::<OpPut>(),
+    ];
+    for is_left_without_an_answer in never_answers {
+        let net = network();
+        let mut laptop = Laptop::new(&net);
+        is_left_without_an_answer(&laptop);
+        laptop.follows();
+        laptop.sets(&[("desk/plan", "Mondays")]);
+        laptop.sets(&[("desk/walk", "the river")]);
+        let mut window_beside = Laptop::new(&net);
+        (window_beside.cx.host()).share_store(&laptop.cx.host());
+        window_beside.follows();
+        window_beside.sets(&[("desk/reading", "Middlemarch")]);
+        drop(window_beside);
+
+        let mut laptop = laptop.reopened();
+        laptop.cx.host().never::<Ask<files::Files>>();
+        laptop.follows();
+        let every_change = desk(&[
+            ("desk/plan", "Mondays"),
+            ("desk/reading", "Middlemarch"),
+            ("desk/walk", "the river"),
+        ]);
+        assert_eq!(laptop.shows(), every_change);
+    }
+}
+
+#[test]
+fn a_pass_writes_over_nothing_that_was_kept_while_it_went_on() {
+    for instances_take_turns in [true, false] {
+        let net = network();
+        let mut desktop = Laptop::new(&net);
+        if !instances_take_turns {
+            desktop.cx.host().handle::<HostMethods>(|()| {
+                let kinds = methods::ALL.iter().filter(|kind| **kind != StoreTurn::KIND);
+                Ok(Hosted {
+                    level: view::wire::WIRE_LEVEL,
+                    kinds: kinds.map(|kind| (*kind).to_owned()).collect(),
+                })
+            });
+        }
+        desktop.follows();
+        desktop.sets(&[("desk/plan", "Mondays")]);
+        settle(&net, &mut [&mut desktop]);
+        let mut phone = a_phone_beside(&net);
+        phone.follows();
+        settle(&net, &mut [&mut desktop, &mut phone]);
+        phone.sets(&[("desk/plan", "Fridays")]);
+
+        let is_slow = Rc::new(Cell::new(true));
+        let (chain, slow) = (net.clone(), is_slow.clone());
+        (desktop.cx.host()).handle_or_hold::<Ask<files::Files>>(move |query| {
+            let waits = slow.get() && matches!(query, Query::PersonalContents { .. });
+            (!waits).then(|| chain.query(files::PROGRAM, &query))
+        });
+        desktop.sets(&[("desk/walk", "the river")]);
+        desktop.sets(&[("desk/reading", "Middlemarch")]);
+        desktop.writes(Write::Edit, &[("desk/post", Some("a letter"))]);
+        is_slow.set(false);
+        desktop.cx.host().answer_held::<Ask<files::Files>>();
+        settle(&net, &mut [&mut desktop, &mut phone]);
+        let every_change = desk(&[
+            ("desk/plan", "Fridays"),
+            ("desk/post", "a letter"),
+            ("desk/reading", "Middlemarch"),
+            ("desk/walk", "the river"),
+        ]);
+        assert_eq!(desktop.shows(), every_change);
+        assert_eq!(phone.shows(), every_change);
+        let sent = batches_from(&net, &desktop);
+        assert_eq!(sent, 2, "its first row, then every change at once");
+
+        let mut desktop = desktop.reopened();
+        desktop.cx.host().never::<Ask<files::Files>>();
+        desktop.follows();
+        assert_eq!(desktop.shows(), every_change);
+    }
 }
 
 #[test]
