@@ -50,20 +50,27 @@ once a block writes what it read, so what holds now needs the chain's tip as wel
 
 ## A view is one user of its program
 
-Nothing a person does in a view may need the view. Otherwise whoever builds the view decides what can be
-done, and the program is no protocol.
+Nothing a person does in a view may have that view as its only way in. Otherwise whoever builds the view
+decides what can be done, and the program is no protocol. That does not make every step an op: who has to
+know of it decides the road it takes.
 
+- What other people or nodes have to know is an op. What ends between a person and one computer, such as
+  handing it a login code, goes to that computer over a halo lane of the program, which a view and a
+  command open alike. What ends on the person's own device runs there. A frame is public, shows who sent
+  it and when, and is never taken back, so neither of those becomes one. The chain hears the result, where
+  the network needs it.
 - A program's guide and op descriptions are enough to write another client from, with no look at this
-  repository. What a client owes beside the op stands there: the order of the steps, the exact bytes of
-  what is sealed or signed, the label or message another reader looks for, and a worked value to check
-  against. A type or a path of ours in their place says nothing to whoever writes that client.
+  repository. What a client owes beside the op stands there: the order of the steps, what a lane says
+  each way, the exact bytes of what is sealed or signed, the label or message another reader looks for, and
+  a worked value to check against. A type or a path of ours in their place says nothing to whoever writes that client.
 - An order of steps, a wait or a judgment that only a view's code knows is a part of the act that its
-  program still lacks. The program takes it wherever the network can decide it. Where only the person's
-  own device can, since the value is sealed to it, the guide says it and a library in `crates/sdk` does
-  it for the view and for a command alike, as `crates/sdk/files-sealed` does.
+  program still lacks. The program takes it where the network has to know it. Else the guide says it and
+  a library in `crates/sdk` does it for the view and for a command alike, as `crates/sdk/files-sealed`
+  does.
 - A command needs no app and looks for none, and a view needs no command.
-- The reviewer refuses a change that adds an act with no other way to do it, and one whose guide could
-  not be followed by another client.
+- The reviewer refuses a change that adds an act with a view as its only way in, one that makes an op of
+  what only a person and one computer need to know, and one whose guide could not be followed by another
+  client.
 
 ## Delivery
 
