@@ -106,7 +106,7 @@ impl Program for Compute {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Builds and tests",
         says: "The network's projects are built and tested here, each kept apart from the rest of the computer. One that asks for a toolchain goes to a computer that offers it.",
-        serves: Serves::Everyone,
+        serves: Some(Serves::Everyone),
     });
 
     const TABLES: &'static [Table] = &joined::<

@@ -1,5 +1,5 @@
 //! The program: every op and every query, each handed to its rule.
-use ::program::requires::{Halo, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::schema::Anyone;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
@@ -58,6 +58,12 @@ impl Program for Crosspond {
             optional: &[],
         }),
     };
+
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
+        title: "Crosspond",
+        says: "Carries messages and updates to and from linked networks.",
+        serves: None,
+    });
 
     fn tools() -> Tools {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()

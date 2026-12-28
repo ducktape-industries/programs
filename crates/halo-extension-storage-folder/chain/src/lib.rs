@@ -4,7 +4,7 @@ use abi::open::Open;
 use abi::role::halo::Capability;
 pub use contract::*;
 pub use storage_kind::chain::describe;
-use storage_kind::chain::{Keeps, Kind};
+use storage_kind::chain::{Keeps, Kind, OnAComputer};
 
 pub struct Folder;
 
@@ -13,6 +13,11 @@ pub type StorageFolder = Keeps<Folder>;
 impl Kind for Folder {
     const PROGRAM: &'static str = PROGRAM;
     const ABOUT: &'static str = "Keeps the contents of the network's files in a folder on a computer you choose, so a validator needs only a small disk. Use it to store them at home, on an external disk or on a mounted NAS: place this program on that computer's node (halo's NodesOf lists a person's own, so nobody is asked for a key), name the folder with Set, by a plain name such as archive and never a path, and once Place says it works have the validators list it on the blobs program. Nothing of it is secret or typed on a screen: an agent sends PlaceOn, Set and List itself, and where one is the owner's or the vote's to sign, the refusal says whom to ask. blobs says what moves there and when members let go of theirs. It is one kind of storage; storage-bucket is another, and anyone can publish more.";
+    const ON_A_COMPUTER: OnAComputer = OnAComputer {
+        title: "Storage in a folder",
+        says: "Keeps the contents of files in a folder on that computer.",
+        serves: None,
+    };
     const GRANTS: &'static [Capability] = &[
         Capability::Workdir,
         Capability::Secrets,

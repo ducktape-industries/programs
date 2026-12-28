@@ -273,7 +273,7 @@ fn step(codes: &Codes<'_>, proposed: Proposed) -> Result<Step, Error> {
 fn powers(codes: &Codes<'_>, name: &str, code: BlobId) -> Result<Vec<halo_contract::Op>, Error> {
     let ctx = codes.ctx;
     let stated = codes.needs(code).ok().flatten().unwrap_or_default();
-    let serves = stated.on_a_computer.map(|does| does.serves);
+    let serves = stated.on_a_computer.and_then(|does| does.serves);
     let env = ctx.env();
     let (Some(needs), Ok(halo)) = (stated.halo, env.role(abi::role::HALO)) else {
         return Ok(Vec::new());

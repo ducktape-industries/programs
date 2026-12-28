@@ -15,6 +15,7 @@ const HALO: &str = "halo";
 const FILLS: &str = "fills";
 const EVERY_LINK: &str = "every link";
 const ON_A_COMPUTER: &str = "on a computer";
+const AT_WORK_ON_A_COMPUTER: &str = "at work on a computer";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Requires {
@@ -38,14 +39,14 @@ pub struct Halo {
     pub optional: &'static [Capability],
 }
 
-/// What the program's node code does for a network on a computer someone lends, in the words that
-/// person switches it on by. Never what a network calls itself: the words are the same on each one.
-/// A program whose code runs there for its own upkeep states none.
+/// What the program's node code does on a computer, in the words a person who may lend theirs reads.
+/// Never what a network calls itself: the words are the same on each one. The title is what its owner
+/// switches on, or the app's own name where `serves` is none and that computer's page has no switch.
 #[derive(Clone, Copy, Debug)]
 pub struct OnAComputer {
     pub title: &'static str,
     pub says: &'static str,
-    pub serves: Serves,
+    pub serves: Option<Serves>,
 }
 
 /// Whom a computer does it for once its owner switched it on.
@@ -68,11 +69,11 @@ pub struct Stated {
     pub on_a_computer: Option<StatedOnAComputer>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatedOnAComputer {
     pub title: String,
     pub says: String,
-    pub serves: Serves,
+    pub serves: Option<Serves>,
 }
 
 /// A protocol role the program takes from every linked network, and the op prefix it is told a link by.
@@ -161,7 +162,16 @@ pub fn write(stated: &Stated) -> Vec<u8> {
     let every_link = (stated.every_link.iter()).map(|open| (EVERY_LINK, abi::encode(open)));
     let place = id.chain(programs).chain(roles).chain(halo);
     let on_a_computer = stated.on_a_computer.iter();
-    let on_a_computer = on_a_computer.map(|does| (ON_A_COMPUTER, abi::encode(does)));
+    let on_a_computer = on_a_computer.map(|does| match does.serves {
+        Some(serves) => {
+            let words = (&does.title, &does.says, serves);
+            (ON_A_COMPUTER, abi::encode(&words))
+        }
+        None => {
+            let words = (&does.title, &does.says);
+            (AT_WORK_ON_A_COMPUTER, abi::encode(&words))
+        }
+    });
     let statements = place.chain(fills).chain(every_link).chain(on_a_computer);
     abi::encode(&statements.collect::<Vec<(&str, Vec<u8>)>>())
 }
@@ -183,8 +193,24 @@ pub fn read(section: &[u8]) -> Result<Stated, Error> {
                 stated.every_link.push(open);
             }
             ON_A_COMPUTER => {
-                let does = abi::decode(&bytes).map_err(|_| unread("words on a computer"))?;
-                stated.on_a_computer = Some(does);
+                let does: (String, String, Serves) =
+                    abi::decode(&bytes).map_err(|_| unread("words on a computer"))?;
+                let (title, says, serves) = does;
+                stated.on_a_computer = Some(StatedOnAComputer {
+                    title,
+                    says,
+                    serves: Some(serves),
+                });
+            }
+            AT_WORK_ON_A_COMPUTER => {
+                let does: (String, String) =
+                    abi::decode(&bytes).map_err(|_| unread("words on a computer"))?;
+                let (title, says) = does;
+                stated.on_a_computer = Some(StatedOnAComputer {
+                    title,
+                    says,
+                    serves: None,
+                });
             }
             _ => {}
         }
@@ -214,8 +240,19 @@ mod tests {
             on_a_computer: Some(StatedOnAComputer {
                 title: "Bells".into(),
                 says: "It rings here.".into(),
-                serves: Serves::Chosen,
+                serves: Some(Serves::Chosen),
             }),
+        }
+    }
+
+    fn without_a_switch() -> Stated {
+        let on_a_computer = stated().on_a_computer;
+        Stated {
+            on_a_computer: on_a_computer.map(|does| StatedOnAComputer {
+                serves: None,
+                ..does
+            }),
+            ..stated()
         }
     }
 
@@ -230,6 +267,18 @@ mod tests {
     fn a_section_reads_back_as_it_was_stated() {
         assert_eq!(read(&write(&stated())).unwrap(), stated());
         assert_eq!(read(&write(&Stated::default())).unwrap(), Stated::default());
+        let by_itself = without_a_switch();
+        assert_eq!(read(&write(&by_itself)).unwrap(), by_itself);
+    }
+
+    #[test]
+    fn a_reader_of_switches_alone_passes_over_a_program_that_has_none() {
+        let kinds = |stated: &Stated| -> Vec<String> {
+            let statements: Vec<(String, Vec<u8>)> = abi::decode(&write(stated)).unwrap();
+            statements.into_iter().map(|(kind, _)| kind).collect()
+        };
+        assert!(kinds(&stated()).contains(&ON_A_COMPUTER.to_owned()));
+        assert!(!kinds(&without_a_switch()).contains(&ON_A_COMPUTER.to_owned()));
     }
 
     #[test]

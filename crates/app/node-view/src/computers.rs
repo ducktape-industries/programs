@@ -25,6 +25,7 @@ pub(crate) struct Owned {
     pub(crate) meeting: Meeting,
     pub(crate) came: Option<Vec<u8>>,
     pub(crate) asked: Option<Asked>,
+    pub(crate) unfolds_the_others: bool,
     pub(crate) picking: Option<Picking>,
     pub(crate) people: Found,
     pub(crate) sending: Option<Task<()>>,
@@ -157,6 +158,7 @@ impl Owned {
     pub(crate) fn leaves_the_page(&mut self) {
         self.leaves_the_question();
         self.came = None;
+        self.unfolds_the_others = false;
     }
 }
 
@@ -534,6 +536,11 @@ impl Nodes {
     pub(crate) fn ask_to_remove(&mut self, cx: &mut Context<Self>) {
         self.owned.refused = None;
         self.owned.asked = Some(Asked::Remove);
+        cx.notify();
+    }
+
+    pub(crate) fn fold_the_others(&mut self, cx: &mut Context<Self>) {
+        self.owned.unfolds_the_others = !self.owned.unfolds_the_others;
         cx.notify();
     }
 

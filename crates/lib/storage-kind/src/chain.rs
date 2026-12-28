@@ -10,6 +10,7 @@ use blob::contract::{Op as Blobs, Query as BlobsQuery, Reply as BlobsReply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AsksAccount as _;
 use program::answers::Answers;
+pub use program::requires::OnAComputer;
 use program::requires::{Halo, Requires};
 use program::schema::{Calls, Table};
 use program::tools::Tools;
@@ -20,11 +21,12 @@ use program::{
 use storage_words::{Form, Op, Place, Query, Reply, Setting, State};
 use store::Map;
 
-/// A kind of place: the program that runs it, what it is for in an agent's words, what its
-/// placement asks of a node, and what a person fills in to add one.
+/// A kind of place: the program that runs it, what it is for in an agent's words, what it does on a
+/// computer in a person's, what its placement asks of a node, and what a person fills in to add one.
 pub trait Kind: 'static {
     const PROGRAM: &'static str;
     const ABOUT: &'static str;
+    const ON_A_COMPUTER: OnAComputer;
     const GRANTS: &'static [Capability];
     fn form() -> Form;
 }
@@ -49,6 +51,7 @@ impl<K: Kind> Program for Keeps<K> {
             optional: &[],
         }),
     };
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(K::ON_A_COMPUTER);
 
     fn calls() -> Option<Calls> {
         program::calls!()

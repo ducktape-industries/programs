@@ -1,13 +1,12 @@
 //! The reader's own computers on screen: their rows in the list, the page of the line that adds one,
 //! and one computer's page with what it may do and what its owner allows there, what it asks in its
 //! place, and the one that asks to be the reader's.
-use hosting_view::{Able, Answers, Computer, Does, Rule, Stands, Whom};
+use hosting_view::{Able, Answers, AtWork, Computer, Does, Rule, Stands, Whom};
 use view::design::{Kind, Ladder, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Toggled};
 
-use super::parts::{self, Elsewhere};
-use super::{lending, list};
+use super::{lending, list, parts};
 use crate::computers::{Asked, Line, Read, Refused, Seat, Switch, short};
 use crate::whom::named_in;
 use crate::{Nodes, Pick, words};
@@ -362,8 +361,7 @@ pub(super) fn adding(
     let instead = goes_on(
         "nodes-full",
         words::FULL_NODE_INSTEAD,
-        Some(words::full_node_keeps(&network)),
-        Role::Button,
+        words::full_node_keeps(&network),
         instead,
         ladder,
         theme,
@@ -382,30 +380,28 @@ pub(super) fn adding_title(view: &Nodes) -> &'static str {
 
 fn goes_on(
     id: &'static str,
-    title: impl Into<SharedString>,
-    about: Option<String>,
-    role: Role,
+    title: &'static str,
+    about: String,
     press: Click,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let title = title.into();
     let words = div()
         .flex_1()
         .min_w_0()
         .flex()
         .flex_col()
-        .child(div().text_type(ladder.body).child(title.clone()))
-        .children(about.clone().map(|about| design::quiet(about, theme)));
+        .child(div().text_type(ladder.body).child(title))
+        .child(design::quiet(about.clone(), theme));
     let line = div()
         .id(id)
         .flex()
         .items_center()
         .gap(design::space::SM)
         .min_h(ladder.hit)
-        .role(role)
+        .role(Role::Button)
         .aria_label(title)
-        .aria_description(about.unwrap_or_default())
+        .aria_description(about)
         .focusable()
         .on_click(press)
         .child(words)
@@ -516,28 +512,105 @@ fn may_do(
     for (index, does) in computer.does.iter().enumerate() {
         section = section.child(may(view, read, computer, index, does, ladder, theme, cx));
     }
-    let others = read.computers.others;
-    let others = (others > 0).then(|| {
-        let words = words::more_apps(others);
-        let link = parts::link(view, Elsewhere::Software);
-        let open: Click = Box::new(move |_, _, cx| {
-            if let Some(link) = &link {
-                cx.host().open_link(link);
-            }
-        });
-        goes_on(
-            "nodes-more-apps",
-            words,
-            None,
-            Role::Link,
-            open,
-            ladder,
-            theme,
-        )
-    });
+    let others = &read.computers.others;
+    let others = (!others.is_empty()).then(|| at_work(view, others, ladder, theme, cx));
     section
         .children(others)
         .children(refusal(view, &computer.key, false, ladder, theme))
+}
+
+fn at_work(
+    view: &Nodes,
+    others: &[AtWork],
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let is_open = view.owned.unfolds_the_others;
+    let title = words::more_apps(others.len());
+    let (tone, weight) = match is_open {
+        true => (theme.foreground, FontWeight::MEDIUM),
+        false => (theme.muted, FontWeight::NORMAL),
+    };
+    let named = div()
+        .flex_1()
+        .text_type(ladder.secondary)
+        .text_color(tone)
+        .font_weight(weight)
+        .child(title.clone());
+    let head = div()
+        .id("nodes-more-apps")
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .min_h(ladder.hit)
+        .role(Role::Button)
+        .aria_label(title)
+        .aria_expanded(is_open)
+        .focusable()
+        .on_click(moves(None, cx, Nodes::fold_the_others))
+        .child(named)
+        .child(design::fold_mark(is_open, ladder.icon_row).text_color(theme.faint));
+    let held = is_open.then(|| {
+        let apps = others.iter().map(|app| works(view, app, ladder, theme));
+        let lead = design::quiet(words::OTHERS_OPEN_IN_SOFTWARE, theme);
+        let rows = div().flex().flex_col().children(apps);
+        div()
+            .flex()
+            .flex_col()
+            .gap(design::space::SM)
+            .child(lead)
+            .child(rows)
+    });
+    div()
+        .flex()
+        .flex_col()
+        .child(design::pressed_row(head, ladder))
+        .child(design::unfolded("nodes-more-apps-held", held))
+}
+
+fn works(view: &Nodes, app: &AtWork, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let link = parts::link_to_app(view, &app.program);
+    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        if let Some(link) = &link {
+            cx.host().open_link(link);
+        }
+    };
+    let on = words::on_computers(app.on);
+    let heard: Vec<&str> = app
+        .says
+        .as_deref()
+        .into_iter()
+        .chain([on.as_str()])
+        .collect();
+    let title = div()
+        .flex_1()
+        .min_w_0()
+        .text_type(ladder.secondary)
+        .font_weight(FontWeight::MEDIUM)
+        .child(app.title.clone());
+    let line = div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(title)
+        .child(design::quiet(on.clone(), theme).flex_none())
+        .child(design::chevron(ladder, theme));
+    let row = div()
+        .id(ElementId::Name(format!("nodes-app-{}", app.program).into()))
+        .flex()
+        .flex_col()
+        .justify_center()
+        .min_h(ladder.hit)
+        .py(design::space::XS)
+        .role(Role::Link)
+        .aria_label(app.title.clone())
+        .aria_description(heard.join(" "))
+        .focusable()
+        .on_click(open)
+        .child(line)
+        .children(app.says.clone().map(|says| design::quiet(says, theme)));
+    design::pressed_row(row, ladder)
 }
 
 #[allow(clippy::too_many_arguments)]

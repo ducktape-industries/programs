@@ -19,7 +19,7 @@ mod tests;
 mod ui;
 
 pub use computer::{
-    Able, Answers, Computer, Computers, Does, Rule, Rules, Stands, Whom, answer, computers,
+    Able, Answers, AtWork, Computer, Computers, Does, Rule, Rules, Stands, Whom, answer, computers,
     set_rule, starts, switch_off, switch_on, take, take_out, turn_away,
 };
 pub use door::{Door, door};
@@ -253,7 +253,7 @@ async fn beside(host: &Host, program: &str, stated: Stated) -> Result<Row, Error
     let optional = optional(host, program).await?;
     let lacks = match stated.halo {
         Some(needs) => {
-            let serves = stated.on_a_computer.map(|does| does.serves);
+            let serves = stated.on_a_computer.and_then(|does| does.serves);
             let unsaid = unsaid_of_owners(program, serves, of_owners(host, program).await?);
             let mut lacks = lacking(program, needs, kept.clone(), optional.clone());
             lacks.extend(unsaid);

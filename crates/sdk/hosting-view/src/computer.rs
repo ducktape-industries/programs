@@ -18,13 +18,23 @@ use crate::{motion, reopened, statement};
 const GONE: &str = "This computer is not among the network's any more.";
 
 /// The reader's computers, those that ask to be, the accounts the reader lends each of them to, and
-/// how many other programs can run on one.
+/// what else runs on computers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Computers {
     pub mine: Vec<Computer>,
     pub asking: Vec<Asking>,
     pub lent: Vec<u64>,
-    pub others: usize,
+    pub others: Vec<AtWork>,
+}
+
+/// A program that runs on computers with no switch on their pages: what it says it does there, where
+/// its code says it, and how many computers run it now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AtWork {
+    pub program: String,
+    pub title: String,
+    pub says: Option<String>,
+    pub on: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,8 +45,8 @@ pub struct Computer {
     pub since: u64,
     pub does: Vec<Does>,
     pub others: usize,
-    /// How many of the others run any command.
-    pub others_by_command: usize,
+    /// The titles of the others that run any command.
+    pub others_by_command: Vec<String>,
     pub rules: Rules,
     /// Why the network takes nothing the computer writes; none where it does.
     pub unheard: Option<String>,
@@ -109,16 +119,30 @@ pub enum Answers {
     Named(Vec<u64>),
 }
 
-struct Worded {
-    program: String,
-    words: StatedOnAComputer,
+/// The programs that run on computers: those with a switch on their pages, the others by title, and
+/// which of them all run any command.
+struct Running {
+    switched: Vec<Switched>,
+    others: Vec<Other>,
+    by_command: Vec<String>,
 }
 
-/// The programs that run on computers.
-struct Running {
-    stated: Vec<Worded>,
-    others: usize,
-    by_command: Vec<String>,
+struct Switched {
+    program: String,
+    words: StatedOnAComputer,
+    serves: Serves,
+}
+
+struct Other {
+    program: String,
+    words: Option<StatedOnAComputer>,
+}
+
+impl Other {
+    fn title(&self) -> &str {
+        let title = self.words.as_ref().map(|words| words.title.as_str());
+        title.unwrap_or(&self.program)
+    }
 }
 
 impl Computers {
@@ -218,18 +242,19 @@ pub async fn computers(host: Host, account: u64) -> Result<Computers, Error> {
     let read = mine
         .into_iter()
         .map(|node| computer(&host, account, node.key, node.since, &running, &votes));
-    let mine = try_join_all(read).await?;
+    let others = running.others.iter().map(|other| at_work(&host, other));
+    let (mine, others) = futures::try_join!(try_join_all(read), try_join_all(others))?;
     Ok(Computers {
         mine: mine.into_iter().flatten().collect(),
         asking,
         lent,
-        others: running.others,
+        others,
     })
 }
 
 pub async fn starts(host: &Host) -> Result<Vec<StatedOnAComputer>, Error> {
-    let stated = running(host).await?.stated;
-    let ruled = stated.into_iter().map(|stated| async move {
+    let switched = running(host).await?.switched;
+    let ruled = switched.into_iter().map(|stated| async move {
         let program = stated.program;
         let starts = host.query(ask::ForOwners { program }).await?;
         Ok::<_, Error>((starts == Some(true)).then_some(stated.words))
@@ -270,24 +295,50 @@ async fn running(host: &Host) -> Result<Running, Error> {
     let by_command = rows.iter().map(|(_, row)| row);
     let by_command = by_command.filter(|row| row.grants.grants.contains(&Capability::Shell));
     let by_command = by_command.map(|row| row.program.clone()).collect();
-    let read = rows.into_iter().map(|(code, row)| async move {
-        let stated = statement(host, &code).await?;
-        Ok::<_, Error>((row, stated.and_then(|stated| stated.on_a_computer)))
-    });
-    let (mut stated, mut others) = (Vec::new(), 0);
-    for (row, words) in try_join_all(read).await? {
-        match words {
-            Some(words) => stated.push(Worded {
+    let read = rows
+        .into_iter()
+        .map(|(code, row)| async move { Ok::<_, Error>((row, statement(host, &code).await?)) });
+    let (mut switched, mut others) = (Vec::new(), Vec::new());
+    for (row, stated) in try_join_all(read).await? {
+        let runs_on_none = stated.as_ref().is_some_and(|stated| stated.halo.is_none());
+        let words = stated.and_then(|stated| stated.on_a_computer);
+        let serves = words.as_ref().and_then(|words| words.serves);
+        match (words, serves) {
+            (Some(words), Some(serves)) => switched.push(Switched {
+                program: row.program,
+                words,
+                serves,
+            }),
+            (None, _) if runs_on_none => {}
+            (words, _) => others.push(Other {
                 program: row.program,
                 words,
             }),
-            None => others += 1,
         }
     }
+    others.sort_by_cached_key(|other: &Other| other.title().to_lowercase());
     Ok(Running {
-        stated,
+        switched,
         others,
         by_command,
+    })
+}
+
+async fn at_work(host: &Host, other: &Other) -> Result<AtWork, Error> {
+    let slots = pages(|after| {
+        let page = host.query(ask::SlotsOf {
+            program: other.program.clone(),
+            after,
+            limit: None,
+        });
+        async move { page.await.map(|(_, slots, next)| (slots, next)) }
+    });
+    let on = slots.await?.len();
+    Ok(AtWork {
+        program: other.program.clone(),
+        title: other.title().to_owned(),
+        says: other.words.as_ref().map(|words| words.says.clone()),
+        on,
     })
 }
 
@@ -322,7 +373,8 @@ async fn computer(
     };
     let by_command = |program: &String| running.by_command.contains(program);
     let mut does = Vec::new();
-    for Worded { program, words } in &running.stated {
+    for stated in &running.switched {
+        let (program, words) = (&stated.program, &stated.words);
         let Some(row) = rows.iter().find(|row| row.program == *program) else {
             continue;
         };
@@ -338,7 +390,7 @@ async fn computer(
             program: program.clone(),
             title: words.title.clone(),
             says: words.says.clone(),
-            serves: words.serves,
+            serves: stated.serves,
             for_owners: row.for_owners,
             stands,
             able: able(&row.lacks),
@@ -346,21 +398,27 @@ async fn computer(
             kept_back: row.kept_back.clone(),
         });
     }
-    let is_stated = |program: &String| {
-        let mut stated = running.stated.iter();
-        stated.any(|stated| stated.program == *program)
+    let is_switched = |program: &String| {
+        let mut switched = running.switched.iter();
+        switched.any(|switched| switched.program == *program)
     };
-    let others = rows.iter().filter(|row| !is_stated(&row.program));
-    let others = others.filter(|row| row.stands.is_some());
-    let others_by_command = others.clone().filter(|row| by_command(&row.program));
-    let others_by_command = others_by_command.count();
+    let stands = |program: &String| {
+        let mut on = rows.iter().filter(|row| row.stands.is_some());
+        on.any(|row| row.program == *program)
+    };
+    let others = rows.iter().filter(|row| row.stands.is_some());
+    let others = others.filter(|row| !is_switched(&row.program)).count();
+    let others_by_command = running.others.iter();
+    let others_by_command =
+        others_by_command.filter(|other| by_command(&other.program) && stands(&other.program));
+    let others_by_command = others_by_command.map(|other| other.title().to_owned());
     Ok(Some(Computer {
         key,
         node,
         since,
         does,
-        others: others.count(),
-        others_by_command,
+        others,
+        others_by_command: others_by_command.collect(),
         rules: Rules {
             network_places: hosting.chain_places,
             any_command: hosting.allowed.contains(&Capability::Shell),

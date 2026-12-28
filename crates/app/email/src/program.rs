@@ -1,7 +1,7 @@
 //! The program: init registers its hooks with conversations and opens the door's lane, an upgrade
 //! sends the letters it cut off on their way again and books what later runs owe, then one match
 //! over every op and every query.
-use ::program::requires::{Halo, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
 use abi::role::halo::Capability;
@@ -37,6 +37,11 @@ impl Program for Email {
             optional: &[],
         }),
     };
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
+        title: "Email",
+        says: "Receives mail for this network's addresses and passes on what they send.",
+        serves: None,
+    });
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn calls() -> Option<::program::schema::Calls> {

@@ -44,6 +44,7 @@ mod old_page;
 mod older;
 mod parts;
 mod releases;
+mod routed;
 mod screens;
 mod start;
 mod tried;

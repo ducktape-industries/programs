@@ -7,6 +7,8 @@ how it stands; the pane beside it says the rest and holds the one press there is
 picked app tells (its last update, its part on a node, its code) stands in the pane under what is known
 without it, and comes all at once (`ui/detail.rs` `read`), so nothing a reader is at moves. Under a finger, and
 where the two do not fit (`design::one_page`), the list is a page and each row opens one of its own.
+A link whose `host.route` is the id an app runs by opens that app; one that names an app the network
+does not list leaves the page at its list.
 
 Everyone on the network reads it, and anyone with an account may start a vote. Nothing here approves one: only the
 validators' approval changes what runs, and each of their people gives it from a request in Approvals

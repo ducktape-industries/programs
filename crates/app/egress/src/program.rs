@@ -1,5 +1,5 @@
 //! The program: every op and every query, each handed to its rule.
-use ::program::requires::{Halo, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::role::halo::Capability;
@@ -41,6 +41,12 @@ impl Program for Egress {
             optional: &[Capability::Http],
         }),
     };
+
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
+        title: "Egress",
+        says: "Talks to websites and other services for apps and agents.",
+        serves: None,
+    });
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         open_web(ctx);

@@ -332,7 +332,7 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
         Some(StatedOnAComputer {
             title: "Bells".into(),
             says: "Bells ring here.".into(),
-            serves,
+            serves: Some(serves),
         })
     };
     let bell = Stated {

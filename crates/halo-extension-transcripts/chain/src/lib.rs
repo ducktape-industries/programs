@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use ::program::requires::{Halo, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
@@ -76,6 +76,12 @@ impl Program for Transcripts {
             optional: &[],
         }),
     };
+
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
+        title: "Voice to text",
+        says: "Writes down what voice messages say.",
+        serves: None,
+    });
 
     const TABLES: &'static [Table] =
         &joined::<{ OWN.len() + halo_queue::TABLES.len() }>(&[OWN, halo_queue::TABLES]);

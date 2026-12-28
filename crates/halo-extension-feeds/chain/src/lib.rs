@@ -11,7 +11,7 @@ pub mod state;
 #[cfg(test)]
 mod tests;
 
-use ::program::requires::{Halo, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::schema::Table;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
@@ -37,6 +37,12 @@ impl Program for Feeds {
             optional: &[],
         }),
     };
+
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
+        title: "Feeds",
+        says: "Reads the calendars, news feeds and public lists that people here follow.",
+        serves: None,
+    });
 
     const TABLES: &'static [Table] = state::TABLES;
 

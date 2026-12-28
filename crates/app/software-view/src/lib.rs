@@ -8,7 +8,7 @@ use program::schema::judge::Reason;
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use view::Task;
-use view::methods::{ChainHeads, HaloAt, Head, HostSession, HostVisible, Session};
+use view::methods::{ChainHeads, HaloAt, Head, HostRoute, HostSession, HostVisible, Session};
 use view::prelude::*;
 
 mod acts;
@@ -171,6 +171,12 @@ impl View for Software {
         cx.follow::<HostVisible>((), |view, visible, cx| match visible {
             Ok(is_in_sight) => view.sight_changed(is_in_sight, cx),
             Err(refusal) => cx.log_refused("whether the page is in sight", &refusal),
+        })
+        .detach();
+        cx.follow::<HostRoute>((), |view, route, cx| match route {
+            Ok(app) if !app.is_empty() => view.select(Place::App(app), cx),
+            Ok(_) => {}
+            Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
         self.read_again(cx);
@@ -560,6 +566,12 @@ impl Software {
         };
         let selected = self.selected.as_ref().filter(is_listed);
         selected.cloned().unwrap_or(Place::Core)
+    }
+
+    /// Whether what was opened stands on a page of its own where one page fits: an app that is not
+    /// listed has none.
+    fn is_on_its_page(&self) -> bool {
+        self.opened && self.selected.as_ref() == Some(&self.place())
     }
 
     fn app(&self) -> Option<String> {

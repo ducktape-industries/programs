@@ -42,8 +42,8 @@ does not say whether the computer is reachable, since nothing on chain does. A c
 comes with a new key under its old name, so where two of the rows share a name each says its key and
 the day it joined, as every computer's page does.
 
-A computer's page has a switch for each program that says in its own code what it does on a computer
-(`Program::ON_A_COMPUTER`): its title, its sentence and whom it serves come from there, so this view
+A computer's page has a switch for each program whose own code says whom it serves on a computer
+(`Program::ON_A_COMPUTER`): its title and its sentence come from there too, so this view
 names no program. What a switch does is hosting-view's `switch_on`, `switch_off` and `answer`. A program
 that serves whom its owner chooses is switched on for all the reader's agents, those made later too,
 where the vote lets it answer them, and else for the ones named. Change (`src/whom.rs`) turns that box off
@@ -51,7 +51,11 @@ and ticks agents one by one, or, with it on, lends every computer of the reader'
 found by name (`src/ui/lending.rs`): their agents, or a team that manages itself. It says there that they may
 restart a computer's node too (halo's `StartAgain`). A program that serves the
 whole network goes through the validators' vote, and the page says how the vote stands.
-A program that runs on nodes and says nothing of itself is only counted, and its count opens Software.
+The programs that run on computers without a switch there (their `serves` is none) are one folded row
+under the switches, which opens in place: each with its name, its sentence and how many computers run it
+now, and a press opens it in Software, whose page of an app says where it runs and runs it on one of the
+reader's. A program whose code says nothing yet goes by its id, and one whose code has no part on a node
+any more is left out, whatever row halo still keeps for it.
 Where the computer told halo why it cannot do something a program needs, its words stand in place of
 the switch. A computer tells which grants it takes before it tells why not the others, so a page opened
 in between, as the one of a computer that has just arrived is, says that it has not said why. A press

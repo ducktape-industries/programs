@@ -14,6 +14,11 @@ struct Shelf;
 impl Kind for Shelf {
     const PROGRAM: &'static str = "shelf";
     const ABOUT: &'static str = "Keeps bodies on a shelf.";
+    const ON_A_COMPUTER: OnAComputer = OnAComputer {
+        title: "Shelf",
+        says: "Keeps bodies on a shelf there.",
+        serves: None,
+    };
     const GRANTS: &'static [Capability] = &[];
 
     fn form() -> Form {

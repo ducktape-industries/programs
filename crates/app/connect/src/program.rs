@@ -1,6 +1,6 @@
 //! The program: init opens the door's lane once, then one match over every op and one over every
 //! query, each handed to its rule.
-use ::program::requires::{Halo, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
 use abi::role::halo::Capability;
@@ -41,6 +41,12 @@ impl Program for Connect {
             optional: &[],
         }),
     };
+
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
+        title: "Outside agents",
+        says: "Lets Claude, ChatGPT and other products work here.",
+        serves: None,
+    });
     const TABLES: &'static [::program::schema::Table] = TABLES;
 
     fn calls() -> Option<::program::schema::Calls> {

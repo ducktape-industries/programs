@@ -18,7 +18,7 @@ mod upgrade;
 mod ways;
 
 use ::program::kernel::{Range, error_from};
-use ::program::requires::{Halo, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
@@ -254,6 +254,12 @@ impl Program for Model {
             optional: &[Grant::Shell],
         }),
     };
+
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
+        title: "Models",
+        says: "Keeps the AI accounts and calls their models for the agents.",
+        serves: None,
+    });
 
     const TABLES: &'static [Table] = &joined::<
         { OWN.len() + halo_queue::TABLES.len() + moves::TABLES.len() },

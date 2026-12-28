@@ -1,5 +1,5 @@
 //! The program: one match over every op and one over every query, each handed to its rule.
-use ::program::requires::{Halo, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 use abi::role::halo::Capability;
@@ -48,6 +48,12 @@ impl Program for Secrets {
             optional: &[],
         }),
     };
+
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
+        title: "Secrets",
+        says: "Keeps the passwords and keys people stored.",
+        serves: None,
+    });
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);

@@ -6,7 +6,7 @@ mod tests;
 mod upgrade;
 
 use ::program::kernel::error_from;
-use ::program::requires::{Halo, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
@@ -78,6 +78,12 @@ impl Program for Rank {
             optional: &[],
         }),
     };
+
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
+        title: "Ranking",
+        says: "Asks a ranking service which results matter most, for agents that search.",
+        serves: None,
+    });
 
     const TABLES: &'static [Table] = &joined::<
         { OWN.len() + halo_queue::TABLES.len() + moves::TABLES.len() },

@@ -20,7 +20,9 @@ The part of an app that runs on a node, for a view that offers it, as Software d
 `computers` (`src/computer.rs`) answers an account's own computers and those that ask to be its: what
 runs on each, for whom, and what each could run. Which programs that is comes from halo's `GrantsOf`
 rows that the roster still runs, and their words from each one's code
-(`Program::ON_A_COMPUTER`); what each does there, for whom and why it cannot is halo's to say (`Does`).
+(`Program::ON_A_COMPUTER`). One that states whom it serves there has a switch on each computer, and what
+it does there, for whom and why it cannot is halo's to say (`Does`); any other is `AtWork`, with how many
+computers run it now (`SlotsOf`).
 `switch_on` sends one `PlaceFor`, which allows what the program needs as it places it: for all the
 owner's agents and whom they lend their computers to where the vote lets the program answer them
 (`Does::for_owners`), else for the accounts named alone. One that serves everyone goes by the validators'

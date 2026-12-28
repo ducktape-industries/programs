@@ -136,9 +136,15 @@ impl Elsewhere {
     }
 }
 
-pub(super) fn link(view: &Nodes, place: Elsewhere) -> Option<String> {
+fn link(view: &Nodes, place: Elsewhere) -> Option<String> {
     let (program, path) = place.place();
     ducklink::mint(view.chain.as_deref()?, program, path)
+}
+
+/// The app's own page in Software, whose route is the id it runs by.
+pub(super) fn link_to_app(view: &Nodes, app: &str) -> Option<String> {
+    let path: Vec<&str> = app.split('/').collect();
+    ducklink::mint(view.chain.as_deref()?, updates_contract::PROGRAM, &path)
 }
 
 pub(super) fn opens(

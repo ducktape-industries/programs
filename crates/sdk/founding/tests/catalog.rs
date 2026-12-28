@@ -85,6 +85,37 @@ fn an_update_of_forge_brings_the_program_that_runs_its_checks_in_its_role() {
 }
 
 #[test]
+fn every_program_that_runs_on_computers_says_what_it_does_there_and_goes_by_its_own_name() {
+    let every = (founding::PROGRAMS.iter().map(|(program, _)| *program))
+        .chain(founding::UNVIEWED.iter().copied())
+        .chain(founding::UNFOUNDED.iter().copied());
+    let titles: BTreeMap<String, String> = programs()
+        .iter()
+        .map(|program| {
+            let words = |key: &str| program[key].as_str().unwrap().to_owned();
+            (words("id"), words("title"))
+        })
+        .collect();
+    let mut without_a_switch = 0;
+    for program in every {
+        let stated = founding::requires(program).unwrap();
+        if stated.halo.is_none() {
+            assert_eq!(stated.on_a_computer, None, "{program} runs on none");
+            continue;
+        }
+        let does = stated.on_a_computer.unwrap_or_else(|| {
+            panic!("{program} runs on computers and says nothing of it: Program::ON_A_COMPUTER")
+        });
+        if does.serves.is_none() {
+            without_a_switch += 1;
+            let title = titles.get(founding::name(program).unwrap());
+            assert_eq!(Some(&does.title), title, "{program}");
+        }
+    }
+    assert!(without_a_switch > 0);
+}
+
+#[test]
 fn the_shipped_catalog_offers_a_protocol_role_only_to_a_program_that_implements_it() {
     let every = (founding::PROGRAMS.iter().map(|(program, _)| *program))
         .chain(founding::UNVIEWED.iter().copied())

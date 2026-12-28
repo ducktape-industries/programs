@@ -148,7 +148,7 @@ pub fn granted(lanes: Genesis, stated: &[(String, Stated)]) -> Result<Genesis> {
             genesis.optional.push((id.clone(), halo.optional));
         }
         let does = stated.on_a_computer.as_ref();
-        if does.is_some_and(|does| does.serves == Serves::Chosen) {
+        if does.is_some_and(|does| does.serves == Some(Serves::Chosen)) {
             genesis.for_owners.push((id.clone(), true));
         }
     }

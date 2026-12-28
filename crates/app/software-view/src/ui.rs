@@ -141,7 +141,7 @@ fn pane(on: On, place: &Place, by: Named, cx: &mut Context<Software>) -> Statefu
 fn shown(on: On, cx: &mut Context<Software>) -> AnyElement {
     let page = || design::page("apps-page", TITLE, Nav::Child, on.ladder, on.theme);
     let place = on.view.place();
-    let on_its_page = on.one_page && on.view.opened;
+    let on_its_page = on.one_page && on.view.is_on_its_page();
     if on_its_page {
         let name = title(Some(on.shelf), &place);
         let runs_as = place.app().filter(|app| *app != name).map(str::to_owned);
@@ -212,7 +212,7 @@ impl Render for Software {
             None => unlisted(view, ladder, &theme, cx),
         };
         let found = view.shelf.as_ref().and_then(|shelf| view.found(shelf));
-        let deeper = one_page & view.shelf.is_some() & view.opened;
+        let deeper = one_page & view.shelf.is_some() & view.is_on_its_page();
         div()
             .id("apps")
             .relative()

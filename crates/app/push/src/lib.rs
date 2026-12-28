@@ -17,7 +17,7 @@ use crosspond_contract as crosspond;
 pub use description::describe;
 use devices::{DEVICES, ORDER};
 pub use halo::PushHalo;
-use program::requires::{Halo, Requires};
+use program::requires::{Halo, OnAComputer, Requires};
 use program::tools::Tools;
 use program::{
     Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, unexpected_reply,
@@ -63,6 +63,12 @@ impl Program for Push {
             optional: &[],
         }),
     };
+
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
+        title: "Phone notices",
+        says: "Sends notices and calls to phones whose app is closed.",
+        serves: None,
+    });
 
     const TABLES: &'static [program::schema::Table] = &[
         ROUTE.table(),

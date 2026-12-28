@@ -174,6 +174,7 @@ pub(crate) const TRYING: &str =
     "The node is trying it: it writes, reads and deletes one file there.";
 pub(crate) const VOTING_IT_IN: &str = "The place works. Voting it onto the list.";
 pub(crate) const KEPT_SECRET: &str = "Stays as it was unless you fill it in again.";
+pub(crate) const OTHERS_OPEN_IN_SOFTWARE: &str = "Nothing to switch on here. Each opens in Software, which shows the computers it runs on and can run it on yours.";
 pub(crate) const FREES_NOTHING: &str =
     "This one takes the disk of a validator, so that validator frees none of it.";
 pub(crate) const NO_KIND: &str =
@@ -485,17 +486,14 @@ pub(crate) fn runs(count: usize) -> String {
     format!("{} on", design::grouped(count as u64))
 }
 
-fn each(titles: Vec<String>, others: usize) -> Vec<String> {
+pub(crate) fn what_runs(titles: Vec<String>, others: usize) -> String {
     let others = match (others, titles.is_empty()) {
         (0, _) => None,
         (others, true) => Some(design::plural(others as u64, "app", "apps")),
         (others, false) => Some(design::plural(others as u64, "more app", "more apps")),
     };
-    titles.into_iter().chain(others).collect()
-}
-
-pub(crate) fn what_runs(titles: Vec<String>, others: usize) -> String {
-    each(titles, others).join(", ")
+    let each: Vec<String> = titles.into_iter().chain(others).collect();
+    each.join(", ")
 }
 
 pub(crate) fn let_run_apps(network: &str, name: &str) -> String {
@@ -518,12 +516,12 @@ pub(crate) fn any_command(computer: &Computer) -> String {
         let by_command = does.filter(|does| does.by_command);
         by_command.map(|does| does.title.clone()).collect()
     }
-    let (allowed, others) = (computer.rules.any_command, computer.others_by_command);
+    let allowed = computer.rules.any_command;
     let what = match allowed {
-        true => each(titles(computer.on()), others),
+        true => [titles(computer.on()), computer.others_by_command.clone()].concat(),
         false => titles(computer.does.iter()),
     };
-    let is_one = what.len() == 1 && others <= 1;
+    let is_one = what.len() == 1;
     let listed = design::listed(&what);
     let then = match (allowed, is_one) {
         (true, true) => format!("Turned off, {listed} goes off too."),
@@ -634,8 +632,17 @@ pub(crate) fn for_everyone_on(title: &str, computer: &str) -> String {
 }
 
 pub(crate) fn more_apps(others: usize) -> String {
-    let others = design::plural(others as u64, "more app", "more apps");
-    format!("{others} can use a computer")
+    match others {
+        1 => "1 more app uses computers".to_owned(),
+        others => format!("{} more apps use computers", design::grouped(others as u64)),
+    }
+}
+
+pub(crate) fn on_computers(count: usize) -> String {
+    match count {
+        0 => "No computer".to_owned(),
+        count => design::plural(count as u64, "computer", "computers"),
+    }
 }
 
 pub(crate) fn who_may(title: &str, name: &str) -> String {

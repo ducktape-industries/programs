@@ -1,5 +1,6 @@
 //! The reader's own computers: the line that adds one, the one that comes, what each may do and for
-//! whom, why it cannot, what the reader allows there, one that asks to be theirs, and taking one out.
+//! whom, why it cannot, what the reader allows there, what else runs on computers, one that asks to be
+//! theirs, and taking one out.
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -7,12 +8,12 @@ use abi::open::Open;
 use crosspond_contract::{Contract as Crosspond, Reply as Linked};
 use halo_contract as contract;
 use halo_contract::{Asking, Capability, Contract as Halo, Coordinator, Op};
-use program::requires::{self, Serves, Stated, StatedOnAComputer};
+use program::requires::{self, Serves, Stated, StatedHalo, StatedOnAComputer};
 use programs::{Entry, Programs};
 use valset::{Motion, Voted};
 use view::methods::{
     BlobSection, ChainDoor, DeviceInvite, HaloAt, HaloDoor, HostRoute, HostSession, InviteCreate,
-    InviteDevice, ProgramDescribe, Sectioned, Session, Submit, Submitted,
+    InviteDevice, LinkPlace, ProgramDescribe, Sectioned, Session, Submit, Submitted,
 };
 
 use super::*;
@@ -21,6 +22,8 @@ const READER: u64 = 1;
 const SHELL: &str = "example/shell";
 const TESTS: &str = "example/tests";
 const SILENT: &str = "example/silent";
+const LETTERS: &str = "example/letters";
+const GONE: &str = "example/gone";
 const SHED: [u8; 32] = [0x47; 32];
 const STUDIO: [u8; 32] = [0x7b; 32];
 const TEXT: &str = "duck://#ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -91,6 +94,11 @@ impl Machine {
         takes.retain(|grant| !lacked(grant));
         takes
     }
+
+    fn runs(&self, slot: &Slot) -> bool {
+        let takes = self.takes();
+        self.fails.is_none() & needs(&slot.program).iter().all(|need| takes.contains(need))
+    }
 }
 
 fn relay() -> Coordinator {
@@ -135,8 +143,13 @@ fn needs(program: &str) -> Vec<Capability> {
 
 fn says(program: &str) -> Option<StatedOnAComputer> {
     let (title, says, serves) = match program {
-        SHELL => ("Commands", "Agents run commands on it.", Serves::Chosen),
-        TESTS => ("Tests", "Projects are tested here.", Serves::Everyone),
+        SHELL => (
+            "Commands",
+            "Agents run commands on it.",
+            Some(Serves::Chosen),
+        ),
+        TESTS => ("Tests", "Projects are tested here.", Some(Serves::Everyone)),
+        LETTERS => ("Letters", "Carries letters between networks.", None),
         _ => return None,
     };
     Some(StatedOnAComputer {
@@ -146,7 +159,7 @@ fn says(program: &str) -> Option<StatedOnAComputer> {
     })
 }
 
-const PROGRAMS: [&str; 3] = [SHELL, TESTS, SILENT];
+const PROGRAMS: [&str; 5] = [SHELL, TESTS, SILENT, LETTERS, GONE];
 
 fn code(program: &str) -> abi::BlobId {
     let at = PROGRAMS.iter().position(|each| *each == program).unwrap();
@@ -199,6 +212,16 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
             .collect(),
         next: None,
     };
+    let placed = |machine: &Machine, slot: &Slot| contract::Placement {
+        id: slot.id,
+        node: machine.key.clone(),
+        program: slot.program.clone(),
+        code: code(&slot.program),
+        grants: Vec::new(),
+        folder: None,
+        by: READER,
+        since: 4150,
+    };
     match query {
         Query::NodesOf { .. } => nodes(true),
         Query::Asking { .. } => Reply::Asking {
@@ -244,6 +267,17 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
             programs: (machine(&node).iter())
                 .flat_map(|machine| PROGRAMS.map(|program| does(world, machine, program)))
                 .map(|does| Open::of(&does))
+                .collect(),
+            next: None,
+        },
+        Query::SlotsOf { program, .. } => Reply::SlotsOf {
+            height: 4200,
+            placements: (world.machines.iter())
+                .flat_map(|machine| {
+                    let running = machine.slots.iter().filter(|slot| machine.runs(slot));
+                    let of_it = running.filter(|slot| slot.program == program);
+                    of_it.map(|slot| placed(machine, slot)).collect::<Vec<_>>()
+                })
                 .collect(),
             next: None,
         },
@@ -526,8 +560,14 @@ fn opens_with(
     cx.host().handle::<BlobSection>(|ask| {
         let runs = PROGRAMS.iter();
         let mut runs = runs.filter(|program| schedule_view::code_id(&code(program)) == ask.id);
+        let program = runs.next().unwrap();
         let stated = Stated {
-            on_a_computer: says(runs.next().unwrap()),
+            on_a_computer: says(program),
+            halo: (*program != GONE).then(|| StatedHalo {
+                grants: needs(program),
+                targets: Vec::new(),
+                optional: Vec::new(),
+            }),
             ..Stated::default()
         };
         Ok(Some(Sectioned {
@@ -556,7 +596,7 @@ fn opens_with(
     cx.open::<Nodes>();
     session.send(Session {
         connected: true,
-        chain_id: "Workshop".into(),
+        chain_id: "workshop#0a1b2c3d".into(),
         signer: abi::hex(signer),
         account: Some(READER),
         endpoint: String::new(),
@@ -1149,6 +1189,42 @@ fn what_is_on_and_lost_what_it_needs_stays_on_and_names_what_is_missing() {
 }
 
 #[test]
+fn what_else_runs_on_computers_is_said_in_place_and_opens_in_software() {
+    let mut works = shed();
+    works.allowed.extend([Capability::Shell, Capability::Http]);
+    works.slots = vec![slot(4, LETTERS, None)];
+    let (mut cx, _) = opens(&THIS, vec![works]);
+    let app = |program: &str| format!("nodes-app-{program}");
+    click(&mut cx, &row(SHED));
+    assert_eq!(
+        texts_of(&cx, "nodes-more-apps"),
+        ["2 more apps use computers"]
+    );
+    assert!(cx.find(&app(LETTERS)).is_none(), "folded until it is asked");
+    click(&mut cx, "nodes-more-apps");
+    assert_eq!(
+        texts_of(&cx, &app(LETTERS)),
+        ["Letters", "1 computer", "Carries letters between networks."]
+    );
+    assert_eq!(
+        texts_of(&cx, &app(SILENT)),
+        [SILENT, "No computer"],
+        "older code says nothing of itself"
+    );
+    assert!(cx.find(&app(GONE)).is_none(), "its code runs on none now");
+    assert!(
+        cx.find("nodes-may-2").is_none(),
+        "none of them has a switch"
+    );
+    click(&mut cx, &app(LETTERS));
+    let opened = cx.host().visited(LinkPlace::Here);
+    let software = "duck://workshop-0a1b2c3d/@ducktape-industries/updates/example/letters";
+    assert_eq!(opened, [software]);
+    click(&mut cx, "nodes-more-apps");
+    assert!(cx.find(&app(LETTERS)).is_none());
+}
+
+#[test]
 fn a_refused_press_says_why_and_the_switch_goes_back() {
     let (mut cx, world) = opens(&THIS, vec![shed()]);
     click(&mut cx, &row(SHED));
@@ -1161,7 +1237,7 @@ fn a_refused_press_says_why_and_the_switch_goes_back() {
 fn lends_all() -> Machine {
     Machine {
         allowed: vec![Capability::Process, Capability::Shell, Capability::Http],
-        slots: vec![its_owners(3), slot(4, TESTS, None), slot(5, SILENT, None)],
+        slots: vec![its_owners(3), slot(4, TESTS, None), slot(5, LETTERS, None)],
         chain_places: true,
         ..shed()
     }
@@ -1201,7 +1277,7 @@ fn an_app_runs_any_command_only_where_the_reader_allows_it() {
     let (mut cx, _) = opens(&THIS, vec![lends_all()]);
     click(&mut cx, &row(SHED));
     assert!(is_on(&cx, "nodes-allow-command"));
-    let goes = "Turned off, Commands and 1 more app go off too.";
+    let goes = "Turned off, Commands and Letters go off too.";
     assert!(shows(&cx, goes), "{:?}", cx.texts());
     click(&mut cx, "nodes-allow-command");
     let bars = Op::ChangeAllowed {
@@ -1411,6 +1487,8 @@ fn on_a_phone_a_question_is_a_page_over_the_computers() {
     cx.run_until_parked();
     click(&mut cx, &row(SHED));
     assert_eq!(cx.interactivity("nodes-picked").page, Some(1));
+    click(&mut cx, "nodes-more-apps");
+    assert!(cx.find(&format!("nodes-app-{LETTERS}")).is_some());
     click(&mut cx, "nodes-computer-remove");
     assert_eq!(cx.interactivity("nodes-asked").page, Some(2));
     cx.simulate_back();

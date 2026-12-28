@@ -579,7 +579,12 @@ first block: it opens its own lanes and registers its own hooks in `init`. The t
 nobody judged are read from here too, so every program its `init` or its `upgraded` sends an op is
 among its needs. A `Set` over running code runs no `init`, so a lane that code newly needs is opened by
 the placed code that serves it, as it loads
-([halo](../halo/README.md)). The part `<program>.tool-files`, the `ducktape.tool-files` section, is
+([halo](../halo/README.md)). **A program with node code says what that does on a computer in
+`Program::ON_A_COMPUTER`**, in the same part: a title and one sentence, for the person whose computer it
+is. `serves` says whom, where that person switches it on from the computer's page in Nodes; a program
+with no switch there leaves it out and goes by the name the catalog gives it. Nodes shows a program that
+says nothing by its id alone, and founding's `catalog` test fails on a founded one. The part
+`<program>.tool-files`, the `ducktape.tool-files` section, is
 the agent tools it brings ([Tool files](../../app/harness/README.md#tool-files)).
 
 harness's `network_schema` reads both sections of the code a program runs.
