@@ -408,7 +408,7 @@ impl Sidebar {
             let line = resources::more(id, 0, self.page(ladder, cx), ladder, theme, near);
             children.push(line.into_any_element());
         }
-        let list = list.flex_none().children(children);
+        let list = tab_of_its_own(self.phone.unread_alone).child(list.children(children));
         self.place("phone-desk", column.child(list), theme, cx)
     }
 
@@ -688,6 +688,16 @@ fn on_the_window(mut theme: Theme) -> Theme {
     theme.sidebar_raised = theme.surface_raised;
     theme.sidebar_border = theme.border;
     theme
+}
+
+/// The rows of one of Desk's tabs. A row that stands in both is put in its place as the tab turns:
+/// moved there from where the other tab had it, it would cross the rows that stand already.
+fn tab_of_its_own(unread_alone: bool) -> Stateful<Div> {
+    let id = match unread_alone {
+        true => "desk-unread",
+        false => "desk-all",
+    };
+    div().id(id).flex_none()
 }
 
 fn page(id: &'static str, depth: u32, column: Stateful<Div>, theme: &Theme) -> AnyElement {

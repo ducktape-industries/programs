@@ -23,6 +23,10 @@
     "{agent}'s tidy did not read: {why}",
     "{agent}의 정리 결과를 읽지 못했습니다: {why}"
   ],
+  "agent_s_tidy_was_stopped": [
+    "You stopped {agent}'s tidy",
+    "{agent}의 정리를 멈췄습니다"
+  ],
   "agent_tidies": [
     "{agent} tidies",
     "{agent, particle, 이/가} 정리"
@@ -391,6 +395,14 @@
     "Starred {title}",
     "{title}에 별표를 붙였습니다"
   ],
+  "stop": [
+    "Stop",
+    "멈추기"
+  ],
+  "stop_tidying": [
+    "Stop tidying",
+    "정리 멈추기"
+  ],
   "syncing_your_desk": [
     "Syncing your Desk…",
     "데스크 동기화 중…"
@@ -458,10 +470,6 @@
   "tidy_desk": [
     "Tidy Desk",
     "데스크 정리"
-  ],
-  "tidying": [
-    "Tidying…",
-    "정리하는 중…"
   ],
   "title_unread": [
     "{title}, unread",

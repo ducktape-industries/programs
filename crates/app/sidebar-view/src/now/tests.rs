@@ -5,7 +5,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use newest_view::testing::{
-    self, ADA, BEN, CLO, COMPUTE, Kept, READER, SAYS_ITS_ROOMS_TITLE, a_busy_network, did, posted,
+    self, ADA, BEN, CLO, COMPUTE, Kept, LINK_OF_NO_NAME, LINKS_BARE, READER, SAYS_ITS_ROOMS_TITLE,
+    a_busy_network, did, posted,
 };
 use subscriptions::{Newest, Subscriptions};
 use view::methods::{HostSession, LinkPlace, Session, SlotRail, SlotRow, WatchSlotRail};
@@ -132,6 +133,15 @@ fn a_place_called_by_the_very_words_said_there_is_told_by_its_program() {
     kept.borrow_mut().push(asked);
     let cx = opened(&kept, Some(READER));
     assert_eq!(says(&cx, 6).unwrap(), ["tf · alive", "chat"]);
+}
+
+#[test]
+fn a_link_that_stands_bare_in_a_message_is_told_by_what_its_program_calls_it() {
+    let kept = a_busy_network();
+    kept.borrow_mut().push(posted(6, CLO, LINKS_BARE));
+    let cx = opened(&kept, Some(READER));
+    let words = format!("Look at Ship the film. Then {LINK_OF_NO_NAME}");
+    assert_eq!(says(&cx, 6).unwrap(), [words.as_str(), "tf-alive"]);
 }
 
 #[test]

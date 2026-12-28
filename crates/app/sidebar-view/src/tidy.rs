@@ -86,7 +86,7 @@ fn encoded(record: &impl Serialize) -> Value {
         .map(|text| settings::encode(&text))
 }
 
-/// How the last ask was answered, kept for every device until the next ask or Undo. One kept before
+/// How the last ask ended, kept for every device until the next ask or Undo. One kept before
 /// it named its ask was said while it stood, so it says nothing more.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Tidied {
@@ -111,6 +111,10 @@ impl Tidied {
         }
     }
 
+    fn is_of(&self, ask: &str) -> bool {
+        self.ask.as_deref() == Some(ask)
+    }
+
     pub(crate) fn kept(shared: &Shared) -> Option<Self> {
         Self::read(&shared.value::<String>(TIDIED)?)
     }
@@ -124,7 +128,7 @@ impl Tidied {
     }
 }
 
-/// One way an agent's answer ends an ask.
+/// One way an ask ends.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum End {
     /// The agent's tidy, applied, with what Undo writes back.
@@ -133,6 +137,8 @@ pub(crate) enum End {
     Unread(String),
     /// The agent answered without a desk-tidy block, as its first sentence.
     Said(String),
+    /// The person stopped it. What its agent answers after that changes nothing on Desk.
+    Stopped,
 }
 
 /// An agent's tidy: the rows to take off Desk and, if it names groups, every sent row's group.
@@ -492,7 +498,7 @@ impl Sidebar {
     pub(crate) fn undoable(&self) -> Option<Undo> {
         match self.tidied()?.end {
             End::Applied(undo) if undo.stands(&self.desk.rows) => Some(undo),
-            End::Applied(_) | End::Unread(_) | End::Said(_) => None,
+            End::Applied(_) | End::Unread(_) | End::Said(_) | End::Stopped => None,
         }
     }
 
@@ -518,7 +524,7 @@ impl Sidebar {
 
     pub(crate) fn tidy_word(&self) -> Words {
         match self.tidying() {
-            Some(_) => crate::sentences::tidying,
+            Some(_) => words::STOP,
             None => words::TIDY,
         }
     }
@@ -533,9 +539,9 @@ impl Sidebar {
     }
 
     pub(crate) fn press_tidy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.tidying().is_some() {
-            true => self.keep_tidying(None, cx),
-            false => self.ask_how(window, cx),
+        match self.tidying() {
+            Some(tidying) => self.end_tidy(&tidying, End::Stopped, cx),
+            None => self.ask_how(window, cx),
         }
     }
 
@@ -558,9 +564,25 @@ impl Sidebar {
             self.tidy.refused = None;
         }
         if !tidying {
-            self.tidy.reading = None;
             self.tidy.in_doubt = false;
         }
+        if self.to_read().is_none() {
+            self.tidy.reading = None;
+        }
+    }
+
+    fn open_ask(&self, ask: &str) -> Option<Tidying> {
+        self.tidying().filter(|tidying| tidying.ask == ask)
+    }
+
+    /// The ask something is still to be read of and its quickchat, once that is known. An ask is
+    /// read until it ends, and one that ended before its quickchat was known until it is.
+    fn to_read(&self) -> Option<(String, Option<u64>)> {
+        if let Some(tidying) = self.tidying() {
+            return Some((tidying.ask, tidying.quickchat));
+        }
+        let ended = self.tidied().filter(|ended| ended.quickchat.is_none())?;
+        Some((ended.ask?, None))
     }
 
     pub(crate) fn start_tidying(
@@ -615,17 +637,16 @@ impl Sidebar {
         }
     }
 
+    /// An ask's quickchat, kept with the record that names the ask, open or ended.
     fn tidy_opened(&mut self, ask: &str, quickchat: u64, cx: &mut Context<Self>) {
-        let Some(mut tidying) = self.tidying() else {
-            return;
-        };
-        let still_this_ask = tidying.ask == ask;
-        if !still_this_ask {
-            return;
+        if let Some(mut tidying) = self.open_ask(ask) {
+            self.tidy.in_doubt = false;
+            tidying.quickchat = Some(quickchat);
+            self.keep_tidying(Some(&tidying), cx);
+        } else if let Some(mut ended) = self.tidied().filter(|ended| ended.is_of(ask)) {
+            ended.quickchat = Some(quickchat);
+            self.edit_tidy(vec![(TIDIED.to_owned(), ended.value())], cx);
         }
-        self.tidy.in_doubt = false;
-        tidying.quickchat = Some(quickchat);
-        self.keep_tidying(Some(&tidying), cx);
         cx.notify();
     }
 
@@ -653,23 +674,21 @@ impl Sidebar {
 
     fn tidy_asked(&mut self, ask: &str, asked: Result<Asked, Error>, cx: &mut Context<Self>) {
         self.tidy.asking = None;
-        let Some(tidying) = self.tidying() else {
-            return;
-        };
-        let still_this_ask = tidying.ask == ask;
-        if !still_this_ask {
-            return;
-        }
+        let open = self.open_ask(ask);
         match asked.unwrap_or_else(|refused| Asked::Refused(design::sentence(&refused))) {
             Asked::Opened(quickchat) => self.tidy_opened(ask, quickchat, cx),
-            Asked::InDoubt => self.tidy.in_doubt = true,
-            Asked::Refused(why) => self.refuse_tidy(tidying.agent, why, cx),
+            Asked::InDoubt => self.tidy.in_doubt = open.is_some(),
+            Asked::Refused(why) => {
+                if let Some(tidying) = open {
+                    self.refuse_tidy(tidying.agent, why, cx);
+                }
+            }
         }
         cx.notify();
     }
 
     pub(crate) fn read_tidy(&mut self, cx: &mut Context<Self>) {
-        let Some((tidying, account)) = self.tidying().zip(self.reader.account) else {
+        let Some(((ask, quickchat), account)) = self.to_read().zip(self.reader.account) else {
             return;
         };
         let asked = self.tidy.asking.is_none();
@@ -678,8 +697,8 @@ impl Sidebar {
         }
         let runs_as = self.reader.quickchat_runs_as.clone();
         let awaited = Awaited {
-            ask: tidying.ask.clone(),
-            quickchat: tidying.quickchat,
+            ask: ask.clone(),
+            quickchat,
             account,
             quickchat_runs_as: runs_as.clone(),
         };
@@ -687,19 +706,19 @@ impl Sidebar {
         if held {
             return;
         }
-        let reading = match tidying.quickchat {
+        let reading = match self.tidying().zip(quickchat) {
             None => {
-                let ask = tidying.ask.clone();
+                let named = ask.clone();
                 cx.keep(
                     move |_, reading| {
-                        let (host, ask) = (reading.host(), ask.clone());
+                        let (host, ask) = (reading.host(), named.clone());
                         let runs_as = runs_as.clone();
                         async move { quickchat_ask::posted(&host, &runs_as, ask).await }
                     },
-                    move |view, opened, cx| view.tidy_asked_in(&tidying.ask, opened, cx),
+                    move |view, opened, cx| view.tidy_asked_in(&ask, opened, cx),
                 )
             }
-            Some(quickchat) => {
+            Some((tidying, quickchat)) => {
                 let resource = quickchat_contract::resource(&runs_as, quickchat);
                 let agent = tidying.agent;
                 cx.keep(

@@ -12967,6 +12967,7 @@ dependencies = [
  "serde_json",
  "store",
  "taffy",
+ "typed-link",
  "unicode-segmentation",
  "view-derive",
  "view-gpui",

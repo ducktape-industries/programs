@@ -30,11 +30,12 @@ const NOTHING: Words = crate::sentences::nothing_matches;
 const MISSED: Words = crate::sentences::some_of_it_could_not;
 const SETTINGS_ICON: &str = "icons/settings.svg";
 
-/// What is typed to find something, and the app's own pages, which one that has them names while
-/// that is asked.
+/// What is typed to find something, whether something found was opened out of it, and the app's own
+/// pages, which one that has them names while that is asked.
 #[derive(Default)]
 pub(crate) struct Find {
     text: TextField,
+    is_left: bool,
     pages: Vec<HostPage>,
     _pages_heard: Option<Task<()>>,
     _hosted: Option<Task<()>>,
@@ -123,17 +124,26 @@ impl Sidebar {
         ladder: &Ladder,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let column = column(self.find_line(find, theme, ladder, cx));
         let apps = self.apps_by_name();
         let drawing = Drawing::of(theme, ladder, cx);
-        let column = match (find.sought().is_empty(), apps.is_empty()) {
-            (false, _) => column.children(self.found(find, theme, ladder, cx)),
-            (true, true) => column.child(names_to_come(&drawing)),
-            (true, false) => column.child(self.app_names(None, &apps, &drawing, cx)),
+        let under = div()
+            .id("phone-found")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .overflow_y_scroll();
+        let under = match (find.sought().is_empty(), apps.is_empty()) {
+            (false, _) => under.children(self.found(find, theme, ladder, cx)),
+            (true, true) => under.child(names_to_come(&drawing)),
+            (true, false) => under.child(self.app_names(None, &apps, &drawing, cx)),
         };
+        let column = column(self.find_line(find, theme, ladder, cx)).child(under);
         page("phone-find", 1, column, theme)
     }
 
+    /// The field, in a row that stands where each place has its title, so the network's name over it
+    /// stays as the pages move. What is found scrolls under it, so the field never goes up from there.
     fn find_line(
         &self,
         find: &Find,
@@ -154,13 +164,19 @@ impl Sidebar {
         };
         let row = design::TitleRow {
             back: true,
-            rises: false,
+            rises: true,
         };
-        design::title_row("find-line", row, ladder, theme)
-            .stays()
-            .px(space::BLOCK)
+        let lead = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(space::XXS)
             .child(back(ladder, theme, leaves))
-            .child(field)
+            .child(field);
+        design::title_row("find-line", row, ladder, theme)
+            .px(space::BLOCK)
+            .child(lead)
     }
 
     fn found(
@@ -340,8 +356,18 @@ impl Sidebar {
             Opens::Link(link) => self.open(Some(link.clone()), cx),
             Opens::Page(key) => cx.host().notify::<HostShow>(HostPlace::Page(key.clone())),
         }
-        self.phone.find = None;
-        cx.notify();
+        if let Some(find) = &mut self.phone.find {
+            find.is_left = true;
+        }
+    }
+
+    /// The sidebar went out of sight. Once something found was opened that is what covers it, so its
+    /// place stands there again before the sidebar is next seen.
+    pub(crate) fn find_is_covered(&mut self, cx: &mut Context<Self>) {
+        if self.phone.find.as_ref().is_some_and(|find| find.is_left) {
+            self.phone.find = None;
+            cx.notify();
+        }
     }
 }
 

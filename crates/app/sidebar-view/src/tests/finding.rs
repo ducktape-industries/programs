@@ -11,7 +11,7 @@ use view::methods::{
 use view::testing::{FakeHost, StreamSender, TestNotifier};
 
 use super::glances::{Does, Quiet};
-use super::phone::{phone, tap};
+use super::phone::{covered, phone, tap};
 use super::*;
 use crate::SidebarNotices;
 
@@ -186,9 +186,13 @@ fn what_a_program_the_sidebar_never_heard_of_holds_is_found_by_name_and_then_by_
     for text in ["Rooms \u{b7} Direct", "harbor lights", "Dusk"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
+    covered(&mut cx);
+    let still = rows_in(&cx, "found-names");
+    assert_eq!(still, called, "nothing found was opened yet");
     tap(&mut cx, &called[0]);
     let opened = cx.host().visited(LinkPlace::Here);
     assert_eq!(opened, [link("guild/rooms", "h")]);
+    covered(&mut cx);
     assert!(
         cx.find("sidebar-find-text").is_none(),
         "what it was for is open"
@@ -277,6 +281,7 @@ fn the_apps_own_pages_and_a_place_in_an_app_are_found_with_the_rest() {
     tap(&mut cx, "found-page-appearance");
     let shown = cx.host().requests::<HostShow>();
     assert_eq!(shown, [Place::Page("appearance".into())]);
+    covered(&mut cx);
     tap(&mut cx, "sidebar-find");
     types(&mut cx, "invite");
     assert_eq!(rows_in(&cx, "found-names"), [row("forge", "invites")]);

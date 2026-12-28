@@ -3,8 +3,8 @@
 //! sweep over all three.
 use super::*;
 use view::methods::{
-    Haptic, HostRoute, HostSession, HostShowing, LinkPlace, Session, SlotFolderList, Submit,
-    Submitted,
+    Haptic, HostRoute, HostSession, HostShowing, HostVisible, LinkPlace, Session, SlotFolderList,
+    Submit, Submitted,
 };
 use view::wire;
 
@@ -48,6 +48,14 @@ pub(super) fn in_resources(cx: &mut TestAppContext) {
 pub(super) fn turned_to(cx: &mut TestAppContext, route: &str) {
     cx.host().stream::<HostRoute>().send(route.to_owned());
     cx.run_until_parked();
+}
+
+/// Something was opened over the sidebar, and the person came back from it.
+pub(super) fn covered(cx: &mut TestAppContext) {
+    for on_screen in [false, true] {
+        cx.host().stream::<HostVisible>().send(on_screen);
+        cx.run_until_parked();
+    }
 }
 
 fn told_places(cx: &TestAppContext) -> Vec<String> {
@@ -191,6 +199,10 @@ fn desks_unread_tab_leaves_only_what_is_unread() {
     tap(&mut cx, "desk-tabs-1");
     assert!(cx.find(&row("notes")).is_none(), "{:?}", cx.texts());
     assert!(cx.find(&row("general")).is_some(), "{:?}", cx.texts());
+    assert!(
+        cx.find("desk-unread").is_some() & cx.find("desk-all").is_none(),
+        "rows of its own, so one that stood under All is put here and not moved"
+    );
     heard.send(unread(&[]));
     cx.run_until_parked();
     assert!(cx.has_text("Nothing unread"), "{:?}", cx.texts());
@@ -239,11 +251,13 @@ fn tidy_on_a_phone_is_stopped_by_a_second_tap_and_its_undo_stands_over_the_list(
     tap(&mut cx, "desk-tidy");
     tap(&mut cx, "desk-tidy-go");
     tap(&mut cx, &chief);
-    assert!(cx.has_text("Tidying…"), "{:?}", cx.texts());
+    assert!(cx.has_text("Stop"), "{:?}", cx.texts());
     let says = "chief is tidying";
     assert!(cx.has_text(says), "{:?}", cx.texts());
     tap(&mut cx, "desk-tidy");
     assert!(!cx.has_text(says), "{:?}", cx.texts());
+    let stopped = cx.has_text("You stopped chief's tidy");
+    assert!(stopped, "{:?}", cx.texts());
 
     tap(&mut cx, "desk-tidy");
     tap(&mut cx, "desk-tidy-go");
@@ -472,6 +486,11 @@ fn the_magnifier_of_every_place_lists_the_apps_finds_one_by_name_and_back_closes
     tap(&mut cx, "found-app-explorer");
     assert_eq!(cx.host().visited(LinkPlace::Here).len(), 1);
     assert!(
+        cx.find("sidebar-find-text").is_some(),
+        "it stands under what it opens until that covers it"
+    );
+    covered(&mut cx);
+    assert!(
         cx.find("sidebar-find-text").is_none(),
         "what it was for is open"
     );
@@ -640,6 +659,11 @@ fn every_places_title_leads_what_scrolls_and_what_acts_on_the_rows_stays_under_i
     assert_eq!(stays_under_the_title(&cx, false), stay);
     cx.simulate_seconds(15);
     assert_eq!(stays_under_the_title(&cx, false), ["desk-strip"]);
+    tap(&mut cx, "sidebar-find");
+    assert_eq!(stays_under_the_title(&cx, true), none);
+    let found = cx.style("phone-found").overflow.y;
+    let scrolls = Some(wire::gpui::Overflow::Scroll);
+    assert_eq!(found, scrolls, "the field stands still over what it finds");
 }
 
 #[test]

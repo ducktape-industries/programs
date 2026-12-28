@@ -32,7 +32,7 @@ fn say(cx: &mut TestAppContext, words: &str) {
 }
 
 fn stop(cx: &mut TestAppContext) {
-    assert!(cx.has_text("Tidying…"), "{:?}", cx.texts());
+    assert!(cx.has_text("Stop"), "{:?}", cx.texts());
     press(cx, "desk-tidy");
 }
 
@@ -72,6 +72,8 @@ fn what_is_said_heads_the_ask_and_one_press_says_it_again() {
     assert!(cx.has_text("chief is tidying"), "{:?}", cx.texts());
     assert!(cx.has_text("· Releases only"), "{:?}", cx.texts());
     stop(&mut cx);
+    let stopped = cx.has_text("You stopped chief's tidy");
+    assert!(stopped, "{:?}", cx.texts());
     assert!(!cx.has_text("· Releases only"), "{:?}", cx.texts());
     press(&mut cx, "desk-tidy");
     press(&mut cx, "desk-tidy-said-0");

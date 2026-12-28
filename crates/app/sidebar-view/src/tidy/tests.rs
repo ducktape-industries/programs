@@ -235,6 +235,11 @@ fn the_record_reads_back_as_it_was_kept() {
     let value = tidied.value().expect("an end encodes");
     let text: String = borsh::from_slice(&value).expect("an end is text");
     assert_eq!(Tidied::read(&text), Some(tidied));
+    let stopped = r#"{"ask": "tidy-1", "agent": 17, "end": "Stopped"}"#;
+    assert_eq!(
+        Tidied::read(stopped).map(|tidied| tidied.end),
+        Some(End::Stopped)
+    );
     let before_quickchat = r#"{"agent": 17, "end": {"Said": "Which rows are done?"}}"#;
     assert_eq!(
         Tidied::read(before_quickchat).map(|tidied| tidied.quickchat),

@@ -5308,7 +5308,11 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
                         .cloned()
                         .collect(),
                 ),
-                conversations::Query::MessageById { .. } => conversations::Reply::Message(None),
+                conversations::Query::MessageById { message_id } => conversations::Reply::Message(
+                    (read.borrow().iter())
+                        .find(|row| row.message_id == message_id)
+                        .cloned(),
+                ),
                 conversations::Query::PlaceOf { .. } => conversations::Reply::Place(None),
                 conversations::Query::Label { resource }
                     if resource.program == quickchat::PROGRAM =>
@@ -5379,7 +5383,7 @@ fn an_agent_answering_without_a_tidy_ends_the_ask_with_its_words_and_desk_as_it_
     openings.send(opened(0, "programs", "b", "Plans"));
     cx.run_until_parked();
     tidy_with_chief(&mut cx);
-    assert!(cx.has_text("Tidying…"), "{:?}", cx.texts());
+    assert!(cx.has_text("Stop"), "{:?}", cx.texts());
     assert!(cx.has_text("chief is tidying"), "{:?}", cx.texts());
 
     quickchat.borrow_mut().push(posted(
@@ -5391,7 +5395,7 @@ fn an_agent_answering_without_a_tidy_ends_the_ask_with_its_words_and_desk_as_it_
     talk.moved();
     cx.run_until_parked();
     assert!(
-        !cx.has_text("Tidying…"),
+        !cx.has_text("Stop"),
         "the agent's first message ends the ask: {:?}",
         cx.texts()
     );
@@ -5420,7 +5424,7 @@ fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
     openings.send(opened(0, "programs", "b", "Plans"));
     asker.run_until_parked();
     tidy_with_chief(&mut asker);
-    assert!(asker.has_text("Tidying…"), "{:?}", asker.texts());
+    assert!(asker.has_text("Stop"), "{:?}", asker.texts());
     let record = (asker.host())
         .kept::<Values>("files-settings/values")
         .expect("the shared record is kept");
@@ -5437,7 +5441,7 @@ fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
     other.host().keep("files-settings/values", &record);
     let _ = seated(&mut other);
     assert!(
-        !other.has_text("Tidying…"),
+        !other.has_text("Stop"),
         "a device that never pressed Tidy ends the record: {:?}",
         other.texts()
     );
@@ -5531,7 +5535,7 @@ fn a_refused_ask_says_why_only_where_tidy_was_pressed_until_the_next_ask() {
     let said =
         "chief was not asked: This network runs no program called ducktape-industries/quickchat.";
     assert!(cx.has_text(said), "{:?}", cx.texts());
-    assert!(!cx.has_text("Tidying…"));
+    assert!(!cx.has_text("Stop"));
 
     let record = (cx.host())
         .kept::<Values>("files-settings/values")

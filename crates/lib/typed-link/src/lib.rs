@@ -1,7 +1,7 @@
 //! The link somebody typed, as every reader of typed words takes it. A duck:// address has one
 //! spelling, ducklink's, and what people and agents type is often not it, so a typed one is written
 //! into its link as ducklink spells it: `chat/pond@3` as `chat/pond%403`.
-const DUCK: &str = "duck://";
+pub const DUCK: &str = "duck://";
 pub const SCHEMES: [&str; 3] = ["https://", "http://", DUCK];
 
 /// The link a word that opens with a scheme writes, no brackets round it: as much of the word as is

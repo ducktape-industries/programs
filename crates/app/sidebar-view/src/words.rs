@@ -20,5 +20,7 @@ pub(crate) const REMOVE: Words = crate::sentences::remove;
 pub(crate) const CLEAR: Words = crate::sentences::clear;
 pub(crate) const TIDY: Words = crate::sentences::tidy;
 pub(crate) const TIDY_DESK: Words = crate::sentences::tidy_desk;
+pub(crate) const STOP: Words = crate::sentences::stop;
+pub(crate) const STOP_TIDYING: Words = crate::sentences::stop_tidying;
 pub(crate) const SEE_CHAT: Words = crate::sentences::see_chat;
 pub(crate) const UNDO: Words = crate::sentences::undo;

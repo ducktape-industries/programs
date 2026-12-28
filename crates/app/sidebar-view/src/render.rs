@@ -396,10 +396,10 @@ impl Sidebar {
                 .child(design::sidebar_caption(self.tidy_word(), ladder, theme))
                 .on_click(cx.listener(|view, _, window, cx| view.press_tidy(window, cx)));
             let name = match self.tidying() {
-                Some(_) => self.tidy_word(),
+                Some(_) => words::STOP_TIDYING,
                 None => words::TIDY_DESK,
             };
-            pressable(widely(tidy), name).aria_busy(self.tidying().is_some())
+            pressable(widely(tidy), name)
         });
         let clear = (self.desk.rows.clears() & unfolded).then(|| {
             let clear = div()

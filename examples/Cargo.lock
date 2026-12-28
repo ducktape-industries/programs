@@ -1346,6 +1346,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
 
 [[package]]
+name = "typed-link"
+version = "0.1.0"
+dependencies = [
+ "ducklink",
+]
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1428,6 +1435,7 @@ dependencies = [
  "serde",
  "serde_json",
  "store",
+ "typed-link",
  "unicode-segmentation",
  "view-derive",
  "view-gpui",

@@ -370,6 +370,9 @@ as the aux click of the nearest node that hears one and never as a click, so a t
 
 `preview::words(host, link, lines)` says what a link's program says of it as one run of words: no
 marks, no table, each line after the one before. A line that tells of a message in a row takes it.
+A link that stands in those words by its address alone reads as what its program calls it to this
+reader, in `preview::read` too; one no program names stays as it was written. A text a view has from
+elsewhere takes the same from `preview::with_links_named`.
 
 `embed(id, link)` asks the host for a frame bound to a link (`wire::Node::Embed`): the host
 runs the view that opens `link` in a seat of its own, as a pane would, and draws it in the

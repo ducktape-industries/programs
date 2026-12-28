@@ -55,7 +55,6 @@ impl Recent {
 
 impl Sidebar {
     pub(crate) fn opened_from_resources(&mut self, program: &str, cx: &mut Context<Self>) {
-        self.phone.find = None;
         let slot = &self.slot;
         let moved = (self.recent).open(program, |held| {
             slot.offered().any(|row| row.program == held)

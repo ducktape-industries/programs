@@ -1,14 +1,17 @@
 //! What a link's program says of it, asked by the names of that program's interface (`schema`):
 //! its preview, read as `program::preview` says any reader does.
+use futures::future::join_all;
 use serde_json::json;
 
 use crate::host::Host;
+use crate::labels::{Named, of_link};
 use crate::methods::{Call, NamedQuery};
 
 pub use program::preview::{Preview, PreviewBody};
 
 const PREVIEW: &str = "link_preview";
 
+/// What `link` shows, its words with every link in them named (`with_links_named`).
 pub async fn read(host: &Host, link: &ducklink::Link, lines: u64) -> Option<Preview> {
     let interface = crate::schema::read_for(host, &link.program, PREVIEW).await;
     let interface = interface.ok()?;
@@ -19,7 +22,11 @@ pub async fn read(host: &Host, link: &ducklink::Link, lines: u64) -> Option<Prev
     };
     let bytes = host.ask::<NamedQuery>(asked).await.ok()?;
     interface.decode_reply(&bytes).ok()?.get(PREVIEW)?;
-    Preview::answered(bytes.get(1..)?)
+    let mut preview = Preview::answered(bytes.get(1..)?)?;
+    if let PreviewBody::Words(words) = &mut preview.body {
+        *words = with_links_named(host, &link.chain, words).await;
+    }
+    Some(preview)
 }
 
 pub async fn words(host: &Host, link: &ducklink::Link, lines: u64) -> Option<String> {
@@ -27,6 +34,30 @@ pub async fn words(host: &Host, link: &ducklink::Link, lines: u64) -> Option<Str
         PreviewBody::Words(words) => Some(run_on(&words)),
         _ => None,
     }
+}
+
+/// `said` with each link of the network `here` that stands bare in it called what its program calls it.
+/// The program that keeps the words answers them as they were written, since a label is for its reader
+/// alone. A link that no program names to them stays as it is.
+pub async fn with_links_named(host: &Host, here: &ducklink::ChainId, said: &str) -> String {
+    let bare: Vec<_> = (said.match_indices(typed_link::DUCK))
+        .filter_map(|(at, _)| {
+            let (typed, address) = typed_link::bare(&said[at..])?;
+            let link = ducklink::Link::parse(&address).ok()?;
+            (link.chain == *here).then_some((at, typed, link))
+        })
+        .collect();
+    let names = bare.iter().map(|(_, _, link)| of_link::<Named>(host, link));
+    let names = join_all(names).await;
+    let (mut named, mut told) = (String::new(), 0);
+    for ((at, typed, _), name) in bare.iter().zip(names) {
+        if let Some(name) = name {
+            named += &said[told..*at];
+            named += &name;
+            told = at + typed.len();
+        }
+    }
+    named + &said[told..]
 }
 
 fn run_on(message: &str) -> String {

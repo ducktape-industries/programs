@@ -28,6 +28,8 @@ store = { path = "../store", features = ["json"] }
 abi = { workspace = true }
 borsh-json = { workspace = true }
 ducklink = { workspace = true }
+# where a link that stands bare in a message's words ends: `preview`
+typed-link = { path = "../../lib/typed-link" }
 programs-contract = { path = "../../system/programs/contract" }
 # an account as identity lists it: `accounts` and `faces`
 identity-contract = { path = "../../system/identity/contract" }

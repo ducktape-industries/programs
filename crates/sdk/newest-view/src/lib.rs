@@ -153,6 +153,7 @@ async fn said(
     });
     let (place, words) = join(place, view::preview::words(host, &link, lines)).await;
     let (title, words) = (place.ok().flatten()?.title, words?);
+    let title = view::preview::with_links_named(host, &link.chain, &title).await;
     let place = match is_the_same(&title, &words) {
         true => Place::Program(program),
         false => Place::Named(title),

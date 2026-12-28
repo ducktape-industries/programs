@@ -405,16 +405,21 @@ shared text field `desk/tidying` is the
 one record every device reads: JSON of `ask` (the message id), `agent`, `quickchat` once opened,
 `sent` (the row keys, in the request's numbering) and `said`, if anything was. Every device shows the
 record under Desk's head,
-and any of them stops it with Tidy. On every device the sidebar that files notices
+and any of them stops it: the button that asks says Stop while an ask is open. On every device the sidebar that files notices
 (`slot.windows`) reads the record's quickchat from where it last read, when the record changes and
-when conversations' changes name its conversation; while the record names no quickchat yet, it
-settles the ask by conversations' `MessageById`, never sending it again. The agent's first standing
+when conversations' changes name its conversation; while the record of an ask, open or ended, names no
+quickchat yet, it settles the ask by conversations' `MessageById`, never sending it again. The agent's first standing
 message there ends the ask either way, in one shared edit that clears the record and keeps how it
 ended in the shared text field `desk/tidied`: JSON of `ask`, `agent`, `quickchat` and `said` (as the
 record had them; an end kept before any of `ask`, `quickchat` and `said` reads as naming none) and `end`, which is the tidy applied
 with what Undo needs (`before`, the rows it changed as they were, `folds`, how each fold it changed
 stood, and `left`, every row's place, star and group as it left Desk), a block that does not read or
-words with no block (Desk as it was). That end stays kept until the next ask or Undo clears it, since
+words with no block (Desk as it was). An ask the person stopped ends the same way, as `Stopped`, though no
+message of the agent's is read for it: the agent goes on in its chat, so the line says that they
+stopped it, with See chat, and what the agent answers there after that changes nothing on Desk. It is the
+one end that may come before the ask's quickchat is known: the ask still goes out, so its quickchat is
+taken into `desk/tidied` as it would have been into `desk/tidying`. An end
+stays kept until the next ask or Undo clears it, since
 Undo needs it; whether it still has something to say is a second fact, kept apart from it: the shared
 text field `desk/tidy-heard` is the `ask` whose end the person heard last. So an end is told once, on
 whichever device they look at Desk first, and an ask that ended while they were away is told as they
@@ -439,7 +444,7 @@ The line then stays without Undo until one of these.
 
 Every device that reads the message reaches the same end,
 so one applying after another writes
-the same rows and names the same `ask`. An agent that never answers leaves the record until Tidy is pressed again.
+the same rows and names the same `ask`. An agent that never answers leaves the record until Stop is pressed.
 The quickchat a tidy was asked in is Tidy's channel, not a Desk row: the agent's answer there is a
 direct message to the person, and while `desk/tidying` or `desk/tidied` names that quickchat, a
 notice filed under it raises no row (Desk's point moves past it as past any notice), since Desk's
@@ -447,7 +452,8 @@ line shows or has shown what the answer did. That line opens it: while the recor
 quickchat and quickchat runs, See chat stands at the line's end, beside Undo, and a press opens the
 quickchat for a look, which puts no row on Desk. The ask opens its quickchat, so See chat stands from the
 first drawing of the line, pale and with nothing to press, until the record names it: a word that came late
-could push the rows down under the hand. An ask not yet known to have gone through has none. The words that
+could push the rows down under the hand. An ask stopped on its way keeps it so where it was sent from. An
+ask not yet known to have gone through has none. The words that
 name the agent are unseen until its name is read (`Accounts::once_named`). The line says who tidied and how many rows left Desk, then
 the person's own words, which are cut first; what still does not fit beside the presses takes a second
 line, and the × keeps its corner. Once
@@ -464,7 +470,7 @@ they are and its `order` is not read.
 Undo, on any device, writes back the rows and folds it changed and clears `desk/tidied`; it is offered
 only while every row stands as the tidy left it, so a row moved, regrouped, added or removed since takes
 it away, and a group folded or unfolded to look inside does not. It stands beside the line and, once the
-line is heard, in what Tidy asks. Pressing Tidy while it is tidying clears the record.
+line is heard, in what Tidy asks.
 
 The same settings hold what the person chose about the app itself, such as its language, its colours
 and its shortcuts (`app/<name>`: the number and the words of a `Choice`; `sidebar-view/src/choices.rs`),
@@ -785,12 +791,14 @@ app's dock.
 - Each place opens with its name as a large title and scrolls whole, and the name goes up into the
   app's bar as it does (`TitleRow.rises`), in place of the network's name, with the button beside it.
   The app says the network and the account small under it, and opens the networks where it is pressed.
-  What acts on the rows stays in sight under it (`.stays()`): the tabs of Desk, the field that finds
-  anything, an op the network refused, and what Tidy is doing. Now and the notes scroll away with the rows.
+  What acts on the rows stays in sight under it (`.stays()`): the tabs of Desk, an op the network
+  refused, and what Tidy is doing. Now and the notes scroll away with the rows.
 - Desk is the same rows and groups as on a computer, All or only the unread. A tap on a group's head
   folds or unfolds it and one on its gear opens the group's menu on a sheet, a tap opens a row, its cross
   takes it off and closes it, and a starred row's star unstars it. Its rows come in and slide as a
-  computer's do, and the notes above them say what a computer's say. Shapes stand in their place while
+  computer's do, and the notes above them say what a computer's say. All and Unread each hold rows of
+  their own (`tab_of_its_own`), so a row both show is put in its place as the tab turns and crosses no
+  other. Shapes stand in their place while
   they are on their way, as a computer's do.
   Now stands above them, one row until it is pressed, then three, each as tall as a finger, under a head
   that opens Now's own screen. What waits on the reader stands under Now, over the tabs, and scrolls with the
@@ -806,8 +814,11 @@ app's dock.
   own pages (`host.pages`) and what the network's programs hold, found as the notifier finds it for a
   computer's Search, the best fit first, an app and a place fitting by their English name too whatever
   language they are drawn in (`SlotRow.also`), and a page of the app's own by any word of its name or of
-  what else it is called (`Fit::of_the_apps_own`); what says the text follows by program. Back or opening
-  what was found leaves it.
+  what else it is called (`Fit::of_the_apps_own`); what says the text follows by program. The field stands
+  in a title row that rises, as each place's name does, so the bar keeps the network's name and its height
+  as the pages move; what is found scrolls in a box of its own under it. Back leaves the page. What was
+  opened out of it does too, once that covers the sidebar (`find_is_covered`): two screens never move at
+  once.
 - A place pulled down from its start by a finger opens that same page (`phone/pull.rs`). The page goes after
   the finger and the field comes out over the place's name; once it stands whole the phone taps, the field is
   lit, and letting go opens it as the field of that page. Short of that the place goes back. A program's list
@@ -827,8 +838,8 @@ app's dock.
 - A long press on a row, a line or an app opens on a sheet what a right click opens in a menu
   (`shows_its_menu` in `rows.rs`): the app tells it as an aux click and never as a click.
 - Clear and Tidy stand at the end of the line of All and Unread, and do
-  what a computer's do: one tap on Clear takes every unstarred row off Desk with nothing to undo it, and a
-  tap on Tidy while it is tidying stops it. They stand over All alone, since they act on the whole Desk and
+  what a computer's do: one tap on Clear takes every unstarred row off Desk with nothing to undo it, and
+  Tidy says Stop while an ask is open, whose tap ends it. They stand over All alone, since they act on the whole Desk and
   Unread shows a part of it. Tidy opens its line on a sheet, and the keyboard comes only as the line is
   pressed; a press on who tidies opens them on a sheet over it, and Back or a pick returns to the line as it
   was written. Here and on a computer that list says so while it is read, when the read is refused, with

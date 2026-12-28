@@ -35,6 +35,12 @@ pub const DOVS_THREAD: u64 = 200;
 pub const DOVS_THREAD_ANSWERED: u64 = 210;
 /// A message that says what its room is called, as the one a room took its title from does.
 pub const SAYS_ITS_ROOMS_TITLE: u64 = 300;
+/// One that links a task and a file, each by its address alone.
+pub const LINKS_BARE: u64 = 310;
+/// The file's, which its program names to no one.
+pub const LINK_OF_NO_NAME: &str =
+    "duck://testnet-0a1b2c3d/@ducktape-industries/files/home/dov/kept";
+const LINK_OF_A_TASK: &str = "duck://testnet-0a1b2c3d/@ducktape-industries/task/12";
 const CONVERSATIONS_CODE: BlobId = BlobId::Sha256([2; 32]);
 
 const CALLED: [(&str, BlobId, &str); 3] = [
@@ -106,9 +112,10 @@ fn the_rooms(asked: conversations_contract::Query) -> conversations_contract::Re
         }
         conversations_contract::Query::LinkPreview { path, .. } => {
             let seq = path.last().expect("a message's link").clone();
-            let words = match seq == SAYS_ITS_ROOMS_TITLE.to_string() {
-                true => "tf\nalive".into(),
-                false => format!("said {seq}"),
+            let words = match seq.parse::<u64>() {
+                Ok(SAYS_ITS_ROOMS_TITLE) => "tf\nalive".into(),
+                Ok(LINKS_BARE) => format!("Look at {LINK_OF_A_TASK}.\nThen {LINK_OF_NO_NAME}"),
+                _ => format!("said {seq}"),
             };
             conversations_contract::Reply::LinkPreview(Some(Preview {
                 title: "tf-alive · ada".into(),

@@ -21,7 +21,7 @@ every view that shows it. The sidebar's Now shows three of them above Desk, and 
   view speaks). A verb is said in that language where `ACTS` has it, and as announced where it has not, since any
   program may announce one of its own. A program's own word for how a thing stands ("Done") is as it said it.
 - The words come from the thing's own program. A posted message is its lines that say anything, run on as one
-  (`view::preview::words`), in its room's name (`Place::Named`, from conversations), or in its room's program where
+  (`view::preview::words`, which names what it links), in its room's name (`Place::Named`, from conversations), or in its room's program where
   the room is called by those very words, as a quickchat is by its first message until it is named. An account that
   answered under its own post, where nobody else has, is told by that post, its words and its link: a "Deploy details"
   that hangs under what was deployed says nothing alone. A link into a room's thread names the thread

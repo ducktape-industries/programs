@@ -152,12 +152,17 @@ impl Sidebar {
             },
             End::Unread(why) => over(say!(agent_s_tidy_did_not, agent, why)),
             End::Said(words) => over(say!(agent_did_not_tidy_words, agent, words)),
+            End::Stopped => over(say!(agent_s_tidy_was_stopped, agent)),
         };
-        Some((says, tidied.quickchat.map(Chat::At)))
+        let on_its_way = (self.tidy.asking.is_some()).then_some(Chat::Coming);
+        Some((says, tidied.quickchat.map(Chat::At).or(on_its_way)))
     }
 
     pub(crate) fn told_on_screen(&mut self, on_screen: bool, cx: &mut Context<Self>) {
         self.attended.on_screen = on_screen;
+        if !on_screen {
+            self.find_is_covered(cx);
+        }
         if self.tidy_has_news() | self.waits_unfolded {
             cx.notify();
         }
