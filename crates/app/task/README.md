@@ -101,9 +101,9 @@ done for it in the last day, drawn as a bar an hour, and is not there on a day n
 `Asks { account, rows }` is what waits on the account's answer and nothing else (attribution's "What waits on you"), the
 newest question first: the task's title, the NOW that asks it whole, who asks and since when, where it is answered and
 the press an answer recommended has. The sidebar follows it. It is the tasks `AwaitedBy` lists; one whose wait was
-answered and is being told to its owner has left it. Each task it opens sends the role `RegisterPanels` and
-`RegisterAsks`, which change nothing once they are known; a role that knows either not refuses that one alone, and the
-task opens all the same.
+answered and is being told to its owner has left it. As its code is upgraded, and again with each task opened, task
+sends the role `RegisterPanels` and `RegisterAsks`, which change nothing once they are known; a role that knows either
+not refuses that one alone, and the upgrade or the task stands all the same.
 
 ## What it hears
 

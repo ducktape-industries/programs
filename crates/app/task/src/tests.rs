@@ -3836,10 +3836,8 @@ fn an_upgrade_shelves_a_finished_task_apart_from_the_open_ones_of_its_agent() {
     assert_eq!(kept.collect::<Vec<_>>(), as_now);
 }
 
-#[test]
-fn an_opened_task_registers_its_panels_and_a_seat_without_them_refuses_no_task() {
-    let host = host_numbered_from(1);
-    open(&host, "first").unwrap();
+/// The numbers of the messages that register its panels and what waits.
+fn panels_registered(host: &MockHost) -> Vec<u64> {
     let of = notifications_contract::PanelsFor {
         account: ORTHORY,
         rows: 1,
@@ -3857,11 +3855,17 @@ fn an_opened_task_registers_its_panels_and_a_seat_without_them_refuses_no_task()
         }
         _ => false,
     };
-    let emitted = host.take_emitted();
-    let registered: Vec<u64> = (emitted.iter().enumerate())
+    (host.take_emitted().iter().enumerate())
         .filter(|(_, sent)| registering(&sent.message.payload))
         .map(|(nth, _)| nth as u64)
-        .collect();
+        .collect()
+}
+
+#[test]
+fn an_opened_task_registers_its_panels_and_a_seat_without_them_refuses_no_task() {
+    let host = host_numbered_from(1);
+    open(&host, "first").unwrap();
+    let registered = panels_registered(&host);
     assert_eq!(registered.len(), 2, "its panels and what waits");
     for seq in registered {
         let unknown = Outcome::Rejected(::program::invalid("no such op"));
@@ -3871,6 +3875,15 @@ fn an_opened_task_registers_its_panels_and_a_seat_without_them_refuses_no_task()
         };
         Task::reply(&host.exec(env()), &id, &unknown).unwrap();
     }
+}
+
+#[test]
+fn an_upgrade_registers_what_waits_before_another_task_is_opened() {
+    let host = host_numbered_from(1);
+    open(&host, "first").unwrap();
+    host.take_emitted();
+    upgraded(&host);
+    assert_eq!(panels_registered(&host).len(), 2);
 }
 
 fn stage(name: &str) -> store::progress::StageMark {

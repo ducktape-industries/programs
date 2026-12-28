@@ -105,6 +105,7 @@ pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
 
 fn work(ctx: &ExecCtx) -> Result<(), Error> {
     subscribe(ctx);
+    crate::panels::register(ctx);
     crate::kept::keep(ctx);
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

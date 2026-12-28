@@ -150,7 +150,8 @@ What it shows there are panels, and each is made by the program whose facts they
 read. A program that has some registers them with `RegisterPanels { ask }`: the tag of its query that
 takes one `PanelsFor` (the account, and how many rows of each panel the reader draws) and the tag of
 its reply that answers `Vec<Open<Panel>>` (`PanelsAsk::of`). The same registration changes nothing, so
-a program sends it along with its ordinary work and one just added or updated needs no op by hand.
+a program sends it as its code is upgraded, or what it holds already stays unseen until its next
+work, and again along with that work; one just added or updated needs no op by hand.
 `Panels { of }` then asks each registered program and answers every panel with the program it is of; a
 program that does not answer is left out, so none keeps the others off the screen.
 
