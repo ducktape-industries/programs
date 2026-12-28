@@ -260,7 +260,11 @@ impl Shared {
         })
     }
 }
-const STRIP_OVERHANG: Rems = design::rem(13.);
+/// How far the action strip hangs over the row above its message. Under a name it lies on that line,
+/// where nothing is written at its end, so the top message of a list shows it whole; without one it
+/// hangs half over, clear of the first line of words.
+const STRIP_OVER_A_NAME: Rems = design::rem(4.);
+const STRIP_OVER_WORDS: Rems = design::rem(13.);
 const RUN_GAP: Rems = design::space::SM;
 const HEADED_TOP: Rems = design::space::XXS;
 const HEAD_TAKES: Rems = Rems(RUN_GAP.0 + HEADED_TOP.0 - design::space::HAIR.0);
@@ -704,11 +708,15 @@ fn action_strip(
     let reacts = chat.offered(pane, seq).react;
     let strip_hover = hovers((pane, seq), true, cx);
     let shows = chat.strip_shows(pane, seq);
+    let overhang = match message.stands_headed() {
+        true => STRIP_OVER_A_NAME,
+        false => STRIP_OVER_WORDS,
+    };
     let actions = div()
         .id(format!("chat-message-{id}-actions"))
         .absolute()
         .right(design::space::SM)
-        .top(gap(chat, message, pane) - STRIP_OVERHANG)
+        .top(gap(chat, message, pane) - overhang)
         .bg(theme.background)
         .border_1()
         .border_color(theme.border)

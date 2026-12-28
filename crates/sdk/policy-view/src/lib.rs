@@ -16,4 +16,4 @@ pub use item::{Held, Item, Label, Standing};
 pub use kinds::{KINDS, Kind, PROGRAMS, kind};
 pub use page::PolicyPage;
 pub use reads::{Holdings, Items, holdings, items};
-pub use words::{party, scope, writers};
+pub use words::{party, policy_name, scope, writers};

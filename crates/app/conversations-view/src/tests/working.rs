@@ -154,6 +154,10 @@ fn a_deleted_message_draws_no_mark_and_its_work_stands_once_at_the_end() {
 }
 
 fn worn(cx: &TestAppContext, message: &str) -> Vec<u64> {
+    pictured(cx, &format!("chat-message-{message}-avatar"))
+}
+
+fn pictured(cx: &TestAppContext, face: &str) -> Vec<u64> {
     fn pictures(node: &view::wire::Node) -> Vec<u64> {
         let own = match node {
             view::wire::Node::Image { hash, .. } => Some(*hash),
@@ -162,7 +166,7 @@ fn worn(cx: &TestAppContext, message: &str) -> Vec<u64> {
         let below = node.children().iter().flat_map(pictures);
         own.into_iter().chain(below).collect()
     }
-    pictures(cx.node(&format!("chat-message-{message}-avatar")))
+    pictures(cx.node(face))
 }
 
 #[test]
@@ -223,6 +227,38 @@ fn an_agents_newest_face_sleeps_until_it_is_called_and_again_once_its_work_is_ov
             [false, false, true, true],
             "done, touch {touch}"
         );
+    }
+}
+
+#[test]
+fn an_agents_card_wears_what_its_newest_face_does_whichever_face_is_pressed() {
+    for touch in [false, true] {
+        let pressed = |works: Vec<harness::Mark>| {
+            let talk = Talk::new();
+            *talk.rows.borrow_mut() = vec![
+                row(1, 8, "the first"),
+                row(2, 7, "a question"),
+                row(3, 8, "the answer"),
+            ];
+            let (mut cx, _view, _) = open_on(talk, |cx| {
+                super::debug::with_agent(cx);
+                answering(works)(cx);
+            });
+            cx.simulate_touch(touch);
+            cx.run_until_parked();
+            cx.simulate_click("chat-message-m1-avatar");
+            cx.run_until_parked();
+            [
+                worn(&cx, "m1"),
+                worn(&cx, "m3"),
+                pictured(&cx, "chat-card-avatar"),
+            ]
+        };
+        let [awake, asleep, card] = pressed(Vec::new());
+        assert_ne!(awake, asleep, "touch {touch}");
+        assert_eq!(card, asleep, "touch {touch}");
+        let [.., card] = pressed(vec![work(41, Some(3), ActivityState::Tools)]);
+        assert_ne!(card, asleep, "at work, touch {touch}");
     }
 }
 

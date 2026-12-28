@@ -448,8 +448,9 @@ pub struct Around {
 /// pane was opened on, another of an agent's conversations, and a quiet longer than [`GROUP_GAP_MS`]
 /// always break a run, as do a thread open below the message above and the start of a sealed
 /// conversation anew ([`Around`]).
-/// Laid at the whole width, one that stands bare opens a run too, unless it goes on from the one
-/// above ([`ChatMessage::goes_on`]), and `lay` says what parts the two.
+/// Laid at the whole width, one that stands bare opens a run too, unless it goes on from a bare one
+/// above ([`ChatMessage::goes_on`]), since a box of the reader's own words says no name; and `lay` says
+/// what parts the two.
 /// A row whose day differs from the row above it (or that has none above) opens its day. A pending
 /// row carries no time and is of `today`, as it is once served, so its day stands from the moment it
 /// is sent; one whose delivery failed is of no day. Its quiet is counted from when it was sent, so
@@ -489,7 +490,7 @@ pub fn mark_message_groups(
                 || around.unfolded.contains(&above.seq)
                 || this.opened_on
                 || this.led.is_some()
-                || (lay.leaves_bare(this) && !this.goes_on(above))
+                || (lay.leaves_bare(this) && !(lay.leaves_bare(above) && this.goes_on(above)))
                 || (this.time.or(this.sent_at))
                     .zip(above.time.or(above.sent_at))
                     .is_some_and(|(now, then)| now.saturating_sub(then) > GROUP_GAP_MS)
@@ -1268,6 +1269,26 @@ mod tests {
         );
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, false, true]);
+    }
+
+    #[test]
+    fn a_line_told_of_the_reader_under_their_own_words_says_who_it_is_of() {
+        let told = |seq, joined| ChatMessage {
+            joined,
+            ..at(seq, seq * 1000)
+        };
+        let mut messages = vec![told(1, false), told(2, true), told(3, true), told(4, false)];
+        let mut heads = |lay: &Lay| -> Vec<bool> {
+            mark_message_groups(&mut messages, None, &Around::default(), None, lay);
+            messages.iter().map(|m| m.show_author).collect()
+        };
+        let lay = Lay::WholeWidth {
+            reader: Some(Principal::Account(7)),
+            root: None,
+            has_older: false,
+        };
+        assert_eq!(heads(&lay), [true, true, false, false]);
+        assert_eq!(heads(&Lay::BesideFaces), [true, false, false, false]);
     }
 
     #[test]

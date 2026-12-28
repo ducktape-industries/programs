@@ -107,12 +107,19 @@ pub(super) fn screen(
     });
     let sealed = crate::ui::room::seal_line(chat, theme)
         .map(|line| line.px(design::space::BLOCK).into_any_element());
+    let joining = crate::ui::join::above(chat, cx, theme, ladder).map(|strip| {
+        div()
+            .px(design::space::BLOCK)
+            .child(strip)
+            .into_any_element()
+    });
     let over = (parts::names_notice(chat, cx, theme, ladder).into_iter())
         .chain(live)
         .chain(line)
         .chain(sealed)
         .chain(crate::ui::widget::pinned(chat, cx, theme, ladder))
-        .chain(crate::ui::filters::chips(chat, cx, theme, ladder));
+        .chain(crate::ui::filters::chips(chat, cx, theme, ladder))
+        .chain(joining);
     let over = parts::band("chat-room-over", over, ladder);
     let under = crate::ui::room::strip(chat, cx, theme, ladder);
     page.children(over)

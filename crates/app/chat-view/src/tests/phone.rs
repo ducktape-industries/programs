@@ -347,6 +347,20 @@ fn more_people_to_invite_stand_in_line_with_the_field_over_them() {
 }
 
 #[test]
+fn a_programs_own_account_is_no_one_to_invite_to_a_channel() {
+    let (mut cx, _) = phone();
+    cx.simulate_click("New channel");
+    let mut offers = |typed: &str| {
+        cx.simulate_input("chat-create-invite", typed);
+        cx.run_until_parked();
+        [8, 9, 10].map(|peer| cx.find(&format!("chat-create-invite-{peer}")).is_some())
+    };
+    assert_eq!(offers("ada"), [false, false, true]);
+    assert_eq!(offers("reviewer"), [true, false, false], "an agent");
+    assert_eq!(offers("forge"), [false; 3], "forge's own account");
+}
+
+#[test]
 fn whom_a_letter_more_finds_moves_nothing_under_the_people_to_invite() {
     const FOUND: &str = "chat-create-invite-offers";
     let (mut cx, _) = phone();

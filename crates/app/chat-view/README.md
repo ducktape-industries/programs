@@ -85,8 +85,9 @@ did not open (`words::SEALED_UNOPENED`), which `conversations-sealed` knows agai
   before joining. Wherever they stand, Join and Leave are busy from the press until the room says the
   seat that was asked for, or it is refused (`Chat::waits_for_its_seat`). Where nobody reads (`Chat::nobody`: no account here, or a key not open) one line
   over the list says what is to be done before Join is on, as New channel and New message say it.
-  An open room the reader reads without having joined shows a strip with Join under
-  its conversation (`ui/join.rs`), the one place it is offered. `listed.rs` holds a room as chat answers it for the reader, its
+  An open room the reader reads without having joined shows a strip with Join over
+  its conversation (`ui/join.rs`), the one place it is offered: the first post joins the room, and a
+  strip that leaves from above moves neither that post nor the message box. `listed.rs` holds a room as chat answers it for the reader, its
   seat with it: the list is chat's `Rooms`, and beside it `RoomsOf` answers the rooms the screen
   names by id, the open one always, so it keeps its name as it is archived, and the inbox's where
   the list leaves them out. Both stand on the node, so what is drawn stays while they are answered
@@ -118,8 +119,9 @@ did not open (`words::SEALED_UNOPENED`), which `conversations-sealed` knows agai
 - The room (`ui/room.rs`, `ui/phone/room.rs`): chat's header (name, Huddle, details; Huddle only
   for a reader with an account, where huddle takes a call or one is live already,
   `Chat::offers_huddle`), the frame
-  conversations-view draws the conversation in, and a strip under it for what chat owns there: the
-  room's rules line (`rules.rs`, whose press opens the details and puts them away), the joining strip (`ui/join.rs`), the archived
+  conversations-view draws the conversation in, the joining strip over it (`ui/join.rs`), and a strip
+  under it for what chat owns there: the
+  room's rules line (`rules.rs`, whose press opens the details and puts them away), the archived
   line with Unarchive for whoever may change the room (`Chat::may_change_room`), and the tag
   filter chips a room's `filters` meta names (`filters.rs`).
 - A thread opens below its message or in the pane beside the room, as the reader set it

@@ -156,7 +156,7 @@ impl Attaching {
         let up = |(sent, all): (u64, u64)| Sent::Share(sent as f32 / all.max(1) as f32);
         match &self.upload {
             Upload::Landed(_) => Sent::Whole,
-            Upload::Held(_) | Upload::Committing => Sent::Share(1.),
+            Upload::Held(_) | Upload::Committing => Sent::Gone,
             Upload::Putting { .. } | Upload::Failed(_) => {
                 self.progress().map_or(Sent::Share(0.), up)
             }

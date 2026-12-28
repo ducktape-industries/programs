@@ -109,6 +109,14 @@ fn a_rename_takes_a_name_and_a_channel_that_exists() {
 #[test]
 fn members_list_by_account_number_across_pages() {
     let mut chat = Chat::with_channel(PostPolicy::MembersOnly);
+    let people = (1..=300).map(|number| crate::Profile {
+        number,
+        name: format!("user{number}"),
+        kind: crate::Kind::User,
+    });
+    let programs = roster().into_iter().filter(|known| known.number > 300);
+    chat.store
+        .identity(people.chain(programs).collect::<Vec<_>>());
     for number in (1..=300).rev() {
         chat.ok(&ADA, membership(Principal::Account(number), true));
     }

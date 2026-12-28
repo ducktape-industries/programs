@@ -174,7 +174,7 @@ impl Upload {
                 let all = picked::framed(self.bytes).max(1);
                 Some(Sent::Share(*sent as f32 / all as f32))
             }
-            Stage::Put { .. } | Stage::Filing => Some(Sent::Share(1.)),
+            Stage::Put { .. } | Stage::Filing => Some(Sent::Gone),
             Stage::Up { .. } => Some(Sent::Whole),
             Stage::Stopped(_) => None,
         }

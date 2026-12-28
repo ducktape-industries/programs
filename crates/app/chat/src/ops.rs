@@ -57,6 +57,9 @@ pub(crate) fn create_channel_inviting(
     meta: BTreeMap<String, String>,
     invited: Vec<Principal>,
 ) -> Result<(), Error> {
+    for principal in &invited {
+        somebody(ctx, principal)?;
+    }
     create_channel(ctx, sender, id.clone(), name, post_policy, meta)?;
     let mut seated = vec![sender.clone()];
     for principal in invited {
@@ -316,6 +319,15 @@ pub(crate) fn remove_meta(ctx: &ExecCtx, id: &str, key: &str) -> Result<(), Erro
     Ok(())
 }
 
+/// Whoever is seated by another is named by them, and a number may be a guess: a seat is for an
+/// account there is.
+fn somebody(ctx: &ExecCtx, principal: &Principal) -> Result<(), Error> {
+    match principal {
+        Principal::Account(number) => ctx.require_account(*number),
+        Principal::Root => Ok(()),
+    }
+}
+
 pub(crate) fn set_membership(
     ctx: &ExecCtx,
     sender: &Principal,
@@ -329,7 +341,10 @@ pub(crate) fn set_membership(
         touch_channel_for_policy(ctx, &channel);
     }
     match member {
-        true => seat_joining(ctx, &channel, principal, sender),
+        true => {
+            somebody(ctx, &principal)?;
+            seat_joining(ctx, &channel, principal, sender)
+        }
         false => unseat(ctx, &channel, principal),
     }
 }

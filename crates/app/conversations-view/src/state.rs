@@ -341,13 +341,32 @@ impl Drawn {
         self.keys.get(self.shown.clone()).unwrap_or_default()
     }
 
-    /// Shows the row `key`, a message a link in these rows named.
-    pub(crate) fn brings_to(&mut self, message: u64, key: String) {
-        let is_seen_under_another = (self.in_sight().iter().skip(1)).any(|row| *row == key);
+    /// Goes to the row of a message a link in these rows named.
+    pub(crate) fn brings_to(&mut self, message: u64, row: Aim) {
+        let mut under_another = self.in_sight().iter().skip(1);
+        let is_seen_under_another = under_another.any(|key| row.row() == Some(key.as_str()));
         if !is_seen_under_another {
             self.opened_on = Some(message);
         }
-        self.aim = Some(Aim::Row(key));
+        self.aim = Some(row);
+    }
+
+    /// Whether the list goes on though the room let go of the rows under its reader, or of its place
+    /// at its newest: another in its place would take them back to where they were last heard to
+    /// stand. Rested at its very end it does not, since a page that lands under its last row would
+    /// push that up.
+    pub(crate) fn goes_on_off_its_tail(&self) -> bool {
+        let held = self.list.as_ref().map(|(held, _)| *held);
+        matches!(held, Some(Shape::Tail | Shape::OffItsTail)) && !self.rests_at_its_end()
+    }
+
+    /// Whether the list rests past its last row: read down to there, or sent there and not laid yet.
+    /// Rows that come under the last one now would push up what is read.
+    pub(crate) fn rests_at_its_end(&self) -> bool {
+        self.list.as_ref().is_some_and(|(_, state)| {
+            let rows = state.item_count();
+            rows > 0 && state.logical_scroll_top().item_ix >= rows
+        })
     }
 
     /// The newest message of the run folded into the row `key`, which goes by the run's first.
@@ -390,14 +409,17 @@ impl Drawn {
     pub(crate) fn gives_way_to(&mut self, shape: Shape) {
         let was = self.list.as_ref().map(|(held, _)| *held);
         match (was, shape) {
-            (Some(Shape::Tail | Shape::Landed), Shape::Tagged) => {
+            (Some(Shape::Tail | Shape::OffItsTail | Shape::Landed), Shape::Tagged) => {
                 self.stood_before_a_tag = self.stood_at();
+            }
+            (Some(Shape::Tail | Shape::OffItsTail), Shape::Landed) => {
+                self.aim = self.aim.take().or_else(|| self.stood_at());
             }
             (Some(Shape::Tagged), Shape::Tail | Shape::Landed) => {
                 let stood = self.stood_before_a_tag.take();
                 self.aim = self.aim.take().or(stood);
             }
-            (Some(Shape::Landed), Shape::Tail) => {
+            (Some(Shape::Landed | Shape::OffItsTail), Shape::Tail) => {
                 let opened_at = self.short_of_rows_below.take().map(|short| short.stands);
                 let stands = opened_at.or_else(|| {
                     let (row, offset) = self.row_the_reader_stands_at()?;
@@ -486,6 +508,8 @@ impl Aim {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shape {
     Tail,
+    /// The list of a room at its newest that let go of those rows, in the hands of its reader still.
+    OffItsTail,
     Landed,
     Thread,
     Tagged,
@@ -614,7 +638,7 @@ pub struct Room {
     pub(crate) counted: BTreeSet<u64>,
     #[serde(skip)]
     pub(crate) saved: Reread<BTreeSet<u64>>,
-    // by its root, the thread the view around this one was asked to open beside it
+    // by its root, the thread the view around this one is being asked to open beside it
     #[serde(skip)]
     pub(crate) pressed_threads: BTreeMap<u64, view::Task<()>>,
     #[serde(skip)]
@@ -628,12 +652,15 @@ pub struct Room {
     /// The rows around a message a link names are being read, the reader still among those held.
     #[serde(default)]
     pub(crate) lands: Option<crate::room::Lands>,
+    /// The thread the timeline is first drawn with, by its root, until it is.
+    #[serde(skip)]
+    pub(crate) opens_with: Option<u64>,
     #[serde(skip)]
     pub(crate) read_to: u64,
     /// opened around a landing seq: the window may not reach the head
     pub(crate) landed: bool,
     /// Rows newer than those held may stand: the window was read around a landing, or let go of its
-    /// newest rows. One landed on in place holds what it held.
+    /// newest rows.
     #[serde(default)]
     pub(crate) has_newer: bool,
     #[serde(default)]
@@ -892,7 +919,7 @@ impl Cursor {
 }
 
 /// The message row under the pointer, or its action strip (`strip`): the
-/// strip hangs half over the row above and occludes it, so the row itself
+/// strip hangs over the row above and occludes it, so the row itself
 /// is not hovered while the pointer is on the strip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Hovered {

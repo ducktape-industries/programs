@@ -145,11 +145,13 @@ impl Conversation {
         Some(InThread::under(row.seq))
     }
 
-    /// The message the room was opened on, else the newest said in it.
+    /// The message the room was opened on, or its older rows were read around, else the newest said in it.
     fn topic_to_read(&self) -> Option<InThread> {
         let room = self.room.as_ref().filter(|_| !self.is_landing())?;
         let shown = self.shown(Pane::Timeline);
-        if let Some(landed) = room.landing().filter(|seq| shown.row(*seq).is_some()) {
+        let opened_on = self.timeline_drawn.borrow().opened_on;
+        let landed = opened_on.or_else(|| room.landing());
+        if let Some(landed) = landed.filter(|seq| shown.row(*seq).is_some()) {
             return Some(InThread::under(landed));
         }
         let chat = self.stored.program(chat_contract::PROGRAM);

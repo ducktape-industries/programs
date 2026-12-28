@@ -6,6 +6,7 @@ use super::threads::a_whole_page;
 use super::*;
 use conversations::{Block, Mark, Span};
 use view::methods::LinkPlace;
+use view::testing::drawn_px;
 
 const LIST: &str = "chat-message-list";
 
@@ -74,6 +75,23 @@ fn the_actions_only_the_pointer_shows_say_their_own_size() {
         assert_eq!(shows, "Some(Hidden) Some(Absolute)", "{message}");
         let size = &strip.size;
         assert!(size.width.is_some() && size.height.is_some(), "{message}");
+    }
+}
+
+/// A list cuts off what hangs over its top message.
+#[test]
+fn the_actions_of_a_message_under_its_authors_name_stand_within_its_row() {
+    let (cx, view, _) = opened();
+    let messages = view.read(|chat| chat.messages(Pane::Timeline));
+    let mut named = messages.iter().filter(|message| message.stands_headed());
+    let first = named.next().expect("the first message says who wrote it");
+    for id in std::iter::once(first)
+        .chain(named)
+        .map(|message| &message.id)
+    {
+        let strip = cx.style(&format!("chat-message-{id}-actions"));
+        let top = drawn_px(strip.inset.top).expect("a top");
+        assert!(top >= 0., "{id}: {top}");
     }
 }
 

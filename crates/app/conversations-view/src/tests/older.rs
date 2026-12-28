@@ -1349,11 +1349,19 @@ fn a_post_still_sending_stays_under_the_newest_as_a_link_names_a_message_held() 
     let post = posts(&mut reading, &talk);
     assert_eq!(keys(&reading.view, Pane::Timeline).last(), Some(&post));
     let held = rows_held(&reading.view, Pane::Timeline);
-    routes(&mut reading.cx, &room(), Some(held[held.len() / 4]));
+    let named = held[held.len() / 4];
+    routes(&mut reading.cx, &room(), Some(named));
     assert!(reading.reader.settles(&mut reading.cx, FRAMES) < FRAMES);
-    assert!(reading.is_landed());
+    let listed = keys(&reading.view, Pane::Timeline);
+    let row = listed.iter().position(|key| *key == format!("m{named}"));
+    let shown = reading.reader.reported.expect("where the list stands");
+    let shown = shown.visible_start..shown.visible_end;
+    assert!(
+        row.is_some_and(|row| shown.contains(&row)),
+        "{row:?} {shown:?}"
+    );
     assert_eq!(rows_held(&reading.view, Pane::Timeline).last(), Some(&400));
-    assert_eq!(keys(&reading.view, Pane::Timeline).last(), Some(&post));
+    assert_eq!(listed.last(), Some(&post));
 }
 
 fn says_who_wrote(view: &Entity<Conversation>, pane: Pane, seq: u64) -> bool {
@@ -1647,6 +1655,10 @@ fn reads_the_words_alone(talk: Talk, supplied: u64, touch: bool) -> Reading {
 }
 
 fn opened_by_a_link(talk: &Talk, seq: u64, touch: bool, supplied: Option<Supplied>) -> Reading {
+    entered_by_a_link(talk, seq, touch, supplied).settled()
+}
+
+fn entered_by_a_link(talk: &Talk, seq: u64, touch: bool, supplied: Option<Supplied>) -> Reading {
     let mut cx = TestAppContext::new();
     a_reader_of(&mut cx, talk);
     cx.simulate_touch(touch);
@@ -1669,7 +1681,7 @@ fn opened_by_a_link(talk: &Talk, seq: u64, touch: bool, supplied: Option<Supplie
     given(&mut cx, given_there, true);
     routes(&mut cx, &room(), Some(seq));
     let reader = Reader::at("chat-timeline", 44.);
-    Reading { cx, view, reader }.settled()
+    Reading { cx, view, reader }
 }
 
 /// When the rows an embedder supplies come: with the messages, or after they are read.
@@ -1792,10 +1804,15 @@ fn goes_down_to_the_newest(touch: bool) {
     let talk = told_among_notices(340, |seq| (LINKED..=330).contains(&seq));
     let supplied = Supplied::AtOnce(SUPPLIED_PAST_THE_NEWEST_WORDS);
     let mut reading = opened_by_a_link(&talk, LINKED, touch, Some(supplied));
+    reads_down_and_loses_no_place(&mut reading);
+    assert_eq!(newest_place(&reading), Some(newest_supplied()));
+}
+
+fn reads_down_and_loses_no_place(reading: &mut Reading) {
     for wheels in 0.. {
         assert!(wheels < 400, "it never came to the newest message");
         if !reading.is_landed() {
-            break;
+            return;
         }
         reading.reader.wheel(-250.);
         let events = reading.reader.lays(&reading.cx);
@@ -1804,7 +1821,78 @@ fn goes_down_to_the_newest(touch: bool) {
         reading.reader.takes(&reading.cx);
         reading.holds("what is below lands", &read);
     }
-    assert_eq!(newest_place(&reading), Some(newest_supplied()));
+}
+
+#[test]
+fn a_reader_going_down_again_to_the_newest_they_left_far_below_loses_no_place() {
+    let mut reading = Reading::far_up(talk_of(400, 0), 44., true);
+    reads_down_and_loses_no_place(&mut reading);
+    assert_eq!(newest_place(&reading).as_deref(), Some("m400"));
+}
+
+/// The view lets go of the newest rows by what it last heard of the list, and by then the wheel has
+/// turned further up.
+#[test]
+fn a_wheel_that_turns_on_as_the_newest_rows_are_let_go_of_is_not_taken_back() {
+    for touch in [false, true] {
+        let mut reading = Reading::of(talk_of(400, 0), 44.);
+        reading.cx.simulate_touch(touch);
+        let mut reading = reading.settled();
+        let mut turned_on = false;
+        for wheels in 0.. {
+            assert!(wheels < 400, "it never let go of the newest rows");
+            if reading.is_landed() {
+                break;
+            }
+            reading.reader.wheel(250.);
+            let told = reading.reader.lays(&reading.cx);
+            let heard_at = reading.top();
+            reading.reader.wheel(30.);
+            reading.reader.lays(&reading.cx);
+            let stands = reading.top();
+            turned_on = stands != heard_at;
+            reading.cx.tick(told);
+            reading.reader.takes(&reading.cx);
+            (reading.reader.reported, reading.reader.sensed) = (None, None);
+            reading.holds("the wheel turned on", &stands);
+        }
+        assert!(turned_on, "the wheel stood still as they went");
+    }
+}
+
+/// Each picture of a room until it rests shows it at its newest: nothing drops as that is found out,
+/// and nothing offers the way there.
+fn shows_its_newest_in_every_picture(reading: &mut Reading, newest: &str) {
+    for _ in 0..FRAMES {
+        reading.reader.waits(&mut reading.cx);
+        let place = newest_place(reading);
+        assert!(
+            place.as_deref().is_none_or(|place| place == newest),
+            "{place:?}"
+        );
+        assert!(reading.cx.find("chat-landed-rows").is_none());
+        assert!(reading.cx.find("chat-jump-latest-button").is_none());
+        let events = reading.reader.lays(&reading.cx);
+        if events.is_empty() {
+            assert_eq!(place.as_deref(), Some(newest));
+            return;
+        }
+        reading.cx.tick(events);
+        reading.reader.takes(&reading.cx);
+    }
+    panic!("it never rests");
+}
+
+#[test]
+fn a_short_room_entered_at_a_message_stands_at_its_newest_from_its_first_picture() {
+    for touch in [false, true] {
+        let talk = told_among_notices(3, |_| true);
+        let past_the_newest_words = Some(Supplied::AtOnce(5));
+        let mut reading = entered_by_a_link(&talk, 2, touch, past_the_newest_words);
+        shows_its_newest_in_every_picture(&mut reading, "hosted-5");
+        routes(&mut reading.cx, &room(), Some(1));
+        shows_its_newest_in_every_picture(&mut reading, "hosted-5");
+    }
 }
 
 #[test]

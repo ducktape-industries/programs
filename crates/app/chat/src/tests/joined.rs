@@ -72,6 +72,27 @@ fn anyone_invites_another_into_an_open_room() {
 }
 
 #[test]
+fn a_number_nobody_has_is_seated_nowhere() {
+    let nobody = Principal::Account(999_999);
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    let invite = Op::SetMembership {
+        channel_id: "general".into(),
+        principal: nobody.clone(),
+        member: true,
+    };
+    assert_eq!(chat.refused(&ADA, invite), code::INVALID_INPUT);
+    assert_eq!(seats(&chat, "general"), [ADA]);
+    let open = Op::CreateChannelInviting {
+        channel_id: "team".into(),
+        name: "team".into(),
+        post_policy: PostPolicy::MembersOnly,
+        meta: Default::default(),
+        invited: vec![BO, nobody],
+    };
+    assert_eq!(chat.refused(&ADA, open), code::INVALID_INPUT);
+}
+
+#[test]
 fn a_room_opened_inviting_seats_its_opener_and_each_invited() {
     let mut chat = Chat::default();
     let open = Op::CreateChannelInviting {

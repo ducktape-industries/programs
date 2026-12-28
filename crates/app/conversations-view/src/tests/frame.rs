@@ -1406,10 +1406,10 @@ fn a_landing_its_route_named_is_told_once_and_a_route_dropping_it_leaves_the_vie
     let dropped = conversations::link::path(&at(), None).join("/");
     cx.host().stream::<HostRoute>().send(dropped);
     cx.run_until_parked();
-    let target = view.read(|chat| chat.room.as_ref().map(|room| room.target));
+    let shown = view.read(|chat| chat.room.as_ref().and_then(|room| room.focused));
     assert_eq!(
-        target,
-        Some(2),
+        shown,
+        Some((Pane::Timeline, 2)),
         "the view stays on the message it landed on"
     );
     framed(&mut cx, None, true);

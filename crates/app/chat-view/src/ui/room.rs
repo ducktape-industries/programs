@@ -1,5 +1,6 @@
-//! The open room: its header, notices and filter chips over the conversation conversations-view
-//! draws in an embed, the strip under it (rules, joining), and search results while a search stands.
+//! The open room: its header, notices, filter chips and joining's strip over the conversation
+//! conversations-view draws in an embed, the strip under it (rules, archived), and search results while
+//! a search stands.
 
 use view::particle;
 use view::prelude::*;
@@ -45,6 +46,8 @@ pub fn render(
             div().hidden().child(conversation).into_any_element(),
         ],
     };
+    let joining = super::join::above(chat, cx, theme, ladder);
+    let joining = joining.map(|strip| div().px(design::space::BLOCK).child(strip));
     let is_room = crate::place::is_room(&room.id);
     let place_in_chat_s_pane = !is_room && !chat.framed;
     pane.when(is_room, |pane| {
@@ -60,6 +63,7 @@ pub fn render(
     )
     .children(settings_started_again(chat, cx, theme, ladder))
     .children(notice(chat, cx, theme, ladder))
+    .children(joining)
     .children(body)
     .children(strip(chat, cx, theme, ladder))
 }
@@ -129,7 +133,7 @@ pub(crate) fn conversation(
     .into_any_element()
 }
 
-/// What stands under the room's conversation: its rules line, and joining's strip.
+/// What stands under the room's conversation: that it is archived, and its rules line.
 pub(crate) fn strip(
     chat: &Chat,
     cx: &mut Context<Chat>,
@@ -137,9 +141,8 @@ pub(crate) fn strip(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let rules = super::rules::line(chat, cx, theme, ladder);
-    let joining = super::join::above(chat, cx, theme, ladder);
     let archived = archived(chat, cx, theme, ladder);
-    let nothing_under = rules.is_none() && joining.is_none() && archived.is_none();
+    let nothing_under = rules.is_none() && archived.is_none();
     if nothing_under {
         return None;
     }
@@ -151,8 +154,7 @@ pub(crate) fn strip(
         .px(design::space::BLOCK)
         .pb(design::space::SM)
         .children(archived)
-        .children(rules)
-        .children(joining);
+        .children(rules);
     Some(strip.into_any_element())
 }
 

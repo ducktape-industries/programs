@@ -1,5 +1,5 @@
 //! A policy, a party and a default's scope, in the words a person reads.
-use ownership_contract::{Party, Scope, Writers};
+use ownership_contract::{ONLY_ME, Party, Policy, Scope, Writers};
 use view::accounts::{Names, Principal};
 use view::design::program_name;
 use view::says;
@@ -29,6 +29,16 @@ pub fn writers(write: &Writers, owner: &Party, reader: Option<&Party>, names: &N
             format!("{first}, {} and {last}", rest.join(", ")),
             format!("{first}, {}, {last}", rest.join(", "))
         ),
+    }
+}
+
+/// What `policy` is called to a reader. Its owner named it, and the one that lets them alone write calls
+/// them "me", which nobody else is.
+pub fn policy_name(policy: &Policy, reader: Option<&Party>) -> String {
+    let is_the_readers = reader == Some(&policy.owner);
+    match policy.name == ONLY_ME && !is_the_readers {
+        true => says!("Only its owner", "소유자만").to_owned(),
+        false => policy.name.clone(),
     }
 }
 

@@ -14,6 +14,7 @@ use view::{Div, Paged, Stateful, particle};
 
 use crate::called::called;
 use crate::kinds::Kind;
+use crate::policy_name;
 use crate::reads::named;
 
 pub(crate) const OWNER: Words = Words::new("Owner", "소유자");
@@ -105,7 +106,12 @@ impl PolicyPage {
 
     pub fn title(&self) -> Option<String> {
         let read = self.read.ready()?;
-        read.policy.as_ref().map(|policy| policy.name.clone())
+        let policy = read.policy.as_ref()?;
+        Some(policy_name(policy, self.reader().as_ref()))
+    }
+
+    fn reader(&self) -> Option<Party> {
+        self.session.account.map(Party::Account)
     }
 
     pub fn is_whole(&self) -> bool {
@@ -340,7 +346,14 @@ pub fn render(
         return column.child(quiet(GONE, theme));
     };
     let column = column
-        .child(facts(policy, read, id, chain, ladder, theme))
+        .child(facts(
+            policy,
+            page.reader().as_ref(),
+            read,
+            (id, chain),
+            ladder,
+            theme,
+        ))
         .child(design::section_head(
             format!("{id}/under"),
             UNDER,
@@ -389,9 +402,9 @@ fn quiet(text: impl Into<SharedString>, theme: &Theme) -> Div {
 
 fn facts(
     policy: &Policy,
+    reader: Option<&Party>,
     read: &Read,
-    id: &str,
-    chain: &str,
+    (id, chain): (&str, &str),
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
@@ -403,7 +416,8 @@ fn facts(
         ladder,
         theme,
     );
-    let name = caption(format!("{} · #{}", policy.name, policy.id), ladder, theme);
+    let name = policy_name(policy, reader);
+    let name = caption(format!("{name} · #{}", policy.id), ladder, theme);
     let editors = match editors(policy) {
         None => caption(ANYONE.to_owned(), ladder, theme).into_any_element(),
         Some(parties) if ladder.touch => in_words(

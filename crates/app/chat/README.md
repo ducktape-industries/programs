@@ -81,7 +81,8 @@ members-only room seats only whom its owner, or whom the owner lists, seats with
 and leaving is always the sender's own, taking off their listening and notices there. A room
 open to every poster is read before joining it. There anyone may seat another account too
 (`SetMembership` with `member: true`, an invite), while unseating someone else stays the
-owner's. Posting there seats the poster (a notice does not). A `Join`, or a `SetMembership` that
+owner's. Whoever another seats, there or in a room as it opens, is an account identity holds: a number
+nobody has is refused. Posting there seats the poster (a notice does not). A `Join`, or a `SetMembership` that
 seats someone new, writes chat's own notice of kind `joined` in the room's timeline, by the one who
 joined and with a paragraph naming who added them when someone else did (`joined_by` reads it
 back). It is placed without the hearing a post takes, so it tells no one and wakes no agent;

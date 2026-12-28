@@ -7,6 +7,7 @@ use view::{Div, Stateful};
 
 use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
+use chat_contract::Principal;
 
 /// A row's face, with the ring round it where it has one.
 #[derive(Clone, PartialEq)]
@@ -43,6 +44,21 @@ pub(crate) fn worn(
     };
     let rim = message.is_told_as_written().then_some(Rim::Runs);
     Beside { worn, rim }
+}
+
+/// What the face on an author's card wears: an agent's says whether it is at work here, as its newest
+/// one does, whichever of its messages the card was opened from.
+pub(crate) fn on_a_card(chat: &Conversation, author: &Principal, account: u64) -> Worn {
+    let names = chat.names();
+    let is_run_here = crate::message::agent(names, author) && names.network(author).is_none();
+    let at_work = is_run_here
+        .then(|| (chat.work()).tells(move |work| work.at_work(account)))
+        .flatten();
+    let stirs = at_work.map(|at_work| match at_work {
+        true => Stirs::AtWork { called: false },
+        false => Stirs::Asleep { nods_off: None },
+    });
+    chat.faces().stirring(account, stirs)
 }
 
 /// Whether the message's agent stands at the pane's end with a face of its own, which tells of its work

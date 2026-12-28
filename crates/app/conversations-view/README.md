@@ -37,8 +37,8 @@ carries it, so the view asks for one an embedder is posting by its id (`settle_d
 the network answers it, the post counts as sent (`Waiting::counts_as_sent`), and its row takes the
 pending one's place as it lands. A picture stands in the composer as itself from
 the moment it is picked, read from the device (`attach.rs`), under a cover whose ring fills as it goes
-up and closes into a check once files keeps it, and a press on it opens it whole (Viewing attached
-pictures and videos); any other file is a chip whose bar fills, never wider than the box it waits in,
+up, goes round while files has yet to keep it and closes into a check once it does, and a press on it
+opens it whole (Viewing attached pictures and videos); any other file is a chip whose bar fills, never wider than the box it waits in,
 so the × that takes it out is in sight in a thread's narrow one too. One that
 failed shows its edge or its bar in red with the reason beside it. A failed post stays
 in the list and opens a run of its own (`mark_message_groups`), so the post after it opens another: beside its time it says Not sent and why, cut to
@@ -114,9 +114,24 @@ reply, a screenful before it (`RepliesBetween`) and one after (`RepliesFrom`), a
 ones as its reader goes down, so an old reply opens as fast in a thread of thousands. Until it is
 read to its newest it offers Latest and draws no reply that comes meanwhile, and the reader's own
 reply takes it there. Latest goes to the newest rows, of a room or a thread, once they are read:
-until then, and where they cannot be, the reader stays at the row they read. A room entered at a
-message offers it once its list has said where it stands, so none flashes where the newest is in sight
-already. The room's Latest and a
+until then, and where they cannot be, the reader stays at the row they read.
+
+A room entered at a message reads the rows around it and, with them, how far the conversation goes
+(`queries::landing`). Rows that reach its last message make it a room at its newest before it is first drawn
+(`Conversation::holds_the_head`), so a short one stands at its foot at once, with the rows an embedder supplies there, and
+nothing drops as the newest is found out. Any other is a window around that message (`Room::landed`), read on from its
+foot, and offers Latest once its list has said where it stands, so none flashes where the newest is in
+sight already. Where the message opens a thread, the room is first drawn with that thread's replies
+(`Conversation::waits_for_its_thread`), so nothing under it moves as they come. A link to a message among the rows
+held reads none and leaves the room what it was: the list goes to that row.
+
+A reader far up lets go of the newest rows, and the room is a window from then on, but the list goes on as the one they
+hold (`Shape::OffItsTail`): one made anew stands where the view last heard they were, and takes back what the wheel turned since.
+Rested at its very end it gives way to a window's own list (`Drawn::goes_on_off_its_tail`), since a list held by its
+foot is pushed up by the page that lands there. A page read while a list rests there or is sent there
+(`Drawn::rests_at_its_end`) joins nothing: the list says where it stands once it is laid, and the page is asked for then.
+
+The room's Latest and a
 thread's never stand on each other: while the last row in sight holds an open thread its reader
 stands away from the newest of, one Latest stands, at the foot of the room, and goes to that
 thread's newest first, bringing the thread's foot into the room (`latest.rs`). In place of Latest it
@@ -140,9 +155,8 @@ and scrolls inside it.
 
 A post on its way stands under the newest row. Sent from among older ones, by a reader who went up or
 followed a link, it is shown once the newest are read, and until then the rows stay as they were
-(`compose.rs`, `hold`; `shown.rs`). Whether a pane is short of its newest is `is_short_of_its_newest`:
-a room landed on in place still holds the newest it held, and its own posts with them. The head can't
-say it alone, since it may be a reply the room doesn't list (`Room::has_newer`).
+(`compose.rs`, `hold`; `shown.rs`). Whether a pane is short of its newest is `is_short_of_its_newest`.
+The head can't say it alone, since it may be a reply the room doesn't list (`Room::has_newer`).
 
 A post that comes while its list is on screen rises into its place once (`listing.rs`,
 `settle_arriving`): the reader's own from the composer's side, another's a little. It does so only
@@ -984,8 +998,9 @@ The newest face of an agent in a list says whether the agent is at work there (`
 `design::stirring`): asleep while the marks hold none of its own, startled awake where its row
 stands as it is called, glad and then asleep again once its work is over. The older faces only say who
 wrote, and so do those of an agent whose marks are not all read, whose turn stopped here, or whom
-another network runs. Where that agent's story stands at the end, its own face says it is at work, and
-every older one stays still.
+another network runs. The face on its card says what the newest one does, whichever face was pressed.
+Where that agent's story stands at the end, its own face says it is at work, and every older one stays
+still.
 
 ## What a linked thing stands at
 
@@ -1016,7 +1031,9 @@ stands out and not its line alone.
 
 A press by hand on a message chooses nothing (`press_message`): no row stays lit and no actions stay
 open. A desktop shows a message's actions while the pointer is over it, and a phone opens them for a
-finger held on it. All a press leaves is where Shift starts to take messages from (`CopyRange`), which
+finger held on it. Under its author's name they lie on that line, where nothing stands at its end, so the
+top message of a list shows them whole; a message without one has them half over the row above, clear of
+its first line of words. All a press leaves is where Shift starts to take messages from (`CopyRange`), which
 shows nothing and goes with the next press elsewhere. On a phone Enter, or a screen reader's press, opens
 the message's menu. On a desktop it chooses the message: its row lights and its actions stay, so the arrows
 reach them, until it is pressed again, or until Escape, an arrow to another message or a press by hand.

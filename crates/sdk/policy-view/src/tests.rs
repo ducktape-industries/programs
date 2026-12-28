@@ -155,6 +155,23 @@ fn an_item_says_whose_it_is_and_whether_its_policy_admits_the_reader() {
         facts(&standing(false), Some(&ada)),
         ["Owner: Maya", "Policy: Team", "Can edit: Maya and Ada"]
     );
+    let alone = |owns| {
+        let mut standing = standing(owns);
+        standing.policy = Some(Policy {
+            name: ownership::ONLY_ME.into(),
+            write: Writers::Owner,
+            ..team.clone()
+        });
+        standing
+    };
+    assert_eq!(
+        facts(&alone(true), Some(&maya))[1..],
+        ["Policy: Only me", "Can edit: Only you"]
+    );
+    assert_eq!(
+        facts(&alone(false), Some(&ada))[1..],
+        ["Policy: Only its owner", "Can edit: Only Maya"]
+    );
     let kitchen = Party::Group(4);
     let mut shared = standing(true);
     shared.names.learn_group(4, Some("Kitchen".into()));

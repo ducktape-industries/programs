@@ -241,7 +241,8 @@ fn policy_row(
             theme.surface,
         )
     });
-    let words = design::row_words(design::one_line(div(), ladder).child(policy.name.clone()));
+    let name = policy_view::policy_name(policy, reader);
+    let words = design::row_words(design::one_line(div(), ladder).child(name.clone()));
     let row = design::row(format!("members-policy-{id}"), ladder, theme);
     design::pressed(row, ladder)
         .when_some(view.link_to(Page::Policy(id)), |row, address| {
@@ -249,7 +250,7 @@ fn policy_row(
         })
         .min_h(ladder.row_tall)
         .role(Role::Button)
-        .aria_label(policy.name.clone())
+        .aria_label(name)
         .aria_description(writers.clone())
         .focusable()
         .on_click(

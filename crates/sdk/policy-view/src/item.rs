@@ -13,7 +13,7 @@ use view::{AppContext, Div, Stateful, particle};
 
 use crate::page::{self, PolicyPage};
 use crate::reads::named;
-use crate::{Holdings, holdings, party, writers};
+use crate::{Holdings, holdings, party, policy_name, writers};
 
 // The row's title, and the menu item a view opens its sheet from.
 pub const WHO: Words = Words::new("Who can edit", "수정할 수 있는 사람");
@@ -779,12 +779,10 @@ pub(crate) fn facts(standing: &Standing, reader: Option<&Party>) -> Vec<String> 
         (Party::Group(_), _) | (_, false) => party(&record.owner, &standing.names),
         (_, true) => says!("You", "나").to_owned(),
     };
+    let named = policy_name(policy, reader);
     vec![
         says!(format!("Owner: {owner}"), format!("소유자: {owner}")),
-        says!(
-            format!("Policy: {}", policy.name),
-            format!("정책: {}", policy.name)
-        ),
+        says!(format!("Policy: {named}"), format!("정책: {named}")),
         says!(
             format!("Can edit: {}", about(standing, reader)),
             format!("수정할 수 있는 사람: {}", about(standing, reader))

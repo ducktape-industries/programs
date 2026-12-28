@@ -30,7 +30,8 @@ caller's one `op.bulk`.
   besides its owner, in words: "Anyone", "Only you", "You, Ada and board (group)" to
   the owner, "Only Maya" to anyone else. `party(party, names)` and `scope(scope)`
   ("Everything", "Everything in chat", "Chat messages") likewise, a program by the
-  name its screen goes by.
+  name its screen goes by. `policy_name(policy, reader)`: the name its owner gave it,
+  but an owner's built-in "Only me" is "Only its owner" to anyone else.
 - `holdings(host, owner)`: one owner's side read whole (every page of
   `Policies` and `Defaults`, `Open`, `OnlyMe`, and the name of each account
   and group a policy names), as `Holdings`, whose `default_of(scope)` is the

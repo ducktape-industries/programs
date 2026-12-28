@@ -25,16 +25,18 @@ impl Shape {
         let room = chat.room.as_ref();
         let landed = room.is_some_and(|room| room.landed);
         let tagged = room.is_some_and(|room| room.filter.is_some());
+        let goes_on = || chat.timeline_drawn.borrow().goes_on_off_its_tail();
         match (pane, tagged, landed) {
             (Pane::Thread(_), _, _) => Self::Thread,
             (Pane::Timeline, true, _) => Self::Tagged,
+            (Pane::Timeline, false, true) if goes_on() => Self::OffItsTail,
             (Pane::Timeline, false, true) => Self::Landed,
             (Pane::Timeline, false, false) => Self::Tail,
         }
     }
     pub(crate) fn id(self) -> &'static str {
         match self {
-            Self::Tail => "chat-message-rows",
+            Self::Tail | Self::OffItsTail => "chat-message-rows",
             Self::Landed => "chat-landed-rows",
             Self::Thread => "chat-thread-rows",
             Self::Tagged => "chat-tagged-rows",
@@ -42,15 +44,19 @@ impl Shape {
     }
     fn alignment(self) -> ListAlignment {
         match self {
-            Self::Tail | Self::Tagged => ListAlignment::Bottom,
+            Self::Tail | Self::OffItsTail | Self::Tagged => ListAlignment::Bottom,
             Self::Landed | Self::Thread => ListAlignment::Top,
         }
     }
     fn follow(self, whole: bool) -> FollowMode {
         match (self, whole) {
             (Self::Tail | Self::Tagged, _) | (Self::Thread, true) => FollowMode::Tail,
-            (Self::Landed, _) | (Self::Thread, false) => FollowMode::Normal,
+            (Self::OffItsTail | Self::Landed, _) | (Self::Thread, false) => FollowMode::Normal,
         }
+    }
+    /// Whether a list laid as `held` is this one still.
+    fn goes_on_from(self, held: Self) -> bool {
+        held == self || (held, self) == (Self::Tail, Self::OffItsTail)
     }
 }
 
@@ -58,6 +64,14 @@ impl Conversation {
     /// The id of the list that holds the messages of `pane`.
     pub(crate) fn list_of(&self, pane: Pane) -> &'static str {
         Shape::of(self, pane).id()
+    }
+
+    /// Whether the list `pane` was laid with is no longer the one it is to have, by where it rests.
+    pub(crate) fn is_to_take_another_shape(&self, pane: Pane) -> bool {
+        let shape = Shape::of(self, pane);
+        let drawn = self.drawn(pane);
+        let drawn = drawn.borrow();
+        (drawn.list.as_ref()).is_some_and(|(held, _)| *held != shape)
     }
 
     pub(crate) fn has_places_for_rows(&self, messages: &[ChatMessage]) -> bool {
@@ -130,6 +144,10 @@ impl Conversation {
         let ends = Ends::of(self, pane);
         let drawn = self.drawn(pane);
         let mut drawn = drawn.borrow_mut();
+        let is_drawn = listing.is_some() && pane == Pane::Timeline;
+        if let Some(room) = self.room.as_mut().filter(|_| is_drawn) {
+            room.opens_with = None;
+        }
         drawn.listing = listing;
         drawn.ends = ends;
     }
@@ -254,7 +272,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
             .and_then(|at| row_of(at, &places))
             .map(|row| row + lead),
         Shape::Thread => thread_landing(chat, pane, messages).and_then(|at| row_of(at, &places)),
-        Shape::Tail | Shape::Tagged => None,
+        Shape::Tail | Shape::OffItsTail | Shape::Tagged => None,
     };
     let has_newer = thread.as_ref().is_some_and(|thread| thread.has_newer);
     let whole = is_read && !has_newer;
@@ -468,8 +486,9 @@ fn list_state(
         offset_in_item: px(0.),
     };
     if let Some((held, state)) = drawn.list.clone()
-        && held == shape
+        && shape.goes_on_from(held)
     {
+        drawn.list = Some((shape, state.clone()));
         state.follow(&drawn.keys, keys);
         if drawn.keys != keys {
             drawn.keys = keys.to_vec();
@@ -576,7 +595,8 @@ fn aim(
                     item_ix,
                     offset_in_item: px(offset),
                 });
-                let is_a_window = matches!(drawn.list, Some((Shape::Landed, _)));
+                let is_a_window =
+                    matches!(drawn.list, Some((Shape::Landed | Shape::OffItsTail, _)));
                 let may_be_short = is_a_window || may_bring_a_row_below(&key);
                 let short = ShortOfRows::under(Aim::Anchor(key, offset));
                 drawn.short_of_rows_below = Some(short).filter(|_| may_be_short);

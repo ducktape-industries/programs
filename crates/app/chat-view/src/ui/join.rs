@@ -1,5 +1,6 @@
-//! What joining shows under a room's conversation: the strip while the reader reads a channel they
-//! have not joined.
+//! What joining shows over a room's conversation: the strip while the reader reads a channel they
+//! have not joined. A conversation rests at its foot, and the first post there joins the room, so from
+//! above it the strip leaves without moving the post that has just come, nor the message box.
 use view::prelude::*;
 use view::{Div, Stateful};
 

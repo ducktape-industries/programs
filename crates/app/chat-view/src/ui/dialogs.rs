@@ -137,7 +137,8 @@ pub(crate) fn invites(
     };
     let mut offers = Vec::new();
     for choice in matched {
-        if create.invited.contains(&choice.peer) {
+        let is_a_programs_own = chat.names().program(&choice.peer).is_some();
+        if is_a_programs_own || create.invited.contains(&choice.peer) {
             continue;
         }
         let id = format!(

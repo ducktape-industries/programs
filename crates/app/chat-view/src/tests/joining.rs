@@ -28,6 +28,33 @@ fn a_room_the_reader_has_not_joined_offers_join_and_join_takes_a_seat() {
     assert!(submitted(&cx).contains(&join), "{:?}", submitted(&cx));
 }
 
+/// The strip leaves as the reader's first post joins the room, which a conversation that rests at its
+/// foot shows as a jump unless the strip stood over it.
+#[test]
+fn join_stands_over_the_conversation() {
+    for touch in [false, true] {
+        let (mut cx, _view) = opened();
+        cx.simulate_touch(touch);
+        seats(&cx, &[]);
+        cx.host().stand::<::chat::Chat>().moved();
+        cx.run_until_parked();
+        let ids = drawn_in_order(cx.root());
+        let place = |id: &str| ids.iter().position(|drawn| drawn == id);
+        let (join, conversation) = (place("chat-room-reading"), place("chat-room-frame"));
+        assert!(join.is_some() && conversation.is_some(), "{ids:?}");
+        assert!(join < conversation, "touch {touch}: {ids:?}");
+    }
+}
+
+fn drawn_in_order(node: &view::wire::Node) -> Vec<String> {
+    let own = match node.identity() {
+        Some(view::wire::ElementIdWire::Name(id)) => Some(id.to_string()),
+        _ => None,
+    };
+    let within = node.children().iter().flat_map(drawn_in_order);
+    own.into_iter().chain(within).collect()
+}
+
 fn seats(cx: &TestAppContext, seated: &'static [&'static str]) {
     rooms_seated(cx, &["general"], seated);
 }

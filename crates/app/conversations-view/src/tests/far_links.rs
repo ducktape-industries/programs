@@ -6,8 +6,8 @@ use super::frame::{framed, landed_told, told};
 use super::older::{a_reader_of, answers, room, routes, rows_held, talk_of};
 use super::threads::{list_rests_at_its_end, list_shows};
 use super::*;
-use conversations::frame::Landed;
-use view::methods::FrameAsking;
+use conversations::frame::{Landed, ThreadOpened};
+use view::methods::{FrameAsk, FrameAsking};
 
 const GONE: u64 = 900;
 const NEWEST: u64 = 400;
@@ -188,6 +188,68 @@ fn a_link_to_a_reply_that_is_not_there_leaves_the_thread_as_it_reads() {
     let held = rows_held(&view, Pane::Thread(1));
     assert_eq!(held, [2, 3, 4], "{:?}", cx.texts());
     assert!(cx.has_text(&is_not_there()), "{:?}", cx.texts());
+}
+
+fn reads_replies(query: &conversations::Query) -> bool {
+    use conversations::Query;
+    let Query::Reread { read, .. } = query else {
+        return false;
+    };
+    let read: Query = read.clone().into();
+    matches!(
+        read,
+        Query::RepliesBetween { .. } | Query::RepliesFrom { .. }
+    )
+}
+
+fn answers_who_opens_the_thread(cx: &mut TestAppContext, opened: ThreadOpened) {
+    let host = cx.host();
+    host.handle::<FrameAsk>(move |_| Ok(conversations::frame::encode(&opened)));
+    host.answer_held::<FrameAsk>();
+    cx.run_until_parked();
+}
+
+/// A room at whose first message a thread hangs, entered there, while the embedder has yet to say who
+/// opens it and none of its replies are read.
+fn enters_at_a_thread(talk: &Talk, touch: bool) -> (TestAppContext, Entity<Conversation>) {
+    let (mut cx, view, _) = a_reader(talk, touch);
+    let answering = talk.clone();
+    cx.host().never::<FrameAsk>();
+    (cx.host()).handle_or_hold::<Ask<::conversations::Conversations>>(move |query| {
+        (!reads_replies(&query)).then(|| Ok(answers(&answering, query)))
+    });
+    follows(&mut cx, &room(), Some(1));
+    (cx, view)
+}
+
+fn shows_the_room(cx: &TestAppContext) -> bool {
+    cx.find("chat-message-m1-row").is_some()
+}
+
+#[test]
+fn a_room_entered_at_a_thread_is_first_drawn_with_its_replies() {
+    for touch in [false, true] {
+        let talk = talk_of(3, 2);
+        let (mut cx, view) = enters_at_a_thread(&talk, touch);
+        assert!(!shows_the_room(&cx), "who opens the thread is not said");
+        answers_who_opens_the_thread(&mut cx, ThreadOpened::Below);
+        assert_eq!(threads_open(&view), [1]);
+        assert!(!shows_the_room(&cx), "its replies are being read");
+        answers_what_waits(&mut cx, &talk);
+        assert!(shows_the_room(&cx), "{:?}", cx.texts());
+        assert_eq!(rows_held(&view, Pane::Thread(1)), [2, 3]);
+    }
+}
+
+#[test]
+fn a_room_entered_at_a_thread_opened_beside_it_waits_for_none_of_its_replies() {
+    for touch in [false, true] {
+        let talk = talk_of(3, 2);
+        let (mut cx, view) = enters_at_a_thread(&talk, touch);
+        answers_who_opens_the_thread(&mut cx, ThreadOpened::Opened);
+        assert!(threads_open(&view).is_empty());
+        assert!(shows_the_room(&cx), "{:?}", cx.texts());
+    }
 }
 
 #[test]

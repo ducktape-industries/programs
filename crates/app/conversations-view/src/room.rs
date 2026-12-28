@@ -410,10 +410,7 @@ impl Conversation {
         let link = landing.is_a_link();
         let viewer = self.viewer();
         let first = screenful(cx);
-        let around = match self.is_a_card_in(&id) {
-            true => 1,
-            false => 2 * first,
-        };
+        let is_a_card = self.is_a_card_in(&id);
         let same = self.room.as_ref().is_some_and(|room| room.id == id);
         let drawn = self.timeline_drawn.borrow().list.is_some();
         let read = (self.room.as_ref()).is_some_and(|room| room.messages.ready().is_some());
@@ -456,7 +453,7 @@ impl Conversation {
         if link && self.land_in_place(land, routed, cx) {
             return;
         }
-        let stands_among_rows = same & read & !self.is_a_card_in(&id);
+        let stands_among_rows = same & read & !is_a_card;
         if link & stands_among_rows {
             self.land_once_read(landing, cx);
             return;
@@ -476,14 +473,25 @@ impl Conversation {
         room.focused = None;
         cx.notify();
         if land > 0 {
-            let rows = queries::landing(cx.host(), id.clone(), land, viewer, around, held);
-            room.messages = Loadable::Loading(cx.land(rows, move |chat, read, cx| {
+            let host = cx.host();
+            let land_on = move |chat: &mut Self, read: Result<_, Error>, cx: &mut Context<Self>| {
                 cx.notify();
                 match read {
-                    Ok(rows) => chat.lands_among(rows, landing, cx),
+                    Ok(landed) => chat.opens_among(landed, landing, cx),
                     Err(refusal) => chat.found_no_landing(refusal, landing, cx),
                 }
-            }));
+            };
+            let read = match is_a_card {
+                true => cx.land(
+                    queries::message_alone(host, id, land, viewer, held),
+                    land_on,
+                ),
+                false => cx.land(
+                    queries::landing(host, id, land, viewer, 2 * first, held),
+                    land_on,
+                ),
+            };
+            room.messages = Loadable::Loading(read);
         } else {
             let newest = queries::timeline(&id, viewer, (0, None), first);
             let rows = queries::once(cx.host(), newest, held);
@@ -526,6 +534,7 @@ impl Conversation {
         room.older = None;
         room.newer = None;
         room.lands = None;
+        room.opens_with = None;
         room.read_to = 0;
         room.followed = None;
         room.readable = false;
@@ -549,20 +558,21 @@ impl Conversation {
         let task = cx.land(rows, move |chat, read, cx| {
             cx.notify();
             room_of(chat).lands = None;
-            let rows = match read {
-                Ok(rows) => rows,
+            let landed = match read {
+                Ok(landed) => landed,
                 Err(refusal) => {
                     chat.notice = unlanded(&refusal);
                     chat.landing_shown(landing.seq(), cx);
                     return;
                 }
             };
-            let is_in_the_rows = !matches!(reply_root(&rows, landing.seq()), Some((_, false)));
+            let root = reply_root(&landed.rows, landing.seq());
+            let is_in_the_rows = !matches!(root, Some((_, false)));
             if is_in_the_rows {
                 chat.close_threads_among(&stood);
                 chat.lets_its_rows_go(landing.seq());
             }
-            chat.lands_among(rows, landing, cx);
+            chat.lands_among(landed, landing, cx);
         });
         room_of(self).lands = Some(Lands {
             on: landing,
@@ -570,25 +580,59 @@ impl Conversation {
         });
     }
 
-    fn lands_among(&mut self, rows: Vec<MsgRow>, landing: Landing, cx: &mut Context<Self>) {
+    /// A room that shows nothing yet opens in one picture: where the landing opens a thread, it waits
+    /// for that thread too, so nothing in it moves as the replies come.
+    fn opens_among(&mut self, landed: queries::Landed, landing: Landing, cx: &mut Context<Self>) {
+        let shows_nothing = self.timeline_drawn.borrow().listing.is_none();
+        let root = self.lands_among(landed, landing, cx);
+        if let Some(root) = root.filter(|_| shows_nothing) {
+            room_of(self).opens_with = Some(root);
+        }
+    }
+
+    /// Whether the thread this room opens with is still to be read, or the embedder yet to say whether
+    /// it opens that thread beside the room.
+    pub(crate) fn waits_for_its_thread(&self) -> bool {
+        let Some(room) = &self.room else { return false };
+        let Some(root) = room.opens_with else {
+            return false;
+        };
+        match room.threads.get(root) {
+            Some(thread) => matches!(thread.replies, Loadable::Loading(_)),
+            None => room.pressed_threads.contains_key(&root),
+        }
+    }
+
+    /// Answers the root of the thread the landing opens.
+    fn lands_among(
+        &mut self,
+        queries::Landed { rows, head }: queries::Landed,
+        landing: Landing,
+        cx: &mut Context<Self>,
+    ) -> Option<u64> {
         let (land, link) = (landing.seq(), landing.is_a_link());
         let routed = matches!(landing, Landing::Routed(_));
         // a reply opens in its thread, on it, and the room lands on
         // its root: around the root when the reply's rows lack it
         let reply = reply_root(&rows, land).filter(|_| link);
-        match reply {
+        let opens = match reply {
             Some((root, false)) => {
                 self.open_at(self.room_id(), root, cx);
                 room_of(self).focused = Some((Pane::Thread(root), land));
                 self.load_thread(root, land, routed, cx);
-                return;
+                return Some(root);
             }
-            Some((root, true)) => self.load_thread(root, land, routed, cx),
-            None => match root_with_replies(&rows, land).filter(|_| routed) {
-                Some(root) => self.load_thread(root, 0, routed, cx),
-                None => self.landing_shown(land, cx),
-            },
+            Some((root, true)) => Some((root, land)),
+            None => {
+                let own = root_with_replies(&rows, land).filter(|_| routed);
+                own.map(|root| (root, 0))
+            }
+        };
+        match opens {
+            Some((root, target)) => self.load_thread(root, target, routed, cx),
+            None => self.landing_shown(land, cx),
         }
+        self.head = self.head.max(head);
         let room = room_of(self);
         room.has_older = rows.first().is_some_and(|row| row.seq > 1);
         let pane = match reply {
@@ -611,9 +655,10 @@ impl Conversation {
             None if link => self.reveal(Pane::Timeline, land),
             None => {}
         }
-        if self.landed_on_head() {
+        if self.holds_the_head() {
             self.reached_head();
         }
+        opens.map(|(root, _)| root)
     }
 
     /// The conversation is there though the message is not: it opens at its newest, and whoever
@@ -885,6 +930,13 @@ impl Conversation {
             let is_drawn =
                 |row: &MsgRow| row.thread.is_none() && !chat.leaves_out(Pane::Timeline, row);
             let draws_a_row = page.iter().any(is_drawn);
+            let lies_under_its_end = side == Side::Newer
+                && !chat.laid_out_whole(Pane::Timeline)
+                && chat.timeline_drawn.borrow().rests_at_its_end();
+            if draws_a_row && lies_under_its_end {
+                // the list says where it stands once it is laid, and asks for this page then
+                return;
+            }
             let room = room_of(chat);
             room.extend(side, page);
             room.read_placement(cx);
@@ -933,7 +985,7 @@ impl Conversation {
         let scrolls = !self.laid_out_whole(pane);
         match pane {
             Pane::Timeline => {
-                if moved || left {
+                if moved || left || self.is_to_take_another_shape(pane) {
                     cx.notify();
                 }
                 let Some(room) = &mut self.room else { return };
@@ -1017,15 +1069,8 @@ impl Conversation {
     }
 
     fn hold_to(&mut self, kept: u64, cx: &mut Context<Self>) {
-        let stood = self.timeline_drawn.borrow().row_the_reader_stands_at();
         let Some(room) = &mut self.room else { return };
-        let was_at_head = !room.landed;
         room.keep_to(kept);
-        if was_at_head {
-            let stands = stood.map(|(row, offset)| crate::Aim::Anchor(row, offset));
-            let mut drawn = self.timeline_drawn.borrow_mut();
-            drawn.aim = drawn.aim.take().or(stands);
-        }
         cx.notify();
     }
 
@@ -1165,10 +1210,11 @@ impl Conversation {
                 .is_some_and(|opened| {
                     opened == conversations_contract::frame::ThreadOpened::Opened
                 });
+            room_of(chat).pressed_threads.remove(&root);
             if !opened {
                 opens(chat, cx);
-                cx.notify();
             }
+            cx.notify();
             if let Some(seq) = landed {
                 chat.landing_shown(seq, cx);
             }
@@ -1451,6 +1497,8 @@ impl Conversation {
         }
     }
 
+    /// The message is among the rows held, so none are read: the list goes to it, and a room at its
+    /// newest goes on there.
     fn land_in_place(&mut self, land: u64, routed: bool, cx: &mut Context<Self>) -> bool {
         let Some(rows) = self.room.as_ref().and_then(|room| room.messages.ready()) else {
             return false;
@@ -1472,11 +1520,8 @@ impl Conversation {
         let is_in_sight = self.timeline_drawn.borrow().in_sight().contains(&key);
         let room = room_of(self);
         room.lands = None;
-        let moves_the_reader = !(is_in_sight & room.at_tail);
-        if moves_the_reader {
-            room.landed = true;
+        if room.landed {
             room.target = land;
-            room.at_tail = false;
         }
         room.focused = Some(match reply {
             Some((root, target)) => (Pane::Thread(root), target),
@@ -1487,7 +1532,11 @@ impl Conversation {
             None => self.landing_shown(land, cx),
         }
         self.reveal(Pane::Timeline, row);
-        self.timeline_drawn.borrow_mut().brings_to(row, key);
+        let goes_to = match is_in_sight || self.laid_out_whole(Pane::Timeline) {
+            true => crate::Aim::Row(key),
+            false => crate::Aim::Anchor(key, 0.),
+        };
+        self.timeline_drawn.borrow_mut().brings_to(row, goes_to);
         if let Some((root, target)) = reply {
             self.seek(root, cx);
             self.reveal(Pane::Thread(root), target);
@@ -1575,12 +1624,6 @@ impl Conversation {
         }
     }
 
-    /// Whether the room landed on its newest root, its window holding the
-    /// room's head as `channels` names it. Such a room is the room at its
-    /// head: nothing newer to page to, nothing to jump to but what the
-    /// embedder supplies below that root. A landing with newer
-    /// roots below it stays one, since only the host knows whether they fit
-    /// on the screen.
     /// Whether rows newer than those this pane holds may stand. A room's last row says it where it is
     /// the head, and not where it is older: the head may be a reply the room doesn't list.
     pub(crate) fn is_short_of_its_newest(&self, pane: Pane) -> bool {
@@ -1605,25 +1648,29 @@ impl Conversation {
         room.has_newer & ends.is_some_and(|(held, head)| held < head)
     }
 
+    /// Whether the rows of a room that landed reach the conversation's last message. As they are read
+    /// that makes it a room at its head, which it then is from its first picture on.
+    fn holds_the_head(&self) -> bool {
+        let landed = self.room.as_ref().filter(|room| room.landed);
+        let rows = landed.and_then(|room| room.messages.ready());
+        let newest = rows.and_then(|rows| rows.last()).map(|row| row.seq);
+        (newest.zip(self.head)).is_some_and(|(newest, head)| newest >= head)
+    }
+
+    /// Whether the room landed on its newest root and holds the head, named only once it was drawn:
+    /// nothing newer to page to, nothing to jump to but what the embedder supplies below that root.
+    /// One with newer roots below it goes on as it was drawn, since only the host knows whether they
+    /// fit on the screen.
     fn landed_on_head(&self) -> bool {
-        let Some(room) = self.room.as_ref().filter(|room| room.landed) else {
+        let Some(room) = self.room.as_ref().filter(|_| self.holds_the_head()) else {
             return false;
         };
         let Some(rows) = room.messages.ready() else {
             return false;
         };
-        let head = self.head;
-        let holds_head = rows
-            .last()
-            .zip(head)
-            .is_some_and(|(row, head)| row.seq >= head);
+        let newest_root = rows.iter().rev().find(|row| room.in_timeline(row));
         let landing = room.landing();
-        let newest_root = rows
-            .iter()
-            .rev()
-            .find(|row| room.in_timeline(row))
-            .map(|row| row.seq);
-        holds_head && landing.is_some() && landing == newest_root
+        landing.is_some() && landing == newest_root.map(|row| row.seq)
     }
 
     fn afar_asked(&self) -> Option<conversations_contract::ask::Nameable> {
@@ -1716,15 +1763,12 @@ impl Conversation {
             return;
         }
         let Some(room) = &mut self.room else { return };
-        let at = crate::place::address(&room.id);
-        let whole_resource = at.anchor.is_empty();
-        let settled = !whole_resource || room.head_followed.is_some();
-        if settled {
+        if room.head_followed.is_some() {
             return;
         }
         let id = room.id.clone();
-        let asked = conversations_contract::ask::Heads {
-            resources: vec![at.resource],
+        let Some(asked) = queries::heads(&id) else {
+            return;
         };
         let standing = cx.watch(asked, move |chat, heads, cx| match heads {
             Ok(heads) if chat.room_id() == id => {

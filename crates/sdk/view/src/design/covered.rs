@@ -1,5 +1,7 @@
 //! A picture on its way up: the picture itself under a cover, a ring over it that fills as its bytes
-//! go, and a check that pops where the ring closed, stands a moment and leaves after the cover.
+//! go and goes round until they are kept, and a check that pops where the ring closed, stands a moment
+//! and leaves after the cover.
+use super::rim::goes_round_on;
 use super::ring::{Ring, swept};
 use super::{STROKE, comes_from, fades_from, icon, of_px};
 use crate::motion::Pose;
@@ -30,10 +32,12 @@ const LEAVES: Timing = Timing {
     ..STROKE
 };
 
-/// How much of a picture is up: a share of its bytes, or the whole of it.
+/// How much of a picture is up: a share of its bytes, all of them while what is to keep it has yet to
+/// say that it does, or the whole of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Sent {
     Share(f32),
+    Gone,
     Whole,
 }
 
@@ -50,16 +54,21 @@ fn over(id: &'static str) -> Stateful<Div> {
 pub fn covered(sent: Sent, was: Option<Sent>, theme: &Theme) -> Vec<AnyElement> {
     let white = gpui::white();
     let cover = gpui::black().opacity(COVER);
+    let ground = white.opacity(GROUND);
     match (sent, was) {
         (Sent::Share(share), was) => {
             let was = match was {
                 Some(Sent::Share(was)) => Some(was),
-                Some(Sent::Whole) | None => None,
+                Some(Sent::Gone | Sent::Whole) | None => None,
             };
-            let ring = swept(share, was, RING, white, white.opacity(GROUND));
+            let ring = swept(share, was, RING, white, ground);
             vec![over("cover").bg(cover).child(ring).into_any_element()]
         }
-        (Sent::Whole, Some(Sent::Share(_))) => {
+        (Sent::Gone, _) => {
+            let ring = goes_round_on(RING, white, ground);
+            vec![over("cover").bg(cover).child(ring).into_any_element()]
+        }
+        (Sent::Whole, Some(Sent::Share(_) | Sent::Gone)) => {
             let small = Pose {
                 scale: Some(0.),
                 ..Default::default()

@@ -322,8 +322,12 @@ impl Conversation {
     }
 
     /// The embedder's rows stand between the messages, so a timeline shows none of either before the
-    /// first of both are read. One that shows messages already goes on showing them.
+    /// first of both are read, nor before the thread it opens with. One that shows messages already
+    /// goes on showing them.
     pub(crate) fn has_yet_to_show_a_row(&self, pane: Pane) -> bool {
+        if pane == Pane::Timeline && self.waits_for_its_thread() {
+            return true;
+        }
         let holds_no_row = pane == Pane::Timeline && self.hosted.rows.is_empty();
         if !holds_no_row {
             return false;

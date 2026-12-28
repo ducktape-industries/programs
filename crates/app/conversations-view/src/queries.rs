@@ -393,6 +393,23 @@ pub(crate) fn message_unavailable() -> Error {
     Error::new(MESSAGE_UNAVAILABLE, why)
 }
 
+/// The rows around a message, and the last message of its conversation as they were read, where one
+/// is known: rows that hold it are followed by none.
+pub(crate) struct Landed {
+    pub(crate) rows: Vec<MsgRow>,
+    pub(crate) head: Option<u64>,
+}
+
+impl Landed {
+    fn on(seq: u64, rows: Vec<MsgRow>, head: Option<u64>) -> Result<Self, Error> {
+        let is_there = rows.iter().any(|row| row.seq == seq);
+        match is_there {
+            true => Ok(Self { rows, head }),
+            false => Err(message_unavailable()),
+        }
+    }
+}
+
 // The `limit` rows around `seq`, which is one of them.
 pub(crate) async fn landing(
     host: Host,
@@ -401,14 +418,37 @@ pub(crate) async fn landing(
     viewer: Vec<Principal>,
     limit: usize,
     held: RowsHeld,
-) -> Result<Vec<MsgRow>, Error> {
+) -> Result<Landed, Error> {
     let rows = around(&channel_id, seq, viewer, limit);
+    let rows = once(host.clone(), rows, held);
+    let (rows, head) = futures::join!(rows, head(host, &channel_id));
+    Landed::on(seq, rows?.rows, head)
+}
+
+pub(crate) async fn message_alone(
+    host: Host,
+    channel_id: String,
+    seq: u64,
+    viewer: Vec<Principal>,
+    held: RowsHeld,
+) -> Result<Landed, Error> {
+    let rows = around(&channel_id, seq, viewer, 1);
     let rows = once(host, rows, held).await?.rows;
-    let present = rows.iter().any(|row| row.seq == seq);
-    if !present {
-        return Err(message_unavailable());
-    }
-    Ok(rows)
+    Landed::on(seq, rows, None)
+}
+
+/// What says how far a conversation goes. A part of a resource has no head of its own to ask for.
+pub(crate) fn heads(channel_id: &str) -> Option<conversations_contract::ask::Heads> {
+    let at = crate::place::address(channel_id);
+    (at.anchor.is_empty()).then(|| conversations_contract::ask::Heads {
+        resources: vec![at.resource],
+    })
+}
+
+// Why it is refused is said by the read that stands on it (`Conversation::follow_head`).
+async fn head(host: Host, channel_id: &str) -> Option<u64> {
+    let heads = host.query(heads(channel_id)?).await.ok()?;
+    heads.first().map(|(_, head)| *head)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

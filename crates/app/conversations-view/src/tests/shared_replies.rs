@@ -73,6 +73,11 @@ fn threads_open(view: &Entity<Conversation>) -> Vec<u64> {
     })
 }
 
+/// The message the room was last sent to.
+fn sent_to(view: &Entity<Conversation>) -> Option<u64> {
+    view.read(|chat| chat.timeline_drawn.borrow().opened_on)
+}
+
 fn the_whole_thread_is_open_on(view: &Entity<Conversation>, newest_root: u64) {
     assert_eq!(threads_open(view), [ROOT], "the thread is kept by its root");
     view.read(|chat| {
@@ -83,8 +88,8 @@ fn the_whole_thread_is_open_on(view: &Entity<Conversation>, newest_root: u64) {
         assert_eq!(held, replies_after(newest_root), "every reply of it");
         let on_the_reply = (Pane::Thread(ROOT), shared_after(newest_root));
         assert_eq!(room.focused, Some(on_the_reply));
-        assert_eq!(room.target, ROOT, "the timeline stands where the box opens");
     });
+    assert_eq!(sent_to(view), Some(ROOT), "the room is where the box opens");
 }
 
 #[test]
@@ -286,6 +291,5 @@ fn a_shared_reply_still_on_its_way_opens_the_thread_it_was_written_in() {
     assert_eq!(on_its_way.0, 0, "it has no number yet");
     press(&mut cx, &format!("chat-message-{}-in-thread", on_its_way.1));
     assert_eq!(threads_open(&view), [ROOT]);
-    let target = view.read(|chat| chat.room.as_ref().map(|room| room.target));
-    assert_eq!(target, Some(ROOT));
+    assert_eq!(sent_to(&view), Some(ROOT));
 }

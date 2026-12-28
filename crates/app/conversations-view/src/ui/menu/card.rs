@@ -128,9 +128,9 @@ pub(crate) fn who(
             .text_color(theme.muted)
             .child(line)
     });
-    let wearer = chat.faces().of(account);
-    let pictured = matches!(wearer.picture, view::faces::Picture::Drawn(_));
-    let face = design::face(wearer, design::size::AVATAR_LG, theme).id("chat-card-avatar");
+    let worn = crate::worn::on_a_card(chat, author, account);
+    let pictured = matches!(worn.wearer.picture, view::faces::Picture::Drawn(_));
+    let face = design::stirring(worn, design::size::AVATAR_LG, theme).id("chat-card-avatar");
     let face = match pictured {
         true => {
             let enlarge = {
