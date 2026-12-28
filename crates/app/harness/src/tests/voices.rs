@@ -14,7 +14,7 @@ use crate::schema::tests::{listed, module};
 
 const HEARD: &str = "Shall we meet at three?";
 
-fn world_writing_voices_down() -> World {
+fn world_with_transcripts_on_no_computer() -> World {
     let roles = ::program::MockHost::roles_and(
         ::program::MockHost::roles(),
         transcripts::ROLE,
@@ -29,7 +29,12 @@ fn world_writing_voices_down() -> World {
     chain
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
-    placed_by_the_vote(chain, &NODE, transcripts::PROGRAM);
+    world
+}
+
+fn world_writing_voices_down() -> World {
+    let world = world_with_transcripts_on_no_computer();
+    placed_by_the_vote(&world.chain, &NODE, transcripts::PROGRAM);
     world
 }
 
@@ -154,15 +159,14 @@ fn a_voice_with_no_words_is_told_as_why_it_has_none() {
 }
 
 #[test]
-fn a_network_that_writes_no_voice_down_asks_the_model_at_once_with_the_files_name() {
-    let world = world();
-    let chain = &world.chain;
-    mentioned(&world, vec![voice(chain, "m1")]);
-    let content = last_content(chain);
-    let named = texts(&content)
-        .iter()
-        .any(|text| text.contains("Voice message.ogg"));
-    assert!(named, "{content:?}");
+fn where_nothing_writes_voices_down_the_model_is_asked_at_once_and_told_it_cannot_hear_one() {
+    for world in [world(), world_with_transcripts_on_no_computer()] {
+        let chain = &world.chain;
+        mentioned(&world, vec![voice(chain, "m1")]);
+        let told = told_of_the_voice(chain);
+        assert!(told.contains("a voice message you cannot hear"), "{told}");
+        assert_eq!(called(chain).len(), 1);
+    }
 }
 
 #[test]

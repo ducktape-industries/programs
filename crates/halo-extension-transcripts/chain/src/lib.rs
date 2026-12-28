@@ -54,8 +54,6 @@ const OWN: &[Table] = &[
     NAMES.table(),
 ];
 
-pub const NO_NODE: &str = "no computer of this network runs transcripts and takes this work";
-
 pub struct Transcripts;
 
 impl Program for Transcripts {
@@ -137,14 +135,21 @@ fn said(ctx: &QueryCtx, sounds: Vec<Vec<BlobId>>) -> Result<Vec<Option<Open<Said
             sounds.len()
         )));
     }
-    let says = |sound: Vec<BlobId>| {
-        let kept = SOUNDS.get(ctx, &key_of(ctx, &sound))?;
+    let says = |sound: &Vec<BlobId>| {
+        let kept = SOUNDS.get(ctx, &key_of(ctx, sound))?;
         Ok(kept.map(|kept| match kept {
-            Kept::On(_) => Said::Writing.into(),
-            Kept::Over(said) => said.into(),
+            Kept::On(_) => Said::Writing,
+            Kept::Over(said) => said,
         }))
     };
-    sounds.into_iter().map(says).collect()
+    let said: Vec<Option<Said>> = sounds.iter().map(says).collect::<Result<_, Error>>()?;
+    let needs_a_computer = |said: &Option<Said>| matches!(said, None | Some(Said::Unwritten(_)));
+    let off = said.iter().any(needs_a_computer) && freest(ctx, &config(ctx)?.labels)?.is_none();
+    let now = |said| match off && needs_a_computer(&said) {
+        true => Some(Said::Off.into()),
+        false => said.map(Open::from),
+    };
+    Ok(said.into_iter().map(now).collect())
 }
 
 fn write(ctx: &ExecCtx, sound: Vec<BlobId>, tell: Option<Vec<u8>>) -> Result<(), Error> {
@@ -156,13 +161,13 @@ fn write(ctx: &ExecCtx, sound: Vec<BlobId>, tell: Option<Vec<u8>>) -> Result<(),
     let key = key_of(ctx, &sound);
     let said = match SOUNDS.get(ctx, &key)? {
         Some(Kept::On(_)) => Said::Writing,
-        Some(Kept::Over(said)) if stands(&said) => said,
+        Some(Kept::Over(said)) if !may_get_words(&said) => said,
         Some(Kept::Over(_)) | None => begun(ctx, key, sound)?,
     };
     let writing = said == Said::Writing;
     if let Some(op) = tell {
         let program = ctx.env().sending_program()?;
-        if !stands(&said) {
+        if may_get_words(&said) {
             TOLD.insert(ctx, &(key, NAMES.stored(ctx, &program)?, op.clone()));
         }
         if !writing {
@@ -177,32 +182,28 @@ fn write(ctx: &ExecCtx, sound: Vec<BlobId>, tell: Option<Vec<u8>>) -> Result<(),
     Ok(())
 }
 
-/// What a sound says for good: one that could not be written down is tried again when asked for.
-fn stands(said: &Said) -> bool {
-    matches!(said, Said::Words(_) | Said::Nothing)
+/// Whether who asked for a sound may be told of it again: one that could not be written down is
+/// tried again when anyone asks for it.
+fn may_get_words(said: &Said) -> bool {
+    matches!(said, Said::Writing | Said::Unwritten(_))
 }
 
 fn begun(ctx: &ExecCtx, key: Key, sound: Vec<BlobId>) -> Result<Said, Error> {
     let with = config(ctx)?;
-    let (kept, said) = match freest(ctx, &with.labels)? {
-        Some(node) => {
-            let since = ctx.env().height;
-            ON_NODE.keep(ctx, &(node.clone(), (since, key)), true)?;
-            let handed = Handed {
-                sound,
-                with,
-                node,
-                since,
-            };
-            (Kept::On(handed), Said::Writing)
-        }
-        None => {
-            let said = Said::Unwritten(NO_NODE.to_owned());
-            (Kept::Over(said.clone()), said)
-        }
+    let Some(node) = freest(ctx, &with.labels)? else {
+        SOUNDS.remove(ctx, &key);
+        return Ok(Said::Off);
     };
-    SOUNDS.put(ctx, &key, &kept);
-    Ok(said)
+    let since = ctx.env().height;
+    ON_NODE.keep(ctx, &(node.clone(), (since, key)), true)?;
+    let handed = Handed {
+        sound,
+        with,
+        node,
+        since,
+    };
+    SOUNDS.put(ctx, &key, &Kept::On(handed));
+    Ok(Said::Writing)
 }
 
 fn freest(ctx: &QueryCtx, labels: &[String]) -> Result<Option<Vec<u8>>, Error> {
@@ -251,7 +252,7 @@ fn written(ctx: &ExecCtx, key: Key, said: Said) -> Result<(), Error> {
             abi::hex(&key)
         )));
     }
-    if said == Said::Writing {
+    if matches!(said, Said::Writing | Said::Off) {
         return Err(invalid(
             "a node says what became of a sound once it is over",
         ));
@@ -271,7 +272,7 @@ fn over(ctx: &ExecCtx, key: Key, said: &Said) -> Result<(), Error> {
         ctx.resolve(waiting.1, Ok(abi::encode(&Open::of(said))))?;
     }
     for asked in TOLD.scan(ctx, TOLD.prefix_of(&key))? {
-        if stands(said) {
+        if !may_get_words(said) {
             TOLD.remove(ctx, &asked);
         }
         let (_, program, op) = asked;
@@ -345,7 +346,7 @@ pub fn describe(op: &Op) -> describe::Description {
             Some(Said::Words(_)) => ("A sound is written down", sound(key)),
             Some(Said::Nothing) => ("Nobody speaks in a sound", sound(key)),
             Some(Said::Unwritten(_)) => ("A sound was not written down", sound(key)),
-            Some(Said::Writing) | None => ("Say what became of a sound", sound(key)),
+            Some(Said::Writing | Said::Off) | None => ("Say what became of a sound", sound(key)),
         },
         Op::Lost { node, limit } => (
             "Hand on the sounds a node left",

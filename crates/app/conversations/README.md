@@ -447,14 +447,17 @@ when it is over, and the search index then holds the words. Conversations keeps 
 a voice says is the transcripts program's, true of those bytes wherever they are posted.
 
 `Query::Voices { resource, seqs }` answers each voice those messages carry with what became of it:
-its words, nobody speaking in it, still being written down, or why it has no words. Wherever a message
-is read as text (`MsgRow::text`, a quote, a link's preview, a notice, a report, search) a voice reads
-as its words once there are some, and as its file's name until then. The message's blocks never
-change: a machine heard the words and may have misheard them, so the voice stays what was said.
+its words, nobody speaking in it, still being written down, why it has no words, or that voices are
+off here (`Said::Off`): no computer of this network writes them down, so none are coming. Wherever a
+message is read as text (`MsgRow::text`, a quote, a link's preview, a notice, a report, search) a
+voice reads as its words once there are some, and as its file's name until then. The message's blocks
+never change: a machine heard the words and may have misheard them, so the voice stays what was said.
 
 `WriteDown { resource, seq }` has the voices of one message written down, for whoever may read it: one
-posted before the network had a transcripts program, or one whose words could not be written. A
-network with no program at the role writes nothing down, and its voices read as their files' names. A
+posted before the network wrote voices down, or one whose words could not be written. Whether it
+writes any now is the transcripts program's to say, which reads it off the computers it is placed on
+as it is asked, and a network that seats none at the role reads the same (the contract's `says`).
+There `WriteDown` is refused, nothing of an ask is kept, and voices read as their files' names. A
 sealed place's voices are never asked for, since no node could hear them.
 
 ## What a linked web page says

@@ -227,6 +227,7 @@ pub(crate) fn under(
             .child(words::NOT_WRITTEN_DOWN)
             .children(press(design::TRY_AGAIN)),
         None => line("unasked").flex().child(press(words::WRITE_DOWN)?),
+        Some(Said::Off) => return None,
     };
     Some(stands.when(arrives, |stands| stands.motion(design::arrives())))
 }

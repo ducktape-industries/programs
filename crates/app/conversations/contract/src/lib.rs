@@ -319,7 +319,7 @@ pub enum Op {
         message_id: String,
         said: Open<transcripts_contract::Said>,
     } = 64,
-    #[tool_op(ends = at_once, description = "Have the voices of a message you may read written down: one posted before this network wrote voices down, or one whose words could not be written. Every other voice is written down as its message is posted, with nothing asked. Voices answers what became of it.", example = examples::write_down)]
+    #[tool_op(ends = at_once, description = "Have the voices of a message you may read written down: one posted before this network wrote voices down, or one whose words could not be written. Every other voice is written down as its message is posted, with nothing asked. Voices answers what became of it. Refused where no computer of this network writes voices down.", example = examples::write_down)]
     WriteDown { resource: Resource, seq: u64 } = 65,
     #[tool_op(ends = at_once, description = "Replace a message's blocks with what you wrote over the message as you read it, whose blocks are over. Where it was edited since, what you changed goes into what it says now, so nobody's words are lost: where both changed the same words both stand, the earlier edit's first, and a file either took off is off. Read the message again to see how it stands. What it says already writes nothing. Its author, or whom the author lists.", example = examples::edit_over)]
     EditOver {
@@ -887,7 +887,7 @@ pub enum Query {
         page: PageRequest,
     } = 104,
     #[ask(Reply::Voices(Vec<Open<Voice>>))]
-    #[tool_query(description = "What the voices these messages of a resource carry say (a voice is a recording its recorder sent as one, not any sound file): for each the seq of its message, its file, sound, the blobs its bytes are in, as transcripts names it, and said, what became of writing it down: its words, which a machine heard and may have wrong, nothing where nobody speaks in it, being written, or why it has none; null where nobody asked yet (WriteDown asks). None at all where the network has no program at transcripts, so writes no voice down. A message that carries a voice reads as its words in text everywhere else, and search finds it by them.", example = examples::voices)]
+    #[tool_query(description = "What the voices these messages of a resource carry say (a voice is a recording its recorder sent as one, not any sound file): for each the seq of its message, its file, sound, the blobs its bytes are in, as transcripts names it, and said, what became of writing it down: its words, which a machine heard and may have wrong, nothing where nobody speaks in it, being written, or why it has none; null where nobody asked yet (WriteDown asks). off for one with no words where no computer of this network writes voices down, so none are coming and WriteDown is refused. A message that carries a voice reads as its words in text everywhere else, and search finds it by them.", example = examples::voices)]
     Voices { resource: Resource, seqs: Vec<u64> } = 105,
     #[ask(Reply::Thread { root: Option<MsgRow>, replies: PageResponse<MsgRow> })]
     #[tool_query(description = "A thread's root and its replies numbered `from` and on, oldest first, a page at a time; next is set while newer ones remain. What a reader asks who opens a thread on one of its replies, or reads on past the newest reply it holds: the thread is read around that place, however long it is. RepliesBetween answers the replies before one, newest first.", example = examples::replies_from)]

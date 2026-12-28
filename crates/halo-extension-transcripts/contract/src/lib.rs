@@ -6,6 +6,7 @@ mod examples;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::{BlobId, Env, ProgramId};
+use program::{Error, QueryCtx};
 
 pub const PROGRAM: &str = "ducktape-industries/transcripts";
 
@@ -22,6 +23,16 @@ pub fn seated(env: impl std::ops::Deref<Target = Env>) -> Option<ProgramId> {
     env.role(ROLE).ok().cloned()
 }
 
+/// What the program seated at transcripts says of each of these sounds; a network that seats none
+/// writes none down, as one with no computer for it does.
+pub fn says(ctx: &QueryCtx, sounds: Vec<Vec<BlobId>>) -> Result<Vec<Option<Open<Said>>>, Error> {
+    let Some(program) = seated(ctx.env()) else {
+        return Ok(vec![Some(Said::Off.into()); sounds.len()]);
+    };
+    let Reply::Said(said) = ctx.query::<Query, Reply>(program, &Query::Said { sounds })?;
+    Ok(said)
+}
+
 /// What became of writing a sound down.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
@@ -35,6 +46,9 @@ pub enum Said {
     Nothing = 2,
     /// Why it has no words, until someone asks for it again.
     Unwritten(String) = 3,
+    /// It has no words, and no computer of this network writes sounds down: nobody waits for them,
+    /// and asking again brings none until a computer does.
+    Off = 4,
 }
 
 /// A file every computer fetches once, known by its hash.
@@ -123,12 +137,12 @@ impl Default for Config {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Writes down what a recording says. Use it for the words of a voice message or any other recorded speech the network holds, and to see why one has none. A sound is named by the blobs its file's bytes are in, in order, so the same recording is written down once wherever it is posted, and its words are kept for every reader. The network does it itself: the node this program is placed on that holds the fewest sounds, and of equals the one it was placed on first, of those whose slot takes the labels the params name, fetches the open speech model and the engine they name once, hears one sound at a time with them, and no sound leaves the network's own computers. The words are a machine's and may be wrong; a sound in which nobody speaks has none."
+    "Writes down what a recording says. Use it for the words of a voice message or any other recorded speech the network holds, and to see why one has none. A sound is named by the blobs its file's bytes are in, in order, so the same recording is written down once wherever it is posted, and its words are kept for every reader. The network does it itself: the node this program is placed on that holds the fewest sounds, and of equals the one it was placed on first, of those whose slot takes the labels the params name, fetches the open speech model and the engine they name once, hears one sound at a time with them, and no sound leaves the network's own computers. The words are a machine's and may be wrong; a sound in which nobody speaks has none. It is off until this program is placed on a computer: sounds written down before keep their words, and no other gets any."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed: have a sound written down. sound is the blobs its file's bytes are in, in order. One already written down is answered at once with its words, one being written down is waited for with the others who asked, and one that could not be is tried again. A program that awaits the call is answered once it is over, with the words, nothing where nobody speaks in it, or why there are none. A program that does not wait names tell, the bytes of an op of its own: once it is over it is sent that op, tell followed by what became of the sound, and sent it again each time a sound that could not be written down is tried again by any account, until it has words or nobody speaks in it. With neither, Said tells it later.", returns = Open<Said>, example = crate::examples::write)]
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed: have a sound written down. sound is the blobs its file's bytes are in, in order. One already written down is answered at once with its words, one being written down is waited for with the others who asked, and one that could not be is tried again. Where no computer of this network writes sounds down, the answer is off at once and nothing of the ask is kept. A program that awaits the call is answered once it is over, with the words, nothing where nobody speaks in it, or why there are none. A program that does not wait names tell, the bytes of an op of its own: once it is over it is sent that op, tell followed by what became of the sound, and sent it again each time a sound that could not be written down is tried again by any account, until it has words or nobody speaks in it. With neither, Said tells it later.", returns = Open<Said>, example = crate::examples::write)]
     Write {
         sound: Vec<BlobId>,
         tell: Option<Vec<u8>>,
@@ -158,7 +172,7 @@ pub enum Op {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
-    #[tool_query(description = "What each of these sounds says, in the order asked: its words, that nobody speaks in it, that a computer is at it, why it could not be written down, or null for one nobody asked to have written down.", example = crate::examples::said)]
+    #[tool_query(description = "What each of these sounds says, in the order asked: its words, that nobody speaks in it, that a computer is at it, why it could not be written down, or null for one nobody asked to have written down. off in place of the last two where no computer of this network writes sounds down now, so asking brings no words.", example = crate::examples::said)]
     #[ask(Reply::Said(Vec<Option<Open<Said>>>))]
     Said { sounds: Vec<Vec<BlobId>> } = 0,
 }

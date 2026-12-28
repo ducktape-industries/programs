@@ -76,31 +76,26 @@ pub(crate) fn told(name: &str, said: Option<Said>) -> String {
             let why = why.lines().next().unwrap_or_default();
             format!("{name}: a voice message that could not be written down ({why})")
         }
+        Some(Said::Off) => format!(
+            "{name}: a voice message you cannot hear, since no computer of this network writes voices down. If it is yours to answer, say that you cannot hear it and ask for it in writing"
+        ),
         None => format!("{name}: a voice message nobody has written down"),
     }
 }
 
-fn asked(ctx: &QueryCtx, sound: &[BlobId]) -> Option<(ProgramId, Option<Said>)> {
-    let program = transcripts_contract::seated(ctx.env())?;
-    let asked = transcripts_contract::Query::Said {
-        sounds: vec![sound.to_vec()],
-    };
-    let answered = ctx
-        .query::<transcripts_contract::Query, transcripts_contract::Reply>(program.clone(), &asked);
-    let transcripts_contract::Reply::Said(said) = answered.ok()?;
-    let said = said.into_iter().next().flatten();
-    Some((program, said.and_then(|said| said.read())))
+fn asked(ctx: &QueryCtx, sound: &[BlobId]) -> Result<Option<Said>, Error> {
+    let said = transcripts_contract::says(ctx, vec![sound.to_vec()])?;
+    Ok(said.into_iter().flatten().find_map(|said| said.read()))
 }
 
 pub(crate) fn said(ctx: &QueryCtx, sound: &[BlobId]) -> Option<Said> {
-    asked(ctx, sound).and_then(|(_, said)| said)
+    asked(ctx, sound).ok().flatten()
 }
 
 fn writer(ctx: &QueryCtx, sound: &[BlobId]) -> Option<ProgramId> {
-    let (program, said) = asked(ctx, sound)?;
-    match said {
-        None | Some(Said::Writing) => Some(program),
-        Some(Said::Words(_) | Said::Nothing | Said::Unwritten(_)) => None,
+    match asked(ctx, sound).ok()? {
+        None | Some(Said::Writing) => transcripts_contract::seated(ctx.env()),
+        Some(Said::Words(_) | Said::Nothing | Said::Unwritten(_) | Said::Off) => None,
     }
 }
 

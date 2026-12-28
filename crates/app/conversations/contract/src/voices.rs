@@ -13,7 +13,8 @@ pub const SOUND_MS: &str = "sound.ms";
 pub const SOUND_LEVELS: &str = "sound.levels";
 
 /// A voice the message at `seq` attaches, the blobs its bytes are in, in order, as transcripts
-/// names a sound, and what became of writing it down: null where nobody asked for its words.
+/// names a sound, and what became of writing it down: null where nobody asked for its words, off
+/// where no computer of the network writes voices down.
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
 pub struct Voice {
     pub seq: u64,

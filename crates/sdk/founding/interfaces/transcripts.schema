@@ -835,6 +835,11 @@
               3,
               "Unwritten",
               "Said__Unwritten"
+            ],
+            [
+              4,
+              "Off",
+              "Said__Off"
             ]
           ]
         }
@@ -842,6 +847,14 @@
     ],
     [
       "Said__Nothing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Said__Off",
       {
         "struct": {
           "fields": "empty"

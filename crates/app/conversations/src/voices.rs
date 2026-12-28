@@ -56,17 +56,19 @@ pub(crate) fn write_down(ctx: &ExecCtx, root_key: &str, seq: u64) -> Result<(), 
             "{root_key} is kept to its readers: one of them asks for the words of a voice there"
         )));
     }
-    let Some(program) = transcripts_contract::seated(ctx.env()) else {
-        return Err(wrong_state(
-            "no program of this network writes voices down: none is seated at transcripts",
-        ));
-    };
+    let off = || wrong_state("no computer of this network writes voices down");
+    let program = transcripts_contract::seated(ctx.env()).ok_or_else(off)?;
     let row = message(ctx, root_key, seq)?;
     let voices = carried(ctx, &row)?;
     if voices.is_empty() {
         return Err(not_found(format!(
             "message {seq} in {root_key} carries no voice"
         )));
+    }
+    let sounds = voices.iter().map(|(_, sound)| sound.clone()).collect();
+    let said = transcripts_contract::says(ctx, sounds)?;
+    if (said.iter().flatten()).any(|said| said.read() == Some(Said::Off)) {
+        return Err(off());
     }
     for (file, sound) in voices {
         VOICES.put(ctx, &crate::attached::at(&row, &file), &sound);
@@ -134,16 +136,6 @@ fn carried(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<(Attachment, Vec<BlobId>)
     Ok(voices)
 }
 
-fn said(ctx: &QueryCtx, sounds: Vec<Vec<BlobId>>) -> Result<Vec<Option<Open<Said>>>, Error> {
-    let Some(program) = transcripts_contract::seated(ctx.env()) else {
-        return Ok(Vec::new());
-    };
-    let asked = transcripts_contract::Query::Said { sounds };
-    let transcripts_contract::Reply::Said(said) =
-        ctx.query::<transcripts_contract::Query, transcripts_contract::Reply>(program, &asked)?;
-    Ok(said)
-}
-
 pub(crate) fn of(
     ctx: &QueryCtx,
     reader: &Reader,
@@ -161,7 +153,7 @@ pub(crate) fn of(
         if files.is_empty() {
             continue;
         }
-        let said = said(ctx, sounds.clone())?;
+        let said = transcripts_contract::says(ctx, sounds.clone())?;
         for ((file, sound), said) in files.into_iter().zip(sounds).zip(said) {
             voices.push(Open::from(Voice {
                 seq,
@@ -192,13 +184,13 @@ pub(crate) fn worded<'a>(
     if files.is_empty() {
         return Ok(Cow::Borrowed(blocks));
     }
-    let said = said(ctx, sounds).unwrap_or_default();
+    let said = transcripts_contract::says(ctx, sounds).unwrap_or_default();
     let said: Vec<_> = files.into_iter().zip(said).collect();
     let words = |file: &Attachment| {
         let (_, said) = said.iter().find(|(voice, _)| *voice == file)?;
         match said.as_ref()?.read()? {
             Said::Words(words) => Some(words),
-            Said::Writing | Said::Nothing | Said::Unwritten(_) => None,
+            Said::Writing | Said::Nothing | Said::Unwritten(_) | Said::Off => None,
         }
     };
     Ok(Cow::Owned(crate::in_words(blocks, &words)))

@@ -744,7 +744,9 @@ fn under(cx: &TestAppContext, post: &str, part: &str) -> String {
 fn what_became_of_a_voices_words_stands_under_it() {
     for touch in [false, true] {
         let (mut cx, _view, talk) = open_with_voices(touch, None);
-        assert!(!cx.has_text(&words::WRITE_DOWN), "nothing here writes any");
+        let without = cx.texts();
+        becomes(&mut cx, &talk, 5, Some(Said::Off));
+        assert_eq!(cx.texts(), without, "nothing here writes any");
 
         becomes(&mut cx, &talk, 4, Some(Said::Writing));
         assert!(cx.has_text(&words::WRITING_DOWN), "{:?}", cx.texts());

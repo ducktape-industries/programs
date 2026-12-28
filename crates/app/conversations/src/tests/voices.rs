@@ -238,14 +238,14 @@ fn a_reader_has_an_older_voice_or_an_unwritten_one_written_down() {
     let (file, sound) = room.voice("m1", b"hi");
     room.send("m1", vec![Block::Attachment(file)]);
     assert!(room.asked().is_empty());
-    assert!(room.voices(&[1]).is_empty());
+    let said = |room: &Room| room.voices(&[1]).remove(0).said;
+    assert_eq!(said(&room), Some(Said::Off.into()));
     assert_eq!(room.chat.refused(&BO, write_down(1)), "wrong_state");
     let lines = VOICES.all(&room.chat.reads()).unwrap();
     for (line, _) in lines {
         VOICES.remove(&room.chat.next(&ADA), &line);
     }
     room.chat.transcribing = true;
-    let said = |room: &Room| room.voices(&[1]).remove(0).said;
     assert_eq!(said(&room), None);
     room.chat.ok(&BO, write_down(1));
     let tell = room.asked().remove(0).1;
@@ -257,6 +257,19 @@ fn a_reader_has_an_older_voice_or_an_unwritten_one_written_down() {
     let tell = room.asked().remove(0).1;
     room.becomes(sound, words(HEARD), &tell);
     assert_eq!(room.text(1), HEARD);
+}
+
+#[test]
+fn a_voice_no_computer_writes_down_says_so_and_writing_it_down_is_refused() {
+    let mut room = Room::new();
+    let (file, sound) = room.voice("m1", b"hi");
+    room.send("m1", vec![Block::Attachment(file)]);
+    let tell = room.asked().remove(0).1;
+    room.becomes(sound, Said::Off, &tell);
+    assert_eq!(room.voices(&[1]).remove(0).said, Some(Said::Off.into()));
+    assert_eq!(room.text(1), "Voice message.ogg");
+    assert_eq!(room.chat.refused(&BO, write_down(1)), "wrong_state");
+    assert!(room.asked().is_empty());
 }
 
 #[test]

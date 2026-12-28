@@ -791,8 +791,9 @@ may have misheard (`src/spoken.rs`): conversations' `Voices` is followed for the
 carry a sound, and no other room asks it. While the words are being written the line says so; a voice
 nobody speaks in says that; one that could not be written down offers another try, and one posted
 before the network wrote any down offers to have it done (`WriteDown`). Nothing stands under a voice
-on a network with no program at the `transcripts` role. Copying a message and finding in the room read
-a voice as its words, and whoever hears the message hears them after its name (`heard_of`).
+with no words where no computer of the network writes voices down (`Said::Off`). Copying a message and
+finding in the room read a voice as its words, and whoever hears the message hears them after its name
+(`heard_of`).
 
 ## Fenced blocks that draw
 

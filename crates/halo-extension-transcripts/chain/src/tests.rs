@@ -236,6 +236,13 @@ fn now(chain: &MockChain, of: u8) -> Option<Said> {
     said.map(|said| said.read().unwrap())
 }
 
+fn is_kept(chain: &MockChain) -> bool {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let sounds = SOUNDS.all(&ctx).unwrap();
+    let told = TOLD.all(&ctx).unwrap();
+    !sounds.is_empty() || !told.is_empty()
+}
+
 fn on(chain: &MockChain, node: [u8; 32]) -> u64 {
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     ON_NODE.count(&ctx, &node.to_vec()).unwrap()
@@ -286,11 +293,15 @@ fn an_asker_that_takes_it_no_more_stops_no_one_else_from_hearing() {
 }
 
 #[test]
-fn a_sound_with_no_computer_for_it_says_so_and_is_tried_again_when_asked_again() {
+fn with_no_computer_a_sound_is_off_nothing_of_the_ask_is_kept_and_one_placed_later_writes_it() {
     let chain = founded(&[]);
+    assert_eq!(now(&chain, 1), Some(Said::Off));
     is_told(&chain, 1);
-    assert_eq!(heard(&chain), [Said::Unwritten(NO_NODE.into())]);
+    asks(&chain, Asks::Awaits(sound(1)));
+    assert_eq!(heard(&chain), [Said::Off, Said::Off]);
+    assert!(!is_kept(&chain));
     place(&chain, &NODE);
+    assert_eq!(now(&chain, 1), None);
     is_told(&chain, 1);
     assert_eq!(now(&chain, 1), Some(Said::Writing));
     says(&chain, NODE, 1, Said::Unwritten("no ogg".into())).unwrap();
@@ -324,7 +335,7 @@ fn a_sound_goes_to_the_node_that_holds_the_fewest_of_those_whose_slot_takes_it()
     };
     with_params(&chain, abi::encode(&labelled));
     is_told(&chain, 5);
-    assert_eq!(heard(&chain), [Said::Unwritten(NO_NODE.into())]);
+    assert_eq!(heard(&chain), [Said::Off]);
 }
 
 #[test]
@@ -347,12 +358,13 @@ fn only_the_node_a_sound_is_on_says_what_became_of_it_and_only_once_it_is_over()
     let refused = |node, said| says(&chain, node, 1, said).unwrap_err().code;
     assert_eq!(refused(holds.1, words("not mine")), code::UNAUTHORIZED);
     assert_eq!(refused(holds.0, Said::Writing), code::INVALID_INPUT);
+    assert_eq!(refused(holds.0, Said::Off), code::INVALID_INPUT);
     says(&chain, holds.0, 1, words("mine")).unwrap();
     assert_eq!(refused(holds.0, words("twice")), code::NOT_FOUND);
 }
 
 #[test]
-fn a_node_that_leaves_hands_its_sounds_on_or_their_askers_hear_that_none_takes_them() {
+fn a_node_that_leaves_hands_its_sounds_on_or_their_askers_hear_that_it_is_off() {
     let chain = founded(&[NODE, SPARE]);
     let hear = chain.submit(Origin::Signed(NODE.to_vec()), PROGRAM, &Op::Hear);
     hear.unwrap();
@@ -363,9 +375,25 @@ fn a_node_that_leaves_hands_its_sounds_on_or_their_askers_hear_that_none_takes_t
     assert_eq!((on(&chain, NODE), on(&chain, SPARE)), (0, 2));
     assert!(heard(&chain).is_empty());
     leaves(&chain, 1);
-    let none = Said::Unwritten(NO_NODE.into());
-    assert_eq!(heard(&chain), [none.clone(), none]);
+    assert_eq!(heard(&chain), [Said::Off, Said::Off]);
     assert_eq!(on(&chain, SPARE), 0);
+    assert!(!is_kept(&chain));
+}
+
+#[test]
+fn once_the_last_computer_left_what_was_written_stands_and_what_failed_is_off_until_one_is_back() {
+    let chain = founded(&[NODE]);
+    (1..=3).for_each(|of| is_told(&chain, of));
+    let no_ogg = Said::Unwritten("no ogg".into());
+    says(&chain, NODE, 1, words("three o'clock")).unwrap();
+    says(&chain, NODE, 2, Said::Nothing).unwrap();
+    says(&chain, NODE, 3, no_ogg.clone()).unwrap();
+    let all = |chain: &MockChain| [1, 2, 3].map(|of| now(chain, of).unwrap());
+    leaves(&chain, 0);
+    let stand = [words("three o'clock"), Said::Nothing];
+    assert_eq!(all(&chain), [stand[0].clone(), stand[1].clone(), Said::Off]);
+    place(&chain, &NODE);
+    assert_eq!(all(&chain), [stand[0].clone(), stand[1].clone(), no_ogg]);
 }
 
 #[test]

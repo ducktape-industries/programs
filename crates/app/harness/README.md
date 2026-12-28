@@ -961,7 +961,8 @@ turn whose request would show a voice still being written down waits for it (`he
 hears a voice once, with what it says. It waits no longer than until something newer asks: that is
 answered at once, the voice told as still being written down, and once it is over the conversation is
 told what it says (`WrittenDown`), which asks the agent again. One nobody speaks in, or that could not be
-written down, is told as that.
+written down, is told as that. Where no computer of the network writes voices down (`Said::Off`) nothing
+is waited for: the agent is told it cannot hear the voice, and to say so and ask for it in writing.
 The pictures harness kept before each named its source (a files path at a snapshot, or a sealed blob
 held for the conversation, as a workspace screenshot is, which harness never reads and the model
 node that answers opens; a screenshot kept unsealed before that reads as words, never shown) move to the rows that name it by
