@@ -298,6 +298,7 @@ impl<N: Named> Client for RoomsOf<N> {
         op: Op,
         mut shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
     ) -> Result<Option<T>, Error> {
+        host.others_run().await;
         if host.connection_drops.take() {
             host.unheard.borrow_mut().push(op);
             host.offline.set(true);
@@ -453,6 +454,19 @@ impl<N: Named> Hand<N> {
         self.archive();
     }
 
+    fn commit(&self) -> Result<bool, Error> {
+        block_on(commit::<RoomsOf<N>>(
+            &self.machine,
+            &self.held(),
+            &self.room,
+        ))
+    }
+
+    fn epoch(&self) -> u64 {
+        let group = block_on(group::<RoomsOf<N>>(&self.machine, &self.room));
+        group.unwrap().unwrap().epoch
+    }
+
     fn archive(&self) {
         if self.sends.get() {
             block_on(send_archives::<RoomsOf<N>>(&self.machine, &self.held()));
@@ -556,6 +570,24 @@ fn keep_at_once(windows: &[Hand], pressed: bool) -> Vec<bool> {
     });
     let kept = block_on(join_all(passes)).into_iter();
     kept.map(Result::unwrap).collect()
+}
+
+fn seal_at_once(windows: &[Hand]) {
+    let held: Vec<_> = windows.iter().map(Hand::held).collect();
+    let seals = windows.iter().zip(&held);
+    let seals = seals.map(|(window, held)| seal_room::<Rooms>(&window.machine, held, DM));
+    for sealed in block_on(join_all(seals)) {
+        sealed.unwrap();
+    }
+}
+
+fn commit_at_once(windows: &[Hand]) {
+    let held: Vec<_> = windows.iter().map(Hand::held).collect();
+    let commits = windows.iter().zip(&held);
+    let commits = commits.map(|(window, held)| commit::<Rooms>(&window.machine, held, DM));
+    for committed in block_on(join_all(commits)) {
+        committed.unwrap();
+    }
 }
 
 fn archive_at_once(windows: &[Hand]) {
@@ -706,6 +738,25 @@ fn talking_on<N: Named>(chain: Rc<MockChain>) -> (Rc<MockChain>, Hand<N>, Hand<N
     desk.say("hello").unwrap();
     laptop.say("hi").unwrap();
     assert_eq!(desk.reads(), ["hello", "hi"]);
+    (chain, laptop, desk)
+}
+
+/// Both talk, and Bo's device lost its keys, so the room owes a commit that seats it again.
+fn talking_to_new_keys() -> (Rc<MockChain>, Hand, Hand) {
+    let (chain, laptop, desk) = talking();
+    drop(desk);
+    let desk = new_keys(&chain, BO, DESK);
+    assert!(desk.open_chat());
+    (chain, laptop, desk)
+}
+
+/// Ada's commit lands only once she made another in its place, so she can't follow her own.
+fn overtaken_by_its_own_commit() -> (Rc<MockChain>, Hand, Hand) {
+    let (chain, laptop, desk) = talking_to_new_keys();
+    laptop.machine.connection_drops.set(true);
+    laptop.commit().unwrap_err();
+    laptop.machine.offline.set(false);
+    laptop.commit().unwrap_err();
     (chain, laptop, desk)
 }
 
@@ -933,6 +984,70 @@ fn windows_of_one_app_that_keep_the_account_at_once_send_each_op_once() {
     assert_eq!(kept(), 0);
     desk.say("got it").unwrap();
     assert_eq!(windows[2].reads()[2..], ["from another window", "got it"]);
+}
+
+#[test]
+fn windows_of_one_app_that_seal_a_room_at_once_seal_it_once_and_each_reads_on() {
+    let chain = network();
+    let laptop = Hand::new(&chain, ADA, LAPTOP);
+    let desk = Hand::new(&chain, BO, DESK);
+    assert!(laptop.open_chat() && desk.open_chat());
+    let windows = laptop.in_windows(3);
+    assert_eq!(keep_at_once(&windows, false), [true; 3]);
+    let ops = windows[0].machine.sent.clone();
+    ops.take();
+
+    seal_at_once(&windows);
+    let sent = ops.take();
+    let seals = sent.iter().filter(|sent| *sent == "SealGroup");
+    assert_eq!(seals.count(), 1, "{sent:?}");
+    archive_at_once(&windows);
+    desk.say("hello").unwrap();
+    for window in &windows {
+        assert_eq!(window.reads(), ["hello"]);
+    }
+}
+
+#[test]
+fn windows_of_one_app_that_commit_at_once_send_no_commit_in_vain_and_each_reads_on() {
+    let (_, laptop, desk) = talking_to_new_keys();
+    let windows = laptop.in_windows(3);
+    assert_eq!(keep_at_once(&windows, false), [true; 3]);
+    let ops = windows[0].machine.sent.clone();
+    ops.take();
+    let before = desk.epoch();
+
+    commit_at_once(&windows);
+    let sent = ops.take();
+    let commits = sent.iter().filter(|sent| *sent == "Commit").count();
+    let landed = desk.epoch() - before;
+    assert!(landed > 0, "the room owed a commit");
+    assert_eq!(commits as u64, landed, "{sent:?}");
+    desk.say("got it").unwrap();
+    for window in &windows {
+        assert_eq!(window.reads(), ["hello", "hi", "got it"]);
+    }
+}
+
+#[test]
+fn a_device_alone_in_its_account_that_cannot_follow_a_room_starts_it_again_and_both_read_on() {
+    let (_, laptop, desk) = overtaken_by_its_own_commit();
+    assert!(laptop.lost(), "no reader adds an account that has its seat");
+
+    laptop.restart();
+    assert!(!laptop.lost());
+    laptop.say("again").unwrap();
+    desk.say("at last").unwrap();
+    assert_eq!(laptop.reads(), ["hello", "hi", "again", "at last"]);
+    assert_eq!(desk.reads(), ["sealed", "sealed", "again", "at last"]);
+}
+
+#[test]
+fn a_device_that_cannot_follow_a_room_waits_while_another_of_its_account_may_read_on() {
+    let (chain, laptop, _) = overtaken_by_its_own_commit();
+    approve(&chain, LAPTOP, PHONE);
+    Hand::new(&chain, ADA, PHONE).open_chat();
+    assert!(!laptop.lost(), "the phone may hold what it lacks");
 }
 
 #[test]

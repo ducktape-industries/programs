@@ -1058,14 +1058,17 @@ whichever of the two ops lands.
   of one that ended.
 - `Restarts { resource, from, limit }` answers each generation begun with the seq of the newest
   message before it, for a client to show where a new one began.
-- A device whose room has no live leaf left (`Standing::lost`: no device of any leaf's account
-  publishes that leaf's MLS key, and no account holds it as its key) starts it by itself, once for a
-  group in each run. An account key replaced by a device that entered with the others asleep
-  counts as gone, though a sleeping one may still hold it: starting again takes nothing from that
-  device, and what it held opens on the others once it wakes. Where some leaf is live the program
-  cannot tell a broken group from a device that is asleep, so a room only being read waits. A
-  person's message does not: a device that sends in a room it has not joined reads the group once
-  more and, if it stands where it stood, starts it again and posts there.
+- A device that is not in the group starts it again by itself, once for a group in each run, when
+  nobody is left who could let it in (`Standing::lost`). There are two such cases. No leaf is live: no
+  device of any leaf's account publishes that leaf's MLS key, and no account holds it as its key. Or
+  the device's own account has its leaf there and no other device: no reader adds an account that has
+  its leaf, and only another device of the account could hand on the state this one lacks. An account
+  key replaced by a device that entered with the others asleep counts as gone, though a sleeping one
+  may still hold it: starting again takes nothing from that device, and what it held opens on the
+  others once it wakes. In any other case a room only being read waits, since the program cannot tell a
+  broken group from a device that is asleep. A person's message does not: a device that sends in a
+  room it has not joined reads the group once more and, if it stands where it stood, starts it again
+  and posts there.
 
 identity's device groups had this shape first, with their own generation in the key, and pass
 generation 0 here. files starts another folder beside a lost one instead, or deletes it at a press (`SealFolderBeside`,
@@ -1357,8 +1360,11 @@ library (RFC 9420) with virtual clients, random bytes, and a place of its own wh
 sealed between runs. That state is one account's on one network: a signing key can leave an account and
 join another, whose uploads and device groups are counted from their own start, so a client keeps each
 apart. No two processes may use one such state at once: an MLS state used twice seals two
-messages with one key. `keep_account`, `room_plan` and `post` in `crates/sdk/conversations-sealed` are
-these steps in code.
+messages with one key. And whatever a device sends that moves a group goes one at a time for all of its
+windows, from the read of the group it is made of until the device has read it on (`turn` in
+`crates/sdk/conversations-sealed/src/room.rs`): a second commit takes the first one's place in the state,
+and when the first lands the device can't follow its own commit. `keep_account`, `room_plan` and `post`
+in `crates/sdk/conversations-sealed` are these steps in code.
 
 A program may have run under another id before. Its conversations stay under the first one, which
 `KeptAs { program }` answers, and so does all that belongs to its sealed rooms. Name it by that id in whatever

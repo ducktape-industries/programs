@@ -207,9 +207,13 @@
     "Older mail did not read",
     "지난 메일을 읽을 수 없습니다"
   ],
-  "open_ducktape_on_another_device": [
-    "Open Ducktape on another device of yours, and it opens here by itself.",
-    "내 다른 기기에서 Ducktape을 열면 여기서 저절로 열립니다."
+  "open_email_on_another_device": [
+    "Open Email on another device of yours, and it opens here by itself.",
+    "내 다른 기기에서 이메일을 열면 여기서도 저절로 열립니다."
+  ],
+  "open_email_on_device_that": [
+    "Open Email on a device that reads this address already, and its mail opens here by itself. Another reader's device works too.",
+    "이 주소의 메일을 이미 읽고 있는 기기에서 이메일을 열면 여기서도 저절로 열립니다. 다른 담당자의 기기여도 됩니다."
   ],
   "people": [
     "People",

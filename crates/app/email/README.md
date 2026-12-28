@@ -183,8 +183,9 @@ A mailbox takes mail only while its key stands. So a client looks for what is ow
 does the first of these that holds, and looks again until none does:
 
 1. `Group` answers none: seal the conversation (`SealGroup`).
-2. The device is in no group there, and no leaf is left whose device could let it in: start the group again
-   (`RestartGroup`).
+2. The device can't read the group, and nobody is left who could let it in: start the group again (`RestartGroup`).
+   So it is where no leaf's key stands any more, and where the leaf of the device's own account stands and that
+   account has no other device here, since no reader adds an account that has its leaf.
 3. The group is `Behind`, or a leaf is missing or stands for someone who is gone: `Commit`.
 4. `taking` is `Mail`, the device has the secret of `key`, and another device still lacks something: a leaf's `added`
    is `key.epoch` or above (the commit that brings a leaf in is made at that epoch, and its device reads from the next

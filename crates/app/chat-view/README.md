@@ -342,9 +342,13 @@ A direct room between two people, or a members-only channel of people, can be se
   every window shares, and passes again, so windows that see one change at once send each op once
   (`Local::may_write` stands before every op by which a device keeps its account). The archives a
   device kept are sent in a pass and beside each seal a view reads, so they have a turn of their own,
-  `mls/archives/sending`, and the list of them is read inside it. A turn is taken in one order: the
-  pass, the archives, the member. A keeper call that fails is an error, never a reason to found a
-  device group.
+  `mls/archives/sending`, and the list of them is read inside it. A room's group has a turn of its own
+  too, `mls/group/<room>`: a window that seals a room, commits in it or starts it again holds it from
+  the read of the group until what it sent is read on, since the member keeps one commit on its way a
+  room, and a second one would leave the first to land as one this device can't follow. Turns are taken
+  in one order: the pass, then either the archives or a room's group and never both, then the member.
+  Taken the other way round, two windows wait on each other for good. A keeper call that fails is an
+  error, never a reason to found a device group.
 - **Device entry.** As the session opens, and each time the rows it stands on change, the view runs one pass (`sealing::keep_account`, the same one opening a sealed room and sending run). It first compares this device's chat entry in identity with the keys its member holds and publishes the entry when it is missing or another (`PublishDeviceEntry`, the frame's own signature being the device's, so nothing is pressed). A pass nobody pressed for puts it there once while the view runs: two apps on one signing key would otherwise take it from each other without end, so after that a press takes it back. Then it keeps 8 one-time KeyPackages and a last-resort one offered (`PublishKeyPackages`), 8 more whenever conversations offers only its last resort. How the pass ended is one state (`sealing::Entering`), and a refusal is said in the header of a room this device is not in and at the send it stopped.
 - **One leaf per account.** Once this device keeps its device group, it moves the account to one leaf in every room (`conversations_sealed::keep_account`): every device of the account opens the account leaf's Welcome, reads and posts at once, with no other device of the account running. A room's commit and its owed state read the room's plan from `conversations_sealed::room_plan`, so a moved account counts as its account leaf: a device holding its own device leaf there adds the account leaf, joins it and then removes its old leaf, and a device that joined the account leaf by a Welcome commits once for it before it posts. A post from the account leaf goes as `PostAccountMls` and is confirmed once the chain applied it; refused because another device of the account took its generation, it stays unconfirmed, and the view reads the room on and sends again. When a device of the account is removed, the account key is retired and a device of the account rotates its leaf in each room it reads (`RoomPlan::rotate`). An account with a device on an older app keeps one leaf per device. The protocol: [Account leaves](../conversations/README.md#account-leaves).
 - **Seal, by default.** chat's `SealedOnly` says whether a direct room, here or with someone of another network, takes sealed posts alone. `chat_sealed::read_room` asks it as it reads a room nothing was sealed in yet, and the header, a send and the sealing all go by that answer, never by the room's id or the other one's face. A direct room between two people seals itself: opening it once both people have chat entries sends `SealGroup` from this device, then a `Commit` adding every other device of both people that has a KeyPackage, with its Welcome. The header says nothing of a direct room between two people that isn't sealed, nor while its seal is still being read: once a post there is held, the line under it says why. A DM with a program account is never sealed: its harness holds no device, and conversations refuses `SealGroup` there.
@@ -363,8 +367,8 @@ A direct room between two people, or a members-only channel of people, can be se
   header says nothing of the seal. That the room is encrypted is said by the lock beside a message just
   sent and by "Encryption details" in a message's menu, both conversations-view's. A send there reads the group
   again and, still outside it, starts the room again (`RestartGroup`, then the commit that adds every
-  other reader) and posts. Where no leaf of the group is a live device any more a room that is only
-  opened starts by itself, once for each group while the view runs. The protocol:
+  other reader) and posts. Where nobody is left who could let this device in (`Standing::lost`) a room
+  that is only opened starts by itself, once for each group while the view runs. The protocol:
   [Starting again](../conversations/README.md#starting-again).
 - **Posting.** conversations-view hands chat each post of a room it posts in (`Given::posts`,
   `POST`), and refuses an edit in a sealed room itself. chat commits when the room is Behind (a key

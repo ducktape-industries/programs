@@ -94,7 +94,7 @@ pub struct Local {
     devices: RefCell<Option<(String, u64)>>,
     stored: RefCell<Option<Rc<Stored>>>,
     emulation: RefCell<Option<Vec<u8>>>,
-    commits: room::Commits,
+    turns: room::Turns,
     afar: RefCell<BTreeMap<String, Vec<u8>>>,
     sending: futures::lock::Mutex<()>,
     recovered: RefCell<Option<Vec<mls_view::recovery::Opened>>>,
@@ -1039,7 +1039,6 @@ pub fn emulation<C: Client>(held: &Held<C>) -> Option<Vec<u8>> {
 pub struct RoomPlan {
     pub plan: mls_view::Plan,
     pub live: bool,
-    pub open: bool,
     pub owed: bool,
     pub rotate: Option<[u8; KEY]>,
 }
@@ -1088,7 +1087,6 @@ pub async fn room_plan<C: Client>(
     let kept = kept::<C>(host, held).await?;
     let standing = leaf_keys::<C>(host, targets.keys().copied().collect()).await?;
     let device_key = keys.signature_key().await?;
-    let open = opens(group, &targets, &standing);
     for (account, devices) in targets {
         let mine = account == held.account;
         let key = standing.get(&account).copied();
@@ -1130,16 +1128,37 @@ pub async fn room_plan<C: Client>(
     Ok(RoomPlan {
         plan,
         live,
-        open,
         owed,
         rotate,
     })
 }
 
-fn opens(group: &Group, targets: &Targets, accounts: &BTreeMap<u64, [u8; KEY]>) -> bool {
-    let by_account = (group.leaves.iter().flatten())
-        .any(|leaf| accounts.get(&leaf.account) == Some(&leaf.mls_signature_key));
-    by_account || mls_view::still_open(group, targets)
+/// Whether nobody is left who could let this device, which is not in it, into the group. Where its
+/// account has a seat there, no reader adds the account again: only another of its devices hands on
+/// the state to read by. Where it has none, whoever holds a seat on a key that stands adds it.
+async fn lost<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+    group: &Group,
+    accounts: &[u64],
+) -> Result<bool, Error> {
+    let keys = held.keys(host);
+    let another_window_read_past_it = keys.epoch(place.to_owned()).await? > Some(group.epoch);
+    if another_window_read_past_it {
+        return Ok(false);
+    }
+    let kinds = [identity_contract::DeviceKind::Person];
+    let targets = mls_view::targets_of::<Sealed<C>>(host, accounts, &kinds).await?;
+    if let Some((_, _, false)) = mls_view::my_leaf(host, held, group).await? {
+        let device_key = keys.signature_key().await?;
+        let mut mine = targets.get(&held.account).into_iter().flatten();
+        return Ok(mine.all(|device| device.mls_signature_key == device_key));
+    }
+    let standing = leaf_keys::<C>(host, targets.keys().copied().collect()).await?;
+    let has_a_seat_that_stands = (group.leaves.iter().flatten())
+        .any(|leaf| standing.get(&leaf.account) == Some(&leaf.mls_signature_key));
+    Ok(!has_a_seat_that_stands && !mls_view::still_open(group, &targets))
 }
 
 fn seats_kept(

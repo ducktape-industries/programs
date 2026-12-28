@@ -3,7 +3,7 @@
 //! its readers committed, and the place started again.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use conversations_contract::{
     Address, Block, Group, KeptFile, MlsRow, Op, PostedFile, Principal, SealedPost, Unsealed,
@@ -11,12 +11,13 @@ use conversations_contract::{
 };
 use error::Error;
 use futures::future::try_join_all;
+use futures::lock::{Mutex, OwnedMutexGuard};
 use mls_keys::{Committed, Ending, Heard, Keys, Store};
 use mls_view::{Device, Plan, fault};
 
 use crate::across::{self, side_of};
 use crate::archive::{self, History};
-use crate::{Client, Held, PAGE, RoomPlan, Sent, emulation, named_generation, room_plan, unbound};
+use crate::{Client, Held, PAGE, Sent, emulation, lost, named_generation, room_plan, unbound};
 
 pub struct Words {
     pub unopened: &'static str,
@@ -56,7 +57,8 @@ pub enum Opened {
 }
 
 /// How this device stands in a sealed place: `joined` in the group it posts to, or in the copy of
-/// the other network's before there is one; `reads_all` once every post there can be read here.
+/// the other network's before there is one; `reads_all` once every post there can be read here;
+/// `lost` when it is not in and nobody is left who could let it in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Standing {
     pub joined: bool,
@@ -67,11 +69,38 @@ pub struct Standing {
     pub within: bool,
 }
 
+/// The turns at a place's group on a host whose windows share none.
 #[derive(Default)]
-pub(crate) struct Commits(RefCell<BTreeMap<String, Rc<futures::lock::Mutex<()>>>>);
+pub(crate) struct Turns(RefCell<BTreeMap<String, Arc<Mutex<()>>>>);
 
-impl Commits {
-    fn turn(&self, place: &str) -> Rc<futures::lock::Mutex<()>> {
+struct Turn<T> {
+    _device: Option<T>,
+    _window: Option<OwnedMutexGuard<()>>,
+}
+
+/// This device's turn to change a place's group, held from the read a change is made of until what
+/// was sent is read on. Its windows keep one state of the group and one commit on its way: a second
+/// commit takes the place of the first, which then lands as one the device cannot follow.
+async fn turn<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+) -> Result<Turn<<C::Host as Store>::Turn>, Error> {
+    if host.shares_turns().await {
+        return Ok(Turn {
+            _device: Some(host.turn(&format!("mls/group/{place}")).await?),
+            _window: None,
+        });
+    }
+    let window = held.local.turns.of(place);
+    Ok(Turn {
+        _device: None,
+        _window: Some(window.lock_owned().await),
+    })
+}
+
+impl Turns {
+    fn of(&self, place: &str) -> Arc<Mutex<()>> {
         let mut turns = self.0.borrow_mut();
         turns.entry(place.to_owned()).or_default().clone()
     }
@@ -508,16 +537,19 @@ pub async fn read<C: Client>(
     };
     let joined = read_on::<C>(host, held, place, group).await?;
     let accounts = readers.accounts.clone().unwrap_or_default();
-    let RoomPlan {
-        live, open, owed, ..
-    } = room_plan::<C>(host, held, &named(place, group), group, &accounts).await?;
-    let mine = live && accounts.contains(&held.account);
+    let named = named(place, group);
+    let plan = room_plan::<C>(host, held, &named, group, &accounts).await?;
+    let mine = plan.live && accounts.contains(&held.account);
+    let lost = match joined {
+        true => false,
+        false => lost::<C>(host, held, &named, group, &accounts).await?,
+    };
     Ok(Standing {
         joined,
         reads_all,
-        owed: owed || group.behind,
+        owed: plan.owed || group.behind,
         may_commit: mine && !readers.archived,
-        lost: !joined && !open,
+        lost,
         within,
     })
 }
@@ -535,8 +567,7 @@ async fn commit_once<C: Client>(
     held: &Held<C>,
     place: &str,
 ) -> Result<bool, Error> {
-    let committing = held.local.commits.turn(place);
-    let _committing = committing.lock().await;
+    let _turn = turn::<C>(host, held, place).await?;
     let accounts = C::readers(host, place).await?.accounts.unwrap_or_default();
     let group = group_now::<C>(host, place).await?;
     if !read_on::<C>(host, held, place, &group).await? {
@@ -603,14 +634,21 @@ async fn landed<C: Client>(
 }
 
 pub async fn seal<C: Client>(host: &C::Host, held: &Held<C>, place: &str) -> Result<(), Error> {
-    let op = Op::SealGroup {
-        resource: C::resource(place),
+    let is_ours = {
+        let _turn = turn::<C>(host, held, place).await?;
+        if group::<C>(host, place).await?.is_some() {
+            return Ok(());
+        }
+        let op = Op::SealGroup {
+            resource: C::resource(place),
+        };
+        across::name_next::<C>(host, held, place, place).await?;
+        let land = landed::<C>(host, place, op, |_| true);
+        mls_view::seal(host, held, place, land).await?.is_some()
     };
-    across::name_next::<C>(host, held, place, place).await?;
-    let land = landed::<C>(host, place, op, |_| true);
-    match mls_view::seal(host, held, place, land).await? {
-        Some(_) => commit::<C>(host, held, place).await.map(|_| ()),
-        None => Ok(()),
+    match is_ours {
+        true => commit::<C>(host, held, place).await.map(|_| ()),
+        false => Ok(()),
     }
 }
 
@@ -626,21 +664,24 @@ pub async fn restart<C: Client>(
         generation,
     };
     let next = place_at(place, generation);
-    let starting = held.local.commits.turn(&next);
-    let _starting = starting.lock().await;
     let started = |group: &Group| generation_of(&group.group_id) >= generation;
-    if started(&group_now::<C>(host, place).await?) {
-        return Ok(());
-    }
-    let founded_before = held.keys(host).epoch(next.clone()).await?.is_some();
-    if !founded_before {
-        across::name_next::<C>(host, held, place, &next).await?;
-        mls_view::found(host, held, &next).await?;
-    }
-    let land = landed::<C>(host, place, op, started);
-    match mls_view::seal_founded(host, held, &next, land).await? {
-        Some(_) => commit::<C>(host, held, place).await.map(|_| ()),
-        None => Ok(()),
+    let is_ours = {
+        let _turn = turn::<C>(host, held, place).await?;
+        if started(&group_now::<C>(host, place).await?) {
+            return Ok(());
+        }
+        let founded_before = held.keys(host).epoch(next.clone()).await?.is_some();
+        if !founded_before {
+            across::name_next::<C>(host, held, place, &next).await?;
+            mls_view::found(host, held, &next).await?;
+        }
+        let land = landed::<C>(host, place, op, started);
+        let sealed = mls_view::seal_founded(host, held, &next, land).await?;
+        sealed.is_some()
+    };
+    match is_ours {
+        true => commit::<C>(host, held, place).await.map(|_| ()),
+        false => Ok(()),
     }
 }
 

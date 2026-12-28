@@ -232,13 +232,13 @@ fn lock(view: &Email, at: &Mailbox, look: &Look) -> Option<Stateful<Div>> {
     let waits = view.entering == Entering::Waiting;
     match (at.taking, stands.opens) {
         (Taking::Mail, true) => None,
-        (Taking::Mail, false) => Some(card(
-            say!(this_device_cant_open_this),
-            say!(open_ducktape_on_another_device),
-        )),
         _ if waits => Some(card(
             say!(this_device_cant_open_this),
-            say!(open_ducktape_on_another_device),
+            say!(open_email_on_another_device),
+        )),
+        (Taking::Mail, false) => Some(card(
+            say!(this_device_cant_open_this),
+            say!(open_email_on_device_that),
         )),
         (Taking::NotYet, _) => Some(
             card(
