@@ -99,11 +99,9 @@ fn waits_for_one_that_takes(caller: &str, callee: &str, op: &str) {
     let calls = founding::calls(caller).unwrap();
     let contract = calls.into_iter().find(|(called, _)| called == seat);
     let (_, contract) = contract.unwrap_or_else(|| panic!("{caller} calls {callee}"));
-    let earlier = judge::Runs {
-        interface: Ok(Some(before_it_had(callee, op))),
-        answers: Ok(None),
-    };
-    let unmet = judge::meets(callee, &contract, Some(earlier));
+    let earlier = Ok(Some(before_it_had(callee, op)));
+    let earlier = judge::Runs::of(callee, earlier, Ok(None));
+    let unmet = judge::meets(callee, &contract, Some(&earlier));
     let waits = matches!(&unmet, Some(Unmet::Older(why)) if why.contains(op));
     assert!(waits, "{caller} over a {callee} without {op}: {unmet:?}");
 }

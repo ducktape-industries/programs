@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::requires::StatedHalo;
-use ::program::schema::{SECTION as SCHEMA_SECTION, judge};
-use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, requires, since, unexpected_reply};
+use ::program::schema::judge;
+use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, unexpected_reply};
 use programs_contract::{Change, Step};
 use release_protocol::{Code, Platform as Released, What};
 use updating::Update;
@@ -13,8 +13,9 @@ use valset_contract::protocol::{Binary, Platform};
 use valset_contract::{CoreUpdate, Later, WebUpdate};
 
 use crate::Arrival;
+use crate::codes::Codes;
 use crate::rules::{
-    change_of, comes_after, held_under, in_force, may_be_older, met, of_valset, origin_of, section,
+    change_of, comes_after, held_under, in_force, may_be_older, met, of_valset, origin_of,
     served_web, standing_of, was_undone, where_a_set_lands,
 };
 use crate::state::HELD_FOR;
@@ -59,6 +60,7 @@ pub(crate) struct Composed {
 }
 
 pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, Error> {
+    let codes = &Codes::of(ctx);
     let mut update = Update::default();
     let mut holds = BTreeSet::new();
     let mut proposed = BTreeMap::new();
@@ -79,14 +81,14 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
                 });
             }
             What::Program { .. } | What::View { .. } => {
-                let fits_alone = proposes(ctx, arrived)?;
+                let fits_alone = proposes(codes, arrived)?;
                 proposed.extend(
                     fits_alone.map(|proposed| (proposed.change.program().to_owned(), proposed)),
                 );
             }
         }
     }
-    let brought = meet_beside_each_other(ctx, &mut proposed)?;
+    let brought = meet_beside_each_other(codes, &mut proposed)?;
     let stays = staying(&proposed);
     for (name, proposed) in proposed {
         if !stays.contains(&name) {
@@ -94,13 +96,13 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
             continue;
         }
         if let Some(code) = brought.get(&name) {
-            let powers = powers(ctx, &name, *code)?;
+            let powers = powers(codes, &name, *code)?;
             if !powers.is_empty() {
                 update.powers.insert(name.clone(), powers);
             }
         }
         holds.insert(proposed.arrival);
-        update.programs.insert(name, step(ctx, proposed)?);
+        update.programs.insert(name, step(codes, proposed)?);
     }
     Ok(Composed { update, holds })
 }
@@ -108,7 +110,7 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
 /// Reads how each of `proposed` meets what it calls beside the new code of the others, and answers
 /// that code.
 fn meet_beside_each_other(
-    ctx: &QueryCtx,
+    codes: &Codes<'_>,
     proposed: &mut BTreeMap<ProgramId, Proposed>,
 ) -> Result<BTreeMap<ProgramId, BlobId>, Error> {
     let brought = proposed.iter().filter_map(|(name, proposed)| {
@@ -119,7 +121,7 @@ fn meet_beside_each_other(
     let brought: BTreeMap<ProgramId, BlobId> = brought.collect();
     for (name, code) in &brought {
         if let Some(proposed) = proposed.get_mut(name) {
-            proposed.met = met(ctx, *code, &brought)?;
+            proposed.met = met(codes, *code, &brought)?;
         }
     }
     Ok(brought)
@@ -128,14 +130,14 @@ fn meet_beside_each_other(
 /// `arrived` and the releases held here that fit once all of them run, though by itself none does:
 /// nothing where it does not fit beside them either.
 pub(crate) fn fit_only_together(
-    ctx: &QueryCtx,
+    codes: &Codes<'_>,
     arrived: &Arrival,
 ) -> Result<Vec<(Arrival, Step)>, Error> {
     let mut arrivals = BTreeMap::new();
     let mut proposed = BTreeMap::new();
     let mut next = vec![arrived.clone()];
     while let Some(arrived) = next.pop() {
-        let Some(one) = proposes(ctx, &arrived)? else {
+        let Some(one) = proposes(codes, &arrived)? else {
             continue;
         };
         let name = one.change.program().to_owned();
@@ -143,15 +145,15 @@ pub(crate) fn fit_only_together(
             continue;
         }
         if let Change::Set(entry) = &one.change {
-            let met = met(ctx, entry.code, &BTreeMap::new())?.into_iter();
+            let met = met(codes, entry.code, &BTreeMap::new())?.into_iter();
             for callee in met.filter_map(|met| met.now.and(met.callee)) {
-                next.extend(held_under(ctx, &callee)?);
+                next.extend(held_under(codes, &callee)?);
             }
         }
         proposed.insert(name.clone(), one);
         arrivals.insert(arrived.n, arrived);
     }
-    meet_beside_each_other(ctx, &mut proposed)?;
+    meet_beside_each_other(codes, &mut proposed)?;
     let stays = staying(&proposed);
     proposed.retain(|name, _| stays.contains(name));
     let is_among_them = proposed.values().any(|one| one.arrival == arrived.n);
@@ -161,7 +163,7 @@ pub(crate) fn fit_only_together(
     let mut together = Vec::new();
     for one in proposed.into_values() {
         if let Some(arrived) = arrivals.remove(&one.arrival) {
-            together.push((arrived, step(ctx, one)?));
+            together.push((arrived, step(codes, one)?));
         }
     }
     Ok(together)
@@ -195,17 +197,18 @@ fn core(
 /// The change a release makes, unless something about it alone keeps it out of what is asked for:
 /// it may be older than what runs, was undone here, breaks what its callers were built against, needs
 /// newer rules, or is not the network's to put on without a person choosing it.
-fn proposes(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<Proposed>, Error> {
+fn proposes(codes: &Codes<'_>, arrived: &Arrival) -> Result<Option<Proposed>, Error> {
+    let ctx = codes.ctx;
     let what = &arrived.released.what;
     let standing = standing_of(ctx, what, where_a_set_lands(ctx))?;
-    let Some((change, over)) = change_of(ctx, standing.as_ref(), what) else {
+    let Some((change, over)) = change_of(codes, standing.as_ref(), what) else {
         return Ok(None);
     };
     let origin = origin_of(ctx, arrived.link, over)?;
     let may_be_older = origin.is_none_or(|origin| may_be_older(arrived, origin).is_some());
     let was_undone = was_undone(ctx, what, standing.as_ref())?.is_some();
     let does_not_run = match what {
-        What::Program { code, .. } => !runs_over(ctx, code.blob, over)?,
+        What::Program { code, .. } => !runs_over(codes, code.blob, over)?,
         _ => false,
     };
     let is_kept_out = may_be_older | was_undone | does_not_run;
@@ -217,12 +220,10 @@ fn proposes(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<Proposed>, Error
     }))
 }
 
-fn runs_over(ctx: &QueryCtx, code: BlobId, over: BlobId) -> Result<bool, Error> {
-    let live = section(ctx, over, SCHEMA_SECTION);
-    let released = section(ctx, code, SCHEMA_SECTION);
-    let breaks = judge::breaks(live, released, "the released code").is_some();
-    let version = in_force(ctx)?.map(|now| now.version);
-    let since = judge::since(section(ctx, code, since::SECTION), "the released code");
+fn runs_over(codes: &Codes<'_>, code: BlobId, over: BlobId) -> Result<bool, Error> {
+    let breaks = codes.breaks(over, code).is_some();
+    let version = in_force(codes.ctx)?.map(|now| now.version);
+    let since = codes.since(code);
     let runs_by_these_rules = since.is_ok_and(|since| since <= version.or(since));
     Ok(!breaks & runs_by_these_rules)
 }
@@ -249,7 +250,7 @@ fn waits_for_its_callees(ctx: &ExecCtx, proposed: &Proposed) {
     }
 }
 
-fn step(ctx: &QueryCtx, proposed: Proposed) -> Result<Step, Error> {
+fn step(codes: &Codes<'_>, proposed: Proposed) -> Result<Step, Error> {
     let Proposed {
         change, over, met, ..
     } = proposed;
@@ -258,7 +259,7 @@ fn step(ctx: &QueryCtx, proposed: Proposed) -> Result<Step, Error> {
         .filter_map(|met| met.callee.clone())
         .collect();
     if let Change::Set(entry) = &change {
-        after.extend(comes_after(ctx, entry.code)?);
+        after.extend(comes_after(codes, entry.code)?);
     }
     Ok(Step {
         change,
@@ -269,9 +270,10 @@ fn step(ctx: &QueryCtx, proposed: Proposed) -> Result<Step, Error> {
 
 /// The ops that let new code do on nodes what it states and its program may not do there yet; none
 /// where one of them says something nobody here can put in words.
-fn powers(ctx: &QueryCtx, name: &str, code: BlobId) -> Result<Vec<halo_contract::Op>, Error> {
-    let stated = judge::needs(section(ctx, code, requires::SECTION), "the released code");
-    let stated = stated.ok().flatten().and_then(|stated| stated.halo);
+fn powers(codes: &Codes<'_>, name: &str, code: BlobId) -> Result<Vec<halo_contract::Op>, Error> {
+    let ctx = codes.ctx;
+    let stated = codes.needs(code).ok().flatten();
+    let stated = stated.and_then(|stated| stated.halo);
     let env = ctx.env();
     let (Some(stated), Ok(halo)) = (stated, env.role(abi::role::HALO)) else {
         return Ok(Vec::new());

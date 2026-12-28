@@ -1,5 +1,6 @@
 //! What a channel brings asked for as one vote: the publisher's word that it goes together, what the
 //! follower waits for, what it asks, and what it leaves out.
+use ::program::Work;
 use abi::version::Version;
 use halo_contract::{Capability, Grants};
 use release_protocol::Bundled;
@@ -180,13 +181,19 @@ fn all_a_channel_brought_is_one_vote_with_each_program_after_the_one_it_needs() 
 
 const AS_ONE: u64 = Version::AsOne as u64;
 
-/// chat and board run older code, their channel is automatic, and board's release needs chat's.
-fn installs_by_itself() -> MockHost {
+/// chat and board run older code, and their channel is automatic.
+fn automatic() -> MockHost {
     let host = follows();
     RULES.set(AS_ONE);
     MAY_UPDATE.set(true);
     BOARD_CODE.set(Some(LIVE_OLDER));
     run(&host, by_the_vote(), settings(true, RING)).unwrap();
+    host
+}
+
+/// As [`automatic`], and board's release has come and needs chat's.
+fn installs_by_itself() -> MockHost {
+    let host = automatic();
     arrives(&host, 1, board(CALLS_THIS_CHAT), CALLS_THIS_CHAT);
     assert!(matches!(stands(&host, 1), State::Review { .. }));
     host.take_emitted();
@@ -229,6 +236,57 @@ fn releases_that_need_each_other_install_all_or_none_where_the_channel_is_automa
     chat_ends(&host, (at, CALLS_THIS_BOARD), Some(trapped()));
     let why = "its init trapped".to_owned();
     assert_eq!(stands(&host, 2), State::NotLanded { why });
+}
+
+const LARGE_PIECES: u64 = 2;
+
+// A real code's own instructions lie before what it says of itself: in the first of its pieces that a
+// walk of it reads, and in the last.
+fn large(module: &[u8]) -> Vec<u8> {
+    const INSTRUCTIONS: u8 = 10;
+    let instructions = vec![0; 2 << 20];
+    let (begins, says) = module.split_at(MODULE.len());
+    let size = leb(instructions.len());
+    [begins, &[INSTRUCTIONS], &size, &instructions, says].concat()
+}
+
+#[test]
+fn a_judging_reads_each_code_once_however_many_releases_need_each_other() {
+    const PROGRAMS: u64 = 12;
+    let host = automatic();
+    let hold = |code: BlobId, module: &[u8]| {
+        let kind = programs::CODE_KIND.to_owned();
+        let body = large(module);
+        host.borrow_mut()
+            .blobs
+            .insert(code, abi::Blob { kind, body });
+    };
+    let ours = ::program::schema::interface::<Release>();
+    let older = before_its_last_query(&ours);
+    hold(
+        LIVE_OLDER,
+        &module_declaring(&older, Some(Vec::new()), None),
+    );
+    let name = |n: u64| format!("{BOARD}-{n}");
+    for n in 1..=PROGRAMS {
+        let others = (1..=PROGRAMS).filter(|other| *other != n);
+        let calls = others.map(|other| (Callee::Program(name(other)), &ours));
+        let blob = BlobId::Sha256([100 + n as u8; 32]);
+        hold(blob, &module_declaring(&ours, Some(calls.collect()), None));
+        let what = What::Program {
+            name: name(n),
+            code: Code { blob, len: LEN },
+            params: Params::Kept,
+        };
+        host.borrow_mut().work = Work::default();
+        arrives(&host, n, what, blob);
+    }
+    let read = host.borrow().work.blob_pieces;
+    let at = base().height + programs::NOTICE;
+    let stand: Vec<State> = (1..=PROGRAMS).map(|n| stands(&host, n)).collect();
+    assert_eq!(stand, vec![State::Scheduled { at }; PROGRAMS as usize]);
+    let codes = PROGRAMS + 1;
+    assert_eq!(read, codes * LARGE_PIECES);
 }
 
 #[test]

@@ -148,12 +148,17 @@ fn kept_alike(newer: Read, before: Read) -> Result<Option<NoWayBack>, String> {
     Ok((!differences.is_empty()).then_some(NoWayBack::Keeps(differences)))
 }
 
-/// Two sections of the code a called program runs: its interface, and which replies answer each of its
-/// queries ([`answers::SECTION`]; code that carries none may answer a query by any reply).
-#[derive(Clone)]
-pub struct Runs {
-    pub interface: Read,
-    pub answers: Read,
+/// What the code a called program runs reads and answers, read once however many callers it is held
+/// against: its interface, and which replies answer each of its queries ([`answers::SECTION`]; code that
+/// carries none may answer a query by any reply).
+pub struct Runs(Result<(BorshSchemaContainer, Routes), String>);
+
+impl Runs {
+    pub fn of(callee: &str, schema: Read, answers: Read) -> Self {
+        let whose = format!("the code {callee} runs");
+        let read = interface(schema, &whose);
+        Self(read.and_then(|interface| Ok((interface, routes(answers, &whose)?))))
+    }
 }
 
 pub fn interface(read: Read, whose: &str) -> Result<BorshSchemaContainer, String> {
@@ -239,8 +244,8 @@ pub fn stops(callee: &Callee, needs: Option<&Stated>, lacks_a_stated_program: bo
 /// What keeps code built against `built_against` from calling `callee` as it runs here: each request the
 /// code can send that `runs` reads otherwise, or may answer with what the code cannot read. A reply that
 /// answers only requests the code does not know keeps nothing.
-pub fn meets(callee: &str, built_against: &[u8], runs: Option<Runs>) -> Option<Unmet> {
-    let Some(runs) = runs else {
+pub fn meets(callee: &str, built_against: &[u8], runs: Option<&Runs>) -> Option<Unmet> {
+    let Some(Runs(runs)) = runs else {
         return Some(Unmet::Absent);
     };
     let Ok(built_against) = BorshSchemaContainer::try_from_slice(built_against) else {
@@ -248,14 +253,11 @@ pub fn meets(callee: &str, built_against: &[u8], runs: Option<Runs>) -> Option<U
             "the interface of {callee} it was built against is no interface"
         )));
     };
-    let whose = format!("the code {callee} runs");
-    let read = interface(runs.interface, &whose)
-        .and_then(|interface| Ok((interface, routes(runs.answers, &whose)?)));
-    let (runs, routes) = match read {
-        Ok(read) => read,
-        Err(why) => return Some(Unmet::Unlike(why)),
+    let (runs, routes) = match runs {
+        Ok((interface, routes)) => (interface, routes),
+        Err(why) => return Some(Unmet::Unlike(why.clone())),
     };
-    let met = match diff::met(&built_against, &runs, &routes) {
+    let met = match diff::met(&built_against, runs, routes) {
         Ok(met) => met,
         Err(why) => {
             let why = format!("{callee}'s interface could not be compared: {why}");
@@ -271,9 +273,9 @@ pub fn meets(callee: &str, built_against: &[u8], runs: Option<Runs>) -> Option<U
         .collect();
     let met = met.join("; ");
     let grew = |from, to| diff::grew(from, to) == Ok(true);
-    Some(match grew(&runs, &built_against) {
+    Some(match grew(runs, &built_against) {
         true => Unmet::Older(met),
-        false if grew(&built_against, &runs) => Unmet::Newer(met),
+        false if grew(&built_against, runs) => Unmet::Newer(met),
         false => Unmet::Unlike(met),
     })
 }

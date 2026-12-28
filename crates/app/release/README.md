@@ -290,8 +290,10 @@ stateDiagram-v2
   or spends all there is, undoes neither the bytes nor the op that brought them, and the scheduler
   tells release (`JudgeRefused`), which ends the arrival `SetRefused` with that reason. Every judging
   goes this way: a go over held bytes, each of a page of them (`GoLatest`), and one held for its
-  callee. One a newer release replaced before its judging ends `Superseded` there. A go said to one
-  that is `Held` is kept, and its judging reads it.
+  callee. That run has what the network lets every run spend, so a judging walks each code once and holds
+  each two against each other once, however often it comes back to them (`codes`). One a newer release
+  replaced before its judging ends `Superseded` there. A go said to one that is `Held` is kept, and its
+  judging reads it.
 - release Sets a program release whose publisher kept params over the code that will run there with
   its params kept byte for byte (`ScheduleAfter`, `NOTICE` blocks ahead, expecting that code), and a
   view release as `SetView`, each only where it may Set that name itself: the release came by an `auto`

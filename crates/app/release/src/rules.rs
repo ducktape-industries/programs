@@ -1,13 +1,12 @@
 //! Each op's rule: publishing a channel's releases, which `telling` tells its followers, following
 //! another network's channels, and walking each arrived release to its end: installed by release
 //! where its channel is automatic, else by a person, and moved by what programs and valset announce.
-use ::program::schema::{CALLS_SECTION, SECTION as SCHEMA_SECTION, judge};
+use ::program::schema::judge;
 use ::program::{
     AccountNumber, Error, ExecCtx, Interface, MessageId, Outcome, ProgramId, QueryCtx,
     Reply as Wanted, code, instead, invalid, is_name, not_found, unauthorized, unexpected_reply,
     wrong_state,
 };
-use ::program::{answers, requires};
 use std::collections::{BTreeMap, BTreeSet};
 
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkWent};
@@ -30,6 +29,7 @@ use valset_contract::protocol::{Activation, Core};
 use valset_contract::{Adopted, Motion, web};
 
 use crate::checksum;
+use crate::codes::Codes;
 use crate::composing::Met;
 use crate::state::{
     ANSWERS, ARRIVALS, ASKING, AUTO, Brought, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, ISSUED,
@@ -1689,10 +1689,11 @@ fn place(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
     if is_the_votes(&arrived.released.what) {
         return waits_for_a_set(ctx, &mut arrived);
     }
-    let is_told_and_may = told_go && set_of(ctx, standing, &arrived)?.is_some();
+    let codes = &Codes::of(ctx);
+    let is_told_and_may = told_go && set_of(codes, standing, &arrived)?.is_some();
     match (is_told_and_may, is_automatic(ctx, &arrived)) {
-        (true, _) => apply_unless_held(ctx, standing, arrived, Vec::new()),
-        (false, true) => install_unasked(ctx, standing, arrived),
+        (true, _) => apply_unless_held(ctx, codes, standing, arrived, Vec::new()),
+        (false, true) => install_unasked(ctx, codes, standing, arrived),
         (false, false) => waits_for_a_set(ctx, &mut arrived),
     }
 }
@@ -1704,12 +1705,13 @@ fn waits_for_a_set(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
 
 fn install_unasked(
     ctx: &ExecCtx,
+    codes: &Codes<'_>,
     standing: Option<&Standing>,
     mut arrived: Arrival,
 ) -> Result<(), Error> {
     let what = &arrived.released.what;
     let Some(over) = code_under(ctx, what, standing)? else {
-        return apply_unless_held(ctx, standing, arrived, Vec::new());
+        return apply_unless_held(ctx, codes, standing, arrived, Vec::new());
     };
     if origin_of(ctx, arrived.link, over)?.is_none() {
         ask_what_it_replaces(ctx, &arrived, over)?;
@@ -1719,7 +1721,7 @@ fn install_unasked(
             let may_be_older = may_be_older(&arrived, origin);
             let undone = was_undone(ctx, what, standing)?;
             let doubts = may_be_older.into_iter().chain(undone).collect();
-            apply_unless_held(ctx, standing, arrived, doubts)
+            apply_unless_held(ctx, codes, standing, arrived, doubts)
         }
         None => move_to(ctx, &mut arrived, State::Requesting),
     }
@@ -1733,19 +1735,20 @@ struct Unfit {
 
 fn apply_unless_held(
     ctx: &ExecCtx,
+    codes: &Codes<'_>,
     standing: Option<&Standing>,
     mut arrived: Arrival,
     doubts: Vec<judge::Reason>,
 ) -> Result<(), Error> {
-    let unfit = review(ctx, standing, &arrived.released.what, doubts)?;
+    let unfit = review(codes, standing, &arrived.released.what, doubts)?;
     let Some(Unfit { reasons, over }) = unfit else {
-        return apply(ctx, standing, arrived, None);
+        return apply(ctx, codes, standing, arrived, None);
     };
     let waits_only_for_callees = reasons.iter().all(|(callee, _)| callee.is_some());
     let programs_lands_them_as_one = programs_contract::land_as_one(ctx).unwrap_or(false);
-    let may_go = programs_lands_them_as_one && set_of(ctx, standing, &arrived)?.is_some();
+    let may_go = programs_lands_them_as_one && set_of(codes, standing, &arrived)?.is_some();
     if waits_only_for_callees && may_go {
-        let together = composing::fit_only_together(ctx, &arrived)?;
+        let together = composing::fit_only_together(codes, &arrived)?;
         if !together.is_empty() {
             return apply_together(ctx, together);
         }
@@ -1769,35 +1772,34 @@ fn apply_unless_held(
 }
 
 fn review(
-    ctx: &QueryCtx,
+    codes: &Codes<'_>,
     standing: Option<&Standing>,
     what: &What,
     doubts: Vec<judge::Reason>,
 ) -> Result<Option<Unfit>, Error> {
-    let Some(over) = code_under(ctx, what, standing)? else {
+    let Some(over) = code_under(codes.ctx, what, standing)? else {
         return Ok(None);
     };
     let mut reasons: Vec<_> = doubts.into_iter().map(|why| (None, why)).collect();
     if let What::Program { code, .. } = what {
-        let live_interface = section(ctx, over, SCHEMA_SECTION);
-        let released_interface = section(ctx, code.blob, SCHEMA_SECTION);
-        let breaks = judge::breaks(live_interface, released_interface, "the released code");
+        let breaks = codes.breaks(over, code.blob);
         reasons.extend(breaks.into_iter().map(|why| (None, why)));
-        let met = met(ctx, code.blob, &BTreeMap::new())?.into_iter();
+        let met = met(codes, code.blob, &BTreeMap::new())?.into_iter();
         reasons.extend(met.filter_map(|met| Some((met.callee, met.now?))));
     }
     Ok((!reasons.is_empty()).then_some(Unfit { reasons, over }))
 }
 
 /// The releases for `callee` that are held here and that release may Set once they fit.
-pub(crate) fn held_under(ctx: &QueryCtx, callee: &str) -> Result<Vec<Arrival>, Error> {
+pub(crate) fn held_under(codes: &Codes<'_>, callee: &str) -> Result<Vec<Arrival>, Error> {
+    let ctx = codes.ctx;
     let mut held = newest_under(ctx, callee)?;
     held.retain(|arrived| {
         matches!(arrived.state, State::Review { .. }) && installs_itself(ctx, arrived)
     });
     let mut may_go = Vec::new();
     for arrived in held {
-        if is_releases_to_set(ctx, &arrived)? {
+        if is_releases_to_set(codes, &arrived)? {
             may_go.push(arrived);
         }
     }
@@ -1807,28 +1809,27 @@ pub(crate) fn held_under(ctx: &QueryCtx, callee: &str) -> Result<Vec<Arrival>, E
 /// How new code meets each program it calls, one it does not reach here left out. `brought` is the
 /// code an update puts in the place of others at the same time.
 pub(crate) fn met(
-    ctx: &QueryCtx,
+    codes: &Codes<'_>,
     code: crate::BlobId,
     brought: &BTreeMap<ProgramId, crate::BlobId>,
 ) -> Result<Vec<Met>, Error> {
+    let ctx = codes.ctx;
     let unmet = |why| Met {
         callee: None,
         now: Some(why),
         then: None,
     };
     let unchecked = |why| Ok(vec![unmet(judge::Reason::unchecked(why))]);
-    let calls = match judge::calls(section(ctx, code, CALLS_SECTION), "the released code") {
-        Ok(calls) => calls,
-        Err(why) => return unchecked(why),
-    };
-    let needs = match judge::needs(section(ctx, code, requires::SECTION), "the released code") {
-        Ok(needs) => needs,
-        Err(why) => return unchecked(why),
+    let calls = codes.calls(code);
+    let (calls, needs) = match (calls.as_ref(), codes.needs(code)) {
+        (Ok(calls), Ok(needs)) => (calls, needs),
+        (Err(why), _) => return unchecked(why.clone()),
+        (_, Err(why)) => return unchecked(why),
     };
     let filled_by = |role: &str| ctx.env().roles.get(role).map(ToString::to_string);
     let callees: Vec<_> = calls
         .iter()
-        .map(|(named, built_against)| (named, built_against, judge::callee(named, filled_by)))
+        .map(|call| (call, judge::callee(&call.named, filled_by)))
         .collect();
     let needed: Vec<ProgramId> = needs
         .iter()
@@ -1836,15 +1837,15 @@ pub(crate) fn met(
         .collect();
     let called = callees
         .iter()
-        .filter_map(|(_, _, callee)| callee.as_ref().ok());
+        .filter_map(|(_, callee)| callee.as_ref().ok());
     let names = needed.iter().chain(called).cloned().collect();
     let standing = programs_contract::standing(ctx, names, where_a_set_lands(ctx))?;
     let (needed, called) = standing.split_at(needed.len());
     let lacks_one = needed.iter().any(|standing| standing.program.is_none());
     let mut called = called.iter();
     let mut found = Vec::new();
-    for (named, built_against, callee) in callees {
-        let stops = judge::stops(named, needs.as_ref(), lacks_one);
+    for (call, callee) in callees {
+        let stops = judge::stops(&call.named, needs.as_ref(), lacks_one);
         let callee = match callee {
             Ok(callee) => callee,
             Err(why) => {
@@ -1859,8 +1860,7 @@ pub(crate) fn met(
             let runs_as = standing.and_then(|standing| standing.names.first());
             let runs_as = runs_as.unwrap_or(&callee);
             let meets = |code: Option<crate::BlobId>| {
-                let runs = code.map(|code| runs_of(ctx, code));
-                let unmet = judge::meets(&callee, built_against, runs);
+                let unmet = codes.meets(call, &callee, code);
                 unmet.map(|unmet| unmet.reason(runs_as))
             };
             found.push(Met {
@@ -1873,18 +1873,18 @@ pub(crate) fn met(
     Ok(found)
 }
 
-pub(crate) fn comes_after(ctx: &QueryCtx, code: crate::BlobId) -> Result<Vec<ProgramId>, Error> {
-    let calls = judge::calls(section(ctx, code, CALLS_SECTION), "the released code");
-    let needs = judge::needs(section(ctx, code, requires::SECTION), "the released code");
-    let (Ok(calls), Ok(needs)) = (calls, needs) else {
+pub(crate) fn comes_after(codes: &Codes<'_>, code: crate::BlobId) -> Result<Vec<ProgramId>, Error> {
+    let ctx = codes.ctx;
+    let calls = codes.calls(code);
+    let (Ok(calls), Ok(needs)) = (calls.as_ref(), codes.needs(code)) else {
         return Ok(Vec::new());
     };
     let filled_by = |role: &str| ctx.env().roles.get(role).map(ToString::to_string);
-    let mut called: BTreeMap<ProgramId, (bool, &Vec<u8>)> = BTreeMap::new();
-    for (named, built_against) in &calls {
-        if let Ok(callee) = judge::callee(named, filled_by) {
-            let stops = judge::stops(named, needs.as_ref(), false);
-            called.insert(callee, (stops, built_against));
+    let mut called = BTreeMap::new();
+    for call in calls {
+        if let Ok(callee) = judge::callee(&call.named, filled_by) {
+            let stops = judge::stops(&call.named, needs.as_ref(), false);
+            called.insert(callee, (stops, call));
         }
     }
     let names = called.keys().cloned().collect();
@@ -1892,11 +1892,11 @@ pub(crate) fn comes_after(ctx: &QueryCtx, code: crate::BlobId) -> Result<Vec<Pro
     let waiting = called.into_iter().zip(standing);
     let waiting = waiting.filter(|(_, standing)| !standing.waits.is_empty());
     let mut after = Vec::new();
-    for ((callee, (stops, built_against)), standing) in waiting {
+    for ((callee, (stops, call)), standing) in waiting {
         let runs = standing.program.as_ref();
         let judged = stops | runs.is_some();
-        let code = runs.map(|entry| runs_of(ctx, entry.code));
-        let fits_only_later = judged && judge::meets(&callee, built_against, code).is_some();
+        let code = runs.map(|entry| entry.code);
+        let fits_only_later = judged && codes.meets(call, &callee, code).is_some();
         if fits_only_later {
             after.push(runs.map_or(callee, |entry| entry.program.clone()));
         }
@@ -1904,37 +1904,26 @@ pub(crate) fn comes_after(ctx: &QueryCtx, code: crate::BlobId) -> Result<Vec<Pro
     Ok(after)
 }
 
-fn runs_of(ctx: &QueryCtx, code: crate::BlobId) -> judge::Runs {
-    judge::Runs {
-        interface: section(ctx, code, SCHEMA_SECTION),
-        answers: section(ctx, code, answers::SECTION),
-    }
-}
-
-pub(crate) fn section(ctx: &QueryCtx, code: crate::BlobId, name: &str) -> judge::Read {
-    ::program::section::read(ctx, code, name).map_err(|error| error.message)
-}
-
 fn set_of(
-    ctx: &QueryCtx,
+    codes: &Codes<'_>,
     standing: Option<&Standing>,
     arrived: &Arrival,
 ) -> Result<Option<(Change, crate::BlobId)>, Error> {
-    let Some((change, over)) = change_of(ctx, standing, &arrived.released.what) else {
+    let Some((change, over)) = change_of(codes, standing, &arrived.released.what) else {
         return Ok(None);
     };
-    let may = may_set(ctx, arrived, change.program())?;
+    let may = may_set(codes.ctx, arrived, change.program())?;
     Ok(may.then_some((change, over)))
 }
 
 /// The change that puts a release's code under what runs, and the code it goes over; none where it
 /// changes more than code, which a person has to choose.
 pub(crate) fn change_of(
-    ctx: &QueryCtx,
+    codes: &Codes<'_>,
     standing: Option<&Standing>,
     what: &What,
 ) -> Option<(Change, crate::BlobId)> {
-    let gives_a_role = !takes_on(ctx, what).is_empty();
+    let gives_a_role = !takes_on(codes, what).is_empty();
     if gives_a_role {
         return None;
     }
@@ -1963,14 +1952,13 @@ pub(crate) fn change_of(
     }
 }
 
-fn takes_on(ctx: &QueryCtx, what: &What) -> Vec<String> {
+fn takes_on(codes: &Codes<'_>, what: &What) -> Vec<String> {
     let What::Program { code, .. } = what else {
         return Vec::new();
     };
-    let stated = section(ctx, code.blob, requires::SECTION);
-    let stated = judge::needs(stated, "the released code").ok().flatten();
+    let stated = codes.needs(code.blob).ok().flatten();
     let fills = stated.map(|stated| stated.fills).unwrap_or_default();
-    let is_unfilled = |role: &String| ctx.env().roles.get(role).is_none();
+    let is_unfilled = |role: &String| codes.ctx.env().roles.get(role).is_none();
     fills.into_iter().filter(is_unfilled).collect()
 }
 
@@ -1979,25 +1967,27 @@ fn may_set(ctx: &QueryCtx, arrived: &Arrival, name: &str) -> Result<bool, Error>
     Ok(is_automatic(ctx, arrived) && programs_contract::may_set(ctx, name, own)?)
 }
 
-fn is_releases_to_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {
+fn is_releases_to_set(codes: &Codes<'_>, arrived: &Arrival) -> Result<bool, Error> {
+    let ctx = codes.ctx;
     let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
-    Ok(set_of(ctx, standing.as_ref(), arrived)?.is_some())
+    Ok(set_of(codes, standing.as_ref(), arrived)?.is_some())
 }
 
 fn apply(
     ctx: &ExecCtx,
+    codes: &Codes<'_>,
     standing: Option<&Standing>,
     mut arrived: Arrival,
     reviewed_over: Option<crate::BlobId>,
 ) -> Result<(), Error> {
-    let Some((change, over)) = set_of(ctx, standing, &arrived)? else {
+    let Some((change, over)) = set_of(codes, standing, &arrived)? else {
         return waits_for_a_set(ctx, &mut arrived);
     };
     TOLD_GO.remove(ctx, &arrived.n);
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     let expected = Some(reviewed_over.unwrap_or(over));
     let after = match &arrived.released.what {
-        What::Program { code, .. } => comes_after(ctx, code.blob)?,
+        What::Program { code, .. } => comes_after(codes, code.blob)?,
         _ => Vec::new(),
     };
     let scheduled = programs_contract::Op::ScheduleAfter {
@@ -2088,7 +2078,7 @@ pub(crate) fn go(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     GOING.ending(&Unhindered(ctx), &[n], None)?;
     if let State::Review { over, .. } = arrived.state {
         let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
-        return apply(ctx, standing.as_ref(), arrived, Some(over));
+        return apply(ctx, &Codes::of(ctx), standing.as_ref(), arrived, Some(over));
     }
     if !takes_go(ctx, &arrived)? {
         return Err(wrong_state(format!(
@@ -2115,10 +2105,11 @@ fn someone_elses_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<String>
         What::View { name, code } => (name, "SetView", code),
         What::Core { .. } | What::Web { .. } => return Ok(None),
     };
-    if arrived.state != State::ReadyToSet || is_releases_to_set(ctx, arrived)? {
+    let codes = &Codes::of(ctx);
+    if arrived.state != State::ReadyToSet || is_releases_to_set(codes, arrived)? {
         return Ok(None);
     }
-    let gives = takes_on(ctx, &arrived.released.what);
+    let gives = takes_on(codes, &arrived.released.what);
     if !gives.is_empty() {
         return Ok(Some(format!(
             "arrived release {} is fetched and ready, and no go gives a program a role: this code of {name} takes on {}, which only the validators' vote gives. Update {name} on the Software page, which asks for that vote",
@@ -2130,7 +2121,7 @@ fn someone_elses_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<String>
         return Ok(None);
     };
     let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
-    let ask = match change_of(ctx, standing.as_ref(), &arrived.released.what) {
+    let ask = match change_of(codes, standing.as_ref(), &arrived.released.what) {
         Some((change, over)) => ask_for_the_set(ctx, &holder, change, over)?,
         None => format!(
             "The rest and expected are as {name} runs now, which Program of programs answers, and only {holder} may send it"
@@ -2209,7 +2200,7 @@ fn waits_for_go(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {
         | State::Withdrawn
         | State::SetRefused { .. }
         | State::NotLanded { .. } => true,
-        State::ReadyToSet => is_releases_to_set(ctx, arrived)?,
+        State::ReadyToSet => is_releases_to_set(&Codes::of(ctx), arrived)?,
         State::Requesting => arrived.fetches.iter().all(|fetch| fetch.held),
         State::Held
         | State::Scheduled { .. }

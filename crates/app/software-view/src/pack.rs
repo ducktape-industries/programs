@@ -1190,8 +1190,8 @@ impl<'a> Judge<'a> {
             if !goes_first {
                 continue;
             }
-            let runs = self.codes.runs(&runs.code).await;
-            if judge::meets(&callee, built_against, Some(runs)).is_some() {
+            let runs = self.codes.runs(&callee, &runs.code).await;
+            if judge::meets(&callee, built_against, Some(&runs)).is_some() {
                 first.insert(callee);
             }
         }
@@ -1277,11 +1277,10 @@ impl<'a> Codes<'a> {
         read
     }
 
-    pub(crate) async fn runs(&mut self, code: &str) -> judge::Runs {
-        judge::Runs {
-            interface: self.section(code, SECTION).await,
-            answers: self.section(code, answers::SECTION).await,
-        }
+    pub(crate) async fn runs(&mut self, app: &str, code: &str) -> judge::Runs {
+        let schema = self.section(code, SECTION).await;
+        let answers = self.section(code, answers::SECTION).await;
+        judge::Runs::of(app, schema, answers)
     }
 
     pub(crate) async fn read_at_once(
@@ -1406,11 +1405,11 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
             let callee = judge::callee(named, |role| pack.filled_by(role, set));
             let beside = callee.as_ref().ok();
             let beside = beside.and_then(|callee| pack.code_beside(callee, set));
-            let runs = match beside {
-                Some(code) => Some(codes.runs(code).await),
+            let named = callee.as_ref().ok();
+            let runs = match named.zip(beside) {
+                Some((callee, code)) => Some(codes.runs(callee, code).await),
                 None => None,
             };
-            let named = callee.as_ref().ok();
             let otherwise = named.and_then(|callee| pack.runs_otherwise_named(callee));
             let is_left_out = named.is_some_and(|callee| left_out.contains(&callee));
             let reaches = stops || beside.is_some() || otherwise.is_some();
@@ -1421,7 +1420,7 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
                     Some((callee, why))
                 }
                 (Ok(callee), None) => {
-                    let unmet = judge::meets(&callee, built_against, runs);
+                    let unmet = judge::meets(&callee, built_against, runs.as_ref());
                     let why = unmet.map(|unmet| pack.unmet(&app.id, &callee, unmet, unfit));
                     why.map(|why| (callee, why))
                 }

@@ -149,7 +149,8 @@ met by no caller built before it did, which reads no return), and
 with an enum another program's section declares. A variant only one side has is never a
 difference when reading, and is one when sending only if the client can send it.
 
-`section::read` reads the first named custom section from a code blob.
+`section::read` reads the first named custom section from a code blob, and `section::read_each`
+several of them in one walk of it.
 `section::list` finds custom-section names and payload ranges with header-sized
 reads and section names, not whole payloads. Both reject boundaries
 beyond the blob body. These offsets address the body, not the framed blob.

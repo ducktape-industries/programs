@@ -2,8 +2,9 @@
 //! old did, what a sender writes that its receiver reads otherwise, what a caller built against one
 //! meets in the other, request by request (`met`), and whether variants agree.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
+use std::{fmt, slice};
 
 use super::{Roots, returned, roots};
 use abi::open;
@@ -168,40 +169,51 @@ pub fn sent(
 }
 
 // Each request a caller built against `view` can send that `runs` reads or answers otherwise, with the
-// first difference it meets. A query `routes` leaves out may be answered by any reply.
+// first difference it meets. A request is held against the one of its tag alone: what else `runs` reads,
+// this one never sends. A query `routes` leaves out may be answered by any reply.
 pub fn met(
     view: &BorshSchemaContainer,
     runs: &BorshSchemaContainer,
     routes: &Routes,
 ) -> Result<Vec<(Request, Difference)>, &'static str> {
     let (was, is) = (named(view)?, named(runs)?);
-    let mut met = Vec::new();
-    let mut meets = |request: Request, walks: [Walk<'_>; 2]| {
-        let first = walks.into_iter().flat_map(Walk::unread).next();
-        met.extend(first.map(|difference| (request, difference)));
+    let sent = |at: &str, request: &Variant, live: &[Variant]| {
+        let mut walk = Walk::sends(view, runs);
+        let read_as = live.iter().find(|(tag, _, _)| *tag == request.0);
+        let read_as = read_as.map(slice::from_ref).unwrap_or_default();
+        walk.variants(at, slice::from_ref(request), read_as);
+        walk.unread().next()
     };
+    let mut met = Vec::new();
     let (ops, live) = both(view, was.op, runs, is.op)?;
+    let returns = (returning(view, &was), returning(runs, &is));
     for op in ops {
-        let mut sends = Walk::sends(view, runs);
-        sends.variants("op", std::slice::from_ref(op), live);
-        let mut reads = Walk::reads(view, runs);
-        reads.returned(&op.1, &was, &is);
-        meets(Request::Op(op.1.clone()), [sends, reads]);
+        let answered = || {
+            let mut walk = Walk::reads(view, runs);
+            walk.returned(&op.1, &returns, &is);
+            walk.unread().next()
+        };
+        let first = sent("op", op, live).or_else(answered);
+        met.extend(first.map(|difference| (Request::Op(op.1.clone()), difference)));
     }
     let (queries, live) = both(view, was.query, runs, is.query)?;
     let (known, written) = both(view, was.reply, runs, is.reply)?;
+    let answered_by = |replies: &[Variant]| {
+        let mut walk = Walk::reads(view, runs);
+        walk.variants("reply", known, replies);
+        walk.unread().next()
+    };
+    let by_any = OnceCell::new();
     for query in queries {
-        let mut sends = Walk::sends(view, runs);
-        sends.variants("query", std::slice::from_ref(query), live);
-        let by = routes.get(&query.1);
-        let answering: Vec<Variant> = written
-            .iter()
-            .filter(|(_, reply, _)| by.is_none_or(|by| by.contains(reply)))
-            .cloned()
-            .collect();
-        let mut reads = Walk::reads(view, runs);
-        reads.variants("reply", known, &answering);
-        meets(Request::Query(query.1.clone()), [sends, reads]);
+        let answered = || match routes.get(&query.1) {
+            Some(by) => {
+                let replies = written.iter().filter(|(_, reply, _)| by.contains(reply));
+                answered_by(&replies.cloned().collect::<Vec<_>>())
+            }
+            None => by_any.get_or_init(|| answered_by(written)).clone(),
+        };
+        let first = sent("query", query, live).or_else(answered);
+        met.extend(first.map(|difference| (Request::Query(query.1.clone()), difference)));
     }
     Ok(met)
 }
@@ -640,15 +652,15 @@ impl Walk<'_> {
     }
 
     fn returns(&mut self, was: &Roots<'_>, is: &Roots<'_>) {
-        let (old, new) = (returning(self.old, was), returning(self.new, is));
+        let returns = (returning(self.old, was), returning(self.new, is));
+        let (old, new) = &returns;
         let gone = old.keys().filter(|op| !new.contains_key(*op));
         for op in new.keys().chain(gone) {
-            self.returned(op, was, is);
+            self.returned(op, &returns, is);
         }
     }
 
-    fn returned(&mut self, op: &str, was: &Roots<'_>, is: &Roots<'_>) {
-        let (old, new) = (returning(self.old, was), returning(self.new, is));
+    fn returned(&mut self, op: &str, (old, new): &(Returns<'_>, Returns<'_>), is: &Roots<'_>) {
         match (old.get(op), new.get(op)) {
             (None, None) => {}
             (None, Some(_)) if self.reading => {}
@@ -675,7 +687,10 @@ impl Walk<'_> {
     }
 }
 
-fn returning<'s>(schema: &'s BorshSchemaContainer, of: &Roots<'s>) -> BTreeMap<&'s str, &'s str> {
+// What each op says it returns, by the op's name.
+type Returns<'s> = BTreeMap<&'s str, &'s str>;
+
+fn returning<'s>(schema: &'s BorshSchemaContainer, of: &Roots<'s>) -> Returns<'s> {
     let returns = of.returns.and_then(|returns| returned(schema, returns));
     returns.unwrap_or_default().into_iter().collect()
 }

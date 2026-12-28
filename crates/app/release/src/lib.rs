@@ -3,6 +3,7 @@
 //! apply it themselves or ring the account they named (README: the release's state machine).
 mod bundles;
 mod checksum;
+mod codes;
 mod coming;
 mod composing;
 mod program;

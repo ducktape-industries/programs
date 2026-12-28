@@ -132,10 +132,6 @@ fn a_called_role_is_the_program_that_fills_it_here() {
     );
 }
 
-fn runs(interface: super::Read, answers: super::Read) -> Runs {
-    Runs { interface, answers }
-}
-
 #[allow(dead_code)]
 mod library {
     #[derive(borsh::BorshSchema)]
@@ -183,11 +179,8 @@ fn a_reply_is_met_where_it_answers_a_query_the_caller_knows_or_code_does_not_say
         since_it_counts::Reply,
     >("library", &[], &[]));
     let met = |answers| {
-        meets(
-            "library",
-            &built_against,
-            Some(runs(Ok(Some(counts.clone())), answers)),
-        )
+        let runs = Runs::of("library", Ok(Some(counts.clone())), answers);
+        meets("library", &built_against, Some(&runs))
     };
     let said = |routes: &str| Ok(Some(routes.as_bytes().to_vec()));
     assert_eq!(met(said("Title Title\nCount Count\n")), None);
@@ -212,8 +205,9 @@ fn a_callee_that_does_not_run_or_an_unreadable_built_against_interface_is_a_find
     assert_eq!(meets("identity", &[], None), Some(Unmet::Absent));
     let mut garbage = Vec::new();
     7u8.serialize(&mut garbage).unwrap();
+    let runs = Runs::of("identity", Ok(None), Ok(None));
     assert_eq!(
-        meets("identity", &garbage, Some(runs(Ok(None), Ok(None)))),
+        meets("identity", &garbage, Some(&runs)),
         Some(Unmet::Unlike(
             "the interface of identity it was built against is no interface".to_owned()
         ))
@@ -275,7 +269,8 @@ fn speaks<O: borsh::BorshSchema, A: borsh::BorshSchema>() -> Vec<u8> {
 #[test]
 fn a_callee_from_before_what_code_was_built_against_comes_first_and_one_from_after_does_not() {
     let met = |built: Vec<u8>, running: Vec<u8>| {
-        meets("identity", &built, Some(runs(Ok(Some(running)), Ok(None))))
+        let runs = Runs::of("identity", Ok(Some(running)), Ok(None));
+        meets("identity", &built, Some(&runs))
     };
     let first = speaks::<first::Op, Answers>;
     let grown = speaks::<grown::Op, Answers>;

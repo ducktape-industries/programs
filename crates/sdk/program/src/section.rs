@@ -1,5 +1,7 @@
 //! A custom section of a program's code, read out of its blob a section header at a time, so
 //! a reader finds one section, or where each lies, without reading the whole module.
+use std::collections::BTreeMap;
+
 use abi::BlobId;
 
 use crate::{Error, QueryCtx, not_found};
@@ -15,20 +17,32 @@ pub struct Custom {
 }
 
 pub fn read(ctx: &QueryCtx, code: BlobId, name: &str) -> Result<Option<Vec<u8>>, Error> {
+    let mut found = read_each(ctx, code, &[name])?;
+    Ok(found.remove(name))
+}
+
+/// The payload of each section of `names` the code carries, all in one walk of it.
+pub fn read_each<'n>(
+    ctx: &QueryCtx,
+    code: BlobId,
+    names: &[&'n str],
+) -> Result<BTreeMap<&'n str, Vec<u8>>, Error> {
     let read = reader(ctx, code);
     let blob_len = code_len(ctx, code)?;
-    let mut found = None;
-    customs(&read, blob_len, |name_at, length, payload| {
-        let ours = length == name.len() as u64 && read(name_at, length)? == name.as_bytes();
-        if ours {
-            found = Some(payload);
+    let mut found = BTreeMap::new();
+    customs(&read, blob_len, |name_at, length, (offset, len)| {
+        let may_be_asked = names.iter().any(|name| name.len() as u64 == length);
+        if !may_be_asked {
+            return Ok(false);
         }
-        Ok(ours)
+        let named = read(name_at, length)?;
+        let asked = names.iter().find(|name| name.as_bytes() == named);
+        if let Some(name) = asked.filter(|name| !found.contains_key(**name)) {
+            found.insert(*name, read(offset, len)?);
+        }
+        Ok(found.len() == names.len())
     })?;
-    match found {
-        Some((offset, len)) => read(offset, len).map(Some),
-        None => Ok(None),
-    }
+    Ok(found)
 }
 
 /// The payload that lies at `offset` in the code, as [`list`] says.
