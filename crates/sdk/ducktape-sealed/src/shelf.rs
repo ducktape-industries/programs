@@ -25,7 +25,14 @@ pub struct Shelf {
     account: u64,
     names: Key,
     records: Key,
-    _held: File,
+    pub(crate) held: File,
+}
+
+/// Closing the file ends its lock only once no other process has it open, as one listing `/proc` does.
+impl Drop for Shelf {
+    fn drop(&mut self) {
+        let _ = self.held.unlock();
+    }
 }
 
 fn fault(what: &str, error: impl std::fmt::Display) -> Error {
@@ -87,7 +94,7 @@ impl Shelf {
             account,
             names: derived(seed, NAMES)?,
             records: derived(seed, RECORDS)?,
-            _held: held,
+            held,
         })
     }
 

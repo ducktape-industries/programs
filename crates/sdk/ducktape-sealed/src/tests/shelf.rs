@@ -65,3 +65,13 @@ fn a_second_command_waits_until_the_first_ends() {
     drop(first);
     assert_eq!(second.join().unwrap().unwrap(), b"written by the first");
 }
+
+#[test]
+fn a_command_that_ended_holds_nothing_though_its_file_is_still_looked_at() {
+    let home = tempfile::tempdir().unwrap();
+    let first = open(home.path(), HERE, &SEED);
+    let looked_at = first.held.try_clone().unwrap();
+    drop(first);
+    open(home.path(), HERE, &SEED);
+    drop(looked_at);
+}
