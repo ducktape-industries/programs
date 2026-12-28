@@ -13,11 +13,12 @@ enum Fit {
     Area(Area),
 }
 
-/// Where the paper lies in the window, and how large it is.
+/// Where the paper lies in the window, how large it is, and how much of its top lies under controls.
 #[derive(Default, Clone, Copy, PartialEq)]
 pub struct Sheet {
     origin: [f32; 2],
     pub size: [f32; 2],
+    covered: f32,
 }
 
 impl Sheet {
@@ -25,6 +26,13 @@ impl Sheet {
         Self {
             origin: [bounds.origin.x.into(), bounds.origin.y.into()],
             size: [bounds.size.width.into(), bounds.size.height.into()],
+            covered: 0.,
+        }
+    }
+    pub fn under(self, controls: Pixels) -> Self {
+        Self {
+            covered: controls.into(),
+            ..self
         }
     }
     pub fn is_sized(&self) -> bool {
@@ -70,12 +78,13 @@ impl Lens {
         let Some(fit) = self.waits.take_if(|_| is_sized) else {
             return;
         };
-        let size = self.sheet.size;
+        let Sheet { size, covered, .. } = self.sheet;
+        let top = MARGIN.max(covered + spacing::SM as f32);
         let whole = |area| Camera::fit(area, size, MARGIN);
         let is_all = !matches!(fit, Fit::Opening { is_all: false });
         let camera = match fit {
             Fit::Opening { .. } => (scene.whole().zip(scene.first()))
-                .map(|(area, first)| Camera::open(area, first, is_all, size, MARGIN)),
+                .map(|(area, first)| Camera::open(area, first, is_all, size, [MARGIN, top])),
             Fit::Whole => scene.whole().map(whole),
             Fit::Area(area) => Some(whole(area)),
         };

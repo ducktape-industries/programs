@@ -235,6 +235,10 @@ fn boxed(id: u64, x: i32, y: i32) -> Snapshot {
 }
 
 fn nothing_on(size: [f32; 2]) -> (scene::Scene, Lens) {
+    nothing_under(size, 0.)
+}
+
+fn nothing_under(size: [f32; 2], controls: f32) -> (scene::Scene, Lens) {
     let scene = scene::Scene::default();
     let mut lens = Lens::default();
     let paper = view::Bounds {
@@ -244,7 +248,7 @@ fn nothing_on(size: [f32; 2]) -> (scene::Scene, Lens) {
             height: px(size[1]),
         },
     };
-    lens.placed(Sheet::of(&paper), &scene);
+    lens.placed(Sheet::of(&paper).under(px(controls)), &scene);
     (scene, lens)
 }
 
@@ -279,16 +283,17 @@ fn a_board_read_in_parts_is_placed_once_and_what_lands_after_moves_nothing() {
 }
 
 #[test]
-fn a_wide_board_read_in_parts_opens_with_no_gap_over_what_landed_first() {
+fn a_wide_board_read_in_parts_opens_under_the_controls_with_no_gap_over_what_landed_first() {
     let row = |at: i32| (0..60).map(move |n| boxed((at * 60 + n + 1) as u64, n * 320, at * 260));
-    for size in [PHONE, [1100., 760.]] {
-        let (mut scene, mut lens) = nothing_on(size);
+    for (size, controls) in [(PHONE, 0.), ([1100., 760.], 80.)] {
+        let (mut scene, mut lens) = nothing_under(size, controls);
         scene.apply(row(0).chain(row(1)));
         lens.open(&scene, false);
         assert!(lens.is_set(), "wider than the paper");
         let opened = lens.camera;
         let [_, top] = opened.screen(Point { x: 0, y: 0 });
-        assert!((0. ..size[1] / 10.).contains(&top), "{top}");
+        let gap = top - controls;
+        assert!((0. ..size[1] / 10.).contains(&gap), "{gap}");
         scene.apply((2..8).flat_map(row));
         lens.open(&scene, true);
         assert_eq!(lens.camera, opened, "what lands after moves nothing");

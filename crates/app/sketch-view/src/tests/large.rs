@@ -136,6 +136,16 @@ fn opening_a_board_sends_a_few_times_what_it_shows_however_many_pages_it_takes()
 }
 
 #[test]
+fn a_large_board_opens_under_the_controls_over_its_top() {
+    let (mut cx, view) = beside(boxes(400));
+    kept::go(&mut cx, "7");
+    let first = at_the_start_of(&mut cx, &view, 1);
+    let menu = 8. + 2. * (f32::from(design::POINTER.hit.to_pixels(cx.rem_size())) + 10.) + 4.;
+    assert!(f32::from(first.y) >= menu, "{first:?} under {menu}");
+    assert!(f32::from(first.y) < menu + 24., "{first:?} close to {menu}");
+}
+
+#[test]
 fn a_hand_over_a_large_board_sends_what_it_touches() {
     let works = |count| {
         let (mut cx, view) = beside(boxes(count));

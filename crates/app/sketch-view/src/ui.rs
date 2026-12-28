@@ -37,6 +37,15 @@ impl Kit {
             .border_color(self.t.border)
             .rounded(design::rem(5.))
     }
+    fn covers_the_top(&self, rem: Pixels) -> Pixels {
+        let island = self.l.hit + space::XXS * 2. + space::HAIR;
+        let islands = match (self.compact, self.l.touch) {
+            (true, _) => return px(0.),
+            (false, true) => 1.,
+            (false, false) => 2.,
+        };
+        (space::SM + (island + space::XXS) * islands).to_pixels(rem)
+    }
     fn button(
         &self,
         id: impl Into<String>,
@@ -283,9 +292,10 @@ impl Sketches {
         }
         let notice = self.notice_said();
         let root = root.child(self.told.notice.tells("sketch-notice-told", notice, cx));
-        let measured = cx.listener(|v: &mut Sketches, b: &Bounds<Pixels>, _, cx| {
+        let covered = k.covers_the_top(w.rem_size());
+        let measured = cx.listener(move |v: &mut Sketches, b: &Bounds<Pixels>, _, cx| {
             let e = &mut v.editor;
-            let is_resized = e.lens.placed(Sheet::of(b), &e.paper.scene);
+            let is_resized = e.lens.placed(Sheet::of(b).under(covered), &e.paper.scene);
             let reading = v.session.inline && !e.inline_edit;
             if is_resized && reading && e.lens.is_set() {
                 e.fit_to(None);

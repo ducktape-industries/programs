@@ -66,7 +66,8 @@ impl Camera {
             scale,
         }
     }
-    pub fn open(area: Area, first: Area, is_all: bool, size: [f32; 2], margin: f32) -> Self {
+    pub fn open(area: Area, first: Area, is_all: bool, size: [f32; 2], corner: [f32; 2]) -> Self {
+        let [margin, _] = corner;
         let whole = Self::fit(area, size, margin);
         if whole.scale >= LEAST_SCALE_THAT_READS {
             return whole;
@@ -74,13 +75,13 @@ impl Camera {
         let [lo, hi, from, to] = [area.origin, area.corner(), first.origin, first.corner()]
             .map(|p| [p.x as f32, p.y as f32]);
         let pan = std::array::from_fn(|i| {
-            let room = (size[i] - margin * 2.) / LEAST_SCALE_THAT_READS;
+            let room = (size[i] - corner[i] - margin) / LEAST_SCALE_THAT_READS;
             let spare = room - (hi[i] - lo[i]);
             let start = match is_all & (spare > 0.) {
                 true => lo[i] - spare / 2.,
                 false => lo[i].max(to[i] - room).min(from[i]),
             };
-            margin - start * LEAST_SCALE_THAT_READS
+            corner[i] - start * LEAST_SCALE_THAT_READS
         });
         Self {
             pan,
