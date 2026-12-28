@@ -374,4 +374,10 @@ fn a_notice_names_the_address_and_opens_the_thread() {
         (SUPPORT, "New mail")
     );
     assert_eq!(words.link, ducklink::path(PROGRAM, &["1", "1"]));
+    let its_row = words.filed.map(|filed| filed.item);
+    assert_eq!(
+        its_row.as_deref(),
+        Some("1"),
+        "the mailbox, whatever thread"
+    );
 }

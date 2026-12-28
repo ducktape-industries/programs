@@ -91,6 +91,15 @@ impl Carrier {
         network == self.network && program == self.program
     }
 
+    fn another_door(&self, open: &OpenMailbox) -> String {
+        let [theirs, ours] =
+            [&open.network, &self.network].map(|name| String::from_utf8_lossy(name));
+        format!(
+            "the door is {} on {theirs}, and this carrier is set up for {} on {ours}",
+            open.program, self.program
+        )
+    }
+
     fn keyed(&self, what: &impl BorshSerialize) -> [u8; 32] {
         let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&self.tags)
             .expect("HMAC takes a key of any length");
@@ -158,7 +167,7 @@ impl Carrier {
         random: &[u8; RANDOM],
     ) -> Result<(Signed, Vec<Vec<u8>>), String> {
         if !self.is_for(&open.network, &open.program) {
-            return Err("the door is another network's or another program's".to_owned());
+            return Err(self.another_door(open));
         }
         let address =
             address(arrival.address).ok_or_else(|| format!("{} is no address", arrival.address))?;

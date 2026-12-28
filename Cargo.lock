@@ -3357,6 +3357,7 @@ dependencies = [
  "halo",
  "identity-contract",
  "mail",
+ "markdown",
  "mls-check",
  "mls-view",
  "ownership",
@@ -6617,6 +6618,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "blob",
+ "ducklink",
  "email-contract",
  "mail-parser",
  "seal",

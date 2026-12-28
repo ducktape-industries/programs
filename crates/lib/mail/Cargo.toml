@@ -7,6 +7,8 @@ license.workspace = true
 [dependencies]
 abi = { workspace = true }
 blob = { workspace = true }
+# where a web address in a sentence ends
+ducklink = { workspace = true }
 email-contract = { path = "../../app/email/contract" }
 # reads a mail as it arrived, in the character sets mail is still written in
 mail-parser = { version = "0.11.3", features = ["full_encoding"] }

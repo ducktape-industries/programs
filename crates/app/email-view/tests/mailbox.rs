@@ -11,7 +11,7 @@ use rig::Network;
 use view::design;
 use view::methods::{
     ChainHeads, ClipboardWrite, FilePick, FileRead, FileRelease, Head, HostBefore, HostRandom,
-    HostRoute, HostSession, HostVisible, HostWidget, Picked, Session,
+    HostRoute, HostSession, HostVisible, HostWidget, LinkVisit, Picked, Session,
 };
 use view::testing::{StreamSender, TestAppContext, sweep};
 use view::wire::WidgetCommand;
@@ -428,6 +428,31 @@ fn a_phone_copies_the_text_of_a_mail_whole() {
 }
 
 #[test]
+fn a_web_address_in_a_mail_opens_as_it_is_read_and_so_does_one_it_quotes() {
+    let written = "From: Mina Park <mina@example.com>\r\n\
+        Content-Type: text/html; charset=utf-8\r\n\r\n\
+        <p>See <a href=\"https://example.com/invoice?n=7&amp;k=2\">my invoice</a>.</p>\
+        <p>&gt; It is at HTTPS://example.org/bills.</p>";
+    let mut desk = Desk::with_an_address();
+    desk.comes(1, written);
+    desk.goes("1/1");
+    desk.sees("See my invoice <https://example.com/invoice?n=7&k=2>.");
+    desk.cx.simulate_rich_click("mail-1-own", 0);
+    desk.clicks("quoted");
+    desk.sees("> It is at HTTPS://example.org/bills.");
+    desk.cx.simulate_rich_click("mail-1-quoted-0", 0);
+    let visits = desk.cx.host().requests::<LinkVisit>();
+    let opened: Vec<_> = visits.iter().map(|visit| visit.link.as_str()).collect();
+    assert_eq!(
+        opened,
+        [
+            "https://example.com/invoice?n=7&k=2",
+            "https://example.org/bills"
+        ]
+    );
+}
+
+#[test]
 fn a_letter_no_carrier_took_says_so_and_is_sent_again() {
     let mut desk = Desk::with_an_address();
     desk.goes("1/new");
@@ -436,6 +461,8 @@ fn a_letter_no_carrier_took_says_so_and_is_sent_again() {
     desk.cx.simulate_input("email-text", "Here it is.");
     desk.clicks("email-send");
     assert_eq!(desk.standing(1), (1, Standing::Waiting));
+    desk.sees("Sending");
+    assert!(desk.cx.find("send-again").is_none(), "it is on its way");
     desk.comes(2, MAIL);
     assert_eq!(
         desk.standing(1),

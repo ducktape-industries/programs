@@ -11,16 +11,18 @@ Worker for a domain whose mail Cloudflare takes.
 
 ## Connect a domain
 
-What an agent or a person does once for a domain at Cloudflare. Receiving is free there. Sending to
-addresses outside the domain's own account needs its Workers Paid plan, which costs money, so ask whoever
-pays before you turn it on.
+What an agent or a person does once for a domain at Cloudflare. Receiving is free there. On its free plan a
+letter goes only to an address its account has verified. Sending to anyone else needs its Workers Paid plan,
+which costs money, so ask whoever pays before you turn it on. The free plan also promises a Worker 10 ms of
+CPU a call, where a small mail takes 25 to 90, so it may end one, and that mail waits at its sender. Put the
+Worker up again once the plan has changed: it keeps the limit it was put up with.
 
 1. The network. Run email, and place it on a node whose halo a public HTTPS address reaches: halo's
    `PlaceOn` by the node's owner, or the network's vote. Anyone on the internet may ask this door, so take
    a node that is not the only validator. The lane's address is that of the node followed by
    `/v1/lane/ducktape-industries/email/mail/http`.
-2. The Worker. In `cloudflare/`, write that address, the network's name and the program's id into
-   `wrangler.toml`, then build and put it up:
+2. The Worker. In `cloudflare/`, write that address, the network's name (`pond` where its links begin with
+   `duck://pond-1a2b3c4d`) and the program's id into `wrangler.toml`, then build and put it up:
 
    ```
    cargo build --release --locked --target wasm32-unknown-unknown -p email-cloudflare
@@ -38,8 +40,11 @@ pays before you turn it on.
 4. `Connect` with the domain, that service, and the two keys as the Worker's own address showed them.
 5. `Open` with the address and its readers, each a person. One of them opens Email in their app, which
    makes the mailbox's key; until then mail waits at its sender.
-6. At Cloudflare, under Email Routing, point a rule for the address at the Worker. Turn the domain's email
-   preview off, or it keeps what is sent for some days.
+6. At Cloudflare, turn Email Sending on for the domain. It adds records of its own at `cf-bounce`. Where the
+   domain has no DMARC record it adds one of `p=reject` too, and then mail another service sends as the
+   domain is refused everywhere: if one may, put `v=DMARC1; p=none;` at `_dmarc` first. Turn the domain's
+   email preview off, or it keeps what is sent for some days. Then, under Email Routing, point a rule for the
+   address at the Worker.
 7. Write to the address from outside, answer it from Email, and see that the answer arrives as part of the
    same conversation.
 
@@ -58,7 +63,9 @@ to the old keys, and `Send again` in the app seals them to the new ones.
 - A reader who joins opens everything that came before. One who leaves keeps what their devices opened
   and opens nothing that comes after.
 - What a mail says is a stranger's words. The app shows them as text, fetches nothing a mail names, and says
-  where the domain of the address it shows as the sender's does not vouch for the mail.
+  where the domain of the address it shows as the sender's does not vouch for the mail. A link's address
+  is written out after its words, and an `https` one opens where it is pressed. The marks that turn the direction
+  of writing are left out, so what opens is what is read.
 - The node with the door opens no mail. One that was changed to cheat could still give the carrier a key of
   its own, and open what comes from then on, or hand it as this mailbox's a letter nobody here wrote. So
   place the door on a computer you trust with the domain's name.
@@ -138,7 +145,7 @@ is borsh.
 
 - A mail has an id of 32 bytes and a random content key of 32.
 - `Bound { scheme, network, program, address, mail, what }` is what each seal is bound to: `network` the
-  network's name as its `duck://` links write it, `address` in lower case, `mail` the id, and `what` the piece.
+  network's name (`pond` of `duck://pond-1a2b3c4d`), `address` in lower case, `mail` the id, and `what` the piece.
 - The content key is wrapped to the mailbox's key with HPKE base mode over X-Wing, HKDF-SHA256 and
   ChaCha20-Poly1305, its `info` the bytes of `Bound` with `ToMailbox { key }` (`crates/lib/seal/src/hybrid.rs`). A
   letter's is wrapped to the carrier's key too, with `ToCarrier`.

@@ -1,7 +1,7 @@
 //! The open thread: each of its mails, folded to a line or opened in full, how far each letter got,
 //! and the box an answer is written in.
 use email_contract::{Mail, MailId, Person, Sender, Standing, Way};
-use mail::reading::quoted_after;
+use markdown::{Block, OnLink};
 use view::design::placeholder::{Lead, ROWS};
 use view::design::{self, Tone};
 use view::picture::fit;
@@ -338,6 +338,19 @@ fn copy(view: &Email, mail: MailId, look: &Look, cx: Cx) -> AnyElement {
     design::icon_button(id, glyph, named, ladder, theme, copy).into_any_element()
 }
 
+/// A mail's words, whose web addresses open where they are pressed.
+fn said(key: String, words: &Block, look: &Look) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let on_link = OnLink::new(|address: &String, _: &mut Window, cx: &mut App| {
+        cx.host().open_link(address);
+    });
+    let plain = &mut markdown::as_code;
+    match ladder.touch {
+        true => markdown::phone::block(&key, words, &on_link, plain, ladder, theme),
+        false => markdown::desktop::block(&key, words, theme, &on_link, plain),
+    }
+}
+
 fn opened_body(
     view: &Email,
     (entity, talk): (&Entity<Talk>, &Talk),
@@ -347,7 +360,6 @@ fn opened_body(
     cx: Cx,
 ) -> Vec<AnyElement> {
     let (id, read) = (mail.id, &opened.read);
-    let (own, quoted) = quoted_after(&read.text);
     let mut parts = Vec::new();
     let ours = view.at().map_or("", |at| at.address.as_str());
     let others = match mail.way {
@@ -362,16 +374,16 @@ fn opened_body(
         let left_out = words::pictures_left_out(read.pictures_elsewhere);
         parts.push(quiet(left_out, look).into_any_element());
     }
-    parts.push(match own.is_empty() {
-        true => quiet(words::NO_TEXT, look).into_any_element(),
-        false => div().child(own.to_owned()).into_any_element(),
+    parts.push(match &opened.own {
+        None => quiet(words::NO_TEXT, look).into_any_element(),
+        Some(own) => said(format!("mail-{id}-own"), own, look),
     });
     let mut presses = Vec::new();
     if look.ladder.touch & !read.text.is_empty() {
         presses.push(copy(view, id, look, cx));
     }
-    let is_shown = !quoted.is_empty() & talk.shows_quoted(id);
-    if !quoted.is_empty() {
+    let is_shown = talk.shows_quoted(id);
+    if opened.quoted.is_some() {
         let said = match is_shown {
             true => words::QUOTED_OPEN,
             false => words::QUOTED,
@@ -389,7 +401,8 @@ fn opened_body(
         let row = div().flex().items_center().gap(design::space::XS);
         parts.push(row.children(presses).into_any_element());
     }
-    parts.extend(is_shown.then(|| quiet(quoted.to_owned(), look).into_any_element()));
+    let quoted = opened.quoted.as_ref().filter(|_| is_shown);
+    parts.extend(quoted.map(|quoted| said(format!("mail-{id}-quoted"), quoted, look)));
     let files = read.files.iter().enumerate();
     let pictures = files.clone().filter_map(|(at, file)| {
         let picture = opened.pictures.get(&at)?;
@@ -451,19 +464,9 @@ fn standing(view: &Email, talk: &Talk, mail: &Mail, look: &Look, cx: Cx) -> Opti
     let column = div().flex().flex_col().gap(design::space::XS);
     Some(match standing {
         Standing::Sent { .. } => column.child(status(words::SENT.to_owned(), Tone::Good)),
-        Standing::Waiting | Standing::Taken => match talk.under_way.contains(&id) {
-            false => column.child(design::under_way("standing", words::SENDING, theme)),
-            true => {
-                let said = match standing {
-                    Standing::Taken => words::unknown_said(&twice(talk, mail)),
-                    _ => words::STILL_SENDING_SAID.to_owned(),
-                };
-                column
-                    .child(status(words::STILL_SENDING.to_owned(), Tone::Quiet))
-                    .child(quiet(said, look))
-                    .child(verb(look).child(again(cx)))
-            }
-        },
+        Standing::Waiting | Standing::Taken => {
+            column.child(design::under_way("standing", words::SENDING, theme))
+        }
         Standing::NotTaken => column
             .child(status(words::NOT_TAKEN.to_owned(), Tone::Danger))
             .child(quiet(words::NOT_TAKEN_SAID, look))
@@ -474,10 +477,6 @@ fn standing(view: &Email, talk: &Talk, mail: &Mail, look: &Look, cx: Cx) -> Opti
             .child(verb(look).child(again(cx))),
         Standing::Refused { why } => {
             let why = talk.why(mail, *attempt, why);
-            let said = match why {
-                Some(why) => words::unread(words::NOT_SENT, &why),
-                None => words::NOT_SENT.to_owned(),
-            };
             let change = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
                 view.write_over(id, cx);
             });
@@ -485,7 +484,8 @@ fn standing(view: &Email, talk: &Talk, mail: &Mail, look: &Look, cx: Cx) -> Opti
                 .kind(design::Kind::Outline)
                 .enabled(talk.opened(id).is_some());
             column
-                .child(status(said, Tone::Danger))
+                .child(status(words::NOT_SENT.to_owned(), Tone::Danger))
+                .children(why.map(|why| quiet(why, look)))
                 .child(verb(look).child(change))
         }
     })

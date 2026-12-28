@@ -110,6 +110,8 @@ pub(crate) fn tell_over(ctx: &ExecCtx, mailbox: MailboxId, told_to: ThreadId) ->
     Ok(())
 }
 
+/// Filed under the mailbox, so a list holds one row of it however many threads are new, and opened at
+/// the thread.
 pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
     for_the_seat(ctx)?;
     let object = &change.source.object;
@@ -123,14 +125,15 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     let Some(mailbox) = MAILBOXES.get(ctx, &thread.mailbox)? else {
         return Ok(None);
     };
-    let item = [thread.mailbox.to_string(), id.to_string()];
-    let called = mailbox.address.clone();
-    let words = Words::of(
-        &ctx.env().program,
-        &item,
-        called,
-        mailbox.address,
-        "New mail".to_owned(),
-    );
+    let words = |item: &[String]| {
+        let (called, title) = (mailbox.address.clone(), mailbox.address.clone());
+        Words::of(&ctx.env().program, item, called, title, "New mail".into())
+    };
+    let its_mailbox = thread.mailbox.to_string();
+    let link = words(&[its_mailbox.clone(), id.to_string()]).link;
+    let words = Words {
+        link,
+        ..words(&[its_mailbox])
+    };
     Ok(Some(words))
 }

@@ -33,8 +33,6 @@ pub(crate) struct Talk {
     quoted: BTreeSet<MailId>,
     /// The newest mail whose folding was decided: only newer ones unfold by themselves.
     decided: Option<MailId>,
-    /// The letters that were on their way before the thread was opened, which may be sent again.
-    pub(crate) under_way: BTreeSet<MailId>,
     is_visible: bool,
     told_seen: Option<MailId>,
     pub(crate) asks_to_delete: bool,
@@ -59,17 +57,6 @@ pub(crate) struct Whom {
     pub(crate) called: String,
     pub(crate) to: Vec<Person>,
     pub(crate) others: Vec<Person>,
-}
-
-fn is_under_way(mail: &Mail) -> bool {
-    use email_contract::Standing::{Taken, Waiting};
-    matches!(
-        &mail.way,
-        Way::Out {
-            standing: Waiting | Taken,
-            ..
-        }
-    )
 }
 
 /// Puts a mail in, or takes it out where it stands in already.
@@ -159,7 +146,6 @@ impl Talk {
             unfolded: BTreeSet::new(),
             quoted: BTreeSet::new(),
             decided: None,
-            under_way: BTreeSet::new(),
             is_visible,
             told_seen: None,
             asks_to_delete: false,
@@ -194,16 +180,10 @@ impl Talk {
         let fresh = mails.map(|mail| mail.id).filter(|id| Some(*id) > seen_to);
         let newest = held.mails.last().map(|mail| mail.id);
         self.unfolded.extend(fresh.chain(newest));
-        match self.decided {
-            None => {
-                let under_way = held.mails.iter().filter(|mail| is_under_way(mail));
-                self.under_way = under_way.map(|mail| mail.id).collect();
-            }
-            Some(decided) => {
-                let mine = held.mails.last().filter(|mail| self.wrote(mail));
-                let came = mine.map(|mail| mail.id).filter(|id| *id > decided);
-                self.follows = came.or(self.follows);
-            }
+        if let Some(decided) = self.decided {
+            let mine = held.mails.last().filter(|mail| self.wrote(mail));
+            let came = mine.map(|mail| mail.id).filter(|id| *id > decided);
+            self.follows = came.or(self.follows);
         }
         self.decided = newest.or(self.decided);
         self.open(cx);

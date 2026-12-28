@@ -10,7 +10,7 @@ use super::*;
 
 const SECRET: [u8; KEY] = [3; KEY];
 const ADDRESS: &str = "support@example.org";
-const NETWORK: &str = "pond-1a2b3c4d";
+const NETWORK: &str = "pond";
 const PROGRAM: &str = "ducktape-industries/email";
 const MAIL: &str = "Authentication-Results: mx.cloudflare.net; dkim=pass header.d=example.com;\r\n \
     dmarc=pass header.from=example.com policy.dmarc=reject; spf=pass\r\n\
@@ -219,7 +219,9 @@ fn an_address_nobody_has_and_a_door_of_another_network_take_no_mail() {
         network: b"other".to_vec(),
         ..open()
     };
-    assert!(comes(Some(elsewhere), MAIL).words["error"].is_string());
+    let why = "the door is ducktape-industries/email on other, \
+        and this carrier is set up for ducktape-industries/email on pond";
+    assert_eq!(comes(Some(elsewhere), MAIL).words, json!({ "error": why }));
 }
 
 #[test]

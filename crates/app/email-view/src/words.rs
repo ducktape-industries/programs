@@ -59,8 +59,6 @@ pub(crate) const NOT_CONFIRMED_SAID: &str =
     "This address may not be the one that wrote this. Don't act on it alone.";
 
 pub(crate) const SENDING: &str = "Sending";
-pub(crate) const STILL_SENDING: &str = "Still on its way";
-pub(crate) const STILL_SENDING_SAID: &str = "Nothing came back about it yet.";
 pub(crate) const SENT: &str = "Sent";
 pub(crate) const NOT_SENT: &str = "Not sent";
 pub(crate) const CHANGE: &str = "Change";

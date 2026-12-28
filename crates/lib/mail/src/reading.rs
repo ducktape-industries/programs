@@ -1,9 +1,15 @@
 //! A mail as it arrived (RFC 5322 and MIME), read for a person: who, when and what it says as text
 //! alone, its files, and how many pictures of it stand elsewhere. Nothing in it is fetched or run.
-use std::borrow::Cow;
+use std::ops::Range;
 
 use email_contract::{Envelope, FIRST_WORDS, File, Person, Sender};
 use mail_parser::{Address, HeaderValue, Message, MessageParser, MimeHeaders, PartType};
+
+use crate::page::{self, begins};
+
+pub const HTTPS: &str = "https://";
+/// The marks that may end a web address in a sentence; a run of more is no address.
+const MARKS_AFTER: usize = 16;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Read {
@@ -50,7 +56,22 @@ pub fn top_header(mail: &[u8], name: &str) -> Option<String> {
     Some(one_line(value))
 }
 
+/// Whether a character is drawn where it is read: no control one, and none of the marks that turn
+/// the direction of the words after them, which would draw an address or a file's name as another.
+fn stays_in_place(c: char) -> bool {
+    let turns = matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    !(c.is_control() | turns)
+}
+
+/// A text as it may be drawn, its lines and tabs kept.
+pub fn drawn_as_read(mut text: String) -> String {
+    text.retain(|c| matches!(c, '\n' | '\t') | stays_in_place(c));
+    text
+}
+
 fn one_line(text: &str) -> String {
+    let in_place = |c: &char| c.is_whitespace() | stays_in_place(*c);
+    let text: String = text.chars().filter(in_place).collect();
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -90,14 +111,20 @@ fn refers(message: &Message) -> Vec<String> {
 }
 
 fn text(message: &Message) -> String {
-    let parts = (0..message.text_body_count()).filter_map(|part| message.body_text(part));
-    let text = parts.map(Cow::into_owned).reduce(|mut text, part| {
+    let parts = message.text_body.iter().filter_map(|id| {
+        let part = message.parts.get(*id as usize)?;
+        match &part.body {
+            PartType::Text(text) => Some(text.to_string()),
+            PartType::Html(html) => Some(page::text(html)),
+            _ => None,
+        }
+    });
+    let text = parts.reduce(|mut text, part| {
         text.push('\n');
         text.push_str(&part);
         text
     });
-    let mut text = text.unwrap_or_default();
-    text.retain(|c| c == '\n' || c == '\t' || !c.is_control());
+    let mut text = drawn_as_read(text.unwrap_or_default());
     text.truncate(text.trim_end().len());
     text.drain(..text.len() - text.trim_start().len());
     text
@@ -139,7 +166,7 @@ fn files(mut message: Message) -> Vec<File> {
 /// A file's own name: no folder of the reader's computer is the sender's to name.
 fn file_name(written: &str) -> String {
     let last = written.rsplit(['/', '\\']).next().unwrap_or_default();
-    let shown: String = last.chars().filter(|c| !c.is_control()).collect();
+    let shown: String = last.chars().filter(|c| stays_in_place(*c)).collect();
     match shown.trim_matches('.').is_empty() {
         true => String::new(),
         false => shown,
@@ -152,11 +179,6 @@ fn pictures_elsewhere(message: &Message) -> u32 {
         _ => None,
     });
     pages.map(fetched_pictures).sum()
-}
-
-fn begins(text: &str, with: &str) -> bool {
-    let begins = text.get(..with.len());
-    begins.is_some_and(|begins| begins.eq_ignore_ascii_case(with))
 }
 
 /// What follows each place where `with` stands in `text`, in capitals or not, up to the next one.
@@ -228,6 +250,28 @@ pub fn quoted_after(text: &str) -> (&str, &str) {
         false => before,
     };
     (own, text[own.len()..].trim_start_matches('\n'))
+}
+
+/// Where a text names `https` addresses, which are the web addresses an app opens. In a text drawn as
+/// it is read (`drawn_as_read`) what is pressed there is what is read there.
+pub fn addresses(text: &str) -> Vec<Range<usize>> {
+    let mut after = 0;
+    let words = text.split_inclusive(char::is_whitespace).map(|word| {
+        let from = after;
+        after += word.len();
+        (from, word.trim_end())
+    });
+    words
+        .filter_map(|(from, word)| {
+            let mut places = word.char_indices().map(|(at, _)| at);
+            let at = places.find(|at| begins(&word[*at..], HTTPS))?;
+            let run = word[at..].split(['<', '>', '"']).next()?;
+            let bare = run.trim_end_matches(|c: char| c.is_ascii_punctuation());
+            let is_address = (bare.len() > HTTPS.len()) & (run.len() - bare.len() <= MARKS_AFTER);
+            let from = from + at;
+            is_address.then(|| from..from + ducklink::bare_end(run))
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use email_contract::{Envelope, Letter, Mail, PROGRAM, Sealed, Way, What};
 use futures::future::try_join_all;
-use mail::reading::Read;
+use mail::reading::{HTTPS, Read, addresses, drawn_as_read, quoted_after};
 use mail::sealing::{KEY, Kept};
+use markdown::{Block, Marks, Text};
 use view::picture::{picture_format, picture_size};
 use view::pictures::read_blob;
 use view::prelude::*;
@@ -24,6 +25,9 @@ pub(crate) struct Opens {
 /// A mail's body as its page draws it, its attached pictures ready by the number of their file.
 pub(crate) struct Opened {
     pub(crate) read: Read,
+    /// What the mail says itself, and what it quotes at its end; none where it says or quotes nothing.
+    pub(crate) own: Option<Block>,
+    pub(crate) quoted: Option<Block>,
     pub(crate) pictures: BTreeMap<usize, Picture>,
 }
 
@@ -36,6 +40,28 @@ fn unopened() -> Error {
     Error::new("unauthorized", words::UNOPENED)
 }
 
+/// A mail's words as they are written, each address in them a link to itself, its scheme in the small
+/// letters an app opens.
+fn words_of(text: &str) -> Option<Block> {
+    let mut said = Text::default();
+    let mut after = 0;
+    for place in addresses(text) {
+        let link = Some(format!(
+            "{HTTPS}{}",
+            &text[place.start + HTTPS.len()..place.end]
+        ));
+        said.push(&text[after..place.start], Marks::default());
+        after = place.end;
+        let marks = Marks {
+            link,
+            ..Marks::default()
+        };
+        said.push(&text[place], marks);
+    }
+    said.push(&text[after..], Marks::default());
+    (!text.is_empty()).then_some(Block::Paragraph(said))
+}
+
 fn letter(letter: Letter) -> Read {
     Read {
         from: letter.from,
@@ -43,7 +69,7 @@ fn letter(letter: Letter) -> Read {
         cc: letter.cc,
         subject: letter.subject,
         refers: letter.refers,
-        text: letter.text,
+        text: drawn_as_read(letter.text),
         files: letter.files,
         ..Read::default()
     }
@@ -59,7 +85,10 @@ impl Opened {
         };
         let files = read.files.iter().enumerate();
         let pictures = files.filter_map(|(at, file)| Some((at, picture(&file.bytes)?)));
+        let (own, quoted) = quoted_after(&read.text);
         Opened {
+            own: words_of(own),
+            quoted: words_of(quoted).map(|words| Block::Quote(vec![words])),
             pictures: pictures.collect(),
             read,
         }

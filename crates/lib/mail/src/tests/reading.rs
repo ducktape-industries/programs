@@ -123,3 +123,41 @@ fn a_mail_in_an_older_character_set_reads() {
     mail.extend([0xbe, 0xc8, 0xb3, 0xe7]);
     assert_eq!(read(&mail).unwrap().text, "안녕");
 }
+
+#[test]
+fn an_address_is_pressed_as_far_as_it_is_read() {
+    let named = |text: &str| -> Vec<String> {
+        let places = addresses(text).into_iter();
+        places.map(|place| text[place].to_owned()).collect()
+    };
+    let said = "See https://example.com/a?b=1&c=2.\n(or HTTPS://example.com/b), 여기https://example.com/안녕";
+    let read = [
+        "https://example.com/a?b=1&c=2.",
+        "HTTPS://example.com/b",
+        "https://example.com/안녕",
+    ];
+    assert_eq!(named(said), read);
+    let between = "the build <https://example.com/build/7>, \"https://example.com\"";
+    let read = ["https://example.com/build/7", "https://example.com"];
+    assert_eq!(named(between), read);
+    let none: [String; 0] = [];
+    assert_eq!(
+        named("https:// https://. http://a.example mailto:a@example.com"),
+        none
+    );
+    let marks = format!("https://example.com{}", ")".repeat(1 << 20));
+    assert_eq!(named(&marks), none);
+}
+
+#[test]
+fn no_mark_turns_what_is_read_into_something_else() {
+    let page = "From: \"\u{2067}Mina\u{2069} \u{202e}Park\" <mina@example.com>\r\n\
+        Subject: Paid\u{202e} invoice\r\n\
+        Content-Type: text/html; charset=utf-8\r\n\r\n\
+        <p>&#8238;https://example.com/moc.elpmaxe//:sptth\u{202a}</p>";
+    let mail = read(page.as_bytes()).unwrap();
+    assert_eq!(mail.text, "https://example.com/moc.elpmaxe//:sptth");
+    assert_eq!(mail.from.name, "Mina Park");
+    assert_eq!(mail.subject, "Paid invoice");
+    assert_eq!(file_name("bill\u{202e}fdp.exe"), "billfdp.exe");
+}

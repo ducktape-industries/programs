@@ -7,8 +7,8 @@ compatibility_date = "2026-12-01"
 [vars]
 # where the network's node answers email's lane, with no slash at its end
 DOOR = "https://node.example.org/v1/lane/ducktape-industries/email/mail/http"
-# the network, as its duck:// links name it
-NETWORK = "pond-1a2b3c4d"
+# the network's name alone: `pond` where its duck:// links begin with duck://pond-1a2b3c4d
+NETWORK = "pond"
 PROGRAM = "ducktape-industries/email"
 
 [[send_email]]

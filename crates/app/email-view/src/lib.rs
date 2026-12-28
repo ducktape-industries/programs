@@ -683,17 +683,8 @@ impl Email {
             return;
         };
         drop(talk);
-        let id = mail.id;
         let sent = send::again(cx.host(), opens, mail);
-        self.act(
-            sent,
-            move |view, _, cx| {
-                if let Some(talk) = view.talk.clone() {
-                    talk.update(cx, |talk, _| talk.under_way.remove(&id));
-                }
-            },
-            cx,
-        );
+        self.act(sent, |_, _, _| {}, cx);
     }
 
     /// Opens a new letter filled with one that did not go out.

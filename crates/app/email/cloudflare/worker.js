@@ -82,7 +82,7 @@ export default {
     const address = message.to;
     const open = await answered(await fetch(`${env.DOOR}/mailbox/${encodeURIComponent(address)}`));
     const random = crypto.getRandomValues(new Uint8Array(RANDOM));
-    const size = random.length + open.length + message.rawSize;
+    const size = random.length + open.length + Number(message.rawSize);
     const chunks = together([random, open], message.raw);
     const came = await ask(env, "came", { address, open: open.length }, size, chunks);
     if (came.nobody) return message.setReject("No such address");
