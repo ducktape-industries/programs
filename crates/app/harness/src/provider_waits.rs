@@ -1,5 +1,5 @@
 //! Which conversations wait for an account of their provider: their ask failed and is asked again with
-//! nothing back yet, or model holds it and has named it to no node. Why no account of that provider
+//! nothing landed yet, or model holds it and has named it to no node. Why no account of that provider
 //! answers, and what ends it, is model's `Standstill` to say.
 use std::collections::BTreeSet;
 

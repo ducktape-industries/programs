@@ -71,6 +71,7 @@ halo: codes the vote approved
 halo: accounts of nodes owned before a claim gave one
 halo: slots open to everyone
 halo: nodes that ask for an owner
+harness: calls shown before their input was whole
 harness: waits cleared
 harness: conversations in one row
 harness: every agent that handed a turn

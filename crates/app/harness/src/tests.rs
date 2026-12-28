@@ -43,6 +43,7 @@ mod gather_measure;
 mod gists;
 mod hand;
 mod handoff;
+mod heard_live;
 mod held;
 mod idle_compaction;
 mod image_generate;
@@ -779,6 +780,7 @@ enum NodeSaid {
         events: u64,
         end: model::End,
     },
+    Completed(model::Event),
     Answer {
         id: u64,
         answer: Answer,
@@ -797,6 +799,21 @@ fn by_node(chain: &MockChain, said: NodeSaid) -> Result<Vec<u8>, Error> {
             let report = model::Report::End {
                 events,
                 end,
+                evidence,
+            };
+            (id, report)
+        }
+        NodeSaid::Completed(last) => {
+            let end = http::Response {
+                status: 200,
+                headers: vec![("content-type".into(), "text/event-stream".into())],
+                body: Vec::new(),
+            };
+            let id = last.id;
+            let report = model::Report::Completed {
+                events: last.seq + 1,
+                last: vec![last],
+                output: abi::encode(&end),
                 evidence,
             };
             (id, report)

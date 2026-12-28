@@ -1,5 +1,7 @@
 pub(crate) mod anthropic;
 pub use anthropic::{messages_head, messages_model};
+pub(crate) mod fold;
+pub use fold::{ReadInput, fold};
 pub(crate) mod harness;
 pub use harness::{harness_model, json_head, summary_head};
 pub(crate) mod heard;

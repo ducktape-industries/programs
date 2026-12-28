@@ -706,6 +706,36 @@ fn a_stale_attempt_cannot_finish_on_the_same_node_or_mix_fragments_between_calls
 }
 
 #[test]
+fn an_answers_last_events_and_its_end_wait_together_for_the_events_before_them() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    ask_delivered(&chain, HARNESS, None, streamed());
+    chain.at(2, 0);
+    let event = |id, seq| Event {
+        id,
+        seq,
+        data: b"heard".to_vec(),
+    };
+    let completed = |last| Report::Completed {
+        last: vec![last],
+        events: 2,
+        output: answered_with(200),
+        evidence: evidence(Use::Completed),
+    };
+    let of_another = on_attempt(&chain, 1, completed(event(2, 1)));
+    assert!(node_says(&chain, NODE, &of_another).is_err());
+    let ended = on_attempt(&chain, 1, completed(event(1, 1)));
+    node_says(&chain, NODE, &ended).unwrap();
+    assert!(answers(&chain, HARNESS).is_empty());
+    let first = on_attempt(&chain, 1, Report::Events(vec![event(1, 0)]));
+    node_says(&chain, NODE, &first).unwrap();
+    assert!(assignment(&chain, 1).is_none());
+    assert_eq!(counts(&chain)[0].1, 1);
+    let [answered] = answers(&chain, HARNESS).try_into().unwrap();
+    assert_eq!(answered.unwrap(), answered_with(200));
+}
+
+#[test]
 fn a_break_takes_the_place_of_an_end_whose_events_never_came() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");

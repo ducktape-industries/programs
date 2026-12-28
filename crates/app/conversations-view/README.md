@@ -998,17 +998,17 @@ opens Models beside the conversation, at that account's sign-in or key or at the
 seen as it comes. The line stands once a provider however many questions wait: in the thread that fills its pane or
 stands beside a list of topics, else in the room, whose line is in sight of a thread open below its message, and
 never in a card of one message.
-It is no message, so it keeps its room rather than lie over one, and it goes as an account answers.
+It is no message, so it keeps its room rather than lie over one, and it goes as an account answers: as the first
+words of the answer are heard, or as some of it lands where none are.
 
 In a frame given `story`, work on the timeline itself is drawn as its story in place of that mark
 (`story.rs`, `ui/story.rs`); a message still held, work in a thread and a harness that tells no steps
 keep the mark. A press on `Try again` sends harness `Retry` for the conversation whose model did not
 answer, once until it is heard how that ended.
 
-A reader who turned the murmur on feels an answer being written here. While `host.felt` says so and
-the view is on screen, each conversation whose mark says writing has a question of its own
-(`PartialSince`, one piece) and `Haptic::Murmur` goes out as that reply grows; for everyone else
-nothing more is read.
+A reader who turned the murmur on feels an answer being written here: while `host.felt` says so and
+the view is on screen, `Haptic::Murmur` goes out as the words of an answer already drawn grow. An
+answer opened midway comes whole at once, and its first pieces may be felt at once with it.
 
 ## What someone is up to
 
@@ -1020,10 +1020,14 @@ stands. It is asked for the writers of the messages held, a question each (`stat
 ## An answer as it is written, and the face beside it
 
 An answer an agent writes to a public place stands in its place in the list as it is written
-(`forming.rs`): its words come in a few at a time as they are told, and the post that lands takes
-over the same row. The view asks harness's `Drafts` for the text after what it holds,
-for the conversations whose mark says they write and for no other, so a mark's own question stays
-free of text. A draft that never posts goes with its mark.
+(`forming.rs`): its words come in as it writes them, and the post that lands takes over the same row.
+They are heard, for every conversation at work here, where harness says each reply is said
+(`working_view::Heard`), and an answer that grows is added to its row and asks the chain nothing. A reply that
+is begun again, by another computer that answers it, takes the row of the first with it. What becomes of it is the chain's to
+say (`forming::tell`), asked as a row is new, as its writing is over and as what was answered moves: a
+row stands while the chain is still at the reply it was heard in, then its message takes it, and one
+that posted nothing leaves. Where the host follows no lane, or the chain has more than was heard, harness's `Drafts` tells the text after what is held, for the conversations whose mark says
+they write and for no other, so a mark's own question stays free of text.
 
 The newest face of an agent in a list says whether the agent is at work there (`worn.rs`,
 `design::stirring`): asleep while the marks hold none of its own, startled awake where its row

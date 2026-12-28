@@ -79,6 +79,7 @@ the app, and it reads only what the node would tell anyone at that node.
 | `blob.manifest` | What the view in a code blob declares, without fetching the code. |
 | `blob.section` | One custom section of a blob, without fetching the rest. |
 | `lane.call` | One request to a node on a lane of the view's own program. |
+| `lane.follow` | What a node goes on saying on such a lane, or on one another program's view shares. |
 | `live.publish` | A track in a live room of the view's program, up while the subscription stands. |
 | `live.send` | One object on a track this view publishes. |
 | `live.subscribe` | What someone else's track carries. |

@@ -449,6 +449,7 @@ impl View for Agents {
         Capability::Clipboard,
         Capability::Blob,
         Capability::Store,
+        Capability::Lane,
         // what was refused goes by itself once it was read
         Capability::Clock,
     ];

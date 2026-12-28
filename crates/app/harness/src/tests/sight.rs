@@ -14,7 +14,7 @@ const TOPIC: &str = "Ada's pay";
 const ANSWER: &str = "Ask for nine percent more.";
 const WORDS: [&str; 5] = [ASK, THOUGHT, NOTE, TOPIC, ANSWER];
 
-fn alone(world: &World) -> String {
+pub(super) fn alone(world: &World) -> String {
     let open = chat::Op::CreateDmChannel {
         counterpart: world.agent,
         name: "private".into(),
@@ -24,7 +24,7 @@ fn alone(world: &World) -> String {
     chat::dm_channel_id(world.ada, world.agent)
 }
 
-fn asked_as(world: &World, reader: &[u8], asked: &Query) -> Reply {
+pub(super) fn asked_as(world: &World, reader: &[u8], asked: &Query) -> Reply {
     let chain = &world.chain;
     chain.query_as(signed(reader), PROGRAM, asked).unwrap()
 }
@@ -192,7 +192,7 @@ fn what_a_person_asks_an_agent_alone_is_read_by_those_two_in_every_answer_about_
     }
 }
 
-fn heard(world: &World, room: &str, text: &str) -> Body {
+pub(super) fn heard(world: &World, room: &str, text: &str) -> Body {
     let spot = Spot {
         resource: chat::room(room),
         post: None,
@@ -319,7 +319,7 @@ fn work_asked_in_public_is_read_by_all_and_a_late_end_of_private_work_takes_what
 }
 
 /// Leaves a conversation as an earlier build kept it, which noted nothing of who reads it.
-fn unnoted(chain: &MockChain, thread: u64) {
+pub(super) fn unnoted(chain: &MockChain, thread: u64) {
     let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     let rows = PRIVATE_FROM.scan(&exec, PRIVATE_FROM.prefix_of(&thread));
     for (row, _) in rows.unwrap() {
@@ -464,13 +464,13 @@ fn a_reply_that_forms_is_seen_by_who_reads_the_place_it_posts_to() {
     let room = alone(&world);
     let thread = world.opened("m1", "When is the release?", Some(WINDOW));
     let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    let forms = |input: &str| {
+    let written = |tool: &str, input: &str| {
         let mut partial = Partial::new(Wire::Harness);
         partial.said = vec![
             Said::Text("Let me say so.".into()),
             Said::ToolUse {
                 id: "forming".into(),
-                name: "post".into(),
+                name: tool.into(),
                 input: input.into(),
             },
         ];
@@ -483,6 +483,7 @@ fn a_reply_that_forms_is_seen_by_who_reads_the_place_it_posts_to() {
         };
         (read(ADA), read(BO))
     };
+    let forms = |input: &str| written("post", input);
     let to = |at: &str| {
         let place = json!({ "at": room_at(at) }).to_string();
         format!(
@@ -494,6 +495,14 @@ fn a_reply_that_forms_is_seen_by_who_reads_the_place_it_posts_to() {
     assert_eq!(forms(&to(&room)), (true, false));
     assert_eq!(forms("{\"at\":{\"resource\""), (true, true));
     assert_eq!(forms("{\"text\":\"Ask for"), (false, false));
+
+    let holds = |at: &str| {
+        let post = json!({ "at": room_at(at), "text": "Ask for" });
+        json!({ "calls": [{ "tool": "post", "input": post }] }).to_string()
+    };
+    assert_eq!(written("gather", &holds("general")), (true, true));
+    assert_eq!(written("gather", &holds(&room)), (true, false));
+    assert_eq!(written("gather", "{\"calls\":["), (false, false));
 }
 
 #[test]

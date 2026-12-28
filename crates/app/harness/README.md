@@ -1512,8 +1512,12 @@ an HTTP request to the model's service. A turn's request asks for a streamed rep
 (`Delivery::Batches`, delivered as harness's `StreamedBatch { thread, events }`):
 egress hands harness the ready events from each delivered frame the elected node relays once and in `seq` order, in the block that
 carries it or the one that fills the gap before it, and harness folds it, in the model's
-wire, into the thread's partial reply (`Query::Partial`), which harness-view shows
-growing: a view that holds the draft asks `PartialSince { thread, after, page }` for the
+wire, into the thread's partial reply (`Query::Partial`). A turn asked of model in the harness wire lands
+whole (`model_wire::forming`, a header of the ask): what came up to the end of each whole tool call, for
+that call to run, and the last reply in one op with the end, a delivery like the others, so a reply that
+ends while harness's code changes is in the partial when its conversation is picked up. No block is
+spent on words that only move on a screen; those are heard beside the chain (next section). A view that
+holds the draft asks `PartialSince { thread, after, page }` for the
 head and the pieces written after the `PieceAt { reply, seq }` it holds, and grows its draft
 with them (`grown_partial`). The reply number rises with each new draft, a new turn, a
 recorded external one or a restart, and never repeats, so a piece of an older draft is never
@@ -1526,17 +1530,33 @@ same turn the whole reply would have given; a broken stream or an `error` event 
 to the thread as a notice. A tool call starts as soon as its block of the streamed reply
 is whole (`content_block_stop`), while the rest of the reply still streams; its result
 waits until the turn is recorded, and the thread's frames always read the turn, then its
-results, then the input held behind the loop. A streamable tool (`chat_react`; every
-tool's Anthropic definition sets `eager_input_streaming`) also shows its input while it
-arrives: harness reads the longest valid prefix of the partial JSON (`tools::prefix`),
-and the tool writes, as the agent, in the event's own block. `post` writes nothing
-of its own while it forms: its text joins the agent's draft at that place as it arrives
-(below), and its run posts the message `harness-<thread>-<call>` once, whole (a run that
+results, then the input held behind the loop. No tool writes anything before its call is whole. A
+`post`'s run posts the message `harness-<thread>-<call>` once, whole (a run that
 finds it already there edits it to the exact text, or, if the call's place changed,
 deletes it and posts `harness-<thread>-<call>-moved`), so a call posts one message and
-its notices carry the whole text. `chat_react` adds its reaction once its input is
-whole, and its run does not add it again. A mention in a post is heard once the post
+its notices carry the whole text. A mention in a post is heard once the post
 lands, with its final text.
+
+## A reply heard as it is written
+
+The words of a reply reach a reader beside the chain. The node that asks the model says the reply's events, in the
+harness wire, to whoever opens a stream to it, and `LiveFeeds` answers where: for each conversation asked, while its
+reply is under way, the lane, the node and what to ask there, just as model gave them (`LiveFeed`), so a view that
+follows them knows nothing of model. `LiveReply` is the one reader of what comes: it folds the events as harness
+folds what lands and answers each post being written, under the id its message will have, so no view
+knows a tool's name, and none shows a thought or a tool's input as words. Every tool's Anthropic definition
+sets `eager_input_streaming`, so a post's words come as the model writes them. A feed is kept nowhere
+and harness never reads it: the reply harness keeps is the one that lands, and a reader who hears
+nothing sees the answer when it is posted. With a feed comes the number of the reply it is of,
+the one `PartialSince` answers, which tells the reply the chain is at from the one before.
+
+Harness writes who hears it as it asks the model (`heard_live.rs`), and tells it as it tells every other
+word of that work ("Who reads what an agent does"): to everyone, or to those who read each private place
+the work is for, and to nobody where such a place does not say who reads it. That goes with the ask, stands
+for that one reply, and model's node holds each listener to it (`docs/harness-wire.md`). Where a reply
+posts is known only once it is written, so a post to a private room from work asked in public is heard by
+whoever hears that work. No screen draws it but the room's own: a room draws the posts written to it
+(`LiveReply::posts`), and a conversation's record names the tool.
 
 ## Calls made together
 
@@ -1594,7 +1614,7 @@ scheduled retry and terminal failure remain visible until the owning lifecycle c
 back what its calls showed or posted (the message is deleted, the reaction removed), and
 says so in a notice; a call that had not run yet never runs, and a call of another tool
 that already ran is named in a notice, since what it did stays. A reply that breaks or
-fails takes back what calls still forming showed; calls already whole keep their
+fails leaves nothing of a call still forming; calls already whole keep their
 results, recorded after the part of the turn that was whole. A refused write,
 provisional or final, is the call's failed result. A reply the service sends whole (a
 refusal such as a 429) is read whole. Only the program bound to the egress role may send
@@ -1867,9 +1887,12 @@ moment `BookedFor` says until it ran). `NoteToSelf` answers its own text, so boo
 agent wakes itself with words of its own. Until this, agents armed waits, each kept here and most
 backed by an alarm in wake. The upgrade walk `waits cleared` (`src/waits.rs`) tells each open
 conversation that had some once, in one `WaitsGone` notice, how each thing it waited for stands now
-or that it is no longer watched, and removes every row of them. It runs before every other walk,
-since until it has told them a wait never fires and its agent goes on waiting. Its first run is part
-of the landing, where one refused op keeps the new code out, so it sends nothing another program would
+or that it is no longer watched, and removes every row of them. It runs before every walk but one,
+since until it has told them a wait never fires and its agent goes on waiting. The one before it,
+`calls shown before their input was whole` (`src/earlier_calls.rs`), is a single page and has to run
+in the block of the landing, so the waits are told at harness's next turn in the network's one line of
+walks: the block after, or later where other programs' walks stand in it. A run that is refused is not
+booked again and keeps every later walk from starting, so this one sends nothing another program would
 refuse: nothing as an agent that is suspended or revoked, and no end of a watch on a room that
 conversations doesn't know. Such a watch wakes no one.
 wake went with them: what a network that still runs it tells of an alarm wakes no conversation.
@@ -2162,8 +2185,10 @@ conversations it names, in the order named and at work or not, for a reader that
 (`Marks`): it moves by them alone, and not as every other agent of the network begins or ends.
 
 `WaitsOnProvider { conversations }` answers which of those it names wait for an account of their provider, each with
-that provider: the ask failed and is asked again with nothing back yet, or model holds it and has named it to no
-node, which model is asked, never supposed. One whose reply has begun, or that asks its model nothing, is left out.
+that provider: the ask failed and is asked again with nothing landed of its reply yet, or model holds it and has
+named it to no node, which model is asked, never supposed. One with some of its reply landed, or that asks its
+model nothing, is left out. A reply in words alone lands as it ends, so a screen that hears one form (`LiveFeeds`)
+knows before the chain does that an account answers it, and says no wait of it.
 Why no account of the provider answers, and who ends that, is model's `Standstill`, so whoever shows an agent at
 work reads the two together and tells the person what they wait for. The question itself goes on by itself: model
 gives the ask it holds to an account as that account can take it, and one that failed is asked again within a minute
@@ -2196,8 +2221,8 @@ Anyone else is told that the work went on: where, since when, with which tools a
 calls came back and which were refused. In place of every word stands `SAID_PRIVATELY`, and of what an agent
 does now `WORKS_PRIVATELY`. A frame is told that way in its own shape (`Seen::frame`), and `Gists`,
 `GistsBetween`, `Moments` and `CallEnd` are read from the frame so told, so none can say more than another.
-A topic is left out, a booked run's payload is empty, and `Partial`, `PartialSince` and `Drafts` answer as
-if nothing formed. A reader with no account is told what everyone may read.
+A topic is left out, a booked run's payload is empty, and `Partial`, `PartialSince`, `Drafts` and
+`LiveFeeds` answer as if nothing formed. A reader with no account is told what everyone may read.
 
 This keeps words off a screen and makes none of them secret. The chain holds them unsealed: a frame, a call
 and a post are in the blocks and in a node's store for whoever reads those, and four queries answer bytes for
@@ -2301,8 +2326,10 @@ part of one resource at once (a page's blocks), the same rows `Marks` answers at
 a view of the resource asks once rather than once a part; `activity-part/` keeps each part's
 working conversations under their resource as `activity-place/` keeps them under a part.
 
-`Drafts { held }` is what the growing of a post does ask: a view that draws the post as it is written
-names, for each conversation its marks say is answering, the message and how many bytes of its text it
+`Drafts { held }` answers the posts that stand in no message yet: of a conversation kept outside harness
+as its recorder writes it, and of harness's own from the block its call is whole in until it is posted
+(what comes before that is heard live, `LiveReply`). A view that draws one
+names, for each conversation, the message and how many bytes of its text it
 holds, and is answered the text after them, from byte `from`, 0 when the post is another one or nothing
 is held. Each draft carries the place it answers, which is the place `Marks` shows it at, and the id
 its message has once posted (`harness-<thread>-<call>`), so a reader that keys its row by that id keeps

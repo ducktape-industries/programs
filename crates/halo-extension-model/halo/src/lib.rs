@@ -5,6 +5,7 @@
 mod accounts;
 mod answer;
 mod antigravity;
+mod hearing;
 mod hosted;
 mod kept;
 mod login;
@@ -13,10 +14,11 @@ mod opening;
 mod reply;
 mod sealed;
 mod sign_in;
+mod speaking;
 mod taking;
 mod usage;
 
-use abi::role::halo::{Event, Heads};
+use abi::role::halo::{Arrived, Event, Heads};
 use contract::{Ask, Call, handed};
 use halo_queue::Assigned;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
@@ -91,6 +93,11 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
 
+async fn opened(ctx: &Ctx) -> Result<(), Error> {
+    let lanes = [contract::feed::lane(&ctx.env().program)];
+    halo_contract::placed_opens(ctx, &lanes, &contract::Op::OpenLanes).await
+}
+
 async fn taken_up(ctx: &Ctx) -> Result<(), Error> {
     followed(ctx).await?;
     let renewal = accounts::renew(ctx).await;
@@ -142,7 +149,11 @@ impl Placed for ModelHalo {
 impl Awaiting for ModelHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
-            Event::Placed { .. } | Event::Unfinished { .. } => taken_up(&ctx).await,
+            Event::Placed { .. } => {
+                let opened = opened(&ctx).await;
+                opened.and(taken_up(&ctx).await)
+            }
+            Event::Unfinished { .. } => taken_up(&ctx).await,
             Event::Seeded {
                 id: taking::FOLLOWED,
                 entries,
@@ -254,6 +265,13 @@ impl Awaiting for ModelHalo {
             }) => {
                 let placement = hosted::placement(&ctx).await?;
                 login::followed(&ctx, &placement.node, &event).await
+            }
+            Event::Lane {
+                lane,
+                arrived: Arrived::Opened { stream, .. },
+            } if lane == contract::feed::lane(&ctx.env().program) => {
+                let placement = hosted::placement(&ctx).await?;
+                hearing::asked(&ctx, &placement.node, stream).await
             }
             event => match halo_queue::placed_assigned(&ctx, event)? {
                 Some(assigned) => answered(&ctx, assigned).await,

@@ -2470,6 +2470,7 @@ dependencies = [
  "image",
  "markdown",
  "mention-view",
+ "model-wire",
  "notifications-contract",
  "ownership",
  "ownership-contract",
@@ -11161,6 +11162,7 @@ dependencies = [
  "huddle-contract",
  "identity",
  "identity-contract",
+ "model-wire",
  "programs",
  "programs-contract",
  "rig",
@@ -11168,6 +11170,7 @@ dependencies = [
  "serde_json",
  "speech",
  "view",
+ "working-view",
 ]
 
 [[package]]
@@ -13768,6 +13771,7 @@ dependencies = [
  "halo-extension-model-contract",
  "harness",
  "harness-contract",
+ "model-wire",
  "newest-view",
  "program",
  "programs-contract",

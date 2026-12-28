@@ -185,7 +185,7 @@ fn the_wait_of_an_agent_that_acts_no_more_does_not_stop_the_walk() {
 }
 
 #[test]
-fn the_first_run_after_an_upgrade_tells_an_agent_of_its_waits_with_every_walk_still_to_do() {
+fn an_upgrade_tells_an_agent_of_its_waits_with_every_long_walk_still_to_do() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));
@@ -209,6 +209,17 @@ fn the_first_run_after_an_upgrade_tells_an_agent_of_its_waits_with_every_walk_st
     }
 
     chain.submit(signed(BO), PROGRAM, &Op::CarryOn).unwrap();
+    // Conversations stands in the line of walks too, so harness's next turn may be a block later.
+    let is_told = (4..12).any(|height| {
+        chain.at(height, 0);
+        !told(chain, thread).is_empty()
+    });
+    assert!(is_told, "nobody was told");
     let [said] = told(chain, thread).try_into().unwrap();
     assert!(said.contains("block 90: no longer watched"), "{said}");
+    let ctx = host.exec(chain.env(PROGRAM));
+    for each in &crate::upgrade::MOVES[2..] {
+        let reached = store::REACHED.get(&ctx, &each.name.to_owned()).unwrap();
+        assert_eq!(reached, None, "{} went first", each.name);
+    }
 }

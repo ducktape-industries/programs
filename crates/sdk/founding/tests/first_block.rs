@@ -218,6 +218,7 @@ fn lanes(chain: &MockChain) -> Vec<String> {
 fn answered_on(program: &str) -> Vec<String> {
     match program {
         files::PROGRAM => vec![files::SEARCH_LANE.into()],
+        model::PROGRAM => vec![model::feed::lane(program)],
         secrets::PROGRAM => vec![secrets::lane::LANE.into()],
         connect::PROGRAM => vec![connect::LANE.into()],
         email::PROGRAM => vec![email::LANE.into()],
@@ -299,6 +300,7 @@ fn what_an_older_network_sent_by_hand_changes_nothing_on_a_new_one() {
     again(quickchat::PROGRAM, abi::encode(&quickchat::Op::Register));
     again(files::PROGRAM, abi::encode(&files::Op::OpenLanes));
     again(connect::PROGRAM, abi::encode(&connect::Op::OpenLanes));
+    again(model::PROGRAM, abi::encode(&model::Op::OpenLanes));
     for (program, (before, after)) in watched.iter().zip(before.iter().zip(watched.map(kept))) {
         assert_eq!(*before, after, "{program} held it all from the first block");
     }

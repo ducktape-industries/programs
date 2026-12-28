@@ -418,17 +418,20 @@ impl Voice {
                     | harness_contract::CallState::Writing
             )
         });
-        let detail: AnyElement = match (&activity.state, running) {
-            (harness_contract::ActivityState::Answering, _) => div()
+        let writes = call.written().map(|text| {
+            div()
                 .max_h(WORKING_LINES)
                 .overflow_hidden()
-                .child(format!("writing: {}", activity.text))
-                .into_any_element(),
+                .child(format!("writing: {text}"))
+                .into_any_element()
+        });
+        let does = || match (&activity.state, running) {
             (_, Some(tool)) => design::mono(tool.name.clone()).into_any_element(),
             (harness_contract::ActivityState::Retrying, None) => doing("retrying", theme),
             (harness_contract::ActivityState::Waiting, None) => doing("waiting", theme),
             _ => doing("thinking", theme),
         };
+        let detail: AnyElement = writes.unwrap_or_else(does);
         let body = div()
             .flex()
             .items_start()

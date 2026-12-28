@@ -104,6 +104,12 @@ read the same steps.
   `AddKey`. A key or a code being typed is in neither the view's saved state nor its store: closing the
   pane loses it, and the rest of the form stays.
 
+## The lane it shares
+
+An answer is heard as it forms on model's `live-model-feed` lane, and views of other programs draw it. This
+view is model's word on which of its lanes they may follow (`SHARED_LANES`), so it names that one and
+neither of the two above. It follows none itself.
+
 ## The sign-in email
 
 Which provider login an account is stays with the node that holds its grant and is told only to

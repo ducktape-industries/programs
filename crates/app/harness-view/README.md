@@ -371,10 +371,17 @@ the numbers in it and one question for each row drawn:
 - An open conversation asks its own parts (`read::parts`) and the reply forming from after the pieces
   it holds (`PartialSince`). It lists the first page of the input waiting behind the loop and counts
   the rest. The model calls it waits on are those model holds open for its own deliveries
-  (`DeliveringCalls`), read once as it moves. As words of the answer itself come, not its thinking or
-  a tool's input, the view sends `Haptic::Murmur`, which only a reader who turned it on feels; what
-  was written before the conversation was opened sends none.
-  What fills its context and what its newest turns used are asked once a turn it takes, and only while
+  (`DeliveringCalls`), read once as it moves.
+- The words of the reply forming are heard as they are written, where harness says the reply is said
+  (`working_view::Heard`), and adding them asks the chain nothing.
+  They are shown while the chain is at the same reply and holds no more of it (`Forming::partial`):
+  what landed past them, or a reply that failed, stands in their place. A host that follows no lane
+  shows what landed alone.
+- As words of the answer itself come, not its thinking or a tool's input, the view sends
+  `Haptic::Murmur`, which only a reader who turned it on feels. What had landed before the
+  conversation was opened sends none; the words of an answer opened midway come at once and send
+  theirs at once.
+- What fills its context and what its newest turns used are asked once a turn it takes, and only while
   the page of what it uses shows.
 - Usage of the hours that are over and of the hour being spent are two questions. A table is the
   first rows of the hours that are over and, for each name `UsageNames` says is used now, one

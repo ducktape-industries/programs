@@ -14,7 +14,7 @@ use crate::owed::Answering;
 use crate::public_activity::Does;
 use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS};
 use crate::threads::{note_call, open_calls};
-use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
+use crate::tools::{self, Resolved, Run, Seat, Undo, Write};
 use crate::turns::{append, converse, say_with};
 use crate::watches;
 use crate::wire::Questions;
@@ -91,11 +91,7 @@ fn fits(
     if !call_id_fits(call) {
         return Err("a call id is letters, digits, _ and -".to_owned());
     }
-    let made_before = CALLS
-        .get(ctx, &(thread.id, call.to_owned()))
-        .map_err(|error| error.message)?
-        .is_some_and(|row| row.state != CallState::Showing);
-    if made_before {
+    if CALLS.has(ctx, &(thread.id, call.to_owned())) {
         return Err(format!("call {call} was made before"));
     }
     let resolved = resolved?;
@@ -125,12 +121,10 @@ pub(crate) fn place(
 ) -> Result<Placed, Error> {
     let input = &tools::undetached(input);
     let key = (thread.id, call.to_owned());
-    let existing = CALLS.get(ctx, &key)?;
-    let new_call = existing.is_none();
+    let new_call = !CALLS.has(ctx, &key);
     if new_call {
         CALL_POSITIONS.put(ctx, &key, &position);
     }
-    let showing = existing.filter(|row| row.state == CallState::Showing);
     let (does, fits) = planned(ctx, thread, call, tool, input);
     crate::public_activity::called(ctx, thread.id, call, does)?;
     if let Err(problem) = fits {
@@ -154,23 +148,14 @@ pub(crate) fn place(
         return Ok(Placed::Refused { problem });
     }
     crate::usage::tools::started(ctx, thread, call, tool)?;
-    let row = match showing {
-        Some(row) => CallRow {
-            input: input.to_owned(),
-            state: CallState::Relaying,
-            ..row
-        },
-        None => {
-            thread.open_calls += 1;
-            CallRow {
-                thread: thread.id,
-                id: call.to_owned(),
-                tool: tool.to_owned(),
-                input: input.to_owned(),
-                made: ctx.env().height,
-                state: CallState::Relaying,
-            }
-        }
+    thread.open_calls += 1;
+    let row = CallRow {
+        thread: thread.id,
+        id: call.to_owned(),
+        tool: tool.to_owned(),
+        input: input.to_owned(),
+        made: ctx.env().height,
+        state: CallState::Relaying,
     };
     keep(ctx, &key, &row);
     Ok(Placed::Relaying)
@@ -497,7 +482,7 @@ pub(crate) async fn void_reply(ctx: &Ctx, id: u64) -> Result<Settled, Error> {
             continue;
         };
         match row.state {
-            CallState::Showing | CallState::Relaying => {
+            CallState::Relaying => {
                 taken_back(ctx, id, &row.id, why).await?;
                 voided(ctx, id, &row.id)?;
                 settled = settled.and(release(ctx, id)?);
@@ -514,7 +499,7 @@ pub(crate) async fn void_reply(ctx: &Ctx, id: u64) -> Result<Settled, Error> {
                 undo_ran(ctx, id, &row, why, &result).await?;
                 voided(ctx, id, &row.id)?;
             }
-            CallState::Voided { .. } => {}
+            CallState::Voided { .. } | CallState::Showing => {}
         }
     }
     Ok(settled)
@@ -537,22 +522,21 @@ async fn undo_ran(ctx: &Ctx, id: u64, row: &CallRow, why: &str, result: &str) ->
     )
 }
 
-pub(crate) async fn take_back_showing(ctx: &Ctx, id: u64) -> Result<Settled, Error> {
-    let why = "the model's reply ended before its input was whole";
-    let mut settled = Settled::default();
-    for (index, live) in LIVE.of(ctx, id)? {
-        let showing = CALLS
-            .get(ctx, &(id, live.call.clone()))?
-            .is_some_and(|row| row.state == CallState::Showing);
-        if !showing {
-            continue;
-        }
-        LIVE.remove(ctx, &(id, index));
-        taken_back(ctx, id, &live.call, why).await?;
-        voided(ctx, id, &live.call)?;
-        settled = settled.and(release(ctx, id)?);
+/// Lets go a call shown before its input was whole, which is placed as any other once it is.
+pub(crate) fn let_go_shown(ctx: &ExecCtx, id: u64, call: &str) -> Result<bool, Error> {
+    let key = (id, call.to_owned());
+    let row = CALLS.get(ctx, &key)?;
+    if row.is_none_or(|row| row.state != CallState::Showing) {
+        return Ok(false);
     }
-    Ok(settled)
+    let mut owner = thread(ctx, id)?;
+    owner.open_calls = owner.open_calls.saturating_sub(1);
+    THREADS.put(ctx, &id, &owner);
+    CALLS.remove(ctx, &key);
+    CALL_POSITIONS.remove(ctx, &key);
+    SHOWN.remove(ctx, &key);
+    crate::public_activity::uncalled(ctx, &key);
+    Ok(true)
 }
 
 fn said_at(ctx: &ExecCtx, id: u64, index: u64) -> Result<Option<(String, String, String)>, Error> {
@@ -578,95 +562,6 @@ fn tool_use(partial: &crate::Partial, index: u64) -> Option<(String, String, Str
         )
         | None => None,
     }
-}
-
-enum Showable {
-    Fresh,
-    Showing,
-    Not,
-}
-
-fn showable(ctx: &ExecCtx, thread: &ThreadRow, call: &str) -> Result<Showable, Error> {
-    if !call_id_fits(call) {
-        return Ok(Showable::Not);
-    }
-    Ok(match CALLS.get(ctx, &(thread.id, call.to_owned()))? {
-        None => Showable::Fresh,
-        Some(row) if row.state == CallState::Showing => Showable::Showing,
-        Some(_) => Showable::Not,
-    })
-}
-
-pub(crate) async fn show(
-    ctx: &Ctx,
-    id: u64,
-    index: u64,
-    partial: &crate::Partial,
-) -> Result<Settled, Error> {
-    let Some((call, tool, input)) = tool_use(partial, index) else {
-        return Ok(Settled::default());
-    };
-    let Some(entry) = tools::find(&tool).filter(|entry| entry.reads_forming_input) else {
-        return Ok(Settled::default());
-    };
-    let owner = thread(ctx, id)?;
-    let showable = showable(ctx, &owner, &call)?;
-    if let Showable::Not = showable {
-        return Ok(Settled::default());
-    }
-    let before = shown(ctx, id, &call)?;
-    let seat = Seat {
-        thread: id,
-        agent: owner.agent,
-        call: &call,
-        shown: before.as_ref(),
-    };
-    let Ok(Show::Write { writes, shown }) = (entry.show)(ctx, &seat, &input) else {
-        return Ok(Settled::default());
-    };
-    let runs = running(ctx, owner.agent)?.is_some();
-    if owner.closed || !runs {
-        return Ok(Settled::default());
-    }
-    if let Showable::Fresh = showable {
-        opened_showing(ctx, id, index, &call, entry, &input)?;
-    }
-    SHOWN.put(ctx, &(id, call.clone()), &shown.to_string());
-    match written(ctx, owner.agent, id, &call, OWN, writes).await {
-        Ok(_) => Ok(Settled::default()),
-        Err(error) => finish(ctx, id, index, &call, refusal(&error), true).await,
-    }
-}
-
-fn opened_showing(
-    ctx: &ExecCtx,
-    id: u64,
-    index: u64,
-    call: &str,
-    tool: &tools::Entry,
-    input: &str,
-) -> Result<(), Error> {
-    let mut owner = thread(ctx, id)?;
-    crate::usage::tools::started(ctx, &owner, call, tool.name)?;
-    owner.open_calls += 1;
-    THREADS.put(ctx, &id, &owner);
-    let row = CallRow {
-        thread: id,
-        id: call.to_owned(),
-        tool: tool.name.to_owned(),
-        input: input.to_owned(),
-        made: ctx.env().height,
-        state: CallState::Showing,
-    };
-    keep(ctx, &(id, call.to_owned()), &row);
-    CALL_POSITIONS.put(ctx, &(id, call.to_owned()), &(owner.frames + 1, index));
-    crate::public_activity::called(ctx, id, call, tool.does())?;
-    let live = Live {
-        call: call.to_owned(),
-        outcome: None,
-    };
-    LIVE.put(ctx, &(id, index), &live)?;
-    Ok(())
 }
 
 pub(crate) async fn dispatch(ctx: &Ctx, id: u64, index: u64) -> Result<Settled, Error> {
@@ -696,22 +591,6 @@ pub(crate) async fn dispatch(ctx: &Ctx, id: u64, index: u64) -> Result<Settled, 
                 tool,
                 problem,
             };
-            let showing = CALLS
-                .get(ctx, &(id, call.clone()))?
-                .is_some_and(|row| row.state == CallState::Showing);
-            if showing {
-                taken_back(ctx, id, &call, "its input was refused").await?;
-                let outcome = Some(body.clone());
-                LIVE.put(
-                    ctx,
-                    &(id, index),
-                    &Live {
-                        call: call.clone(),
-                        outcome,
-                    },
-                )?;
-                return finish_refused(ctx, id, &call);
-            }
             let live = Live {
                 call,
                 outcome: Some(body),
@@ -728,20 +607,6 @@ pub(crate) async fn dispatch(ctx: &Ctx, id: u64, index: u64) -> Result<Settled, 
             run_call(ctx, id, index, call).await
         }
     }
-}
-
-fn finish_refused(ctx: &ExecCtx, id: u64, call: &str) -> Result<Settled, Error> {
-    let height = ctx.env().height;
-    mark(
-        ctx,
-        id,
-        call,
-        CallState::Done {
-            height,
-            failed: true,
-        },
-    )?;
-    release(ctx, id)
 }
 
 fn is_voided(ctx: &ExecCtx, id: u64, call: &str) -> Result<bool, Error> {

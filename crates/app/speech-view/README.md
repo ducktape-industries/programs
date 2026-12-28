@@ -57,13 +57,16 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   open. Its first paragraph is spoken word for word
   (`session.instructions.append` on no delegation; `commentary.append` would
   paraphrase), and the rest stays in chat. The voice speaks it as the agent
-  writes it: harness `PostedWork` for the thread is watched, and each sentence
-  of the forming post's first paragraph is spoken once it is finished. What was
-  spoken is kept for that post alone, by the `post` call `PostedWork`
-  names (`posting`), so the posted reply adds only what its own draft did not
-  reach and the next answer starts from nothing. A spoken draft that
-  never posts (its `post` call failed or was voided, or it broke off
-  before any call) is a Problem row, and nothing more of it is spoken.
+  writes it: harness `PostedWork` for the thread is watched, and the words of the
+  conversation it names are heard as they form (`working_view::Heard`),
+  or come with `PostedWork` where the host hears none. Each sentence of the first
+  paragraph is spoken once it is finished. One post is spoken at a time, known by
+  the message it becomes, until it is over (`Talk::awaits`): its message landed,
+  which adds only what was not spoken, or it never will. That is the chain's to
+  say and never the feed's (`call::fate`): its `post` call failed or was
+  voided, or the chain is past the reply it was heard in and has no such call.
+  Then what was spoken of it is a Problem row, and the next post starts from
+  nothing.
 - **Transcript:** the call keeps its words as fragments (speech `words`), each
   named by who said it: the caller and the agent, or in a huddle whoever the
   room said was speaking at the fragment's `start_ms`. The timeline's lines

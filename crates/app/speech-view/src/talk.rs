@@ -1,6 +1,8 @@
 //! What a call heard and owes: its transcript fragments, each step of person → voice model → agent
 //! → voice model, each ask the voice hands the agent through a function of its setup, the agent's replies and
 //! how much of the answer the voice has spoken, and the audio the service bills.
+use std::collections::BTreeSet;
+
 use huddle_contract::words::{self, Fragment, Line};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -123,32 +125,17 @@ pub struct Talk {
     #[serde(default)]
     cues: Vec<Cue>,
     #[serde(default)]
-    answer: Option<Answer>,
+    answering: Option<Answer>,
+    /// The agent's posts that became their message, or never will.
+    #[serde(default)]
+    over: BTreeSet<String>,
 }
 
-pub type Post = (u64, String);
-
+/// The agent's post spoken as it is written, by the id of the message it becomes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Answer {
-    post: Post,
+    message: String,
     spoken: String,
-    drafting: bool,
-}
-
-impl Answer {
-    fn leave(&mut self) -> Option<Left> {
-        let drafting = std::mem::take(&mut self.drafting);
-        drafting.then(|| Left {
-            post: self.post.clone(),
-            spoke: !self.spoken.is_empty(),
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Left {
-    pub post: Post,
-    spoke: bool,
 }
 
 impl Talk {
@@ -343,12 +330,8 @@ impl Talk {
         Heard::Delegated(delegation)
     }
 
-    pub fn replied(&mut self, first: &str, rest: &str) -> Vec<String> {
-        let spoken = self
-            .answer
-            .take()
-            .map(|answer| answer.spoken)
-            .unwrap_or_default();
+    pub fn replied(&mut self, message: &str, first: &str, rest: &str) -> Vec<String> {
+        let spoken = self.over(message);
         if std::mem::take(&mut self.open).is_empty() {
             return Vec::new();
         }
@@ -359,50 +342,48 @@ impl Talk {
         say_exactly(first.strip_prefix(spoken.as_str()).unwrap_or(first))
     }
 
-    pub fn drafted(&mut self, post: Post, draft: &str) -> (Vec<String>, Option<Left>) {
-        if self.open.is_empty() {
-            return (Vec::new(), None);
+    /// Whether `message` is the post to speak now: the one being spoken until it is over, and then
+    /// any that is not.
+    pub fn awaits(&self, message: &str) -> bool {
+        match &self.answering {
+            Some(answer) => answer.message == message,
+            None => !self.over.contains(message),
         }
-        let same = self
-            .answer
-            .as_ref()
-            .is_some_and(|answer| answer.post == post);
-        let left = match same {
-            true => None,
-            false => self.answer.take().and_then(|mut answer| answer.leave()),
-        };
-        let answer = self.answer.get_or_insert_with(|| Answer {
-            post,
+    }
+
+    /// What of a post so far written is spoken next, and `None` where nothing asked waits on it.
+    pub fn drafted(&mut self, message: &str, draft: &str) -> Option<Vec<String>> {
+        let is_awaited = !self.open.is_empty() && self.awaits(message);
+        if !is_awaited {
+            return None;
+        }
+        let answer = self.answering.get_or_insert_with(|| Answer {
+            message: message.to_owned(),
             spoken: String::new(),
-            drafting: true,
         });
-        answer.drafting = true;
         let finished = finished_sentences(draft);
         if answer.spoken.starts_with(finished) {
-            return (Vec::new(), left);
+            return Some(Vec::new());
         }
         let unspoken = finished
             .strip_prefix(answer.spoken.as_str())
             .unwrap_or(finished);
         let events = say_exactly(unspoken);
         finished.clone_into(&mut answer.spoken);
-        (events, left)
+        Some(events)
     }
 
-    pub fn draft_left(&mut self) -> Option<Left> {
-        self.answer.as_mut().and_then(Answer::leave)
+    /// Lets go of a post that is over, and answers what of it was spoken.
+    pub fn over(&mut self, message: &str) -> String {
+        self.over.insert(message.to_owned());
+        let answer = self.answering.take_if(|answer| answer.message == message);
+        answer.map(|answer| answer.spoken).unwrap_or_default()
     }
 
-    pub fn draft_dropped(&mut self, left: &Left, sentence: &str) {
-        if self
-            .answer
-            .as_ref()
-            .is_some_and(|answer| answer.post == left.post)
-        {
-            self.answer = None;
-        }
-        if left.spoke {
-            self.problem("Agent", sentence);
+    pub fn dropped(&mut self, message: &str, why: &str) {
+        let spoken = self.over(message);
+        if !spoken.is_empty() {
+            self.problem("Agent", why);
         }
     }
 }
@@ -562,7 +543,7 @@ mod tests {
         assert_eq!(answered[0]["item"]["call_id"], "c1");
         assert_eq!(answered[1]["type"], "response.create");
         let spoken: Vec<Value> = talk
-            .replied("It shipped.", "")
+            .replied("m1", "It shipped.", "")
             .iter()
             .map(|event| serde_json::from_str(event).unwrap())
             .collect();
@@ -619,7 +600,7 @@ mod tests {
         talk.heard(&said("input", 200, " ship?"));
         talk.heard(&asked_agent("c1", json!({ "question": "Did it ship?" })));
         talk.heard(&said("output", 500, "Asking."));
-        talk.replied("It shipped.", "Details here.");
+        talk.replied("p1", "It shipped.", "Details here.");
         talk.heard(r#"{"type":"error","error":{"message":"bad event"}}"#);
         let moments: Vec<String> = talk
             .timeline()
@@ -683,10 +664,6 @@ mod tests {
         );
     }
 
-    fn post_of(call: &str) -> Post {
-        (7, call.to_owned())
-    }
-
     fn spoken_words(events: Vec<String>) -> Vec<String> {
         events
             .iter()
@@ -699,9 +676,8 @@ mod tests {
             .collect()
     }
 
-    fn drafted(talk: &mut Talk, call: &str, draft: &str) -> Vec<String> {
-        let (events, _) = talk.drafted(post_of(call), draft);
-        spoken_words(events)
+    fn drafted(talk: &mut Talk, message: &str, draft: &str) -> Vec<String> {
+        spoken_words(talk.drafted(message, draft).unwrap_or_default())
     }
 
     #[test]
@@ -751,7 +727,7 @@ mod tests {
             vec!["Change 821 is live."]
         );
         assert!(
-            talk.replied("It shipped. Change 821 is live.", "Details")
+            talk.replied("p1", "It shipped. Change 821 is live.", "Details")
                 .is_empty()
         );
         assert!(
@@ -768,7 +744,7 @@ mod tests {
             vec!["This morning."]
         );
         assert_eq!(
-            spoken_words(talk.replied("This morning. At nine", "")),
+            spoken_words(talk.replied("p2", "This morning. At nine", "")),
             vec!["At nine"]
         );
     }
@@ -779,18 +755,18 @@ mod tests {
         talk.heard(&asked_agent("c1", json!({ "question": "Is it merged?" })));
         assert_eq!(drafted(&mut talk, "p1", "Yes. "), vec!["Yes."]);
         assert!(
-            talk.replied("Yes.", "").is_empty(),
+            talk.replied("p1", "Yes.", "").is_empty(),
             "spoken as it was drafted"
         );
         talk.heard(&asked_agent("c2", json!({ "question": "Is it on dev?" })));
         assert_eq!(drafted(&mut talk, "p2", "Yes. It"), vec!["Yes."]);
         assert_eq!(
-            spoken_words(talk.replied("Yes. It's on dev.", "")),
+            spoken_words(talk.replied("p2", "Yes. It's on dev.", "")),
             vec!["It's on dev."]
         );
         talk.heard(&asked_agent("c3", json!({ "question": "Is it live?" })));
         assert_eq!(
-            spoken_words(talk.replied("Yes.", "")),
+            spoken_words(talk.replied("p3", "Yes.", "")),
             vec!["Yes."],
             "a reply no draft spoke is spoken whole"
         );
@@ -799,32 +775,41 @@ mod tests {
     #[test]
     fn a_spoken_draft_that_never_posts_leaves_a_problem_and_a_new_post_starts_over() {
         let mut talk = Talk::default();
-        assert_eq!(talk.draft_left(), None, "nothing drafted");
+        let nothing_asked = talk.drafted("p0", "Hello. ");
+        assert_eq!(nothing_asked, None);
         talk.heard(&asked_agent("c1", json!({ "question": "Did it ship?" })));
-        let (events, left) = talk.drafted(post_of("p1"), "Yes. And");
-        assert_eq!((events.len(), left), (1, None));
-        let left = talk.draft_left().expect("the draft left");
-        assert_eq!(talk.draft_left(), None, "a draft leaves once");
-        talk.draft_dropped(&left, "the answer broke off");
+        assert_eq!(drafted(&mut talk, "p1", "Yes. And"), vec!["Yes."]);
+        assert!(!talk.awaits("p2"), "one post is spoken until it is over");
+        assert_eq!(talk.drafted("p2", "No. And"), None);
+        talk.dropped("p1", "the answer broke off");
         assert!(matches!(
             &talk.rows.last().unwrap().step,
             Step::Problem { what, .. } if what == "Agent"
         ));
+        assert_eq!(talk.drafted("p1", "Yes. And so. "), None, "it is over");
         assert_eq!(
             drafted(&mut talk, "p2", "Yes. And"),
             vec!["Yes."],
             "a new post is spoken anew"
         );
-        let (_, left) = talk.drafted(post_of("p3"), "No");
-        assert_eq!(
-            left.map(|left| left.post),
-            Some(post_of("p2")),
-            "p2 left as p3 began"
-        );
+        talk.over("p2");
+        assert!(drafted(&mut talk, "p3", "No").is_empty());
         let rows = talk.rows.len();
-        let quiet = talk.draft_left().expect("p3 left");
-        talk.draft_dropped(&quiet, "the answer broke off");
+        talk.dropped("p3", "the answer broke off");
         assert_eq!(talk.rows.len(), rows, "nothing of p3 was spoken");
+    }
+
+    #[test]
+    fn a_reply_of_another_post_leaves_the_one_being_spoken_where_it_was() {
+        let mut talk = Talk::default();
+        talk.heard(&asked_agent("c1", json!({ "question": "Did it ship?" })));
+        assert_eq!(drafted(&mut talk, "p2", "One. Tw"), vec!["One."]);
+        assert_eq!(
+            spoken_words(talk.replied("p1", "It shipped.", "")),
+            vec!["It shipped."]
+        );
+        talk.heard(&asked_agent("c2", json!({ "question": "When?" })));
+        assert_eq!(drafted(&mut talk, "p2", "One. Two. "), vec!["Two."]);
     }
 
     #[test]
@@ -832,7 +817,7 @@ mod tests {
         let mut talk = Talk::default();
         talk.heard(&asked_agent("c1", json!({ "question": "Did it ship?" })));
         talk.heard(&asked_agent("c2", json!({ "question": "When?" })));
-        let events = talk.replied("It shipped this morning.", "Change 821.");
+        let events = talk.replied("p1", "It shipped this morning.", "Change 821.");
         let events: Vec<Value> = events
             .iter()
             .map(|event| serde_json::from_str(event).unwrap())
@@ -845,7 +830,7 @@ mod tests {
             format!("{SAY_EXACTLY}It shipped this morning.")
         );
         assert!(talk.open.is_empty());
-        assert!(talk.replied("late", "").is_empty());
+        assert!(talk.replied("p2", "late", "").is_empty());
     }
 
     #[test]

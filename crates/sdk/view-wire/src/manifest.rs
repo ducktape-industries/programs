@@ -13,7 +13,7 @@ pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved shows there like any other shape. `targets`, `hosts`, `stills` and `acts`
 /// are places nothing is written in or read from any more: views built earlier wrote there.
-pub const LINES: [&str; 25] = [
+pub const LINES: [&str; 26] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -39,6 +39,7 @@ pub const LINES: [&str; 25] = [
     "shortcuts",
     "starts",
     "notices",
+    "shared_lanes",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -216,6 +217,33 @@ pub fn places(text: &str) -> Vec<Place> {
         })
         .collect();
     read.unwrap_or_default()
+}
+
+/// The names under the program's own of its halo lanes that other programs' views may follow
+/// (`lane.follow`). Who hears what there stays the program's to judge.
+pub fn shared_lanes(text: &str) -> Vec<String> {
+    let listed = text
+        .split('\n')
+        .nth(25)
+        .and_then(comma_terminated_items)
+        .unwrap_or_default();
+    match listed.iter().all(|name| is_shared_lane(name)) {
+        true => listed.into_iter().map(str::to_owned).collect(),
+        false => Vec::new(),
+    }
+}
+
+/// A name with no `/` in it: whoever follows a lane reads its program before the last one.
+pub const fn is_shared_lane(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'/' {
+            return false;
+        }
+        i += 1;
+    }
+    is_creates_label(name)
 }
 
 pub const fn is_place(route: &str, icon: &str, name: &str) -> bool {
@@ -518,6 +546,13 @@ pub fn read_places(bytes: &[u8]) -> Vec<Place> {
 pub fn read_shortcuts(bytes: &[u8]) -> Vec<Declared> {
     manifest_section_text(bytes)
         .map(shortcuts)
+        .unwrap_or_default()
+}
+
+#[cfg(feature = "manifest")]
+pub fn read_shared_lanes(bytes: &[u8]) -> Vec<String> {
+    manifest_section_text(bytes)
+        .map(shared_lanes)
         .unwrap_or_default()
 }
 

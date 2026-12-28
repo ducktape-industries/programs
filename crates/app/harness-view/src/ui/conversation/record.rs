@@ -587,7 +587,7 @@ fn forming(view: &Agents, talk: &Talk, look: Look, cx: &Context<Agents>) -> Memo
         (talk.id, wearer.clone(), name.clone()),
         move |_, _, _| {
             let row = div().id(FORMING).w_full();
-            match &reply.get().partial {
+            match reply.get().partial() {
                 Some(partial) => row.child(written(partial, wearer.clone(), &name, &look)),
                 None => row,
             }

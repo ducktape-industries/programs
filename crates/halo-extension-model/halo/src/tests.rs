@@ -946,24 +946,52 @@ fn a_finished_reply_ends_with_its_last_events_before_any_of_them_lands() {
         headers: Vec::new(),
         body: Vec::new(),
     };
-    let (last, end) = replying.completed(&response);
-    let through: Vec<u64> = last.iter().map(|(_, through)| *through).collect();
-    assert_eq!((first, through), (1, vec![3]));
+    let (before, end) = replying.completed(&response);
+    assert_eq!((first, before.len()), (1, 0));
     let Op::Report {
-        report: Report::End { events, end, .. },
+        report:
+            Report::Completed {
+                last,
+                events,
+                output,
+                ..
+            },
         ..
     } = end
     else {
-        panic!("an end is an End op");
+        panic!("a whole answer ends in a Completed op");
     };
-    assert_eq!((events, end), (3, End::Complete(abi::encode(&response))));
+    let seqs: Vec<u64> = last.iter().map(|event| event.seq).collect();
+    assert_eq!((seqs, events), (vec![1, 2], 3));
+    assert_eq!(output, abi::encode(&response));
     let refused = Err(program::invalid("refused"));
-    let landed = [(Ok(Vec::new()), 1), (refused, 3), (Ok(Vec::new()), 3)];
+    let landed = [(Ok(Vec::new()), 1), (refused, 3)];
     assert!(replying.landed_in_order(landed).is_err());
     let cut = replying.broken(End::Cut("refused".to_owned()));
     assert!(
         matches!(cut, Op::Report { report: Report::End { events, .. }, .. } if events == 1),
         "a cut stops at the first events that did not land"
+    );
+}
+
+#[test]
+fn more_last_events_than_one_op_takes_land_a_page_at_a_time_and_the_rest_with_the_end() {
+    let mut replying = Replying::new(attempt(3), true);
+    let page = u64::from(abi::role::halo::MAX_PAGE);
+    for _ in 0..=page {
+        replying.event("data: {}\n\n");
+    }
+    let response = Response {
+        status: 200,
+        headers: Vec::new(),
+        body: Vec::new(),
+    };
+    let (before, end) = replying.completed(&response);
+    let through: Vec<u64> = before.iter().map(|(_, through)| *through).collect();
+    assert_eq!(through, vec![page]);
+    assert!(
+        matches!(end, Op::Report { report: Report::Completed { last, events, .. }, .. }
+            if last.len() == 1 && events == page + 1)
     );
 }
 
@@ -1078,4 +1106,46 @@ fn a_limit_its_provider_names_reports_which_and_waits_for_that_windows_reset() {
         None,
         "a limit named with no end leaves the account in rotation and answers the caller"
     );
+}
+
+fn listed(name: &str) -> abi::role::halo::Lane {
+    abi::role::halo::Lane {
+        name: name.into(),
+        id: 3,
+        cap: abi::role::halo::Class::Client,
+        enabled: true,
+        pinned: false,
+        since: 1,
+    }
+}
+
+fn sent_on_loading(open: &[&str]) -> Vec<Vec<u8>> {
+    use abi::role::halo::{Event, QUERY, QueryAsk, SUBMIT};
+    let placed = Event::Placed { id: 4 };
+    let (_, calls) = program::MockHost::default().run_placed::<crate::ModelHalo>(&placed, |call| {
+        if call.target != QUERY {
+            return Err(program::invalid("only the lane is asked about here"));
+        }
+        let ask: QueryAsk = abi::decode(&call.payload).unwrap();
+        let halo_contract::Query::Lane { name } = abi::decode(&ask.query).unwrap() else {
+            panic!("the lane is asked about first");
+        };
+        let lane = open.contains(&name.as_str()).then(|| listed(&name));
+        Ok(abi::encode(&halo_contract::Reply::Lane(lane)))
+    });
+    (calls.into_iter())
+        .filter(|call| call.target == SUBMIT)
+        .map(|call| call.payload)
+        .collect()
+}
+
+#[test]
+fn a_node_that_loads_model_where_halo_lacks_its_lane_has_model_open_it() {
+    let open = [abi::encode(&(
+        contract::PROGRAM.to_owned(),
+        abi::encode(&Op::OpenLanes),
+    ))];
+    assert_eq!(sent_on_loading(&[]), open);
+    let feed = contract::feed::lane(contract::PROGRAM);
+    assert!(sent_on_loading(&[&feed]).is_empty());
 }

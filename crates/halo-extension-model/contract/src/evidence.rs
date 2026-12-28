@@ -57,6 +57,14 @@ pub enum Report {
         why: String,
         gone: bool,
     },
+    /// An answer's last events with its end, `events` counting them too: one op, so that its asker
+    /// has heard the whole answer when the end comes.
+    Completed {
+        last: Vec<Event>,
+        events: u64,
+        output: Vec<u8>,
+        evidence: Evidence,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

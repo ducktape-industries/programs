@@ -58,7 +58,6 @@ impl Tail {
 impl Conversation {
     pub(crate) fn settle_questions(&mut self, cx: &mut Context<Self>) {
         self.follow_forming(cx);
-        self.follow_writing(cx);
         self.follow_rows(cx);
         let roots: Vec<u64> = (self.room.iter())
             .flat_map(|room| room.threads.roots())

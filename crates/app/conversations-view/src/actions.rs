@@ -550,7 +550,7 @@ impl Conversation {
             opened: self.opened.stamp(&room.id),
             hears: self.may_open(),
             filter: room.filter.as_ref().map(|filter| filter.stamp),
-            forming: room.forming.ready().map(Stamped::stamp),
+            forming: room.answers.forming.stamp(),
             story: room.telling.stamp,
         }
     }

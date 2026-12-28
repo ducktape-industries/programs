@@ -16,6 +16,7 @@ use ::identity;
 use crate::*;
 
 mod availability;
+mod feeds;
 mod hand;
 mod lapses;
 mod panels;
@@ -1818,6 +1819,7 @@ fn op_variants_only_append() {
             "AddKey",
             "AskLogin",
             "ReportLogin",
+            "OpenLanes",
         ]
     );
 }
@@ -1857,6 +1859,8 @@ fn query_and_reply_variants_only_append() {
         "Panels",
         "Standstill",
         "Words",
+        "LiveFeed",
+        "MayHear",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);
@@ -2118,6 +2122,23 @@ fn a_limit_its_provider_named_is_kept_with_its_refusal_until_the_refusal_ends() 
         rows(&chain),
         [("a".to_owned(), None, None), ("b".to_owned(), None, None)]
     );
+}
+
+#[test]
+fn anyone_opens_models_own_lane_and_asking_again_leaves_it_listed() {
+    let chain = chain();
+    for _ in 0..2 {
+        chain
+            .submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &Op::OpenLanes)
+            .unwrap();
+    }
+    let name = feed::lane(PROGRAM);
+    let asked = halo::Query::Lane { name };
+    let listed: halo::Reply = chain.query(halo::PROGRAM, &asked).unwrap();
+    let halo::Reply::Lane(Some(lane)) = listed else {
+        panic!("the lane is not listed: {listed:?}");
+    };
+    assert_eq!(lane.cap, halo::Class::Client);
 }
 
 #[test]

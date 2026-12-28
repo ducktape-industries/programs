@@ -2072,6 +2072,30 @@ pub struct LaneCall {
     pub body: Vec<u8>,
 }
 
+/// `lane.follow`'s request: a stream opened to `node` on `lane`, which belongs to the program its
+/// name begins with, and what it asks there, in words of that program's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct LaneFollow {
+    pub lane: String,
+    #[serde(with = "crate::codec::bin")]
+    pub node: Vec<u8>,
+    #[serde(with = "crate::codec::bin")]
+    pub ask: Vec<u8>,
+}
+
+/// What comes of a followed lane: what its far end says, in pieces cut anywhere.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum LaneHeard {
+    /// A stream is open, and what follows is what the far end says on it from its first byte. It comes
+    /// again after the app's connection to its node came back, since that opened another.
+    Opened,
+    Bytes(#[serde(with = "crate::codec::bin")] Vec<u8>),
+    /// The far end said all it had to: the last item.
+    Finished,
+}
+
 /// `voice.open`'s ask: call `call` of this view, on the app's one voice I/O. `input` and `output`
 /// pick its microphone and speaker for every call the app plays; `None` keeps the one a call
 /// already up is on, else the system's own.
@@ -2647,6 +2671,14 @@ methods! {
     // since it was held.
     FileRead, "file.read", 3, ReadFile, Vec<u8>;
     CallLane, "lane.call", 43, LaneCall, Vec<u8>;
+    /// `lane.follow`: hears what a node goes on saying on a lane of the view's own program, or on
+    /// one of another program's that its own view shares ([`crate::manifest::shared_lanes`]); any
+    /// other is refused [`refusal::NOT_SHARED`]. The host signs the ask as the seated account, with
+    /// no press, in words good for this node, lane and ask alone (`program::lane_follow`), and the
+    /// far end's program judges who may hear. A reconnect opens the stream again, as it does every
+    /// subscription, and one that breaks beyond the connected node is refused
+    /// [`refusal::LANE_BROKEN`], which is its last item.
+    FollowLane, "lane.follow", 121, LaneFollow, LaneHeard;
     VoiceConnect, "voice.open", 9, VoiceOpen, VoiceItem;
     VoiceSendEvent, "voice.send", 9, VoiceSend, ();
     VoiceMuting, "voice.mute", 9, VoiceMute, ();
@@ -4358,7 +4390,8 @@ pub enum Capability {
     /// The view reads its program's rooms' sessions and sends them its person's inputs
     /// (`session.*`), through the connected node.
     Session,
-    /// Calls to a node over a lane under the view's own program (`lane.call`).
+    /// Calls to a node over a lane under the view's own program (`lane.call`), and what a node goes
+    /// on saying on one (`lane.follow`).
     Lane,
     Code,
     /// The view can fill the app's sidebar slot (`slot.*`): the host seats it there only when the network's sidebar role names its program.
@@ -4655,6 +4688,11 @@ pub mod refusal {
         /// the program has not granted yet is not refused: it waits, and hears
         /// `Waiting` ([`super::Publishing::Waiting`]).
         NOT_GRANTED = "not_granted";
+        /// The lane is another program's, whose view does not share it with the views of others
+        /// ([`crate::manifest::shared_lanes`]).
+        NOT_SHARED = "not_shared";
+        /// A followed lane's stream broke beyond the connected node before its far end finished.
+        LANE_BROKEN = "lane_broken";
         /// The node did not take the proof the host signed with the session's
         /// key, and opened no live session: the request's last item.
         BAD_PROOF = "bad_proof";

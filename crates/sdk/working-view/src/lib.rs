@@ -9,6 +9,8 @@ pub use at_work::{AtWork, Busy, On, Work};
 pub mod day;
 mod given;
 pub use given::{Given, GivenHere, follow_given};
+mod heard;
+pub use heard::{Heard, Hears, hear, reply_forming};
 pub mod lists;
 mod picture;
 mod stands;
@@ -31,7 +33,7 @@ pub fn aloud(title: &str) -> String {
     }
 }
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
 use harness_contract::{ActivityState, Mark, ToolKind, TurnNow};
@@ -165,6 +167,7 @@ pub struct Turns {
     asked: Vec<u64>,
     answered: Reread<Vec<TurnNow>>,
     unanswered: Reread<Vec<Unanswered>>,
+    heard: BTreeMap<u64, Doing>,
     said: Moves<String, String>,
 }
 
@@ -176,8 +179,17 @@ impl Turns {
             .find(|turn| turn.conversation == conversation)
     }
 
+    /// The conversations whose reply is being said (`Heard::being_said`): an account answers those, and
+    /// the chain learns that and what their agents write only as a reply lands.
+    pub fn hears(&mut self, heard: BTreeMap<u64, Doing>) {
+        self.heard = heard;
+    }
+
     /// Why no AI account answers what this conversation asks, where none does.
     pub fn standstill(&self, conversation: u64) -> Option<&Standstill> {
+        if self.heard.contains_key(&conversation) {
+            return None;
+        }
         let mut unanswered = self.unanswered.ready()?.iter();
         let one = unanswered.find(|one| one.conversation == conversation)?;
         Some(&one.standstill)
@@ -186,9 +198,15 @@ impl Turns {
     /// What the agent whose mark says this state is doing.
     pub fn doing(&self, conversation: u64, state: &ActivityState) -> Doing {
         let asks_its_model = matches!(state, ActivityState::Preparing | ActivityState::Retrying);
-        match asks_its_model && self.standstill(conversation).is_some() {
-            true => Doing::Unanswered,
-            false => Doing::of(state, self.of(conversation)),
+        if !asks_its_model {
+            return Doing::of(state, self.of(conversation));
+        }
+        if let Some(heard) = self.heard.get(&conversation) {
+            return heard.clone();
+        }
+        match self.standstill(conversation) {
+            Some(_) => Doing::Unanswered,
+            None => Doing::of(state, self.of(conversation)),
         }
     }
 

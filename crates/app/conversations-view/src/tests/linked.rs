@@ -232,6 +232,7 @@ impl Works {
                     });
                     Ok(harness::Reply::WaitsOnProvider(waits.collect()))
                 }
+                harness::Query::LiveFeeds { .. } => Ok(harness::Reply::LiveFeeds(Vec::new())),
                 harness::Query::TurnsNow { .. } => {
                     let turns = turns.borrow().iter().map(Open::of).collect();
                     Ok(harness::Reply::TurnsNow(turns))

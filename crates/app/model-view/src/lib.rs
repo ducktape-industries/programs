@@ -143,6 +143,7 @@ impl View for Models {
         // what was refused goes by itself once it was read
         Capability::Clock,
     ];
+    const SHARED_LANES: &'static [&'static str] = &[model_contract::feed::NAME];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {

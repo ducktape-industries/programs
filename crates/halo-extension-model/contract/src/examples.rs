@@ -164,6 +164,10 @@ pub(crate) fn measured() -> Op {
     }])
 }
 
+pub(crate) fn open_lanes() -> Op {
+    Op::OpenLanes
+}
+
 pub(crate) fn unroutable() -> Op {
     Op::Unroutable {
         provider: "anthropic".into(),

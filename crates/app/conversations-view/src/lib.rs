@@ -102,6 +102,7 @@ impl View for Conversation {
         Capability::Program,
         Capability::Op,
         Capability::Live,
+        Capability::Lane,
         Capability::Host,
         Capability::Link,
         Capability::Clipboard,

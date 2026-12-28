@@ -216,6 +216,7 @@ pub struct Manifested {
     pub shortcuts: &'static [Shortcut],
     pub starts: &'static str,
     pub notices: &'static str,
+    pub shared_lanes: &'static [&'static str],
 }
 
 /// A place inside a view the app offers by itself: the route the shell hands as `host.route` when it
@@ -251,6 +252,7 @@ impl Manifested {
             shortcuts: V::SHORTCUTS,
             starts: V::STARTS,
             notices: V::NOTICES,
+            shared_lanes: V::SHARED_LANES,
         }
     }
 
@@ -274,6 +276,7 @@ impl Manifested {
             shortcuts: &[],
             starts: "",
             notices: "",
+            shared_lanes: &[],
         }
     }
 
@@ -361,7 +364,14 @@ impl Manifested {
         }
         len += 1;
         let line = shortcuts::Line { out: None, at: len };
-        line.write(self.shortcuts) + 1 + self.starts.len() + 1 + self.notices.len() + 1
+        len = line.write(self.shortcuts) + 1 + self.starts.len() + 1 + self.notices.len() + 1;
+        let mut i = 0;
+        while i < self.shared_lanes.len() {
+            len += self.shared_lanes[i].len() + 1;
+            i += 1;
+        }
+        len += 1;
+        len
     }
 
     pub const fn bytes<const N: usize>(&self) -> [u8; N] {
@@ -505,6 +515,17 @@ impl Manifested {
         );
         at = put(&mut out, at, self.notices.as_bytes());
         at = put(&mut out, at, b"\n");
+        let mut i = 0;
+        while i < self.shared_lanes.len() {
+            assert!(
+                wire::manifest::is_shared_lane(self.shared_lanes[i]),
+                "SHARED_LANES lists names of halo lanes, of one line with no comma and no slash (feed)"
+            );
+            at = put(&mut out, at, self.shared_lanes[i].as_bytes());
+            at = put(&mut out, at, b",");
+            i += 1;
+        }
+        at = put(&mut out, at, b"\n");
         assert!(at == N);
         out
     }
@@ -515,7 +536,7 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 25);
+const _: () = assert!(wire::manifest::LINES.len() == 26);
 
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()

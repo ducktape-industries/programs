@@ -20,12 +20,16 @@ conversations-contract = { path = "../conversations/contract" }
 # the room a huddle lends, and the transcript its track carries
 huddle-contract = { path = "../huddle/contract" }
 harness-contract = { path = "../harness/contract" }
+# the agent's answer heard as it is written
+working-view = { path = "../../sdk/working-view" }
 identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# the words of an answer as its feed says them
+model-wire = { path = "../../lib/model-wire" }
 speech = { path = "../../halo-extension-speech/chain" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }

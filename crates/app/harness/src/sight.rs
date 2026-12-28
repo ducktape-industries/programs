@@ -10,10 +10,11 @@ use conversations_contract::{Query, Readers, Reply, Resource};
 use identity_contract::{Reading, ReadingAccount as _};
 use serde_json::{Value, json};
 
-use crate::gists::GATHER;
+use crate::gists::{GATHER, calls_of};
+use crate::post_input::{self, Destination, PostInput};
 use crate::private_work::{self, HANDOFF_FROM, Places};
 use crate::state::{BOOKINGS, THREADS, TOPICS};
-use crate::tools::{self, Destination};
+use crate::tools;
 use crate::{
     Body, Booking, CallRow, CarriedOp, Frame, HarnessNotice, HeardInput, HeardWhy, Partial, Ran,
     SAID_PRIVATELY, Said, Waiter, Wire,
@@ -180,7 +181,8 @@ impl Seen<'_> {
     }
 
     /// Whether the reply forming now is seen: it is work of what the reader reads, and what it posts
-    /// so far goes nowhere else. A post that says its words before its place waits for the place.
+    /// so far goes nowhere else. A post that says its words before its place waits for the place, and
+    /// a gather for all it holds.
     pub(crate) fn sees_reply(&self, head: &Partial) -> Result<bool, Error> {
         if self.sees_all() {
             return Ok(true);
@@ -198,8 +200,8 @@ impl Seen<'_> {
     }
 
     fn sees_forming(&self, tool: &str, input: &str) -> bool {
-        if tools::posts(tool) {
-            return match tools::destination(input) {
+        if post_input::posts(tool) {
+            return match PostInput::of(input).destination() {
                 Destination::At(at) => self.sees(&at.address().resource),
                 Destination::Unsaid => true,
                 Destination::Nowhere => false,
@@ -208,12 +210,10 @@ impl Seen<'_> {
         if tool != GATHER {
             return true;
         }
-        let arrived = tools::prefix::prefix(input).arrived;
-        let mut calls = arrived["calls"].as_array().into_iter().flatten();
-        calls.all(|call| match call["tool"].as_str() {
-            Some(tool) => self.sees_forming(tool, &call["input"].to_string()),
-            None => call.get("input").is_none(),
-        })
+        let Ok(held) = serde_json::from_str(input) else {
+            return false;
+        };
+        calls_of(&held).all(|(tool, input)| self.sees_forming(tool, &input.to_string()))
     }
 
     pub(crate) fn frame(&self, frame: Frame) -> Result<Frame, Error> {
@@ -454,8 +454,8 @@ impl Seen<'_> {
     /// What is told in place of a call's input, none where the reader sees that whole. A post is seen
     /// by who reads the place it goes to, whatever work it was part of, and a gather call by call.
     fn instead_of(&self, tool: &str, input: &Value, is_seen: bool) -> Option<Value> {
-        let posts_to = match tools::posts(tool) {
-            true => tools::destination(&input.to_string()),
+        let posts_to = match post_input::posts(tool) {
+            true => PostInput::of(&input.to_string()).destination(),
             false => Destination::Unsaid,
         };
         if let Destination::At(at) = posts_to {

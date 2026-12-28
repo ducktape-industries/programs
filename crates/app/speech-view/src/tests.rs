@@ -23,6 +23,7 @@ use crate::call::{CHANNEL, HUDDLE, NEVER_OPENED, Stage};
 
 mod heard;
 mod screens;
+mod spoken;
 
 const ME: u64 = 18;
 const AGENT: u64 = 17;
@@ -180,6 +181,17 @@ fn answering(draft: &str) -> harness::Reply {
     })
 }
 
+fn posting(state: harness::CallState) -> harness::Reply {
+    harness::Reply::Call(Some(harness::CallRow {
+        thread: 1,
+        id: "toolu_post".into(),
+        tool: "post".into(),
+        input: String::new(),
+        made: 9,
+        state,
+    }))
+}
+
 fn named(query: identity::Query) -> identity::Reply {
     let face = |(number, name): (u64, &str)| {
         identity::Face::from(identity::Profile {
@@ -194,8 +206,11 @@ fn named(query: identity::Query) -> identity::Reply {
 }
 
 fn harnessed(query: harness::Query, agents: &[u64], work: harness::Reply) -> harness::Reply {
-    let harness::Query::AskableOf { agents: asked, .. } = query else {
-        return work;
+    let asked = match query {
+        harness::Query::AskableOf { agents, .. } => agents,
+        harness::Query::Call { .. } => return posting(harness::CallState::Writing),
+        harness::Query::LiveFeeds { .. } => return harness::Reply::LiveFeeds(Vec::new()),
+        _ => return work,
     };
     let answers = |agent: u64| harness::AskableAgent {
         agent,
@@ -1897,17 +1912,11 @@ fn a_post_that_lands_between_two_reads_is_no_problem_and_one_that_failed_is() {
         let (mut cx, voice) = rigged_view();
         let draft = Rc::new(RefCell::new(None));
         let drafting = draft.clone();
-        let posted = harness::CallRow {
-            thread: 1,
-            id: "toolu_post".into(),
-            tool: "chat_post".into(),
-            input: String::new(),
-            made: 9,
-            state: harness::CallState::Done { height: 9, failed },
-        };
+        let posted = harness::CallState::Done { height: 9, failed };
         cx.host()
             .handle::<Asked<harness::Harness>>(move |query| match query {
-                harness::Query::Call { .. } => Ok(harness::Reply::Call(Some(posted.clone()))),
+                harness::Query::Call { .. } => Ok(posting(posted.clone())),
+                harness::Query::LiveFeeds { .. } => Ok(harness::Reply::LiveFeeds(Vec::new())),
                 _ => Ok(match *drafting.borrow() {
                     Some(text) => answering(text),
                     None => working(None),

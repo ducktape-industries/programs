@@ -1,20 +1,30 @@
-//! The answers agents are writing in the open room, each drawn as the message it becomes: harness's
-//! Drafts tells the text this pane lacks, and once a draft is gone its posted message stands in its
-//! place until the room lists it. One that posted nothing leaves.
-use std::collections::BTreeMap;
+//! The answers agents are writing in the open room, each drawn as the message it becomes. Its words
+//! are heard as they are written (`working_view::Heard`), or told by harness's Drafts where nothing is
+//! heard. What becomes of it the chain alone tells: its posted message takes its row until the room
+//! lists it, and one that posted nothing leaves.
+use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
 use conversations_contract::message::code_left_open;
 use conversations_contract::{Block, MsgRow, Principal, Span, parse_message};
-use harness_contract::{ActivityState, Draft, DraftHeld, Place};
+use harness_contract::{ActivityState, Draft, DraftHeld, LivePost, Place};
 use view::prelude::*;
+use view::stamped::Stamped;
+use working_view::{Heard, Hears};
 
 use crate::message::Unlisted;
 use crate::room::room_of;
 use crate::{Conversation, Pane, Room};
-use view::stamped::Stamped;
 
 const MARKS: [(&str, &str); 3] = [("`", "`"), ("**", "**"), ("<@", ">")];
+
+/// The answers of one room, who the chain says is writing one, and what it told of them last.
+#[derive(Default)]
+pub(crate) struct Answers {
+    pub(crate) forming: Stamped<Vec<Forming>>,
+    pub(crate) writers: BTreeMap<u64, u64>,
+    told: Reread<Told>,
+}
 
 /// An answer under way, its row's seq 0 until it is posted.
 #[derive(Clone, Debug, PartialEq)]
@@ -22,29 +32,49 @@ pub(crate) struct Forming {
     conversation: u64,
     pub(crate) row: MsgRow,
     words_that_stood: usize,
+    heard: Option<HeardIn>,
+}
+
+/// The reply an answer is heard in, by its number, and whether its last word was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct HeardIn {
+    reply: u64,
+    is_over: bool,
+}
+
+/// What the chain says of the answers held as it was asked: what is written of them and of any other,
+/// the messages some became, and those that become none.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Told {
+    drafts: Vec<Draft>,
+    posted: Vec<MsgRow>,
+    left: Vec<String>,
 }
 
 impl Forming {
-    fn written(draft: Draft, author: Principal, held: Option<&Forming>) -> Forming {
-        let same = held.filter(|held| held.row.message_id == draft.message);
-        let kept = usize::try_from(draft.from)
-            .ok()
-            .and_then(|bytes| same?.row.text.get(..bytes))
-            .unwrap_or_default();
-        let text = format!("{kept}{}", draft.text);
-        let blocks = parse_message(settled(&text));
-        let words_that_stood = same.map_or(0, |held| standing_words(&held.row.blocks, &blocks));
+    fn begun(conversation: u64, message: String, root: Option<u64>, author: Principal) -> Forming {
         Forming {
-            conversation: draft.conversation,
-            words_that_stood,
+            conversation,
+            words_that_stood: 0,
+            heard: None,
             row: MsgRow {
-                message_id: draft.message,
-                thread: draft.place.root(),
-                blocks,
-                text,
+                message_id: message,
+                thread: root,
                 ..MsgRow::by(author)
             },
         }
+    }
+
+    /// Puts `more` after the first `kept` bytes of its text.
+    fn says(&mut self, kept: usize, more: &str) {
+        if !self.row.text.is_char_boundary(kept) {
+            return;
+        }
+        self.row.text.truncate(kept);
+        self.row.text.push_str(more);
+        let blocks = parse_message(settled(&self.row.text));
+        self.words_that_stood = standing_words(&self.row.blocks, &blocks);
+        self.row.blocks = blocks;
     }
 
     fn is_written(&self) -> bool {
@@ -63,6 +93,14 @@ impl Forming {
         }
     }
 
+    /// Whether a draft of it tells what is not held: one heard is ahead of what lands of it.
+    fn lacks(&self, draft: &Draft) -> bool {
+        let told = draft.from + draft.text.len() as u64;
+        let held = self.row.text.len() as u64;
+        let is_ahead = self.heard.is_some() && told <= held;
+        self.is_written() && !draft.text.is_empty() && !is_ahead
+    }
+
     fn says_something(&self) -> bool {
         !self.is_written() || !settled(&self.row.text).trim().is_empty()
     }
@@ -73,6 +111,86 @@ impl Forming {
                 words_that_stood: self.words_that_stood,
             },
             false => Unlisted::Posted,
+        }
+    }
+}
+
+impl Answers {
+    fn at(&self, message: &str) -> Option<usize> {
+        let mut forming = self.forming.iter();
+        forming.position(|one| one.row.message_id == message)
+    }
+
+    /// Lets go of what was heard of `reply` and is not among its posts, said by a model that answers
+    /// it no more, and says whether there was any.
+    fn let_go_unsaid(&mut self, conversation: u64, reply: u64, posts: &[LivePost]) -> bool {
+        let is_unsaid = |one: &Forming| {
+            let is_of_it = one.is_by(conversation) && one.is_written();
+            let is_heard_there = one.heard.is_some_and(|heard| heard.reply == reply);
+            let mut said = posts.iter().map(|post| post.message.as_str());
+            is_of_it && is_heard_there && !said.any(|said| said == one.row.message_id)
+        };
+        let any = self.forming.iter().any(is_unsaid);
+        if any {
+            self.forming.retain(|one| !is_unsaid(one));
+        }
+        any
+    }
+
+    /// Takes up what is new of a post heard, and says what that changed. One the chain said becomes
+    /// no message stays gone, whatever is still heard of it.
+    fn hear(&mut self, conversation: u64, reply: u64, post: LivePost, agent: u64) -> Took {
+        let told = self.told.ready();
+        if told.is_some_and(|told| told.left.contains(&post.message)) {
+            return Took::default();
+        }
+        let heard = Some(HeardIn {
+            reply,
+            is_over: post.is_over,
+        });
+        let at = self.at(&post.message);
+        let is_new = at.is_none();
+        let at = at.unwrap_or_else(|| {
+            let author = Principal::Account(agent);
+            let one = Forming::begun(conversation, post.message, post.place.root(), author);
+            self.forming.push(one);
+            self.forming.len() - 1
+        });
+        let one = &self.forming[at];
+        let more = post.text.get(one.row.text.len()..).unwrap_or_default();
+        let is_news = one.is_written() && (one.heard != heard || !more.is_empty());
+        if !is_news {
+            return Took::default();
+        }
+        let took = Took {
+            grew: !is_new && !more.is_empty(),
+            drew: is_new || !more.is_empty(),
+            asks: is_new || post.is_over,
+        };
+        let one = &mut self.forming[at];
+        one.heard = heard;
+        if !more.is_empty() {
+            one.says(one.row.text.len(), more);
+        }
+        took
+    }
+}
+
+/// What hearing more of an answer changed: whether its words grew, whether its row is drawn anew, and
+/// whether the chain is to say what becomes of it.
+#[derive(Clone, Copy, Default)]
+struct Took {
+    grew: bool,
+    drew: bool,
+    asks: bool,
+}
+
+impl Took {
+    fn and(self, other: Took) -> Took {
+        Took {
+            grew: self.grew || other.grew,
+            drew: self.drew || other.drew,
+            asks: self.asks || other.asks,
         }
     }
 }
@@ -93,11 +211,7 @@ impl Room {
     }
 
     fn unlisted(&self) -> impl Iterator<Item = &Forming> {
-        let forming = self
-            .forming
-            .ready()
-            .into_iter()
-            .flat_map(|held| held.iter());
+        let forming = self.answers.forming.iter();
         forming.filter(|one| !self.has_listed(one))
     }
 
@@ -107,34 +221,191 @@ impl Room {
         here.filter(|one| one.says_something())
             .map(|one| (one.conversation, one.row.message_id.as_str()))
     }
+
+    /// Lets go of every answer the room lists, once it is heard no more.
+    fn let_go_listed(&mut self, heard: &Heard) {
+        let is_heard = |one: &Forming| {
+            let reply = heard.reply(one.conversation).map(|reply| reply.number);
+            one.heard.is_some_and(|heard| reply == Some(heard.reply))
+        };
+        let listed: BTreeSet<String> = (self.answers.forming.iter())
+            .filter(|one| !is_heard(one) && self.has_listed(one))
+            .map(|one| one.row.message_id.clone())
+            .collect();
+        if !listed.is_empty() {
+            let forming = &mut self.answers.forming;
+            forming.retain(|one| !listed.contains(&one.row.message_id));
+        }
+    }
+
+    /// Takes in what the chain told, and says what that changed.
+    fn take_told(&mut self) -> Took {
+        let here = crate::place::address(&self.id);
+        let Answers {
+            forming,
+            writers,
+            told,
+            ..
+        } = &mut self.answers;
+        let Some(told) = told.ready() else {
+            return Took::default();
+        };
+        let mut took = Took::default();
+        for draft in &told.drafts {
+            let mut held = forming.iter();
+            let at = held.position(|one| one.row.message_id == draft.message);
+            let at = match at {
+                Some(at) => at,
+                None => {
+                    let agent = writers.get(&draft.conversation);
+                    let stands_here = draft.place == Place::of(here.clone(), draft.place.root());
+                    let Some(agent) = agent.filter(|_| stands_here) else {
+                        continue;
+                    };
+                    let author = Principal::Account(*agent);
+                    let message = draft.message.clone();
+                    let root = draft.place.root();
+                    let one = Forming::begun(draft.conversation, message, root, author);
+                    forming.push(one);
+                    forming.len() - 1
+                }
+            };
+            if !forming[at].lacks(draft) {
+                continue;
+            }
+            let is_new = forming[at].row.text.is_empty();
+            let kept = usize::try_from(draft.from).unwrap_or(usize::MAX);
+            forming[at].says(kept, &draft.text);
+            took.drew = true;
+            took.grew |= !is_new;
+        }
+        for row in &told.posted {
+            let mut held = forming.iter();
+            let at = held.position(|one| one.row.message_id == row.message_id && one.row != *row);
+            if let Some(at) = at {
+                forming[at].row = row.clone();
+                took.drew = true;
+            }
+        }
+        let leaves = |one: &Forming| one.is_written() && told.left.contains(&one.row.message_id);
+        if forming.iter().any(leaves) {
+            forming.retain(|one| !leaves(one));
+            took.drew = true;
+        }
+        took
+    }
+}
+
+impl Hears for Conversation {
+    fn replies_heard(&mut self) -> &mut Heard {
+        &mut self.heard
+    }
+
+    fn went_on(&mut self, conversation: u64, cx: &mut Context<Self>) {
+        self.take_up_heard(conversation, cx);
+        self.tell_heard(cx);
+    }
+
+    fn went_silent(&mut self, cx: &mut Context<Self>) {
+        self.tell_heard(cx);
+    }
 }
 
 impl Conversation {
+    fn tell_heard(&self, cx: &mut Context<Self>) {
+        let heard = self.heard.being_said();
+        self.work().update(cx, |work, cx| work.hears(heard, cx));
+    }
+
+    /// Hears the replies of everyone at work here, and asks what becomes of the answers held. Only a
+    /// reply still being said is taken up: what is left of one said no more is the chain's to tell.
     pub(crate) fn follow_forming(&mut self, cx: &mut Context<Self>) {
+        let at_work: BTreeSet<u64> = (self.work().get().marks().iter())
+            .map(|work| work.conversation)
+            .collect();
+        working_view::hear(self, at_work, cx);
+        for conversation in self.heard.being_said().into_keys() {
+            self.take_up_heard(conversation, cx);
+        }
+        self.tell_heard(cx);
         let writers = writers(self);
         let Some(room) = &mut self.room else { return };
-        if room.writers == writers {
+        if room.answers.writers == writers {
             return;
         }
-        room.writers = writers;
+        room.answers.writers = writers;
         self.read_forming(cx);
+    }
+
+    fn agent_of(&self, conversation: u64) -> Option<u64> {
+        let working = self.work().get();
+        let mut marks = working.marks().iter();
+        let mark = marks.find(|work| work.conversation == conversation);
+        mark.map(|work| work.agent)
+    }
+
+    /// Takes up what is new of the posts heard of one conversation.
+    fn take_up_heard(&mut self, conversation: u64, cx: &mut Context<Self>) {
+        let agent = self.agent_of(conversation);
+        let reply = self.heard.reply(conversation);
+        let (Some(agent), Some(reply), Some(room)) = (agent, reply, &mut self.room) else {
+            return;
+        };
+        let here = crate::place::address(&room.id);
+        let posts: Vec<LivePost> = reply.posts().collect();
+        let mut took = Took {
+            drew: (room.answers).let_go_unsaid(conversation, reply.number, &posts),
+            ..Took::default()
+        };
+        for post in posts {
+            let stands_here = post.place == Place::of(here.clone(), post.place.root());
+            if stands_here {
+                let heard = (room.answers).hear(conversation, reply.number, post, agent);
+                took = took.and(heard);
+            }
+        }
+        self.took(took, cx);
+        if took.asks {
+            self.read_forming(cx);
+        }
+    }
+
+    fn took(&mut self, took: Took, cx: &mut Context<Self>) {
+        if took.drew {
+            self.hold_forming_open();
+            cx.notify();
+        }
+        let is_felt = took.grew && self.feels_writing && self.reads.visible;
+        if is_felt {
+            cx.haptic(Haptic::Murmur);
+        }
     }
 
     fn read_forming(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
-            |chat| &mut room_of(chat).forming,
+            |chat| &mut room_of(chat).answers.told,
             |chat, reading| {
+                if let Some(room) = &mut chat.room {
+                    room.let_go_listed(&chat.heard);
+                }
                 let room = room_of(chat);
-                let held = room.unlisted().cloned().collect();
-                write_on(reading.host(), room.id.clone(), room.writers.clone(), held)
+                let held = room.answers.forming.iter().filter(|one| one.is_written());
+                let held = held.cloned().collect();
+                tell(reading.host(), room.answers.writers.clone(), held)
             },
             Self::read_forming,
-            Self::open_forming,
+            Self::take_told,
         );
     }
 
-    fn open_forming(&mut self, _: &mut Context<Self>) {
+    fn take_told(&mut self, cx: &mut Context<Self>) {
+        let Some(room) = &mut self.room else { return };
+        let took = room.take_told();
+        self.took(took, cx);
+    }
+
+    fn hold_forming_open(&mut self) {
         let written: Vec<(Pane, String)> = (self.room.as_ref().into_iter())
             .flat_map(Room::unlisted)
             .filter(|one| one.is_written())
@@ -173,16 +444,12 @@ fn writers(chat: &Conversation) -> BTreeMap<u64, u64> {
         .collect()
 }
 
-async fn write_on(
-    host: Host,
-    room: String,
-    writers: BTreeMap<u64, u64>,
-    held: Vec<Forming>,
-) -> Result<Stamped<Vec<Forming>>, Error> {
-    let (written, mut forming): (Vec<Forming>, Vec<Forming>) =
-        held.into_iter().partition(Forming::is_written);
-    let mut asked: BTreeMap<u64, DraftHeld> = (writers.keys())
-        .map(|&conversation| {
+/// Asks the chain what it has of the answers `held` and of what `writers` write. One heard stands
+/// while the chain is still at its reply, or has yet to come to it. That is asked first: once the
+/// chain is past it, what it landed is told by what is asked after.
+async fn tell(host: Host, writers: BTreeMap<u64, u64>, held: Vec<Forming>) -> Result<Told, Error> {
+    let mut asked: BTreeMap<u64, DraftHeld> = (writers.into_keys())
+        .map(|conversation| {
             let nothing = DraftHeld {
                 conversation,
                 message: None,
@@ -191,40 +458,46 @@ async fn write_on(
             (conversation, nothing)
         })
         .collect();
-    asked.extend(written.iter().map(|one| (one.conversation, one.holds())));
+    asked.extend(held.iter().map(|one| (one.conversation, one.holds())));
+    let mut told = Told::default();
     if asked.is_empty() {
-        return Ok(forming.into());
+        return Ok(told);
+    }
+    let mut unsettled = BTreeSet::new();
+    for one in &held {
+        let Some(heard) = one.heard else { continue };
+        let now = working_view::reply_forming(&host, one.conversation).await?;
+        if now.is_some_and(|now| now <= heard.reply) {
+            unsettled.insert(one.row.message_id.clone());
+        }
     }
     let drafts = harness_contract::ask::Drafts {
         held: asked.into_values().collect(),
     };
-    let here = crate::place::address(&room);
-    for draft in host.query(drafts).await?.iter().filter_map(Open::read) {
-        let held = (written.iter()).find(|one| one.conversation == draft.conversation);
-        let author = held.map(|one| one.row.author.clone()).or_else(|| {
-            let agent = writers.get(&draft.conversation)?;
-            Some(Principal::Account(*agent))
-        });
-        let stands_here = draft.place == Place::of(here.clone(), draft.place.root());
-        if let Some(author) = author.filter(|_| stands_here) {
-            forming.push(Forming::written(draft, author, held));
+    let drafts = host.query(drafts).await?;
+    told.drafts = drafts.iter().filter_map(Open::read).collect();
+    for one in held {
+        let message = one.row.message_id;
+        let mut drafts = told.drafts.iter();
+        if drafts.any(|draft| draft.message == message) {
+            continue;
+        }
+        let forms = unsettled.contains(&message);
+        let is_over = one.heard.is_none_or(|heard| heard.is_over);
+        let is_being_written = forms && !is_over;
+        if is_being_written {
+            continue;
+        }
+        let posted = conversations_contract::ask::MessageById {
+            message_id: message.clone(),
+        };
+        match host.query(posted).await? {
+            Some(row) => told.posted.push(row),
+            None if forms => {}
+            None => told.left.push(message),
         }
     }
-    let gone = (written.into_iter())
-        .filter(|one| {
-            !forming
-                .iter()
-                .any(|now| now.row.message_id == one.row.message_id)
-        })
-        .collect::<Vec<Forming>>();
-    for one in gone {
-        let posted = conversations_contract::ask::MessageById {
-            message_id: one.row.message_id.clone(),
-        };
-        let posted = host.query(posted).await?;
-        forming.extend(posted.map(|row| Forming { row, ..one }));
-    }
-    Ok(forming.into())
+    Ok(told)
 }
 
 fn standing_words(held: &[Block], now: &[Block]) -> usize {
@@ -310,29 +583,20 @@ mod tests {
         assert_eq!(settled("```ls```\nrun `it"), "```ls```\nrun ");
     }
 
-    fn draft(from: u64, text: &str) -> Draft {
-        Draft {
-            conversation: 41,
-            place: Place::of(crate::place::address("x"), None),
-            message: "harness-41-toolu_p".into(),
-            from,
-            text: text.into(),
-        }
-    }
-
     #[test]
-    fn a_draft_is_read_on_from_the_text_held_and_only_its_new_words_rise() {
-        let first = Forming::written(draft(0, "Two words "), Principal::Account(8), None);
+    fn an_answer_goes_on_from_the_text_held_and_only_its_new_words_rise() {
+        let author = Principal::Account(8);
+        let mut answer = Forming::begun(41, "harness-41-toolu_p".into(), None, author);
         let standing = |words_that_stood| Unlisted::Written { words_that_stood };
-        assert_eq!(first.unlisted(), standing(0));
-        let next = Forming::written(draft(10, "then more"), Principal::Account(8), Some(&first));
-        assert_eq!(next.row.text, "Two words then more");
-        assert_eq!(next.unlisted(), standing(2));
-        let below = draft(19, "\n\nBelow");
-        let below = Forming::written(below, Principal::Account(8), Some(&next));
-        assert_eq!(below.row.blocks.len(), 2);
-        assert_eq!(below.unlisted(), standing(0));
-        let again = Forming::written(draft(0, "Anew"), Principal::Account(8), Some(&below));
-        assert_eq!(again.row.text, "Anew");
+        answer.says(0, "Two words ");
+        assert_eq!(answer.unlisted(), standing(0));
+        answer.says(10, "then more");
+        assert_eq!(answer.row.text, "Two words then more");
+        assert_eq!(answer.unlisted(), standing(2));
+        answer.says(19, "\n\nBelow");
+        assert_eq!(answer.row.blocks.len(), 2);
+        assert_eq!(answer.unlisted(), standing(0));
+        answer.says(0, "Anew");
+        assert_eq!(answer.row.text, "Anew");
     }
 }

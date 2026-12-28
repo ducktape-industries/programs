@@ -228,6 +228,16 @@ pub(crate) fn model_head(wire: Wire, name: &str) -> Head {
     }
 }
 
+pub(crate) fn forming(
+    wire: Wire,
+    forming: &model_wire::forming::Forming,
+) -> Option<(String, String)> {
+    match wire {
+        Wire::AnthropicMessages => None,
+        Wire::Harness | Wire::Adapted => Some(forming.header()),
+    }
+}
+
 pub(crate) fn answered(wire: Wire, response: &Response) -> Answered {
     match wire {
         Wire::AnthropicMessages => anthropic::answered(response),

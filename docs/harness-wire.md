@@ -36,6 +36,32 @@ An answer that is no reply is a `Failure` (`class`: dropped, provider, overloade
 overflow, pictures, limited, refused; `message`; a limit's `reset`) under the provider's own status, or
 502 where the provider said 200 but nothing reads.
 
+## An answer while it forms
+
+An ask may say, in the header `x-harness-forming`, what becomes of a turn's answer before its end (model-wire
+`forming`, as JSON). It is for who answers the ask: no provider is sent it. Each half goes without the other, and
+an ask without the header has every event land as it comes and lets nobody hear it.
+
+- `lands`: which events the asker needs before the end. `pieces`, or a word the answerer was not built for: each as
+  it comes. `whole`: those up to the end of each call of a tool, neighbouring deltas joined, since that is what
+  harness acts on. The last `reply` then lands with the answer's end, and says again all that never landed; of an
+  answer that ends in no reply, what is left lands there. One that breaks off lands first what it holds, once,
+  so the blocks keep what was said however it ended; what the asker makes of words with no call is its own. A call
+  its asker withdrew is read to its end all the same and lands so: model drops it, and the blocks keep it. Only
+  what a node held as it died, or was restarted, is on no chain.
+- `hears`: who may hear the words as they form, beside the chain. `everyone`: every account here. `accounts`: those
+  it lists. `nobody`, or a word the answerer was not built for: no one.
+
+Where they are heard is the answerer's to say. Model says each attempt at a call on its lane
+`<the name model runs as>/live-model-feed`, on the node it gave the call to, and answers the lane, that node and
+what to ask it there (`LiveFeed`), for a view to follow as it is (`lane.follow`). The listener opens the stream to
+that node, so nothing on chain says who listens, and words nobody listens to never leave the computer that asks the
+model.
+
+A feed is the attempt's events from the first, each a line of JSON: blocks opened empty and then grown, with nothing
+a provider sealed and neither `reply` nor `failed` (model-wire `line`, `Lines`). Whoever opens it hears the same
+bytes from the first. The end of a feed is not the answer's: the chain says that.
+
 ## Accounts
 
 `Request.target` names the account a service answers as: `pinned {service, account}` that

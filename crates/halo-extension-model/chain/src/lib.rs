@@ -2,6 +2,7 @@
 //! in its provider's order, or the one whose limit ends soonest; an account another took over from
 //! goes to the end of that order. Availability counts only unlimited accounts.
 mod attempts;
+mod feeds;
 mod hand;
 mod lapses;
 mod logins;
@@ -23,7 +24,7 @@ use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, Cause, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, already_exists,
-    decoded, invalid, not_found, unauthorized, wrong_state,
+    decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::open::Open;
 use abi::role::halo::{Capability as Grant, MAX_PAGE, Placement};
@@ -249,7 +250,7 @@ impl Program for Model {
             ::program::abi::role::SCHEDULER,
         ],
         halo: Some(Halo {
-            grants: &[Grant::Http, Grant::Secrets, Grant::Submit],
+            grants: &[Grant::Http, Grant::Lane, Grant::Secrets, Grant::Submit],
             targets: &[],
             optional: &[Grant::Shell],
         }),
@@ -273,7 +274,7 @@ impl Program for Model {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
-        Ok(())
+        open_lanes(ctx)
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
@@ -294,6 +295,7 @@ impl Program for Model {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
         close_lanes(ctx)?;
+        open_lanes(ctx)?;
         panels::register(ctx);
         crate::upgrade::carry_on(ctx)
     }
@@ -340,6 +342,10 @@ impl Program for Model {
         store::glance::answer(ctx, asked, |path| glance(ctx, path))
     },
     WaysHanded(ctx, request) => ways::ways_handed(ctx, &request.languages, &request.page),
+    LiveFeed(ctx, request) => feeds::live_feed(ctx, &request.requester, &request.delivery),
+    MayHear(ctx, request) => {
+        feeds::may_hear(ctx, request.call, request.turn, &request.node, request.key)
+    },
     SignIns(ctx, request) => sign_ins::of(ctx, request.opener),
     Login(ctx, request) => LOGINS.get(ctx, &(request.provider, request.name)),
     Panels(ctx, ask::Panels(of)) => panels::panels(ctx, of),
@@ -392,6 +398,7 @@ impl Awaiting for Model {
                 register(&ctx, node, owner, [addition], existing).map(drop)
             }
             Op::Label { account, label } => status::rename(&ctx, account, &label),
+            Op::OpenLanes => open_lanes(&ctx),
             Op::AddMany { node, accounts } => {
                 let owner = ctx.sender_account()?;
                 let results = register(&ctx, node, owner, accounts, Existing::Keep)?;
@@ -558,6 +565,11 @@ fn opener(ctx: &ExecCtx, node: Vec<u8>, key: [u8; 32], sealed: Vec<u8>) -> Resul
     }
     OPENERS.put(ctx, &node, &SealedOpener { key, sealed });
     Ok(())
+}
+
+fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
+    let lane = feed::lane(&ctx.env().program);
+    halo_contract::open_lane(ctx, &lane, halo_contract::Class::Client)
 }
 
 /// Code built before a sign-in went by ops answered it on these, and opens them again if it comes back.
@@ -1826,6 +1838,7 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::Add { name, .. } => (format!("Add account {name}"), Vec::new()),
+        Op::OpenLanes => ("Open model's lane".to_owned(), Vec::new()),
         Op::AddMany { accounts, .. } => {
             (format!("Add {} model accounts", accounts.len()), Vec::new())
         }

@@ -95,7 +95,7 @@ fn only_posted(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
             | Body::Receipt { tool, .. }
             | Body::Arrived { tool, .. }
             | Body::Read { tool, .. }
-                if crate::tools::posts(&tool) => {}
+                if crate::post_input::posts(&tool) => {}
             Body::Heard { items } => {
                 if a_person_was_answered(ctx, &items)? {
                     return Ok(posted);
@@ -111,7 +111,7 @@ fn only_posted(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
 }
 
 fn nothing_but_posts(said: &[Said]) -> bool {
-    said.iter().filter_map(called).all(crate::tools::posts)
+    said.iter().filter_map(called).all(crate::post_input::posts)
 }
 
 fn called(said: &Said) -> Option<&str> {

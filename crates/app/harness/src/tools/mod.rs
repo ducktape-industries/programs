@@ -1,6 +1,6 @@
 //! The tools a thread's model may call, each over one program of the network: its schema, the
-//! check a call's input passes, the run once its input is whole, what it shows while its input
-//! arrives, how what it showed or did is taken back, and what its stream says, for one that streams.
+//! check a call's input passes, the run once its input is whole, how what it did is taken back, and
+//! what its stream says, for one that streams.
 mod blob;
 mod chat;
 pub(crate) mod file;
@@ -11,7 +11,6 @@ mod inner_op;
 pub(crate) mod interface;
 mod network;
 mod page;
-pub(crate) mod prefix;
 mod schedule;
 mod service;
 pub(crate) mod sign;
@@ -19,16 +18,6 @@ mod thread;
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
-
-// where a post call posts and its text so far, once its input says where, for the agent's draft
-pub(crate) fn posting(tool: &str, input: &str) -> Option<(crate::Place, String)> {
-    posts(tool).then(|| chat::posting_at(input)).flatten()
-}
-
-pub(crate) fn posts(tool: &str) -> bool {
-    tool == <chat::Post as Tool>::NAME
-}
-pub(crate) use chat::{Destination, destination, message_id};
 
 pub(crate) const SETS_TOPIC: &str = <thread::Topic as Tool>::NAME;
 pub(crate) const OPENS_WORK: &str = <thread::Work as Tool>::NAME;
@@ -125,11 +114,6 @@ pub(crate) fn write(target: impl Into<ProgramId>, payload: Vec<u8>) -> Run {
     }])
 }
 
-pub(crate) enum Show {
-    Wait,
-    Write { writes: Vec<Write>, shown: Value },
-}
-
 pub(crate) enum Undo {
     Stays,
     Writes(Vec<Write>),
@@ -146,7 +130,6 @@ pub(crate) trait Tool {
         false => Some(ToolKind::Looks),
     };
     const OWN_AFFAIR: bool = false;
-    const READS_FORMING_INPUT: bool = false;
     const ANSWER: Answer = Answer::Result;
     type Args: DeserializeOwned;
     fn schema() -> Value;
@@ -155,9 +138,6 @@ pub(crate) trait Tool {
     /// write does.
     fn render(_ctx: &QueryCtx, output: &[u8]) -> Result<Value, Error> {
         acknowledged(output)
-    }
-    fn show(_ctx: &ExecCtx, _seat: &Seat, _input: &str) -> Result<Show, Error> {
-        Ok(Show::Wait)
     }
     fn void(_ctx: &ExecCtx, _seat: &Seat) -> Result<Undo, Error> {
         Ok(Undo::Stays)
@@ -194,13 +174,11 @@ pub(crate) struct Entry {
     pub writes: bool,
     pub kind: Option<ToolKind>,
     pub own_affair: bool,
-    pub reads_forming_input: bool,
     pub answer: Answer,
     pub schema: fn() -> Value,
     pub check: fn(&Value) -> Result<(), String>,
     pub act: Act,
     pub render: Renders,
-    pub show: fn(&ExecCtx, &Seat, &str) -> Result<Show, Error>,
     pub void: fn(&ExecCtx, &Seat) -> Result<Undo, Error>,
 }
 
@@ -247,13 +225,11 @@ const fn entry<T: Tool>() -> Entry {
         writes: T::WRITES,
         kind: T::KIND,
         own_affair: T::OWN_AFFAIR,
-        reads_forming_input: T::READS_FORMING_INPUT,
         answer: T::ANSWER,
         schema: T::schema,
         check: check::<T>,
         act: Act::Run(run::<T>),
         render: T::render,
-        show: T::show,
         void: T::void,
     }
 }
@@ -267,19 +243,13 @@ const fn read_entry<T: ReadTool>() -> Entry {
         writes: false,
         kind: Some(ToolKind::Looks),
         own_affair: false,
-        reads_forming_input: false,
         answer: Answer::Result,
         schema: T::schema,
         check: read_check::<T>,
         act: Act::Read(read_as::<T>),
         render: |_, output| acknowledged(output),
-        show: waits,
         void: stays,
     }
-}
-
-fn waits(_: &ExecCtx, _: &Seat, _: &str) -> Result<Show, Error> {
-    Ok(Show::Wait)
 }
 
 fn stays(_: &ExecCtx, _: &Seat) -> Result<Undo, Error> {

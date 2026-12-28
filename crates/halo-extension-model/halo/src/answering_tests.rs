@@ -2,11 +2,12 @@
 //! is given back unsent, one cut after it was sent fails, one whose run broke fails with why, one a
 //! restart left is lost, a streamed one writes what its provider says and never its silence, and is
 //! cut where one event goes on past what a block carries, and a picture a call names by its blobs is
-//! read on this node and sent whole.
+//! read on this node and sent whole. A turn whose asker wants only what it acts on lands so, and is
+//! said on its attempt's feed as it forms, to the listeners model admits.
 use std::collections::{BTreeMap, VecDeque};
 
 use abi::role::halo::http::{Head, Method, Opened};
-use abi::role::halo::{self, BlobsRead, Event, SecretAsk, Seeding};
+use abi::role::halo::{self, BlobsRead, Event, LaneAsk, SecretAsk, Seeding};
 use abi::{BLOCK_BYTES, Blob, BlobId};
 use contract::{Answer, Ask, Attempt, Call, Delivery, End, Evidence, Op, Report, Use};
 use program::awaiting::{Step, resume, start};
@@ -16,6 +17,9 @@ use store::{Map, Set};
 
 use crate::accounts::{Account, Auth, Grant};
 use crate::{ModelHalo, RESTARTED};
+
+mod forming;
+mod hearing;
 
 const NODE: [u8; 32] = [7; 32];
 const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
@@ -71,6 +75,19 @@ fn keyed() -> Account {
     })
 }
 
+fn placement() -> Vec<u8> {
+    abi::encode(&halo::Placement {
+        id: 1,
+        node: NODE.to_vec(),
+        program: contract::PROGRAM.into(),
+        code: BlobId::Sha256([0; 32]),
+        grants: Vec::new(),
+        folder: None,
+        by: 0,
+        since: 0,
+    })
+}
+
 struct Node {
     attempt: Attempt,
     call: Call,
@@ -82,6 +99,10 @@ struct Node {
     opens: Error,
     asked: Vec<String>,
     landed: Vec<Op>,
+    /// The landing the chain refuses, by how many landed before it.
+    refuses: Option<usize>,
+    lane: Vec<LaneAsk>,
+    has_feeds: bool,
 }
 
 impl Node {
@@ -97,6 +118,9 @@ impl Node {
             opens: Error::new(code::WRONG_STATE, "the connection closed"),
             asked: Vec::new(),
             landed: Vec::new(),
+            refuses: None,
+            lane: Vec::new(),
+            has_feeds: true,
         }
     }
 
@@ -147,16 +171,7 @@ impl Node {
     fn answered(&mut self, asked: &Called) -> Result<Vec<u8>, Error> {
         self.asked.push(asked.target.clone());
         match asked.target.as_str() {
-            halo::PLACEMENT => Ok(abi::encode(&halo::Placement {
-                id: 1,
-                node: NODE.to_vec(),
-                program: contract::PROGRAM.into(),
-                code: BlobId::Sha256([0; 32]),
-                grants: Vec::new(),
-                folder: None,
-                by: 0,
-                since: 0,
-            })),
+            halo::PLACEMENT => Ok(placement()),
             halo::BLOBS_READ => {
                 let ask: BlobsRead = abi::decode(&asked.payload).unwrap();
                 let out_of_reach = self.unreadable.is_some_and(|id| ask.ids.contains(&id));
@@ -192,8 +207,20 @@ impl Node {
                 Ok(abi::encode(&said))
             }
             halo::LAND => {
+                let refused = self.refuses.take_if(|before| *before == self.landed.len());
+                if refused.is_some() {
+                    return Err(Error::new(code::WRONG_STATE, "the report is refused"));
+                }
                 let (_, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
                 self.landed.push(abi::decode(&op).unwrap());
+                Ok(Vec::new())
+            }
+            halo::LANE if !self.has_feeds => Err(Error::new(
+                code::INVALID_INPUT,
+                "this lane ask does not decode",
+            )),
+            halo::LANE => {
+                self.lane.push(abi::decode(&asked.payload).unwrap());
                 Ok(Vec::new())
             }
             _ => Ok(abi::encode(&())),
@@ -395,14 +422,18 @@ fn a_model_that_streams_silence_writes_only_what_it_says() {
         let Op::Report { report, .. } = op else {
             panic!("{op:?}");
         };
-        match report {
-            Report::Events(events) => said.extend(events.iter().map(|event| {
-                let data = model_wire::event_data(&event.data).expect("an event says something");
-                serde_json::from_str::<model_wire::Event>(&data).unwrap()
-            })),
-            Report::End { events, .. } => ended = Some(*events),
+        let events = match report {
+            Report::Events(events) => events,
+            Report::Completed { last, events, .. } => {
+                ended = Some(*events);
+                last
+            }
             other => panic!("{other:?}"),
-        }
+        };
+        said.extend(events.iter().map(|event| {
+            let data = model_wire::event_data(&event.data).expect("an event says something");
+            serde_json::from_str::<model_wire::Event>(&data).unwrap()
+        }));
     }
     let [
         model_wire::Event::Block { .. },

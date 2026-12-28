@@ -378,6 +378,11 @@ impl Harness {
             Query::Wakes { thread } => Ok(Reply::Wakes(crate::wakes::wakes(ctx, thread)?)),
             Query::AgentTools { agent } => Ok(Reply::AgentTools(tools::of_agent(ctx, agent)?)),
             Query::ToolKinds { agent } => Ok(Reply::ToolKinds(tools::kinds_of(ctx, agent)?)),
+            Query::LiveFeeds { conversations } => Ok(Reply::LiveFeeds(crate::heard_live::feeds(
+                ctx,
+                sight,
+                conversations,
+            )?)),
             Query::Cards { page } => Ok(Reply::Cards(crate::cards::cards(ctx, sight, &page)?)),
             Query::Agents { page } => Ok(Reply::Agents(crate::cards::agents(ctx, &page)?)),
             Query::Askable { account, page } => Ok(Reply::Askable(crate::askable::askable(

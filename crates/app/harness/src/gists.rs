@@ -9,6 +9,7 @@ use conversations_contract::Address;
 use program::{Error, QueryCtx, invalid};
 use serde_json::Value;
 
+use crate::post_input;
 use crate::public_activity::Does;
 use crate::sight::{Seen, Sight};
 use crate::state::{CALL_ENDS, CALL_POSITIONS, CALLS, FRAMES, POST_ORIGINS, THREADS};
@@ -378,7 +379,7 @@ impl<'a> Toolbox<'a> {
         for said in said {
             if let Said::ToolUse { name, input, .. } = said {
                 let input = serde_json::from_str(input).unwrap_or_default();
-                posted |= tools::posts(name);
+                posted |= post_input::posts(name);
                 answers.push(self.answers(name, &input));
             }
         }
@@ -433,13 +434,13 @@ impl<'a> Toolbox<'a> {
             call: id.to_owned(),
             nth,
         };
-        if tools::posts(name) {
+        if post_input::posts(name) {
             let text = input["text"].as_str()?.to_owned();
-            let at = tools::posting(name, &input.to_string()).map(|(at, _)| at);
+            let at = post_input::posting(name, &input.to_string()).map(|(at, _)| at);
             let linked = at.as_ref().map(|at| self.threads_linked(at, &text));
             return (!text.trim().is_empty()).then(|| GistTold::Posted {
                 part,
-                message: tools::message_id(self.thread, ran_as),
+                message: post_input::message_id(self.thread, ran_as),
                 at,
                 linked: linked.unwrap_or_default(),
                 text,
@@ -603,7 +604,7 @@ fn results_of(text: &str) -> Option<Vec<Value>> {
 }
 
 /// The calls a gather holds, in order: each one's tool and what it takes.
-fn calls_of(input: &Value) -> impl Iterator<Item = (&str, &Value)> {
+pub(crate) fn calls_of(input: &Value) -> impl Iterator<Item = (&str, &Value)> {
     let calls = input["calls"].as_array().into_iter().flatten();
     calls.map(|call| (call["tool"].as_str().unwrap_or(GATHER), &call["input"]))
 }

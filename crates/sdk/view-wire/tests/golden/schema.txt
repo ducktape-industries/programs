@@ -88,6 +88,7 @@ key.mls None KeysAsk -> Vec<u8>
 key.mls_turn None String -> ()
 key.sign None Signing -> Vec<u8>
 lane.call None LaneCall -> Vec<u8>
+lane.follow None LaneFollow -> LaneHeard
 link.catch None CatchAsk -> String
 link.open None String -> ()
 link.open_from None LinkFrom -> ()
@@ -401,6 +402,11 @@ KeyState__Opening = Struct { fields: Empty }
 KeyState__Password = Struct { fields: Empty }
 KeysAsk = Struct { fields: NamedFields([("program", "String"), ("call", "Vec<u8>")]) }
 LaneCall = Struct { fields: NamedFields([("node", "Vec<u8>"), ("lane", "String"), ("meta", "Vec<u8>"), ("body", "Vec<u8>")]) }
+LaneFollow = Struct { fields: NamedFields([("lane", "String"), ("node", "Vec<u8>"), ("ask", "Vec<u8>")]) }
+LaneHeard = Enum { tag_width: 1, variants: [(0, "Opened", "LaneHeard__Opened"), (1, "Bytes", "LaneHeard__Bytes"), (2, "Finished", "LaneHeard__Finished")] }
+LaneHeard__Bytes = Struct { fields: UnnamedFields(["Vec<u8>"]) }
+LaneHeard__Finished = Struct { fields: Empty }
+LaneHeard__Opened = Struct { fields: Empty }
 LinkAsk = Struct { fields: NamedFields([("link", "String"), ("offset", "u64"), ("limit", "u64")]) }
 LinkContent = Struct { fields: NamedFields([("status", "u16"), ("content_type", "Option<String>"), ("total", "Option<u64>"), ("body", "Vec<u8>"), ("next", "Option<u64>")]) }
 LinkFrom = Struct { fields: NamedFields([("link", "String"), ("origin", "u64")]) }
@@ -2652,6 +2658,7 @@ places
 shortcuts
 starts
 notices
+shared_lanes
 
 # refusals: every code a host refuses a method with
 unknown_request
@@ -2677,6 +2684,8 @@ request_closed
 live_unavailable
 live_not_published
 not_granted
+not_shared
+lane_broken
 bad_proof
 duplicate_track
 unknown_track

@@ -10,6 +10,7 @@ mod ctx;
 pub mod ends;
 mod events;
 pub mod kernel;
+pub mod lane_follow;
 pub mod live;
 #[cfg(not(target_arch = "wasm32"))]
 mod mock;

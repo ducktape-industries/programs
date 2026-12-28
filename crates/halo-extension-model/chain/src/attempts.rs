@@ -132,9 +132,36 @@ fn outcome(ctx: &ExecCtx, assignment: &Assignment, mut evidence: Evidence) -> Re
     readings::heard(ctx, assignment, evidence, None)
 }
 
+async fn heard(ctx: &Ctx, call: u64, events: Vec<Event>) -> Result<(), Error> {
+    one_page(&events)?;
+    if events.iter().any(|event| event.id != call) {
+        return Err(invalid("a report contains events of one attempt"));
+    }
+    halo_queue::events_untimed(ctx, events).await
+}
+
+/// An end stands on its attempt until the events before it are all heard.
+async fn ended(
+    ctx: &Ctx,
+    mut assignment: Assignment,
+    events: u64,
+    end: End,
+    evidence: Evidence,
+) -> Result<(), Error> {
+    let id = assignment.attempt.call;
+    halo_queue::end(ctx, id, events, end).await?;
+    outcome(ctx, &assignment, evidence)?;
+    let waits = halo_queue::call_of(ctx, id)?.is_some();
+    if waits {
+        assignment.ended = true;
+        ASSIGNMENTS.put(ctx, &id, &AttemptState::Assigned(assignment));
+    }
+    Ok(())
+}
+
 pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Result<(), Error> {
     let id = attempt.call;
-    let Some(AttemptState::Assigned(mut assignment)) = ASSIGNMENTS.get(ctx, &id)? else {
+    let Some(AttemptState::Assigned(assignment)) = ASSIGNMENTS.get(ctx, &id)? else {
         return Ok(());
     };
     if assignment.attempt != attempt || halo_queue::left(ctx, id)? {
@@ -163,13 +190,7 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
             outcome(ctx, &assignment, evidence)?;
             return returned_undelivered(ctx, id).await;
         }
-        Report::Events(events) => {
-            one_page(&events)?;
-            if events.iter().any(|event| event.id != id) {
-                return Err(invalid("a report contains events of one attempt"));
-            }
-            halo_queue::events_untimed(ctx, events).await?;
-        }
+        Report::Events(events) => heard(ctx, id, events).await?,
         Report::Answer(answer, evidence) => {
             halo_queue::answer(ctx, id, answer).await?;
             outcome(ctx, &assignment, evidence)?;
@@ -180,14 +201,20 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
             end,
             evidence,
         } => {
-            halo_queue::end(ctx, id, events, end).await?;
-            outcome(ctx, &assignment, evidence)?;
+            ended(ctx, assignment, events, end, evidence).await?;
             unroutable(ctx, &ask.provider).await?;
-            if halo_queue::call_of(ctx, id)?.is_some() {
-                assignment.ended = true;
-                ASSIGNMENTS.put(ctx, &id, &AttemptState::Assigned(assignment));
-                return Ok(());
+        }
+        Report::Completed {
+            last,
+            events,
+            output,
+            evidence,
+        } => {
+            if !last.is_empty() {
+                heard(ctx, id, last).await?;
             }
+            ended(ctx, assignment, events, End::Complete(output), evidence).await?;
+            unroutable(ctx, &ask.provider).await?;
         }
         Report::Limited { until, evidence } => {
             let refusal = Some((until.unwrap_or(u64::MAX), None));

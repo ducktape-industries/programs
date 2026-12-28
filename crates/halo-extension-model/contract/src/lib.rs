@@ -4,6 +4,7 @@
 mod asks;
 mod evidence;
 mod examples;
+pub mod feed;
 pub mod handed;
 pub mod login;
 pub mod sign_in;
@@ -273,6 +274,8 @@ pub enum Op {
         to: [u8; 32],
         named: login::Named,
     },
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed, opens model's own halo lane where halo does not list it yet: `<model>/live-model-feed`, over which an answer is heard as it forms, at class client. One already listed is left as it is. model opens it as a network founds, adds or upgrades it, and a node that places model sends this as it loads where halo lacks it.", example = crate::examples::open_lanes)]
+    OpenLanes,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -434,6 +437,20 @@ pub enum Query {
     Words {
         change: Box<notifications_contract::Reported>,
     },
+    #[ask(Reply::LiveFeed(Option<crate::feed::LiveFeed>))]
+    #[tool_query(description = "Where the answer to a program's open call is heard as it forms: the lane, the node that answers, and what to ask it there, as a view's lane.follow takes them. The call is named by its streaming delivery, as DeliveringCalls names it. Null while none is named to a node, or where the one that is lets nobody hear it (its ask's header x-harness-forming says who may). Ask it of the program whose answer it is: harness's LiveFeeds.", example = crate::asks::live_feed)]
+    LiveFeed {
+        requester: ProgramId,
+        delivery: Delivery,
+    },
+    #[ask(Reply::MayHear(Option<abi::Scheme>))]
+    #[tool_query(description = "Whether the account a key acts as may hear one attempt at a call on one node: the key's scheme, by which the node checks its signature, or null, also once the call ended or went to another node. What a node asks before it lets a listener in.", example = crate::asks::may_hear)]
+    MayHear {
+        call: u64,
+        turn: u64,
+        node: Vec<u8>,
+        key: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -466,6 +483,8 @@ pub enum Reply {
     Panels(Vec<abi::open::Open<notifications_contract::Panel>>),
     Standstill(Option<Open<crate::Standstill>>),
     Words(Option<Box<notifications_contract::Words>>),
+    LiveFeed(Option<crate::feed::LiveFeed>),
+    MayHear(Option<abi::Scheme>),
 }
 
 pub struct Contract;

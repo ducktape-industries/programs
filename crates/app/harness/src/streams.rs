@@ -3,7 +3,7 @@ use ::program::{Ctx, Error, unauthorized, wrong_state};
 use std::future::{Future, poll_fn};
 use std::task::Poll;
 
-use crate::calls::{Settled, dispatch, show, void_reply};
+use crate::calls::{Settled, dispatch, void_reply};
 use crate::state::{PASSES, THREADS};
 use crate::turns::converse;
 use crate::{Asking, Event, Flow, Forming, Partial, Said, wire};
@@ -119,7 +119,6 @@ async fn settle(ctx: &Ctx, thread: u64, segment: Segment) -> Result<(), Error> {
     let settled = match stepped {
         Step::Nothing => Settled::default(),
         Step::Restarted => void_reply(ctx, thread).await?,
-        Step::Showing { index } => show(ctx, thread, index, &folded).await?,
         Step::Formed { index } => dispatch(ctx, thread, index).await?,
     };
     let ended = !crate::resume::streamed(&partial) && crate::resume::streamed(&folded);
@@ -135,19 +134,12 @@ async fn settle(ctx: &Ctx, thread: u64, segment: Segment) -> Result<(), Error> {
 pub(crate) enum Step {
     Nothing,
     Restarted,
-    Showing { index: u64 },
     Formed { index: u64 },
 }
 
-fn forming_call(partial: &Partial) -> Option<(u64, &str)> {
-    let Forming::Kept { .. } = partial.forming else {
-        return None;
-    };
-    let Some(Said::ToolUse { input, .. }) = partial.said.last() else {
-        return None;
-    };
-    let index = u64::try_from(partial.said.len()).ok()?.checked_sub(1)?;
-    Some((index, input))
+fn forms_a_call(partial: &Partial) -> bool {
+    let is_open = matches!(partial.forming, Forming::Kept { .. });
+    is_open && last_call(partial).is_some()
 }
 
 fn last_call(partial: &Partial) -> Option<u64> {
@@ -161,27 +153,13 @@ pub(crate) fn step(before: &Partial, after: &Partial, restarted: bool) -> Step {
     if restarted {
         return Step::Restarted;
     }
-    if after.flow != Flow::Open {
-        return Step::Nothing;
-    }
-    let was_forming = forming_call(before);
-    let now_forming = forming_call(after);
-    match (was_forming, now_forming) {
-        (_, Some((index, input))) => {
-            let grew = was_forming != Some((index, input));
-            match grew {
-                true => Step::Showing { index },
-                false => Step::Nothing,
-            }
-        }
-        (Some((index, _)), None) => {
-            let stopped = last_call(after) == Some(index) && after.said.len() == before.said.len();
-            match stopped {
-                true => Step::Formed { index },
-                false => Step::Nothing,
-            }
-        }
-        (None, None) => Step::Nothing,
+    let goes_on = after.flow == Flow::Open;
+    let is_over = forms_a_call(before) && !forms_a_call(after);
+    let same_block = after.said.len() == before.said.len();
+    let formed = last_call(after).filter(|_| goes_on && is_over && same_block);
+    match formed {
+        Some(index) => Step::Formed { index },
+        None => Step::Nothing,
     }
 }
 

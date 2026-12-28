@@ -201,7 +201,8 @@ pub(crate) fn with_work_in_hand(ctx: &QueryCtx, agent: AccountNumber) -> Result<
     Ok(of_the_agent.count() as u64)
 }
 
-fn under_way(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<Vec<ThreadRow>, Error> {
+/// Every conversation that asks its model or has a call open is among these.
+pub(crate) fn may_have_a_call_open(ctx: &QueryCtx) -> Result<BTreeSet<u64>, Error> {
     let among = match asking_kept(ctx)? {
         true => &ASKING,
         false => OPEN_BY_AGENT.pairs(),
@@ -209,6 +210,11 @@ fn under_way(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<Vec<ThreadRo
     let asked = among.all(ctx)?.into_iter().map(|(_, key)| u64::MAX - key);
     let mut maybe: BTreeSet<u64> = asked.collect();
     maybe.extend(crate::apart::at_work(ctx)?);
+    Ok(maybe)
+}
+
+fn under_way(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<Vec<ThreadRow>, Error> {
+    let mut maybe = may_have_a_call_open(ctx)?;
     maybe.extend(LOOKING.all(ctx)?.into_iter().map(|(id, _)| id));
     maybe.extend(HEARING.all(ctx)?.into_iter().map(|((id, _), _)| id));
     maybe.extend(RETRIES.all(ctx)?.into_iter().map(|(id, _)| id));

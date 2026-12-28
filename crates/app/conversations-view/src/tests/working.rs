@@ -20,7 +20,7 @@ pub(super) fn beside(message: &str, work: &harness::Mark) -> String {
     )
 }
 
-fn at_end(work: &harness::Mark) -> String {
+pub(super) fn at_end(work: &harness::Mark) -> String {
     format!("chat-working-{}", working_view::mark_key(work))
 }
 
@@ -50,6 +50,7 @@ fn answering_with(
                         .collect(),
                 )),
                 harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
+                harness::Query::LiveFeeds { .. } => Ok(harness::Reply::LiveFeeds(Vec::new())),
                 harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
                 _ => panic!("unexpected harness question"),
             });
@@ -200,6 +201,7 @@ fn an_agents_newest_face_sleeps_until_it_is_called_and_again_once_its_work_is_ov
                     }
                     harness::Query::TurnsNow { .. } => Ok(harness::Reply::TurnsNow(Vec::new())),
                     harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
+                    harness::Query::LiveFeeds { .. } => Ok(harness::Reply::LiveFeeds(Vec::new())),
                     harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
                     _ => panic!("unexpected harness question"),
                 });
@@ -296,6 +298,7 @@ fn a_turn_moving_lowers_only_its_mark_and_the_new_line_pushes_the_last_one_out()
                     Ok(harness::Reply::TurnsNow(turns))
                 }
                 harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
+                harness::Query::LiveFeeds { .. } => Ok(harness::Reply::LiveFeeds(Vec::new())),
                 harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
                 _ => panic!("unexpected harness question"),
             });
@@ -338,6 +341,7 @@ fn a_tool_the_mark_does_not_say_draws_nothing_and_stands_once_it_does() {
                     Ok(harness::Reply::TurnsNow(turns))
                 }
                 harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
+                harness::Query::LiveFeeds { .. } => Ok(harness::Reply::LiveFeeds(Vec::new())),
                 harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
                 _ => panic!("unexpected harness question"),
             });

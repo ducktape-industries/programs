@@ -2,7 +2,7 @@
 use super::stranded::{listed_world, updated};
 use super::*;
 use crate::state::THREADS;
-use crate::wire::tests::{TOOL_USE, events};
+use crate::wire::tests::{TEXT, TOOL_USE, events};
 
 fn turns(chain: &MockChain, thread: u64) -> usize {
     let frames = frames(chain, thread);
@@ -240,6 +240,29 @@ fn a_swap_mid_reply_records_what_streamed_whole_and_places_its_call_once() {
         called(chain).is_empty(),
         "the call model still held for it is withdrawn"
     );
+}
+
+#[test]
+fn a_reply_that_ends_between_a_swap_and_its_pick_up_is_the_turn_and_is_not_asked_for_again() {
+    let world = listed_world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    let (request, _) = open_request(chain);
+    updated(chain, 3);
+    chain.cancel_parked(PROGRAM);
+    let reply = model::Event {
+        id: request.id,
+        seq: 0,
+        data: adapted::adapted(&events(TEXT)).pop().unwrap(),
+    };
+    by_node(chain, NodeSaid::Completed(reply)).unwrap();
+    assert_eq!(turns(chain, thread), 1, "the reply is the turn");
+    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
+    assert!(called(chain).is_empty(), "nothing asks for it again");
+    chain.at(5, 0);
+    assert_eq!(turns(chain, thread), 1, "the pick-up finds it recorded");
+    assert!(notices(chain, thread).is_empty());
 }
 
 #[test]

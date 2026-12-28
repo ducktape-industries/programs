@@ -4,6 +4,7 @@ use store::standings::{On, Stage, Standing};
 use view::faces::Wearer;
 
 mod at_work;
+mod heard;
 mod waits;
 mod widths;
 

@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use chat_contract::{PageRequest, Principal};
 use conversations_contract::MsgRow;
+use harness_contract::post_input::message_id;
 use huddle_contract::Lent;
 use huddle_contract::words::Fragment;
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,7 @@ use view::methods::{
     VoiceSealed, VoiceSend, VoiceSendEvent,
 };
 use view::prelude::*;
+use working_view::Hears;
 
 use crate::talk::{self, Heard, Moment, Talk};
 use crate::{Language, called, failed, log, refused, why_not};
@@ -75,6 +77,50 @@ struct Follows {
     session: Option<view::Standing>,
     work: Option<view::Standing>,
     replies: Option<Task<()>>,
+    /// What the agent writes, as it writes it.
+    answers: working_view::Heard,
+    /// The post spoken last, by its message, and what becomes of it on chain.
+    fate: Option<(Draft, Task<()>)>,
+}
+
+/// A post of the agent's as far as it is written. `reply` is the number of the reply it was heard in,
+/// and one that landed has none.
+#[derive(Clone)]
+struct Draft {
+    message: String,
+    conversation: u64,
+    call: String,
+    text: String,
+    reply: Option<u64>,
+}
+
+const BROKE_OFF: &str = "the agent's answer broke off before it was posted";
+
+/// Why the post will never be a message, once that is settled.
+async fn fate(host: Host, draft: Draft) -> Result<Option<&'static str>, Error> {
+    let forms = match draft.reply {
+        Some(heard) => {
+            let now = working_view::reply_forming(&host, draft.conversation).await?;
+            now.is_some_and(|now| now <= heard)
+        }
+        None => false,
+    };
+    let call = harness_contract::ask::Call {
+        thread: draft.conversation,
+        call: draft.call,
+    };
+    let call = host.query(call).await?;
+    Ok(match call.map(|call| call.state) {
+        Some(harness_contract::CallState::Done { failed: true, .. }) => {
+            Some("the agent's answer failed to post")
+        }
+        Some(harness_contract::CallState::Voided { .. }) => {
+            Some("the agent's answer was withdrawn")
+        }
+        Some(_) => None,
+        None if forms => None,
+        None => Some(BROKE_OFF),
+    })
 }
 
 struct Offered {
@@ -146,6 +192,18 @@ pub struct Call {
 }
 
 impl EventEmitter<Told> for Call {}
+
+impl Hears for Call {
+    fn replies_heard(&mut self) -> &mut working_view::Heard {
+        &mut self.follows.answers
+    }
+
+    fn went_on(&mut self, _: u64, cx: &mut Context<Self>) {
+        self.let_go_unsaid(cx);
+        self.speak_draft(cx);
+        cx.notify();
+    }
+}
 
 impl Call {
     pub(crate) fn open(
@@ -733,7 +791,9 @@ impl Call {
         let work = cx.watch(question, |call: &mut Self, work, cx| match work {
             Ok(work) => {
                 call.work = Some(work);
-                call.follow_draft(cx);
+                let answers = call.working().map(|activity| activity.conversation);
+                working_view::hear(call, answers.into_iter().collect(), cx);
+                call.speak_draft(cx);
                 cx.notify();
             }
             Err(refusal) => log(&cx.host(), "the agent's work", refusal),
@@ -741,54 +801,92 @@ impl Call {
         self.follows.work = Some(work);
     }
 
-    fn follow_draft(&mut self, cx: &mut Context<Self>) {
-        let drafted = self.posted_work().and_then(|posted| {
-            let post = (posted.activity.conversation, posted.posting.clone()?);
-            Some((post, posted.activity.text.clone()))
-        });
-        let (events, left) = match drafted {
-            Some((post, draft)) => self.talk.drafted(post, &draft),
-            None => (Vec::new(), self.talk.draft_left()),
+    fn speak_draft(&mut self, cx: &mut Context<Self>) {
+        let Some(draft) = self.draft() else {
+            return;
+        };
+        let Some(events) = self.talk.drafted(&draft.message, &draft.text) else {
+            return;
         };
         for event in events {
             self.send(event, cx);
         }
-        if let Some(left) = left {
-            self.draft_left(left, cx);
+        let followed = self.follows.fate.as_ref().map(|(draft, _)| &draft.message);
+        if followed != Some(&draft.message) {
+            self.follow_fate(draft, cx);
         }
     }
 
-    fn draft_left(&mut self, left: talk::Left, cx: &mut Context<Self>) {
-        let (thread, call) = left.post.clone();
-        let reading = cx
-            .host()
-            .query(harness_contract::ask::Call { thread, call });
-        cx.land(reading, move |call, read, cx| {
-            if !call.ongoing() {
-                return;
-            }
-            let dropped = match read {
-                Ok(Some(post)) => match post.state {
-                    harness_contract::CallState::Done { failed: true, .. } => {
-                        Some("the agent's answer failed to post")
-                    }
-                    harness_contract::CallState::Voided { .. } => {
-                        Some("the agent's answer was withdrawn")
-                    }
-                    _ => None,
-                },
-                Ok(None) => Some("the agent's answer broke off before it was posted"),
-                Err(refusal) => {
-                    log(&cx.host(), "the agent's post", refusal);
-                    None
-                }
-            };
-            if let Some(why) = dropped {
-                call.talk.draft_dropped(&left, why);
-                cx.notify();
-            }
+    /// The agent's post to speak now, as far as it is known: heard as it is written, or landed.
+    fn draft(&self) -> Option<Draft> {
+        let posted = self.posted_work()?;
+        let conversation = posted.activity.conversation;
+        let landed = posted.posting.clone().map(|call| Draft {
+            message: message_id(conversation, &call),
+            conversation,
+            call,
+            text: posted.activity.text.clone(),
+            reply: None,
+        });
+        let landed = landed.filter(|draft| self.talk.awaits(&draft.message));
+        let Some(heard) = self.heard_draft(&posted.activity) else {
+            return landed;
+        };
+        let same = landed.filter(|landed| landed.message == heard.message);
+        let further = same.filter(|landed| landed.text.len() > heard.text.len());
+        Some(further.unwrap_or(heard))
+    }
+
+    fn heard_draft(&self, at: &harness_contract::Activity) -> Option<Draft> {
+        let reply = self.follows.answers.reply(at.conversation)?;
+        let mut here = reply.posts().filter(|post| post.place == at.place);
+        let post = here.find(|post| self.talk.awaits(&post.message))?;
+        Some(Draft {
+            message: post.message,
+            conversation: at.conversation,
+            call: post.call.to_owned(),
+            text: post.text.to_owned(),
+            reply: Some(reply.number),
         })
-        .detach();
+    }
+
+    fn follow_fate(&mut self, draft: Draft, cx: &mut Context<Self>) {
+        let (asked, message) = (draft.clone(), draft.message.clone());
+        let fate = cx.keep(
+            move |_: &mut Self, reading: &Reading| fate(reading.host(), asked.clone()),
+            move |call: &mut Self, dropped: Result<Option<&'static str>, Error>, cx| match dropped {
+                Ok(Some(why)) => call.dropped(&message, why, cx),
+                Ok(None) => {}
+                Err(refusal) => log(&cx.host(), "the agent's post", refusal),
+            },
+        );
+        self.follows.fate = Some((draft, fate));
+    }
+
+    /// Lets go of a post that the reply it was heard in says no more: another model answers it now.
+    fn let_go_unsaid(&mut self, cx: &mut Context<Self>) {
+        let Some((draft, _)) = &self.follows.fate else {
+            return;
+        };
+        let reply = self.follows.answers.reply(draft.conversation);
+        let reply = reply.filter(|reply| draft.reply == Some(reply.number));
+        let is_unsaid =
+            reply.is_some_and(|reply| reply.posts().all(|post| post.message != draft.message));
+        if is_unsaid {
+            let message = draft.message.clone();
+            self.follows.fate = None;
+            self.dropped(&message, BROKE_OFF, cx);
+        }
+    }
+
+    fn dropped(&mut self, message: &str, why: &str, cx: &mut Context<Self>) {
+        self.talk.dropped(message, why);
+        self.speak_draft(cx);
+        cx.notify();
+    }
+
+    pub fn written(&self) -> Option<String> {
+        self.draft().map(|draft| draft.text)
     }
 
     pub fn working(&self) -> Option<&harness_contract::Activity> {
@@ -860,14 +958,18 @@ impl Call {
             .into_iter()
             .filter(|row| row.seq > seen)
             .filter(|row| row.author == agent)
-            .filter(|row| !row.deleted)
             .collect();
         for row in from_the_agent {
+            if row.deleted {
+                self.talk.over(&row.message_id);
+                continue;
+            }
             let (first, rest) = paragraphs(&row);
-            for event in self.talk.replied(&first, &rest) {
+            for event in self.talk.replied(&row.message_id, &first, &rest) {
                 self.send(event, cx);
             }
         }
+        self.speak_draft(cx);
         cx.notify();
     }
 

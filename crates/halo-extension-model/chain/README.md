@@ -26,7 +26,7 @@ handed to an account, below). Shapes: `../contract`; the placed code: `../halo`.
 | `Measured` | a node model is placed on, of its own accounts |
 | `Renew` | model's own scheduled run, which `Holds` books |
 | `Lost` | any account, or a node an account claimed, for a node that holds model's placement no more; refused while it holds it. Once halo lists the computer no more, the accounts sealed to it, which nothing else opens, go as `Remove` takes one |
-| `Unroutable`, `AskUsage`, `Hear`, `CarryOn` | any account, or a node an account claimed |
+| `Unroutable`, `AskUsage`, `OpenLanes`, `Hear`, `CarryOn` | any account, or a node an account claimed |
 
 Every query is answered for anyone. None answers a credential: `Sealed` answers an account as it was
 sealed.
@@ -143,6 +143,19 @@ A key is shown to its provider before it is said ready: the node asks for the pr
 which costs nothing. One the provider refuses has failed, and the reason gives the status it answered and
 none of its words, since the reason is public and a provider may repeat the key in them. A provider that
 gives no answer refuses nothing: that key is ready, and its first call tells.
+
+## An answer heard as it forms
+
+A call's ask says who may hear its answer before it lands (`x-harness-forming`, `docs/harness-wire.md`), and the node
+it is named to says the words on model's own lane, `<model>/live-model-feed`. `LiveFeed` answers where: the lane,
+the node and what to ask it there, which names the call, the attempt and the height from which the chain holds that
+attempt, so a node a block behind waits for it instead of refusing. It answers nothing while no node has the call or
+when nobody may hear it. A call given again is another attempt, at another node or the same, and so another feed.
+
+A listener signs what it asks, with a key of its account and for that node alone (`program::lane_follow`), and the
+node asks `MayHear` before it says a word: whether the call is open there at that attempt, whether an account holds the
+key, and whether the ask lets that account hear. One who may not is told nothing, only that the feed is over. Nothing of
+this is on chain, and a call is answered the same whether anyone hears it or not.
 
 ## A sealed account
 

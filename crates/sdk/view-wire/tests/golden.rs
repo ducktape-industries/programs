@@ -826,6 +826,30 @@ fn every_method() -> Vec<Sampled> {
             },
             vec![4, 5],
         ),
+        exchange::<methods::FollowLane>(
+            methods::LaneFollow {
+                lane: "model/live-model-feed".into(),
+                node: vec![7; 32],
+                ask: vec![1, 2, 3],
+            },
+            methods::LaneHeard::Opened,
+        ),
+        exchange::<methods::FollowLane>(
+            methods::LaneFollow {
+                lane: "model/live-model-feed".into(),
+                node: vec![7; 32],
+                ask: vec![1, 2, 3],
+            },
+            methods::LaneHeard::Bytes(vec![4, 5]),
+        ),
+        exchange::<methods::FollowLane>(
+            methods::LaneFollow {
+                lane: "model/live-model-feed".into(),
+                node: vec![7; 32],
+                ask: vec![1, 2, 3],
+            },
+            methods::LaneHeard::Finished,
+        ),
         exchange::<methods::VoiceConnect>(
             methods::VoiceOpen {
                 call: 1,

@@ -1456,6 +1456,29 @@
       }
     ],
     [
+      "LiveFeed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "lane",
+                "String"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Login",
       {
         "struct": {
@@ -2605,6 +2628,11 @@
               43,
               "ReportLogin",
               "Op__ReportLogin"
+            ],
+            [
+              44,
+              "OpenLanes",
+              "Op__OpenLanes"
             ]
           ]
         }
@@ -2896,6 +2924,14 @@
               "Vec<Measurement>"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__OpenLanes",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -3438,6 +3474,26 @@
       }
     ],
     [
+      "Option<LiveFeed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "LiveFeed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Login>",
       {
         "enum": {
@@ -3692,6 +3748,26 @@
               1,
               "Some",
               "Reading"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Scheme>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Scheme"
             ]
           ]
         }
@@ -5552,6 +5628,16 @@
               31,
               "Words",
               "Query__Words"
+            ],
+            [
+              32,
+              "LiveFeed",
+              "Query__LiveFeed"
+            ],
+            [
+              33,
+              "MayHear",
+              "Query__MayHear"
             ]
           ]
         }
@@ -5699,6 +5785,25 @@
       }
     ],
     [
+      "Query__LiveFeed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Login",
       {
         "struct": {
@@ -5711,6 +5816,33 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MayHear",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "u64"
+              ],
+              [
+                "turn",
+                "u64"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "key",
+                "Vec<u8>"
               ]
             ]
           }
@@ -6257,6 +6389,16 @@
               31,
               "Words",
               "Reply__Words"
+            ],
+            [
+              32,
+              "LiveFeed",
+              "Reply__LiveFeed"
+            ],
+            [
+              33,
+              "MayHear",
+              "Reply__MayHear"
             ]
           ]
         }
@@ -6359,12 +6501,36 @@
       }
     ],
     [
+      "Reply__LiveFeed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<LiveFeed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Login",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "Option<Login>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MayHear",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Scheme>"
             ]
           }
         }
@@ -6619,6 +6785,11 @@
               7,
               "Unsent",
               "Report__Unsent"
+            ],
+            [
+              8,
+              "Completed",
+              "Report__Completed"
             ]
           ]
         }
@@ -6632,6 +6803,33 @@
             "unnamed_fields": [
               "Answer",
               "Evidence"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Report__Completed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "last",
+                "Vec<Event>"
+              ],
+              [
+                "events",
+                "u64"
+              ],
+              [
+                "output",
+                "Vec<u8>"
+              ],
+              [
+                "evidence",
+                "Evidence"
+              ]
             ]
           }
         }
@@ -6830,6 +7028,94 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Scheme",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ed25519",
+              "Scheme__Ed25519"
+            ],
+            [
+              1,
+              "Secp256k1",
+              "Scheme__Secp256k1"
+            ],
+            [
+              2,
+              "Secp256r1",
+              "Scheme__Secp256r1"
+            ],
+            [
+              3,
+              "Bls12381",
+              "Scheme__Bls12381"
+            ],
+            [
+              5,
+              "MlDsa65",
+              "Scheme__MlDsa65"
+            ],
+            [
+              6,
+              "SlhDsaSha2_192s",
+              "Scheme__SlhDsaSha2_192s"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Scheme__Bls12381",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Scheme__Ed25519",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Scheme__MlDsa65",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Scheme__Secp256k1",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Scheme__Secp256r1",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Scheme__SlhDsaSha2_192s",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

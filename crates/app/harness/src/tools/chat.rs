@@ -1,21 +1,20 @@
 //! Tools over `chat`: channels, messages, threads and search read as the agent reads them, and
-//! posts and reactions the agent makes as itself. A post lands whole once its call runs (its draft
-//! shows the text as it arrives), a reaction once its input is whole.
+//! posts and reactions the agent makes as itself.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{BlobId, Error, ExecCtx, Principal, QueryCtx, invalid};
 use borsh_json::Interface;
 use chat_contract::{ChannelInfo, Query, Reply};
 use conversations_contract::{MsgRow, Reaction, Resource, SomeReactors};
+use harness_contract::post_input::{At, POST, message_id};
 use identity_contract::AccountNumber;
 use json_render_spec::misfit;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use store::PageRequest;
 
-use super::prefix::prefix;
 use super::{
-    LISTED, Names, ReadTool, Run, Seat, Show, Tool, Undo, Write, cursor_schema, listed_page, next,
+    LISTED, Names, ReadTool, Run, Seat, Tool, Undo, Write, cursor_schema, listed_page, next,
     object, page, unexpected,
 };
 use crate::network_list::say_elsewhere;
@@ -584,19 +583,6 @@ impl ReadTool for Search {
 }
 
 #[derive(Deserialize)]
-struct At {
-    resource: conversations_contract::Resource,
-    #[serde(default)]
-    anchor: Vec<conversations_contract::Part>,
-}
-
-impl At {
-    fn address(self) -> conversations_contract::Address {
-        conversations_contract::Address::at(self.resource, self.anchor)
-    }
-}
-
-#[derive(Deserialize)]
 struct PostInput {
     at: At,
     text: Option<String>,
@@ -779,10 +765,6 @@ struct Placed {
     blocks: Vec<conversations_contract::Block>,
 }
 
-pub(crate) fn message_id(thread: u64, call: &str) -> String {
-    format!("harness-{thread}-{call}")
-}
-
 fn record<T: serde::de::DeserializeOwned>(seat: &Seat) -> Option<T> {
     seat.shown
         .and_then(|shown| serde_json::from_value(shown.clone()).ok())
@@ -878,51 +860,10 @@ fn unpost(ctx: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {
     Ok(Undo::Writes(writes))
 }
 
-// where a post call's input says it posts, once it says so, and its text so far: under its
-// reply_to's thread as soon as reply_to is whole, at the place's foot once the text begins without
-// one
-pub(crate) fn posting_at(input: &str) -> Option<(crate::Place, String)> {
-    let input = prefix(input);
-    let at: At = serde_json::from_value(input.settled("at")?.clone()).ok()?;
-    let reply_to = input.settled("reply_to").and_then(Value::as_u64);
-    let text = input.arriving("text").and_then(Value::as_str);
-    if reply_to.is_none() && text.is_none() {
-        return None;
-    }
-    let place = crate::Place::of(at.address(), reply_to);
-    Some((place, text.unwrap_or_default().to_owned()))
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Destination {
-    Unsaid,
-    At(crate::Place),
-    Nowhere,
-}
-
-pub(crate) fn destination(input: &str) -> Destination {
-    let input = prefix(input);
-    let text_began = input.arriving("text").is_some();
-    let Some(at) = input.settled("at") else {
-        return match text_began {
-            true => Destination::Nowhere,
-            false => Destination::Unsaid,
-        };
-    };
-    let Ok(at) = serde_json::from_value::<At>(at.clone()) else {
-        return Destination::Nowhere;
-    };
-    let reply_to = input.settled("reply_to").and_then(Value::as_u64);
-    if reply_to.is_none() && !text_began {
-        return Destination::Unsaid;
-    }
-    Destination::At(crate::Place::of(at.address(), reply_to))
-}
-
 pub(crate) struct Post;
 
 impl Tool for Post {
-    const NAME: &'static str = "post";
+    const NAME: &'static str = POST;
     const DOING: &'static str = "posting";
     const ICON: &'static str = "send";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
@@ -1056,7 +997,6 @@ impl Tool for React {
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "React to a chat message with one emoji, as yourself: a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds, written :name: (conversations' Emojis lists them, and its AddEmoji makes one of a picture). Anything else is refused.";
     const WRITES: bool = true;
-    const READS_FORMING_INPUT: bool = true;
     type Args = ReactArgs;
 
     fn schema() -> Value {
@@ -1070,36 +1010,8 @@ impl Tool for React {
         )
     }
 
-    fn run(_: &ExecCtx, seat: &Seat, args: ReactArgs) -> Result<Run, Error> {
-        match record::<ReactArgs>(seat) {
-            Some(shown) if shown == args => Ok(Run::Done(json!({ "ok": true }))),
-            Some(shown) => Ok(Run::Write(vec![
-                reaction(&shown, false),
-                reaction(&args, true),
-            ])),
-            None => Ok(Run::Write(vec![reaction(&args, true)])),
-        }
-    }
-
-    fn show(_: &ExecCtx, seat: &Seat, input: &str) -> Result<Show, Error> {
-        let input = prefix(input);
-        let settled = |key| input.settled(key).cloned();
-        let (Some(channel), Some(seq), Some(emoji)) =
-            (settled("channel"), settled("seq"), settled("emoji"))
-        else {
-            return Ok(Show::Wait);
-        };
-        let whole = json!({ "channel": channel, "seq": seq, "emoji": emoji });
-        let Ok(args) = serde_json::from_value::<ReactArgs>(whole) else {
-            return Ok(Show::Wait);
-        };
-        if seat.shown.is_some() {
-            return Ok(Show::Wait);
-        }
-        Ok(Show::Write {
-            writes: vec![reaction(&args, true)],
-            shown: json!(args),
-        })
+    fn run(_: &ExecCtx, _: &Seat, args: ReactArgs) -> Result<Run, Error> {
+        Ok(Run::Write(vec![reaction(&args, true)]))
     }
 
     fn void(_: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {

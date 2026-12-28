@@ -26,7 +26,10 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) work_said: design::Moves<String, String>,
     #[serde(skip)]
-    pub(crate) murmurs: crate::working::Murmurs,
+    pub(crate) heard: working_view::Heard,
+    /// Whether the reader asked to feel an answer being written.
+    #[serde(skip)]
+    pub(crate) feels_writing: bool,
     #[serde(skip)]
     pub(crate) swipe: crate::swipe::Swipe,
     #[serde(skip)]
@@ -572,7 +575,7 @@ pub(crate) struct RowStamps {
     pub(crate) opened: Option<u64>,
     pub(crate) hears: bool,
     pub(crate) filter: Option<u64>,
-    pub(crate) forming: Option<u64>,
+    pub(crate) forming: u64,
     pub(crate) story: u64,
 }
 
@@ -642,9 +645,7 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) filter: Option<crate::tagged::Filter>,
     #[serde(skip)]
-    pub(crate) writers: BTreeMap<u64, u64>,
-    #[serde(skip)]
-    pub(crate) forming: Reread<Stamped<Vec<crate::forming::Forming>>>,
+    pub(crate) answers: crate::forming::Answers,
     #[serde(skip)]
     pub(crate) telling: crate::story::Telling,
     #[serde(skip)]

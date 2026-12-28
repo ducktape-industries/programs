@@ -11,7 +11,7 @@ use std::future::{Future, poll_fn};
 use std::task::Poll;
 
 use crate::agents::{Agent, running, thread};
-use crate::calls::{Placed, place, refusal, run_call, take_back_showing};
+use crate::calls::{Placed, place, refusal, run_call};
 use crate::copies::{self, Unread};
 use crate::listening::seed;
 use crate::pictures::{self, Picture, Unshown};
@@ -1780,7 +1780,9 @@ async fn ask(
     parts: Vec<BlobId>,
 ) -> Result<Calls, Error> {
     crate::threads::model_called(ctx, id, "");
-    let head = wire::turn_head(asked.wire);
+    let mut head = wire::turn_head(asked.wire);
+    let forming = crate::heard_live::forming(ctx, id)?;
+    head.headers.extend(wire::forming(asked.wire, &forming));
     let answer = call_model(ctx, &asked, head, parts, delivered(id), Some("")).await;
     answered_turn(ctx, id, upto, asked.config, asked.wire, answer).await
 }
@@ -1812,7 +1814,6 @@ pub(crate) async fn conclude(
     let written = crate::tools::written_in(ctx, thread(ctx, id)?.agent, called)?;
     copies::ready(ctx, written).await?;
     crate::replies::clear(ctx, id)?;
-    take_back_showing(ctx, id).await?;
     let Turned { calls, again, told } = turned(ctx, id, upto, config, answered, partial)?;
     let mut thread = thread(ctx, id)?;
     settle(ctx, &mut thread)?;
@@ -2059,7 +2060,7 @@ fn acknowledge(
     let body = match quiet {
         true => {
             crate::calls::QUIET.insert(ctx, &key);
-            let text = match crate::tools::posts(tool) {
+            let text = match crate::post_input::posts(tool) {
                 true => crate::tools::POSTED,
                 false => crate::tools::NIL_ANSWER,
             };
@@ -2156,7 +2157,7 @@ fn record(
     tallies::turned(ctx, thread.id, &usage)?;
     let posted = asked
         .iter()
-        .any(|(_, _, tool, _)| crate::tools::posts(tool));
+        .any(|(_, _, tool, _)| crate::post_input::posts(tool));
     let names = asked.iter().map(|(_, _, tool, _)| tool.as_str());
     let answers = crate::tools::answers(ctx, thread.agent, names);
     let answers_carry_on = crate::tools::asks_at_once(posted, answers.iter().copied());

@@ -9,10 +9,10 @@ pub(crate) use harness_contract::{
 
 use crate::sight::Sight;
 use crate::threads::Turn;
-use crate::tools::Destination;
 use crate::{
     Asking, CallState, Forming, PageRequest, PageResponse, Partial, Place, Said, ThreadRow,
 };
+use harness_contract::post_input::{self, Destination, PostInput, message_id, posts};
 
 use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -204,6 +204,10 @@ pub(crate) fn turns_now(
     Ok(turns)
 }
 
+pub(crate) fn uncalled(ctx: &ExecCtx, call: &(u64, String)) {
+    ACTIVITY_CALLS.remove(ctx, call);
+}
+
 /// The call whose stream is the newest a conversation hears, and what it does.
 fn streaming(ctx: &QueryCtx, conversation: u64) -> Result<Option<(String, Does)>, Error> {
     let streams = crate::threads::streams(ctx, conversation)?.into_iter();
@@ -228,12 +232,13 @@ pub(crate) fn wrote(
             continue;
         };
         let key = (conversation, id.clone());
-        if !crate::tools::posts(name) || POST_PLACES.has(ctx, &key) {
+        let is_settled = !posts(name) || POST_PLACES.has(ctx, &key);
+        if is_settled {
             continue;
         }
         let input = crate::replies::block_text(ctx, conversation, block)?;
         let still_forming = forming.is_some_and(|at| at as u64 == block);
-        match crate::tools::destination(&input) {
+        match PostInput::of(&input).destination() {
             Destination::Unsaid if still_forming => {}
             Destination::Unsaid | Destination::Nowhere => POST_PLACES.put(ctx, &key, &None),
             Destination::At(place) => {
@@ -792,7 +797,7 @@ fn posted_text(ctx: &QueryCtx, conversation: u64, call: &str) -> Result<String, 
             })
         }),
     };
-    let posted = input.and_then(|(tool, input)| crate::tools::posting(&tool, &input));
+    let posted = input.and_then(|(tool, input)| post_input::posting(&tool, &input));
     Ok(posted.map(|(_, text)| text).unwrap_or_default())
 }
 
@@ -813,20 +818,9 @@ pub(crate) fn drafts(
         if !seen.sees(&place.address().resource) {
             continue;
         }
-        let message = crate::tools::message_id(conversation, &call);
-        let from = match held.message.as_ref() == Some(&message) {
-            true => (usize::try_from(held.bytes).ok())
-                .filter(|bytes| whole.is_char_boundary(*bytes))
-                .unwrap_or(0),
-            false => 0,
-        };
-        drafts.push(Open::of(&Draft {
-            conversation,
-            place,
-            message,
-            from: from as u64,
-            text: whole[from..].to_owned(),
-        }));
+        let message = message_id(conversation, &call);
+        let draft = Draft::past(&held, place, message, &whole);
+        drafts.push(Open::of(&draft));
     }
     Ok(drafts)
 }

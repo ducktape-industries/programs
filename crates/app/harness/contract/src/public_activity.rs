@@ -125,3 +125,20 @@ pub struct Draft {
     pub from: u64,
     pub text: String,
 }
+
+impl Draft {
+    /// What a reader lacks of a post whose text so far is `whole`.
+    pub fn past(held: &DraftHeld, place: Place, message: String, whole: &str) -> Draft {
+        let is_held = held.message.as_ref() == Some(&message);
+        let kept = usize::try_from(held.bytes).ok().filter(|_| is_held);
+        let kept = kept.filter(|bytes| whole.is_char_boundary(*bytes));
+        let from = kept.unwrap_or(0);
+        Draft {
+            conversation: held.conversation,
+            place,
+            message,
+            from: from as u64,
+            text: whole[from..].to_owned(),
+        }
+    }
+}

@@ -1,7 +1,7 @@
 //! What a hand feels of a conversation: each moment sent to the host once, by the name of its feel,
 //! and a message pulled aside to answer it.
+use super::forming::{Writer, grows, hears};
 use super::*;
-use harness::{ActivityState, Partial, PartialDelta, Wire};
 use view::methods::{Haptic, HostFelt, HostHaptic, HostMethods, Hosted, Submitted};
 use view::{ScrollDelta, ScrollEvent, ScrollSource, TouchPhase};
 
@@ -210,68 +210,19 @@ fn a_message_hears_no_pull_where_nothing_answers_in_a_thread_or_the_app_plays_no
 
 #[test]
 fn an_answer_being_written_murmurs_as_it_grows_for_a_reader_who_feels_it() {
-    let next_seq = Rc::new(std::cell::Cell::new(3));
-    let asked = Rc::new(std::cell::Cell::new(0));
-    let (written, asks) = (next_seq.clone(), asked.clone());
-    let (mut cx, _view, _) = opened_with(move |cx| {
-        cx.host()
-            .handle::<Ask<harness::Harness>>(move |query| match query {
-                harness::Query::Marks { .. } => Ok(harness::Reply::Marks(harness::PageResponse {
-                    height: 1,
-                    items: vec![harness::Mark {
-                        conversation: 42,
-                        agent: 8,
-                        place: harness::Place::Part {
-                            at: at(),
-                            root: None,
-                        },
-                        state: ActivityState::Answering,
-                    }],
-                    next: None,
-                })),
-                harness::Query::WaitsOnProvider { .. } => {
-                    Ok(harness::Reply::WaitsOnProvider(Vec::new()))
-                }
-                harness::Query::TurnsNow { .. } => Ok(harness::Reply::TurnsNow(Vec::new())),
-                harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
-                harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
-                harness::Query::PartialSince { thread, .. } => {
-                    assert_eq!(thread, 42);
-                    asks.set(asks.get() + 1);
-                    Ok(harness::Reply::PartialSince(Some(PartialDelta {
-                        reply: 1,
-                        head: Partial {
-                            next_seq: written.get(),
-                            ..Partial::new(Wire::AnthropicMessages)
-                        },
-                        pieces: empty(),
-                    })))
-                }
-                _ => panic!("unexpected harness question"),
-            });
-    });
-    let harness_moved = |cx: &mut TestAppContext| {
-        cx.host().stand::<harness::Harness>().moved();
-        cx.run_until_parked();
-    };
+    let writer = Writer::heard(None);
+    let (mut cx, _view, _) = opened_with(writer.answers());
     let murmurs = cx.host().stream::<HostFelt>();
-    harness_moved(&mut cx);
-    assert_eq!(asked.get(), 0, "read for no one who does not feel it");
+    hears(&mut cx, writer.begins("Two "));
+    hears(&mut cx, vec![grows("words ")]);
+    assert!(felt(&cx).is_empty(), "sent to no one who does not feel it");
     murmurs.send(true);
     cx.run_until_parked();
-    assert_eq!(asked.get(), 1);
-    assert!(
-        felt(&cx).is_empty(),
-        "what stood already was not written now"
-    );
-    next_seq.set(5);
-    harness_moved(&mut cx);
-    assert_eq!(felt(&cx), [Haptic::Murmur]);
-    harness_moved(&mut cx);
+    assert!(felt(&cx).is_empty(), "what stood was not written now");
+    hears(&mut cx, vec![grows("then ")]);
     assert_eq!(felt(&cx), [Haptic::Murmur]);
     murmurs.send(false);
     cx.run_until_parked();
-    next_seq.set(7);
-    harness_moved(&mut cx);
+    hears(&mut cx, vec![grows("more")]);
     assert_eq!(felt(&cx), [Haptic::Murmur]);
 }

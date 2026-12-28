@@ -8,7 +8,7 @@ use crate::sight::Sight;
 use crate::state::{PARTIALS, PIECES, REPLIES};
 use store::KeyCodec;
 
-use crate::{Event, Flow, Forming, PageRequest, Partial, Said};
+use crate::{Event, Flow, Forming, PageRequest, Partial};
 
 /// The head of a reply its reader sees, none where they see it not, or not yet.
 pub(crate) fn head(ctx: &QueryCtx, sight: &Sight, thread: u64) -> Result<Option<Partial>, Error> {
@@ -66,8 +66,7 @@ pub(crate) fn folded(
                 used += 1;
             }
         }
-        return forming_text(ctx, thread, head, lean)
-            .map(|(before, after)| Some((before, after, used)));
+        return Ok(Some((head, lean, used)));
     }
     let Some(whole) = read(ctx, thread)? else {
         return Ok(None);
@@ -91,40 +90,6 @@ pub(crate) fn only_forming_grew(before: &Partial, after: &Partial) -> bool {
         })
     });
     open && still_forming && held
-}
-
-fn forming_text(
-    ctx: &QueryCtx,
-    thread: u64,
-    mut before: Partial,
-    mut after: Partial,
-) -> Result<(Partial, Partial), Error> {
-    let Forming::Kept { .. } = after.forming else {
-        return Ok((before, after));
-    };
-    let Some(at) = after.said.len().checked_sub(1) else {
-        return Ok((before, after));
-    };
-    let block = at as u64;
-    let reads_forming_input = after.said.get(at).is_some_and(|said| {
-        matches!(said, Said::ToolUse { name, .. } if crate::tools::find(name).is_some_and(|entry| entry.reads_forming_input))
-    });
-    let was_said = at < before.said.len();
-    let reads_its_text = reads_forming_input && was_said;
-    if !reads_its_text {
-        return Ok((before, after));
-    }
-    let mut kept = String::new();
-    for (_, piece) in PIECES.scan(ctx, PIECES.prefix_of(&(thread, block)))? {
-        kept.push_str(&piece);
-    }
-    if let Some(said) = before.said.get_mut(at) {
-        text_mut(said).push_str(&kept);
-    }
-    if let Some(said) = after.said.get_mut(at) {
-        text_mut(said).insert_str(0, &kept);
-    }
-    Ok((before, after))
 }
 
 pub(crate) fn keep(
@@ -204,9 +169,13 @@ pub(crate) fn fresh(ctx: &ExecCtx, thread: u64, partial: &Partial) -> Result<(),
 }
 
 fn begun(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
-    let number = REPLIES.get(ctx, &thread)?.unwrap_or(0);
+    let number = number(ctx, thread)?;
     REPLIES.put(ctx, &thread, &(number + 1));
     Ok(())
+}
+
+pub(crate) fn number(ctx: &QueryCtx, thread: u64) -> Result<u64, Error> {
+    Ok(REPLIES.get(ctx, &thread)?.unwrap_or(0))
 }
 
 pub(crate) fn block_text(ctx: &QueryCtx, thread: u64, block: u64) -> Result<String, Error> {
@@ -227,7 +196,7 @@ pub(crate) fn since(
     let Some(head) = head(ctx, sight, thread)? else {
         return Ok(None);
     };
-    let reply = REPLIES.get(ctx, &thread)?.unwrap_or(0);
+    let reply = number(ctx, thread)?;
     let seen = after.filter(|at| at.reply == reply).map(|at| at.seq);
     let scope = PageRequest::scope_of(&("partial-since", thread, reply, seen));
     let resumed = asked

@@ -383,7 +383,7 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
 }
 
 #[test]
-fn a_reaction_after_a_skipped_block_is_added_once_its_input_is_whole() {
+fn a_call_after_a_skipped_block_is_placed_once_its_input_is_whole() {
     let world = world();
     let chain = &world.chain;
     world.post(BO, "general", "b1", "ship it");
@@ -407,6 +407,7 @@ fn a_reaction_after_a_skipped_block_is_added_once_its_input_is_whole() {
         calls(1, "toolu_r", "chat_react"),
         input(1, &first_part),
         input(1, r#"👀"}"#),
+        stops(1),
     ];
     let streamed = |seq: usize| {
         let event = model::Event {
@@ -419,9 +420,10 @@ fn a_reaction_after_a_skipped_block_is_added_once_its_input_is_whole() {
             .submit(Origin::Program(model::PROGRAM.into()), PROGRAM, &op)
             .unwrap();
     };
-    (0..5).for_each(&streamed);
-    assert!(message(chain, "b1").unwrap().reactions.is_empty());
-    streamed(5);
+    (0..6).for_each(&streamed);
+    assert_eq!(call_state(chain, thread, "toolu_r"), None);
+    streamed(6);
+    ran(chain, "toolu_r");
     let reacted = message(chain, "b1").unwrap().reactions;
     assert_eq!(reacted.len(), 1);
     assert_eq!(reacted[0].emoji, "👀");
@@ -446,15 +448,15 @@ fn a_reaction_is_added_once_its_input_is_whole_and_never_twice() {
         ended("tool_use").to_vec(),
     ]
     .concat();
-    through(chain, &request, &events, 4);
-    assert!(message(chain, "b1").unwrap().reactions.is_empty());
     through(chain, &request, &events, 5);
+    assert_eq!(call_state(chain, thread, "toolu_r"), None);
+    through(chain, &request, &events, 6);
+    ran(chain, "toolu_r");
     let reacted = message(chain, "b1").unwrap().reactions;
     assert_eq!(reacted.len(), 1);
     assert_eq!((reacted[0].emoji.as_str(), reacted[0].count), ("👀", 1));
-    from(chain, &request, &events, 5);
+    from(chain, &request, &events, 6);
     end(chain, &request, events.len() as u64);
-    ran(chain, "toolu_r");
     let reacted = message(chain, "b1").unwrap().reactions;
     assert_eq!(reacted.len(), 1);
     assert_eq!(reacted[0].count, 1);
@@ -1101,7 +1103,7 @@ fn a_turn_waiting_to_ask_its_model_again_drafts_nothing() {
 }
 
 #[test]
-fn a_mention_heard_while_a_reaction_shows_reaches_its_conversation_once() {
+fn a_mention_heard_while_a_call_waits_to_run_reaches_its_conversation_once() {
     let world = world();
     let chain = &world.chain;
     world.post(BO, "general", "b1", "ship it");
@@ -1118,13 +1120,13 @@ fn a_mention_heard_while_a_reaction_shows_reaches_its_conversation_once() {
         ended("tool_use").to_vec(),
     ]
     .concat();
-    through(chain, &request, &events, 3);
+    through(chain, &request, &events, 4);
     assert_eq!(
         call_state(chain, thread, "toolu_r"),
-        Some(CallState::Showing)
+        Some(CallState::Relaying)
     );
     world.mention("m2", "and this");
-    from(chain, &request, &events, 3);
+    from(chain, &request, &events, 4);
     end(chain, &request, events.len() as u64);
     ran(chain, "toolu_r");
     let heard = |chain: &MockChain| {
@@ -1462,34 +1464,6 @@ fn a_whole_reply_two_wakes_find_cut_off_is_one_turn_whose_call_runs_once() {
 }
 
 mod frame;
-
-#[test]
-fn a_posts_place_is_decided_from_the_start_of_its_input_alone() {
-    use crate::tools::{Destination, destination};
-    let general = ::conversations::Address::of(chat::room("general"));
-    let foot = r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Done"}"#;
-    let text_at = foot.find(r#""text""#).unwrap();
-    for cut in 0..text_at {
-        assert_eq!(
-            destination(&foot[..cut]),
-            Destination::Unsaid,
-            "{}",
-            &foot[..cut]
-        );
-    }
-    let foot_place = Destination::At(Place::of(general.clone(), None));
-    let begun = text_at + r#""text":"D"#.len();
-    assert_eq!(destination(&foot[..begun]), foot_place);
-    assert_eq!(destination(foot), foot_place);
-    let thread = r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"reply_to":42,"text":"x"}"#;
-    let reply_whole = thread.find(r#","text""#).unwrap() + 1;
-    assert_eq!(
-        destination(&thread[..reply_whole]),
-        Destination::At(Place::of(general, Some(42)))
-    );
-    let text_first = r#"{"text":"hi","at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}}}"#;
-    assert_eq!(destination(&text_first[..10]), Destination::Nowhere);
-}
 
 fn since(chain: &MockChain, thread: u64, held: &Option<(u64, Partial)>) -> crate::PartialDelta {
     let after = held.as_ref().and_then(|(reply, partial)| {

@@ -728,6 +728,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
             name: "Desk",
         }];
         const SHORTCUTS: &'static [crate::Shortcut] = &[crate::Shortcut::BOLD, PEN];
+        const SHARED_LANES: &'static [&'static str] = &["feed"];
         fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
             App
         }
@@ -741,7 +742,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\ndesk icons/house.svg Desk,\n{}\n\n\n",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\ndesk icons/house.svg Desk,\n{}\n\n\nfeed,\n",
             wire::WIRE_LEVEL,
             r#"[{"act":"bold"},{"id":"pen","name":[["en","Pen"],["ko","펜"]],"keys":["d"],"typing":false}]"#
         )
@@ -769,6 +770,10 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         wire::manifest::creates(std::str::from_utf8(&bytes).unwrap()),
         ["Chat", "Page"]
+    );
+    assert_eq!(
+        wire::manifest::shared_lanes(std::str::from_utf8(&bytes).unwrap()),
+        ["feed"]
     );
     assert_eq!(
         wire::manifest::height(std::str::from_utf8(&bytes).unwrap()),
@@ -833,6 +838,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         shortcuts: &[],
         starts: "",
         notices: "",
+        shared_lanes: &[],
     }
 }
 
@@ -983,6 +989,22 @@ fn a_place_whose_route_holds_a_space_fails_the_build() {
         name: "Desk",
     }])
     .bytes::<300>();
+}
+
+#[test]
+fn a_shared_lane_has_one_name_after_its_programs() {
+    let shared = ["feed", "feed/one", "a,b", ""].map(wire::manifest::is_shared_lane);
+    assert_eq!(shared, [true, false, false, false]);
+}
+
+#[test]
+fn a_view_of_an_earlier_build_shares_no_lane() {
+    let bytes = DESK.bytes::<{ DESK.encoded_len() }>();
+    let text = std::str::from_utf8(&bytes).unwrap();
+    assert!(wire::manifest::shared_lanes(text).is_empty());
+    let earlier = text.strip_suffix("\n\n").unwrap();
+    assert!(wire::manifest::shared_lanes(earlier).is_empty());
+    assert_eq!(wire::manifest::places(earlier).len(), 2);
 }
 
 #[test]

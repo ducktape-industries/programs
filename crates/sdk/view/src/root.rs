@@ -61,6 +61,10 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     const OPENS: &'static [&'static str] = &[];
     const DOORLESS: bool = false;
     const PLACES: &'static [crate::Place] = &[];
+    /// The halo lanes of this view's program that other programs' views may follow (`lane.follow`),
+    /// each by its name under the program's own; every other stays this view's own. Who hears what
+    /// there is still the program's to judge.
+    const SHARED_LANES: &'static [&'static str] = &[];
     const CREATES: &'static [&'static str] = &[];
     const TAKES: &'static [&'static str] = &[];
     const SHORTCUTS: &'static [crate::Shortcut] = &[];

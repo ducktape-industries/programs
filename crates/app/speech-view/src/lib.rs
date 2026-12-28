@@ -138,6 +138,7 @@ impl View for Voice {
         Capability::Op,
         Capability::Voice,
         Capability::Live,
+        Capability::Lane,
         Capability::Microphone,
         Capability::Link,
         Capability::Chain,

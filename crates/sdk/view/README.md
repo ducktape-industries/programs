@@ -1141,6 +1141,24 @@ at most, so nothing waits for the app to go to the background or quit,
 which a view never hears. The offset is within the anchor's row: rows that
 measure differently above it on the next run don't move it.
 
+## Lanes
+
+A view that declares `Capability::Lane` reaches a node on a halo lane under its program's own name,
+through the connected node: `lane.call` for one answer, and `lane.follow` for what the node goes on
+saying (`cx.follow::<FollowLane>(LaneFollow { lane, node, ask }, ..)`, wire level 121). `ask` is in words
+of the lane's program, whose placement there judges who may hear: the app signs the ask as the seated
+account, for this node and lane alone (`program::lane_follow`), and the view signs nothing. What comes is
+`LaneHeard`: `Opened` and then `Bytes`, cut anywhere, until `Finished`. An app whose connection came back
+opens the stream again and says `Opened` again, so a view that would not show the same words twice counts the
+bytes it has.
+
+A lane of another program's is followed where that program's own view names it in `SHARED_LANES`, by what
+follows the program's name. The two keep apart what the names say: the program judges which accounts hear what
+there, and its view says which of its lanes another view may ask on their behalf, so a lane that takes a sign-in,
+say, answers no view but its own. One not named is refused `not_shared`. A view passes on the lane, the node and
+the ask as the program that knows them gave them, and reads the bytes by that program's contract. Ask only
+where `Hosted::has` lists the method.
+
 ## Live tracks
 
 A view that declares `Capability::Live` publishes and subscribes to tracks
@@ -2246,7 +2264,10 @@ comma, or the build fails); then `SHORTCUTS`, one JSON list or empty for none
 window opens while the view's program fills the `sidebar` role, or empty for none
 (`manifest::starts`, since level 118; a host before it opens rooms by itself); then `NOTICES`, the view that lists
 the person's notices on that network, as `@owner/name`, or empty for none (`manifest::notices`, since level 119, read of the
-same view; a host before it draws a list of its own); the line list is
+same view; a host before it draws a list of its own); then
+`SHARED_LANES`, the names under its program's own of the halo lanes that other programs' views may follow, each
+followed by a comma, or empty for none (`manifest::shared_lanes`, since level 121: "Lanes"; one line with no comma or
+`/` each, or the build fails); the line list is
 `manifest::LINES`, part of `schema.txt`).
 
 `export_view!(View, dress)` exports a view that several crates draw differently: `dress` is a

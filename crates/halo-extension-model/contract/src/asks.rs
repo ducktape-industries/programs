@@ -52,6 +52,24 @@ pub(crate) fn delivering_calls() -> Query {
     }
 }
 
+pub(crate) fn live_feed() -> Query {
+    Query::LiveFeed {
+        requester: "ducktape-industries/harness".into(),
+        delivery: crate::Delivery::Events {
+            deliver: vec![4, 7, 0, 0, 0, 0, 0, 0, 0],
+        },
+    }
+}
+
+pub(crate) fn may_hear() -> Query {
+    Query::MayHear {
+        call: 7,
+        turn: 1,
+        node: NODE.to_vec(),
+        key: vec![0xcd; 32],
+    }
+}
+
 pub(crate) fn usage() -> Query {
     Query::Usage { page: page() }
 }

@@ -1,16 +1,22 @@
 //! How a call answers, as this node's ops, each landed so the run knows what applied: a response
-//! whole, or its events a batch at a time while the next chunk is read and then the last ones and
-//! the end at once, which the chain puts in order; a failure ends at the events that landed.
-use std::collections::VecDeque;
+//! whole, or its events a batch at a time while the next chunk is read and then the rest at once,
+//! which the chain puts in order, the last of them in one op with the end; a failure ends at the
+//! events that landed. An asker that wants only what it acts on has the rest held here until then,
+//! or until the end, and what is held as an answer breaks off lands before its end, so what was
+//! said stays on the chain.
+use std::collections::{BTreeSet, VecDeque};
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
 use std::task::Poll;
 
 use abi::role::halo::http::Response;
 use contract::{Answer, Attempt, End, Event, Evidence, Op, Report, Use};
+use model_wire::forming::{self, Forming, Hears, Lands};
+use model_wire::{Block, sse};
 use program::{Ctx, Error};
 
 use crate::hosted;
+use crate::speaking::Speaking;
 
 type Landing = Pin<Box<dyn Future<Output = Result<Vec<u8>, Error>>>>;
 
@@ -23,6 +29,45 @@ pub(crate) struct Replying {
     held: VecDeque<Event>,
     whole: Vec<u8>,
     landing: Option<(Landing, u64)>,
+    holding: Option<Holding>,
+    speaking: Option<Speaking>,
+}
+
+/// The events an asker does not act on yet: it takes them with the call of a tool whose end is what
+/// it acts on, and at the answer's end needs the last reply alone, which says all of them again.
+#[derive(Default)]
+struct Holding {
+    events: VecDeque<model_wire::Event>,
+    calls: BTreeSet<u64>,
+}
+
+impl Holding {
+    fn heard(&mut self, event: model_wire::Event) -> VecDeque<model_wire::Event> {
+        if let model_wire::Event::Block {
+            index,
+            block: Block::ToolUse { .. },
+        } = &event
+        {
+            self.calls.insert(*index);
+        }
+        let ends_a_call =
+            matches!(&event, model_wire::Event::End { index } if self.calls.remove(index));
+        forming::joined(&mut self.events, event);
+        match ends_a_call {
+            true => std::mem::take(&mut self.events),
+            false => VecDeque::new(),
+        }
+    }
+
+    fn last(mut self) -> VecDeque<model_wire::Event> {
+        match self.events.pop_back() {
+            Some(reply @ model_wire::Event::Reply(_)) => [reply].into(),
+            last => {
+                self.events.extend(last);
+                self.events
+            }
+        }
+    }
 }
 
 enum Heard {
@@ -41,6 +86,33 @@ impl Replying {
             held: VecDeque::new(),
             whole: Vec::new(),
             landing: None,
+            holding: None,
+            speaking: None,
+        }
+    }
+
+    pub(crate) fn forms(&mut self, forming: Forming) {
+        self.holding = (forming.lands == Lands::Whole).then(Holding::default);
+        self.speaking = (forming.hears != Hears::Nobody).then(|| Speaking::new(&self.attempt));
+    }
+
+    pub(crate) fn heard(&mut self, event: model_wire::Event) {
+        if let Some(speaking) = &mut self.speaking {
+            speaking.heard(&event);
+        }
+        let due = match &mut self.holding {
+            Some(holding) => holding.heard(event),
+            None => [event].into(),
+        };
+        for event in &due {
+            self.event(&sse(event));
+        }
+    }
+
+    fn holds_no_more(&mut self) {
+        let last = self.holding.take().map(Holding::last).unwrap_or_default();
+        for event in &last {
+            self.event(&sse(event));
         }
     }
 
@@ -73,12 +145,8 @@ impl Replying {
     }
 
     pub(crate) fn broken(&self, end: End) -> Op {
-        self.ended(self.landed, end)
-    }
-
-    fn ended(&self, events: u64, end: End) -> Op {
         self.report(Report::End {
-            events,
+            events: self.landed,
             end,
             evidence: self.evidence.clone(),
         })
@@ -100,16 +168,28 @@ impl Replying {
         }
     }
 
+    /// Nothing follows events that did not land: the chain would wait for them before what came after.
     fn heard_landing(&mut self, landed: Result<Vec<u8>, Error>) -> Result<(), Error> {
         let through = self.landing.take().map(|(_, through)| through);
-        landed?;
+        if let Err(error) = landed {
+            self.held.clear();
+            self.holding = None;
+            return Err(error);
+        }
         if let Some(through) = through {
             self.landed_through(through);
         }
         Ok(())
     }
 
+    async fn say(&mut self, ctx: &Ctx) {
+        if let Some(mut speaking) = self.speaking.take() {
+            self.speaking = speaking.said(ctx).await.ok().map(|()| speaking);
+        }
+    }
+
     pub(crate) async fn next(&mut self, ctx: &Ctx, stream: u64) -> Result<Option<Vec<u8>>, Error> {
+        self.say(ctx).await;
         self.land_held(ctx);
         let mut reading = pin!(ctx.http_next(stream));
         loop {
@@ -135,9 +215,17 @@ impl Replying {
     }
 
     pub(crate) fn completed(&mut self, response: &Response) -> (Vec<(Op, u64)>, Op) {
-        let last = std::iter::from_fn(|| self.batch()).collect();
-        let end = self.ended(self.seq, End::Complete(abi::encode(response)));
-        (last, end)
+        let mut before = Vec::new();
+        while self.held.len() > abi::role::halo::MAX_PAGE as usize {
+            before.extend(self.batch());
+        }
+        let completed = Report::Completed {
+            last: self.held.drain(..).collect(),
+            events: self.seq,
+            output: abi::encode(response),
+            evidence: self.evidence.clone(),
+        };
+        (before, self.report(completed))
     }
 
     pub(crate) fn landed_in_order(
@@ -159,14 +247,15 @@ impl Replying {
     }
 
     pub(crate) async fn respond(&mut self, ctx: &Ctx, response: Response) -> Result<(), Error> {
+        self.holds_no_more();
         if !self.streamed {
             let answer = Answer::Output(abi::encode(&self.whole(response)));
             let whole = self.report(Report::Answer(answer, self.evidence.clone()));
             return hosted::land(ctx, &whole).await.map(drop);
         }
-        let (last, end) = self.completed(&response);
+        let (before, end) = self.completed(&response);
         let mut landings: Vec<(Landing, u64)> = self.landing.take().into_iter().collect();
-        for (events, through) in last {
+        for (events, through) in before {
             landings.push((Box::pin(hosted::land(ctx, &events)), through));
         }
         landings.push((Box::pin(hosted::land(ctx, &end)), self.seq));
@@ -201,13 +290,27 @@ impl Replying {
             let unanswered = self.report(Report::Answer(answer, self.evidence.clone()));
             return hosted::land(ctx, &unanswered).await.map(drop);
         }
-        if let Some((landing, through)) = self.landing.take() {
-            let applied = landing.await.is_ok();
-            if applied {
-                self.landed_through(through);
-            }
+        if let Some((landing, _)) = self.landing.as_mut() {
+            let landed = landing.await;
+            drop(self.heard_landing(landed));
         }
+        self.held_landed(ctx).await;
         let end = self.broken(end);
         hosted::land(ctx, &end).await.map(drop)
+    }
+
+    async fn held_landed(&mut self, ctx: &Ctx) {
+        let Some(holding) = self.holding.take() else {
+            return;
+        };
+        for event in &holding.events {
+            self.event(&sse(event));
+        }
+        while let Some((events, through)) = self.batch() {
+            if hosted::land(ctx, &events).await.is_err() {
+                return;
+            }
+            self.landed_through(through);
+        }
     }
 }

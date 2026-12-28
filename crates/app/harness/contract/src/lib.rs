@@ -9,12 +9,14 @@ pub mod envelope;
 mod examples;
 mod gist;
 mod let_go;
+mod live_reply;
 mod meter;
 mod network_context;
 pub mod notice;
 mod owed;
 mod own_runs;
 mod post_facts;
+pub mod post_input;
 mod price;
 mod public_activity;
 mod reading;
@@ -42,6 +44,7 @@ pub use gist::{
 };
 pub use identity_contract::{AccountNumber, Standing};
 pub use let_go::Waited;
+pub use live_reply::{LiveFeed, LivePost, LiveReply};
 pub use meter::MeterRow;
 pub use model_contract::Event;
 pub use network_context::ContextPiece;
@@ -70,9 +73,9 @@ pub use usage::{
     UsageStatRow, UsageStats, UsageSum, UsageTool, cause_code, facets, named,
 };
 pub use wire::{
-    CALL_CLOSED_EARLY, CALL_MAY_RUN, SYSTEM_CHANGED, SYSTEM_RESTORED, harness_model, heard_words,
-    json_head, messages_head, messages_model, model_changes, notice_words, summary_head,
-    summary_words,
+    CALL_CLOSED_EARLY, CALL_MAY_RUN, ReadInput, SYSTEM_CHANGED, SYSTEM_RESTORED, fold,
+    harness_model, heard_words, json_head, messages_head, messages_model, model_changes,
+    notice_words, summary_head, summary_words,
 };
 
 pub const PROGRAM: &str = "ducktape-industries/harness";
@@ -2042,8 +2045,11 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::WaitsOnProvider(Vec<Open<ProviderWait>>))]
-    #[tool_query(description = "Which of the conversations asked wait for an account of their provider, in conversation order, each with the provider: its model ask failed and is asked again with nothing back yet, or model holds it and has named it to no node. One whose reply has begun, or that asks nothing, is left out. Model's Standstill says why no account of that provider answers and what ends it, and answers null while one still may; the ask goes on by itself once one can, so nobody asks the agent again. Anyone may.", example = examples::waits_on_provider)]
+    #[tool_query(description = "Which of the conversations asked wait for an account of their provider, in conversation order, each with the provider: its model ask failed and is asked again with nothing landed of its reply yet, or model holds it and has named it to no node. One with some of its reply landed, or that asks nothing, is left out. A reply in words alone lands as it ends, so whoever hears one form (LiveFeeds) knows sooner that it is answered. Model's Standstill says why no account of that provider answers and what ends it, and answers null while one still may; the ask goes on by itself once one can, so nobody asks the agent again. Anyone may.", example = examples::waits_on_provider)]
     WaitsOnProvider { conversations: Vec<u64> },
+    #[ask(Reply::LiveFeeds(Vec<Open<LiveFeed>>))]
+    #[tool_query(description = "Where the reply each conversation asked is writing is heard as it forms, in the order asked: the lane, the node and what to ask it there, as a view's lane.follow takes them (LiveReply reads what comes), and the reply's number, as PartialSince answers it. One writing no reply, or whose reply nobody hears, is left out. The node lets in whom the reply's place lets read it. What is heard is only for eyes: the finished reply is the chain's. Anyone may.", example = examples::live_feeds)]
+    LiveFeeds { conversations: Vec<u64> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2141,6 +2147,7 @@ pub enum Reply {
     AskedWith(Option<Open<AskedWith>>),
     UsageStretches(PageRows<UsageHour>),
     WaitsOnProvider(Vec<Open<ProviderWait>>),
+    LiveFeeds(Vec<Open<LiveFeed>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2450,6 +2457,7 @@ fn query_variants_only_append() {
             "AskedWith",
             "UsageStretches",
             "WaitsOnProvider",
+            "LiveFeeds",
         ]
     );
 }

@@ -217,6 +217,7 @@ impl Works {
                 let details = messages.into_iter().filter_map(|id| self.details(id));
                 Reply::PostDetails(page(details.collect()))
             }
+            Query::LiveFeeds { .. } => Reply::LiveFeeds(Vec::new()),
             Query::StandingAt { .. } => Reply::StandingAt(empty()),
             Query::StandingOf { .. } => Reply::BoundHere(page(vec![harness::BoundConversation {
                 conversation: 41,

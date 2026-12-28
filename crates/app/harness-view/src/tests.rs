@@ -13,6 +13,7 @@ mod faces;
 mod failing;
 mod frame_capture;
 mod front;
+mod heard;
 mod held;
 mod interval_usage;
 mod kept;
@@ -505,6 +506,8 @@ struct Net {
     contexts: Vec<(u64, harness::ContextReport)>,
     partials: Vec<(u64, Partial)>,
     pieces: Vec<harness::Piece>,
+    /// Where the replies being written are heard.
+    heard: Vec<harness::LiveFeed>,
     serving: Vec<(String, usize)>,
     // the accounts model's node holds, each added by Ada
     models: Vec<model::Held>,
@@ -682,6 +685,7 @@ impl Default for Net {
             contexts: Vec::new(),
             partials: Vec::new(),
             pieces: Vec::new(),
+            heard: Vec::new(),
             serving: vec![("anthropic".into(), 1)],
             models: vec![model_account(ANTHROPIC, "team", None)],
             listed: vec![(ANTHROPIC, "claude-listed", "Claude Listed")],
@@ -1027,6 +1031,11 @@ fn seated_in(
                         },
                     },
                 ))
+            }
+            harness::Query::LiveFeeds { conversations } => {
+                let mut heard = net.heard.clone();
+                heard.retain(|feed| conversations.contains(&feed.conversation));
+                harness::Reply::LiveFeeds(heard.iter().map(abi::open::Open::of).collect())
             }
             harness::Query::Partial { thread } => harness::Reply::Partial(
                 net.partials

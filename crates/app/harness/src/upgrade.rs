@@ -29,6 +29,10 @@ const NOTED_AS_PRIVATE: &[Table] = &[
 const NOTED_AS_KEPT: &[Table] = &[MOMENTS.packs_table(), STEPS.packs_table()];
 
 pub(crate) const MOVES: &[Move] = &[
+    Move::new("calls shown before their input was whole", |ctx, _| {
+        crate::earlier_calls::let_go(ctx)?;
+        Ok(None)
+    }),
     Move::new("waits cleared", |ctx, after| {
         crate::waits::cleared_page(ctx, moves::row(after), 64)
     })

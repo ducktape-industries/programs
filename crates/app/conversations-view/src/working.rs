@@ -1,13 +1,13 @@
 //! Where agents are working in the open conversation: harness's Marks, one standing question for
 //! the whole conversation, each mark beside the message it answers or at the end of its pane,
-//! saying what its turn is doing, and felt as it writes by a reader who asked to feel it. A step an
-//! agent takes draws the marks that say it, and nothing around them.
+//! saying what its turn is doing. A step an agent takes draws the marks that say it, and nothing
+//! around them.
 use crate::linked::Together;
 use crate::message::ChatMessage;
 use crate::{Control, Conversation, Pane};
-use harness_contract::{ActivityState, Mark, PageRequest, PageResponse, PartialDelta};
+use harness_contract::{Mark, PageRequest, PageResponse};
 use model_contract::Standstill;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use view::design::Ladder;
 use view::prelude::*;
 use working_view::{Doing, Given, GivenHere, Shown, Spot, Turns};
@@ -39,18 +39,6 @@ pub(crate) struct AtWork {
     pub(crate) mark: Mark,
     pub(crate) doing: Doing,
     pub(crate) given: Option<Given>,
-}
-
-/// The answers being written here, each followed only while its reader feels it grow.
-#[derive(Default)]
-pub(crate) struct Murmurs {
-    is_felt: bool,
-    written: BTreeMap<u64, Written>,
-}
-
-struct Written {
-    to: Option<(u64, u64)>,
-    _heard: view::Standing,
 }
 
 impl From<PageResponse<Mark>> for Work {
@@ -103,6 +91,14 @@ impl Working {
             .collect();
         let of: fn(&mut Self) -> &mut Turns = |work| &mut work.turns;
         working_view::follow(self, of, Self::shows, working, cx);
+    }
+
+    pub(crate) fn hears(&mut self, heard: BTreeMap<u64, Doing>, cx: &mut Context<Self>) {
+        let shown = self.shows();
+        self.turns.hears(heard);
+        if self.shows() != shown {
+            cx.notify();
+        }
     }
 
     fn follow_given(&mut self, cx: &mut Context<Self>) {
@@ -218,7 +214,6 @@ impl Conversation {
             return;
         }
         self.follow_forming(cx);
-        self.follow_writing(cx);
         self.settle_story(cx);
         let is_laid = |pane: Pane| {
             let listing = self.listing(pane);
@@ -231,60 +226,10 @@ impl Conversation {
     }
 
     pub(crate) fn follow_murmurs(&mut self, cx: &mut Context<Self>) {
-        cx.follow::<HostFelt>(Haptic::Murmur, |chat, felt, cx| {
-            chat.murmurs.is_felt = felt.unwrap_or(false);
-            chat.follow_writing(cx);
+        cx.follow::<HostFelt>(Haptic::Murmur, |chat, felt, _| {
+            chat.feels_writing = felt.unwrap_or(false);
         })
         .detach();
-    }
-
-    pub(crate) fn follow_writing(&mut self, cx: &mut Context<Self>) {
-        let writing: BTreeSet<u64> = match self.murmurs.is_felt && self.reads.visible {
-            true => (self.work().get().marks().iter())
-                .filter(|work| work.state == ActivityState::Answering)
-                .map(|work| work.conversation)
-                .collect(),
-            false => BTreeSet::new(),
-        };
-        let written = &mut self.murmurs.written;
-        written.retain(|conversation, _| writing.contains(conversation));
-        for conversation in writing {
-            self.murmurs.written.entry(conversation).or_insert_with(|| {
-                let asked = harness_contract::ask::PartialSince {
-                    thread: conversation,
-                    after: None,
-                    page: PageRequest::first(1),
-                };
-                let heard = cx.watch(asked, move |chat, partial, cx| {
-                    chat.answer_grew(conversation, partial, cx);
-                });
-                Written {
-                    to: None,
-                    _heard: heard,
-                }
-            });
-        }
-    }
-
-    fn answer_grew(
-        &mut self,
-        conversation: u64,
-        partial: Result<Option<PartialDelta>, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let partial = match partial {
-            Ok(partial) => partial,
-            Err(refusal) => return cx.log_refused("an answer being written", &refusal),
-        };
-        let Some(written) = self.murmurs.written.get_mut(&conversation) else {
-            return;
-        };
-        let to = partial.map(|partial| (partial.reply, partial.head.next_seq));
-        let grew = written.to.is_some() && to > written.to;
-        written.to = to;
-        if grew {
-            cx.haptic(Haptic::Murmur);
-        }
     }
 
     pub(crate) fn work_link(&self, agent: u64, conversation: u64) -> Option<String> {

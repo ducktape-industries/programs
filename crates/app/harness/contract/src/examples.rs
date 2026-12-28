@@ -375,6 +375,12 @@ pub(crate) fn tool_kinds() -> Query {
     Query::ToolKinds { agent: 21 }
 }
 
+pub(crate) fn live_feeds() -> Query {
+    Query::LiveFeeds {
+        conversations: vec![11],
+    }
+}
+
 pub(crate) fn cards() -> Query {
     Query::Cards { page: page() }
 }

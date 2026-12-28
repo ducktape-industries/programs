@@ -17,7 +17,19 @@ What an agent is doing in a conversation, and beside which message: what every c
   question leaves the words that stand. Beside it stands a second question: which of those conversations wait
   for an AI account, and why none answers (harness's `WaitsOnProvider`, then model's `Standstill` of each
   provider, `standstill`). `Turns::doing` says so in place of `thinking…` and `retrying…` alone. A harness or a
-  model from before that refuses it, and the marks read as they did.
+  model from before that refuses it, and the marks read as they did. A reply lands as it ends, so a view that hears
+  replies tells its `Turns` which are being said (`Turns::hears`, `Heard::being_said`): those wait for none, and
+  say `writing…` for as long as a message in the reply is being written.
+- `Heard` and `hear` (`src/heard.rs`): the replies agents are writing, as they write them, each heard where
+  harness says it is said (`LiveFeeds`, one question that stands for them all). A view, or an entity it draws,
+  implements `Hears` and names the conversations it follows; each one's reply is a `LiveReply`, begun anew
+  at each new feed and grown by what that one says; `went_on` says that it did, and `went_silent` that harness
+  names a place no more. The words come from the computer that asks the model, past the chain (`lane.follow`),
+  and settle nothing: what a reply came to is the chain's to say, once `reply_forming` is past its number. So a
+  feed harness names no more is left, and one that finishes or breaks is over, while what was heard stands, since
+  the reply may land still. A feed says the same bytes from the first to whoever opens it, so where the app opens
+  one again, only what is new is added. A host without `lane.follow` hears none, so a view shows what the chain
+  holds beside it. Such a view declares `Lane`.
 - `AtWork` (`src/at_work.rs`): an entity that knows who works now and on what, network-wide, from
   harness's `AtWork` as one question that stands. `busy` is each agent once with all it works on, none where
   harness says nothing, as on a network that runs no harness. Agents and their works stand in the order they
@@ -66,8 +78,9 @@ What an agent is doing in a conversation, and beside which message: what every c
   amount over it has its name under it at all times; the view shows what came of the one told.
 - `Doing`: one word for each harness state: `thinking…` while the agent asks its model; the tool
   it called last in words with how many tools the turn has called (`searching code · tool 9`)
-  while it runs tools, and that tool's kind, as harness's `TurnsNow` says them; `writing…`, `waiting…`, `retrying…`, `waiting for an AI account…` while its provider has none that answers, `stopped`, and `received, waiting its turn` while a
-  conversation busy elsewhere holds a message said here. The words are the
+  while it runs tools, and that tool's kind, as harness's `TurnsNow` says them; `writing…`, `waiting…`, `retrying…`,
+  `waiting for an AI account…` while its provider has none that answers, `stopped`, and
+  `received, waiting its turn` while a conversation busy elsewhere holds a message said here. The words are the
   tool's own, so this crate names no tool. `act` says them without how many tools the turn has
   called, for a line that has no room for a count, and `drawn_as` is the
   icon that stands for it, its tool's own or else one for the kind of act.

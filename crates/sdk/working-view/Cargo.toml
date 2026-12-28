@@ -23,6 +23,8 @@ futures = { workspace = true }
 ducklink = { workspace = true }
 
 [dev-dependencies]
+# the words of a reply as its feed says them
+model-wire = { path = "../../lib/model-wire" }
 harness = { path = "../../app/harness" }
 # the fake node's forge, whose own labels a wait on a change reads as
 forge = { path = "../../app/forge" }

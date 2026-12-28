@@ -7,9 +7,10 @@ use abi::{Blob, BlobId};
 use contract::{Ask, Evidence, Limit, Report, UsageWindow, Use};
 use model_wire::adapt::{self, Ask as Asked, Folding, Provider, Summarizing};
 use model_wire::budget::ACCOUNT;
+use model_wire::forming::Forming;
 use model_wire::{
     Class, Event, Failure, LISTED, MODELS, Request, SUMMARY, Summarized, SummaryEvent, TURN,
-    Target, event_data, sse, summary_sse,
+    Target, event_data, summary_sse,
 };
 use program::{Ctx, Error, EventSplitter, code};
 
@@ -164,6 +165,9 @@ pub(crate) async fn answer(
         Ok(asking) => asking,
         Err(failure) => return replying.respond(ctx, failed(&failure)).await,
     };
+    if asking.ask == Asked::Turn {
+        replying.forms(Forming::of(&ask.head.headers));
+    }
     crate::sealed::opened(ctx, &mut asking.request, requester).await?;
     if let Err(failure) = crate::named::shown(ctx, &mut asking.request).await {
         return replying.respond(ctx, failed(&failure)).await;
@@ -521,11 +525,10 @@ impl Folded {
                 break;
             }
             let event = kept(ctx, event).await;
-            let ends = event.ends();
-            replying.event(&sse(&event));
-            if ends {
-                self.ended = Some(event);
+            if event.ends() {
+                self.ended = Some(event.clone());
             }
+            replying.heard(event);
         }
     }
 
@@ -535,10 +538,10 @@ impl Folded {
         }
         if let Some(event) = self.folding.end() {
             let event = kept(ctx, event).await;
-            replying.event(&sse(&event));
             if event.ends() {
-                self.ended = Some(event);
+                self.ended = Some(event.clone());
             }
+            replying.heard(event);
         }
     }
 }

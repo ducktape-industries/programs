@@ -5722,6 +5722,37 @@
       }
     ],
     [
+      "LiveFeed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "reply",
+                "u64"
+              ],
+              [
+                "lane",
+                "String"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Malformed",
       {
         "enum": {
@@ -7807,6 +7838,19 @@
     ],
     [
       "Open<ListedSetup>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<LiveFeed>",
       {
         "sequence": {
           "elements": "u8",
@@ -12514,6 +12558,11 @@
               135,
               "WaitsOnProvider",
               "Query__WaitsOnProvider"
+            ],
+            [
+              136,
+              "LiveFeeds",
+              "Query__LiveFeeds"
             ]
           ]
         }
@@ -13347,6 +13396,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LiveFeeds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversations",
+                "Vec<u64>"
               ]
             ]
           }
@@ -15227,6 +15291,11 @@
               116,
               "WaitsOnProvider",
               "Reply__WaitsOnProvider"
+            ],
+            [
+              117,
+              "LiveFeeds",
+              "Reply__LiveFeeds"
             ]
           ]
         }
@@ -15731,6 +15800,18 @@
           "fields": {
             "unnamed_fields": [
               "PageRows<(u64, String)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LiveFeeds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<LiveFeed>>"
             ]
           }
         }
@@ -22294,6 +22375,19 @@
       }
     ],
     [
+      "Vec<Open<LiveFeed>>",
+      {
+        "sequence": {
+          "elements": "Open<LiveFeed>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Moment>>",
       {
         "sequence": {
@@ -23672,6 +23766,10 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "calls shown before their input was whole",
+                "()"
+              ],
               [
                 "waits cleared",
                 "()"
