@@ -60,6 +60,18 @@ pub(crate) fn now(ctx: &QueryCtx, thread: u64) -> Result<Places, Error> {
     newest(ctx, thread, u64::MAX, u64::MAX)
 }
 
+/// The place an older conversation names, until the walk has noted all of it: whose work each frame is
+/// is not known before, so everything there is told as if it was asked at that place.
+pub(crate) fn place_till_noted(ctx: &QueryCtx, thread: u64) -> Result<Option<Resource>, Error> {
+    let work = PRIVATE_WORK.get(ctx, &thread)?;
+    if work.is_some_and(|work| work.walked.is_none()) {
+        return Ok(None);
+    }
+    let row = THREADS.get(ctx, &thread)?;
+    let named = row.and_then(|row| Place::of_key(&row.place));
+    Ok(named.map(|place| place.address().resource))
+}
+
 /// What a conversation did in a block, as work of what it was at when the block began and when it
 /// ended: a turn may end and the next begin in one.
 pub(crate) fn in_block(ctx: &QueryCtx, thread: u64, height: u64) -> Result<Places, Error> {

@@ -41,7 +41,9 @@ same and offers no button.
 bound (`OpenedAt`), how each stands (`StandingOf`) and the link of what it works on (`LinksOf`).
 Conversations bound to one resource are one piece of work, whoever holds them; one bound to a room, or
 to nothing, is its own, called by what gave it its work: the thing it was asked at, or the words of
-its newest ask that day and who said them (`spoken::Given`). The topic its agent set is that agent's
+its newest ask that day and who said them (`spoken::Given`), or by that person alone where harness
+tells the reader `SAID_PRIVATELY` in place of the words, since a name before that line in quotes would
+make it theirs. The topic its agent set is that agent's
 note to itself and names nothing here. Work with no title is drawn all the same, by the place it is
 bound to, or by its conversation's number. A row speaks for one conversation, its lead: the one that
 stopped, is at work or waits, when that is what the row says, else the newest. The name, the face and

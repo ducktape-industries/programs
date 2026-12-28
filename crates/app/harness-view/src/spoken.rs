@@ -6,7 +6,7 @@ use std::rc::Rc;
 use abi::open::Open;
 use conversations_contract::document::{Mentions, read};
 use conversations_contract::message::{Block, Mark, every_block};
-use harness_contract::{GistTold, Moment, Place, Principal, Spot};
+use harness_contract::{GistTold, Moment, Place, Principal, SAID_PRIVATELY, Spot};
 use view::accounts::Names;
 use view::labels::Labels;
 
@@ -48,6 +48,8 @@ pub(crate) struct Ask {
     pub name: Option<String>,
     pub at: Option<Spot>,
     pub words: Words,
+    /// Whether harness told that it was said in private in place of what was said.
+    is_kept_from_the_reader: bool,
     /// Where a post answers it, nowhere where no answer is owed.
     answered_at: Vec<Place>,
 }
@@ -139,6 +141,7 @@ fn read_of(moment: &Moment, held: &mut Held) -> Vec<Spoken> {
         let key = format!("{seq}-{nth}");
         Some(match told {
             GistTold::Asked(asked) => Spoken::Asked(Ask {
+                is_kept_from_the_reader: asked.text == SAID_PRIVATELY,
                 words: words(&key, called_off(&asked.text)),
                 key,
                 time: *time,
@@ -224,12 +227,13 @@ pub(crate) fn answer<'a>(spoken: &'a [Spoken], ask: &Ask) -> Option<&'a Post> {
     posts.find(|post| !ask.is_owed() || ask.is_answered_by(post))
 }
 
-/// What gave a conversation its work: the thing it was asked at, or the words it was asked in a room,
-/// by whom.
+/// What gave a conversation its work: the thing it was asked at, or the words it was asked in a room
+/// and who said them, or that person alone where the words are not told to the reader.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Given {
     At(String),
     Said { by: u64, words: Words },
+    Privately { by: u64 },
 }
 
 impl Given {
@@ -239,6 +243,9 @@ impl Given {
         let at_a_thing = at.filter(|spot| spot.resource.program != chat_contract::PROGRAM);
         if let Some(label) = at_a_thing.and_then(|spot| spot.label.as_ref()) {
             return Some(Given::At(label.title.clone()));
+        }
+        if ask.is_kept_from_the_reader {
+            return Some(Given::Privately { by });
         }
         let words = ask.words.clone();
         (!words.blocks.is_empty()).then_some(Given::Said { by, words })
@@ -252,6 +259,7 @@ impl Given {
                 let said = first_words(&said.line(called.names));
                 format!("{}: {}", called.name(*by), quoted(&said))
             }
+            Given::Privately { by } => format!("{}, in a private conversation", called.name(*by)),
         }
     }
 }

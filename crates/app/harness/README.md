@@ -2204,11 +2204,13 @@ place is asked anew by each query, since a room's people change. A walk (`work o
 noted`) notes the frames kept before, the conversation opened last first. Of one opened bound where everyone
 reads it takes only what the conversation was asked (`Moments`' index) up to the first thing asked in
 private, and every frame from there; of any other, every frame. So work such a conversation did for private
-work elsewhere, told to it by a notice and never asked of it, stays as it was. Until the walk reaches a
-conversation, what was heard and posted in private is already told by place, but the agent's own words
-between are answered as before. On a network that went back to older code and took this one again it clears
-`private-from/` and `private-work/` first and notes every conversation anew, since nothing says which frames
-the older code kept in between.
+work elsewhere, told to it by a notice and never asked of it, stays as it was. Until the walk is
+through with a conversation, all of it is told as if it was asked at the place its row names, the one it was
+opened bound to or first heard at (`place_till_noted`): so one that names a private place is hidden whole,
+its public work too, and one that names a public place or none tells what was heard and posted in private by
+place, but the agent's own words between are answered as before. On a network that went back to older code
+and took this one again it clears `private-from/` and `private-work/` first and notes every conversation
+anew, since nothing says which frames the older code kept in between.
 
 What an agent reads or repeats in work asked in public is that work's: a tool's result that quotes a direct
 room, or a message sent there by `network_call`, is told to everyone.

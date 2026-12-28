@@ -81,6 +81,7 @@ impl<'a> Sight<'a> {
             sight: self,
             thread,
             sees_all: OnceCell::new(),
+            sees_unnoted: OnceCell::new(),
         }
     }
 
@@ -124,6 +125,7 @@ pub(crate) struct Seen<'a> {
     sight: &'a Sight<'a>,
     thread: u64,
     sees_all: OnceCell<bool>,
+    sees_unnoted: OnceCell<bool>,
 }
 
 impl Seen<'_> {
@@ -142,8 +144,15 @@ impl Seen<'_> {
         self.sees_all() || self.sight.may_read(at)
     }
 
+    fn sees_unnoted(&self) -> bool {
+        *self.sees_unnoted.get_or_init(|| {
+            let named = private_work::place_till_noted(self.sight.ctx, self.thread);
+            named.is_ok_and(|named| named.is_none_or(|at| self.sees(&at)))
+        })
+    }
+
     fn sees_each(&self, places: Places) -> bool {
-        places.iter().all(|at| self.sees(at))
+        self.sees_unnoted() && places.iter().all(|at| self.sees(at))
     }
 
     pub(crate) fn sees_now(&self) -> Result<bool, Error> {
@@ -450,7 +459,13 @@ impl Seen<'_> {
             false => Destination::Unsaid,
         };
         if let Destination::At(at) = posts_to {
-            let told = || json!({ "at": input["at"], "reply_to": input["reply_to"], "text": SAID_PRIVATELY });
+            let told = || {
+                let place = ["at", "reply_to"].into_iter();
+                let place = place.filter_map(|part| Some((part, input.get(part)?.clone())));
+                let words = ("text", json!(SAID_PRIVATELY));
+                let told = place.chain([words]);
+                Value::Object(told.map(|(part, told)| (part.to_owned(), told)).collect())
+            };
             return (!self.sees(&at.address().resource)).then(told);
         }
         let calls = input["calls"].as_array().filter(|_| tool == GATHER);

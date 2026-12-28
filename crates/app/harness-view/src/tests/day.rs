@@ -137,6 +137,20 @@ fn a_day_says_how_many_things_came_to_what_and_lists_them() {
 }
 
 #[test]
+fn work_asked_in_private_is_called_by_who_asked_it_and_quotes_nothing() {
+    let mut net = a_day_of_three();
+    net.frames[0] = (7, post(1, harness::SAID_PRIVATELY));
+    let (cx, _) = opened(net, false, by_work);
+    assert!(
+        cx.has_text("Ada, in a private conversation"),
+        "{:?}",
+        cx.texts()
+    );
+    let quoted = format!("“{}”", harness::SAID_PRIVATELY);
+    assert!(!cx.texts().iter().any(|text| text.contains(&quoted)));
+}
+
+#[test]
 fn an_agents_other_look_has_the_same_day_and_a_line_there_opens_its_conversation() {
     let (mut cx, _) = opened(a_day_of_three(), false, by_asks);
     says_the_whole_day(&cx);

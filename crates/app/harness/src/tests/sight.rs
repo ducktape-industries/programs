@@ -451,6 +451,10 @@ fn private_words_handed_on_or_posted_from_public_work_are_seen_by_their_own_peop
     let read = read_by(&world, BO, work);
     assert_eq!(words_in(&read), [""; 0]);
     assert!(read.contains("The build is green."));
+    assert!(
+        !read.contains("reply_to"),
+        "a post told without its words names no more than its agent wrote"
+    );
 }
 
 #[test]
@@ -513,6 +517,7 @@ fn a_conversation_first_asked_in_private_is_read_by_all_where_it_is_asked_in_pub
     assert_eq!(told[public..], [true, true]);
     assert_eq!(words_in(&read_by(&world, BO, row.id)), [""; 0]);
     unnoted(chain, row.id);
+    assert_eq!(words_in(&read_by(&world, BO, row.id)), [""; 0]);
     walked(chain);
     assert_eq!(seen(&world, BO, row.id), told);
 }
