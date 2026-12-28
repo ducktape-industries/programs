@@ -129,10 +129,11 @@ pub enum Nav {
     /// `:59`), and the reader's avatar leads the row (`{id}-account`,
     /// [`Ladder::avatar`] in a [`Ladder::hit`] box, named "Account", no
     /// dim on a press, as Expo's `Pressable` at `Header.tsx:46-54` sets
-    /// none). A press asks the host to bring up the reader's account
-    /// (`host.show` [`Place::Account`], so the view declares
-    /// `Capability::Host`) as a `notify`: a refusal (no account to show, a
-    /// host older than `host.show`) is silent and the press does nothing.
+    /// none). A press asks the host to bring up the reader's account, or
+    /// where one is made for a reader with none (`host.show`
+    /// [`Place::Account`], so the view declares `Capability::Host`), as a
+    /// `notify`: a refusal (a host older than either) is silent and the
+    /// press does nothing.
     /// No other page draws the avatar. A pointer draws the first page as
     /// a [`Nav::Child`], with no avatar.
     ///

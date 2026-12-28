@@ -25,6 +25,7 @@ pub(crate) mod to_come;
 
 use std::collections::BTreeMap;
 
+use view::nobody::Nobody;
 use view::prelude::*;
 use view::{Div, FontWeight, Paged, Rems, Stateful, UntilRead};
 
@@ -171,10 +172,11 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
     if is_narrow(cx) && forge.nav().repo.is_some() {
         column = column.child(narrow_bar(forge, cx, theme, ladder));
     }
-    let has_no_account = forge.session.connected && forge.me_principal().is_none();
     column = match session_unread(forge, theme) {
         Some(unread) => column.child(unread),
-        None => column.children(has_no_account.then(|| no_account(theme))),
+        None => {
+            column.children((forge.nobody()).map(|nobody| reads_only(&nobody, cx, theme, ladder)))
+        }
     };
     let line = div()
         .px(design::space::BLOCK)
@@ -225,22 +227,20 @@ pub(crate) fn notice(
 pub(crate) fn session_unread(forge: &Forge, theme: &Theme) -> Option<Stateful<Div>> {
     let why = forge.session_unread.as_deref()?;
     let said = words::unreadable_session(why);
-    Some(stands("forge-session-unread", theme).child(said))
+    Some(design::standing_line("forge-session-unread", theme).child(said))
 }
 
-fn no_account(theme: &Theme) -> Stateful<Div> {
-    stands("forge-no-account", theme).child(say!(to_create_repositories_push_open))
-}
-
-/// A line that takes its own room for as long as what it says is so.
-fn stands(name: &str, theme: &Theme) -> Stateful<Div> {
-    div()
-        .id(id(name))
-        .px(design::space::BLOCK)
-        .py(design::space::MD)
-        .bg(theme.warning_soft)
-        .text_color(theme.muted)
-        .text_size(design::text::SECONDARY)
+fn reads_only(
+    nobody: &Nobody,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let said = match nobody {
+        Nobody::NoAccount => say!(to_create_repositories_push_open).to_owned(),
+        Nobody::Locked | Nobody::KeyFailed(_) => nobody.before(say!(write_in_repositories)),
+    };
+    nobody.line("forge-nobody", said, ladder, theme, cx)
 }
 
 fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {

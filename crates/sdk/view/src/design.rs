@@ -164,7 +164,7 @@ pub use once::Once;
 pub use opening::Opening;
 pub use over::{
     DISMISS, PutAway, goes_line, goes_once_read, goes_over_content, passes_over_content,
-    stays_line, stays_over_content,
+    standing_line, stays_line, stays_over_content,
 };
 pub use owed::KeysOwed;
 pub(crate) use pages::FLOATED_CONTROLS;

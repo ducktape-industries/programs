@@ -3,6 +3,8 @@
 use pages_contract::{BlockId, PageId, Place};
 use view::accounts::Accounts;
 use view::host::Ended;
+use view::methods::WatchKey;
+use view::nobody::Nobody;
 use view::prelude::*;
 
 use crate::doc::{Doc, Row};
@@ -19,6 +21,14 @@ impl Pages {
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.session_changed(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
+        })
+        .detach();
+        cx.follow::<WatchKey>((), |view, key, cx| match key {
+            Ok(key) => {
+                view.key = Some(key);
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("this device's key", &refusal),
         })
         .detach();
         cx.follow::<HostRoute>((), |view, route, cx| match route {
@@ -82,6 +92,10 @@ impl Pages {
         self.read_discussion(cx);
         self.read_cursor(cx);
         cx.notify();
+    }
+
+    pub(crate) fn nobody(&self) -> Option<Nobody> {
+        Nobody::of(&self.chain, self.me, self.key.as_ref())
     }
 
     pub(crate) fn home(&self) -> Option<Place> {

@@ -23,9 +23,9 @@ pub(crate) enum Gate {
 
 impl Gate {
     /// What the way to Account is called where this gate is opened there.
-    pub(crate) fn way(&self) -> Option<&'static str> {
+    pub(crate) fn way(&self, cx: &App) -> Option<&'static str> {
         match self {
-            Gate::Nobody(nobody) => nobody.way(),
+            Gate::Nobody(nobody) => nobody.way(cx),
             Gate::Opening | Gate::Closed | Gate::Sealed => None,
         }
     }

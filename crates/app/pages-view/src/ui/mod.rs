@@ -126,6 +126,7 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
         .flex_col()
         .child(header(view, cx, k))
         .children(removing(view, cx, k))
+        .children(nobody(view, cx, k))
         .children(find::bar(view, cx, k))
         .children(note(view, cx, k))
         .child(match side(view, cx, k) {
@@ -493,6 +494,13 @@ fn my_place(shown: bool) -> (Words, &'static str) {
         true => (words::HIDE_MY_PLACE, "eye-off"),
         false => (words::SHOW_MY_PLACE, "eye"),
     }
+}
+
+fn nobody(view: &Pages, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
+    let is_theirs_to_write = view.doc.as_ref().is_some_and(|doc| !doc.is_anothers());
+    let nobody = view.nobody().filter(|_| is_theirs_to_write)?;
+    let said = nobody.before(words::KEEP_WHAT_YOU_WRITE.said());
+    Some(nobody.line("pages-nobody", said, &k.ladder, &k.theme, cx))
 }
 
 fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<Div> {

@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found};
+use view::methods::KeyState;
 use view::prelude::*;
 use view::{Entity, Paged};
 
@@ -43,6 +44,8 @@ pub struct Forge {
     /// Why who reads is not known, until the host hands a session.
     #[serde(skip)]
     pub(crate) session_unread: Option<String>,
+    #[serde(skip)]
+    pub(crate) key: Option<KeyState>,
     pub(crate) whose: view::Whose,
     pub(crate) filter: Filter,
     pub(crate) search: TextField,

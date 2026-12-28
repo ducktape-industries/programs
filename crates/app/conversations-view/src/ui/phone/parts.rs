@@ -243,7 +243,7 @@ pub(super) fn gate_strip(
         Gate::Nobody(_) => (NoticeKind::Quiet, Some("lock")),
         Gate::Opening => return div().into_any_element(),
     };
-    let account = gate.way().map(|said| {
+    let account = gate.way(cx).map(|said| {
         let open = cx.listener(|_, _: &ClickEvent, _window, cx| {
             cx.host().notify::<HostShow>(Place::Account);
         });

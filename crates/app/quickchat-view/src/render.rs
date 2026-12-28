@@ -174,6 +174,7 @@ impl Quickchats {
                     say!(your_quickchats),
                     ladder,
                     theme,
+                    cx,
                 )
                 .into_any_element(),
             Listing::Reading => {

@@ -3169,6 +3169,7 @@ mod row_tests {
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<files::Files>>();
+        host.never::<view::methods::Submit<pages::Pages>>();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         let mut rows = vec![(pages::TITLE, pages::Kind::Title, "T")];

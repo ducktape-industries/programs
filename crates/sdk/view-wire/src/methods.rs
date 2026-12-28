@@ -1107,7 +1107,9 @@ pub enum Place {
     /// The reader's own account: who they are, on which network, and the
     /// way to their account, the app's settings and another network (the
     /// Expo app's account sheet, mobile `app/you.tsx`), asked for from the
-    /// reader's avatar on a view's first page.
+    /// reader's avatar on a view's first page. From [`crate::ACCOUNT_STEP_LEVEL`]
+    /// a reader with no account is taken to where one is made; a host before
+    /// it refuses them `unknown_request`.
     Account,
     /// The system's page that allows this app the camera: macOS's privacy
     /// pane for it, the app's own settings on iOS and Android. Asked for

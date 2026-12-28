@@ -124,6 +124,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) me: Option<u64>,
     #[serde(skip)]
+    pub(crate) key: Option<view::methods::KeyState>,
+    #[serde(skip)]
     pub(crate) whose: view::Whose,
     #[serde(skip)]
     pub(crate) accounts: Accounts,
@@ -236,6 +238,7 @@ impl Default for Pages {
             visited: BTreeMap::new(),
             chain: String::new(),
             me: None,
+            key: None,
             whose: Default::default(),
             accounts: Default::default(),
             people: accounts::Found::who_answer(),

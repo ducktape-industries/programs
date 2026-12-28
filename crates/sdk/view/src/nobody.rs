@@ -1,6 +1,6 @@
 //! Why a view has no reader: this network knows no account of this device's key, or the key is not
-//! open. It says so where what is the reader's would stand, with the way to Account where the key is
-//! opened there, and says what is to be done first where a control needs a reader.
+//! open. It says so where what is the reader's would stand, with the way to Account, where an account is
+//! made and a key opened, and says what is to be done first where a control needs a reader.
 use crate::design::{self, Ladder};
 use crate::methods::{HostShow, KeyState, Place};
 use crate::prelude::*;
@@ -44,14 +44,53 @@ impl Nobody {
         }
     }
 
-    /// What the way to Account is called where the key is opened there. The host brings Account up only where a key is here, so a reader with no account has no way
-    /// to it but the app's own.
-    pub fn way(&self) -> Option<&'static str> {
+    pub fn way(&self, cx: &App) -> Option<&'static str> {
         match self {
-            Nobody::NoAccount => None,
+            Nobody::NoAccount => {
+                let takes_there = cx.host().is_at_level(crate::wire::ACCOUNT_STEP_LEVEL);
+                takes_there.then(|| say!(create_account))
+            }
             Nobody::Locked => Some(say!(unlock)),
             Nobody::KeyFailed(_) => Some(say!(open_account)),
         }
+    }
+
+    pub fn line(
+        &self,
+        id: &str,
+        said: impl Into<SharedString>,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &App,
+    ) -> Stateful<Div> {
+        let said: SharedString = said.into();
+        let said = div().flex_1().min_w_0().child(said);
+        design::standing_line(id.to_owned(), theme)
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .child(said)
+            .children(self.to_account(id, ladder, theme, cx))
+    }
+
+    fn to_account(
+        &self,
+        id: &str,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &App,
+    ) -> Option<impl IntoElement + use<>> {
+        let said = self.way(cx)?;
+        let open = |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            cx.host().notify::<HostShow>(Place::Account);
+        };
+        Some(design::button(
+            format!("{id}-account"),
+            said,
+            ladder,
+            theme,
+            open,
+        ))
     }
 
     /// In place of `what` a reader would see, like "your quickchats".
@@ -62,18 +101,14 @@ impl Nobody {
         what: &str,
         ladder: &Ladder,
         theme: &Theme,
+        cx: &App,
     ) -> Stateful<Div> {
         let detail = match self {
             Nobody::NoAccount => say!(once_you_have_one_you, what),
             Nobody::Locked => say!(unlock_it_to_see_what, what),
             Nobody::KeyFailed(why) => why.clone(),
         };
-        let way = self.way().map(|said| {
-            let open = |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                cx.host().notify::<HostShow>(Place::Account);
-            };
-            design::button(format!("{id}-account"), said, ladder, theme, open)
-        });
-        design::empty_state(id.to_owned(), glyph, self.title(), detail, ladder, theme).children(way)
+        design::empty_state(id.to_owned(), glyph, self.title(), detail, ladder, theme)
+            .children(self.to_account(id, ladder, theme, cx))
     }
 }

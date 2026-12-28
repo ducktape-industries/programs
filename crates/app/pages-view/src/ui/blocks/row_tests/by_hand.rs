@@ -52,9 +52,11 @@ fn moving_day() -> Tree {
 }
 
 fn opened() -> (TestAppContext, Entity<Pages>) {
-    paged(1800., false, |view| {
+    let (cx, pages) = paged(1800., false, |view| {
         view.doc = Some(Doc::of(page(), Sync::of(1, 0, moving_day()), 100));
-    })
+    });
+    cx.host().never::<view::methods::Submit<pages::Pages>>();
+    (cx, pages)
 }
 
 fn row(block: u64) -> String {

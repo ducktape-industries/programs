@@ -1828,8 +1828,8 @@
     "{title} · 파일 {total}개"
   ],
   "to_create_repositories_push_open": [
-    "To create repositories, push, open changes or review, create or join an account in Account. You can read every repository without an account.",
-    "저장소를 만들거나 푸시, 변경, 리뷰를 하려면 ‘계정’에서 계정을 만들거나 참여하세요. 저장소는 계정 없이도 모두 읽을 수 있습니다."
+    "To create repositories, push, open changes or review, create an account. You can read every repository without one.",
+    "저장소를 만들거나 푸시, 변경, 리뷰를 하려면 계정을 만드세요. 저장소는 계정 없이도 모두 읽을 수 있습니다."
   ],
   "too_large_to_diff_inline": [
     "Too large to diff inline",
@@ -1962,6 +1962,10 @@
   "wrap": [
     "Wrap",
     "줄 바꿈"
+  ],
+  "write_in_repositories": [
+    "create repositories, push, open changes or review",
+    "저장소를 만들거나 푸시, 변경, 리뷰를 하려면"
   ],
   "written_and_parents": [
     "{written} · {parents} parents",

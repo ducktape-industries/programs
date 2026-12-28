@@ -49,7 +49,7 @@ fn a_room_chat_could_seal_but_has_not_takes_posts() {
 #[test]
 fn a_reader_without_an_account_is_gated_by_the_key_the_host_hands() {
     use crate::session::Gate;
-    use view::methods::KeyState;
+    use view::methods::{HostShow, KeyState, Place};
     use view::nobody::Nobody;
     let (mut cx, view, _) = opened();
     let key = cx.host().stream::<view::methods::WatchKey>();
@@ -79,4 +79,7 @@ fn a_reader_without_an_account_is_gated_by_the_key_the_host_hands() {
         cx.run_until_parked();
         view.read(|chat| assert_eq!(chat.write_gate(), Some(gate), "{state:?}"));
     }
+    cx.host().handle::<HostShow>(|_| Ok(()));
+    cx.simulate_click("chat-room-unlock");
+    assert_eq!(cx.host().requests::<HostShow>(), [Place::Account]);
 }

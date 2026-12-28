@@ -432,7 +432,7 @@
     "title": "Title",
     "title_at_of_total": "{title} · {at} of {total}",
     "title_total_files": "{title} · {total, plural, one {# file} other {# files}}",
-    "to_create_repositories_push_open": "To create repositories, push, open changes or review, create or join an account in Account. You can read every repository without an account.",
+    "to_create_repositories_push_open": "To create repositories, push, open changes or review, create an account. You can read every repository without one.",
     "too_large_to_diff_inline": "Too large to diff inline",
     "too_large_to_show": "Too large to show",
     "tree": "Tree",
@@ -463,6 +463,7 @@
     "workflow_files_are_here_but": "Workflow files are here, but CI is off.",
     "workflow_files_are_here_but_ci": "Workflow files are here, but CI is off. {who} can turn it on.",
     "wrap": "Wrap",
+    "write_in_repositories": "create repositories, push, open changes or review",
     "written_and_parents": "{written} · {parents} parents",
     "your_account_isnt_known_yet": "Your account isn’t known yet",
     "your_pending_comment": "Your pending comment"

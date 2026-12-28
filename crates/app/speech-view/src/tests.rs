@@ -1299,7 +1299,7 @@ fn with_no_reader_here_the_screen_says_why_there_is_nobody_to_call() {
         assert!(cx.find("voice-nobody").is_some(), "{:?}", cx.texts());
         assert!(!cx.has_text("Ready"), "{:?}", cx.texts());
         assert!(cx.find("talk").is_none());
-        assert!(cx.find("voice-nobody-account").is_none(), "no way there");
+        assert!(cx.has_text("Create account"), "{:?}", cx.texts());
         cx.host().stream::<WatchKey>().send(KeyState::Locked);
         cx.run_until_parked();
         assert!(cx.find("voice-nobody-account").is_some());

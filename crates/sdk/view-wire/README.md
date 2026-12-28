@@ -219,7 +219,7 @@ Only the app knows its windows, who is signed in, and what the person came from.
 | `host.unfloat` | The pane back where it was. |
 | `host.placement` | Where the pane is now. |
 | `host.pages` | The app's own pages a person may look for by name, such as those of its settings. `notifications` is the one where they choose what may notify them. |
-| `host.show` | One of the app's own places, or a page `host.pages` named. |
+| `host.show` | One of the app's own places, or a page `host.pages` named. The account's place takes a reader who has none to where one is made, from level 127. |
 | `host.widget` | A command to a part of the drawn tree: scroll here, take the keyboard. |
 
 At wire level 84 the host keeps one history for each window, across every view in it, and a
@@ -1017,6 +1017,9 @@ byte ranges of its text) and `edge_claims` (keys the view takes only with the ca
 first or last row), and a `TextChange` carries the marks where the host's edits
 left them (wire level 21). A host below 21 sends no marks: `TextChange.marks` is
 `None`, and the view carries its own across the change's edit.
+The marks and the hidden markup are the view's word on the text at the field's `revision`: the host moves
+them with what is typed, where a bold, italic or struck-through mark goes on with what is typed at its end,
+and takes the view's again once the view has read that, whether they changed or not.
 Its `claims` are the keys the view takes wherever the caret is, but for those the text engine owns
 (`KeyClaim::engine_owned`). From wire level 111 (`TAB_CLAIM_LEVEL`) they may name Tab and Shift+Tab,
 as a list does that moves a line in and out. Where nothing claims it, Tab writes an indent in a field

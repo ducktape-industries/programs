@@ -1452,12 +1452,12 @@
     "이 기기에서는 아직 대화 안에서 동영상을 재생할 수 없습니다. 내려받아 시청하세요."
   ],
   "this_devices_key_could_not": [
-    "This device's key could not be opened: {why}. You can read this channel meanwhile.",
-    "이 기기의 키를 열지 못했습니다: {why}. 그래도 이 채널은 읽을 수 있습니다."
+    "This device's key could not be opened: {why}. You can read meanwhile.",
+    "이 기기의 키를 열지 못했습니다: {why}. 그래도 글은 읽을 수 있습니다."
   ],
   "this_devices_key_is_locked": [
-    "This device's key is locked. Unlock it to send messages. You can read this channel meanwhile.",
-    "이 기기의 키가 잠겨 있습니다. 메시지를 보내려면 잠금을 해제하세요. 잠긴 상태에서도 이 채널은 읽을 수 있습니다."
+    "This device's key is locked. Unlock it to send messages. You can read meanwhile.",
+    "이 기기의 키가 잠겨 있습니다. 메시지를 보내려면 잠금을 해제하세요. 잠긴 상태에서도 글은 읽을 수 있습니다."
   ],
   "this_file": [
     "this file",
@@ -1492,8 +1492,8 @@
     "스레드"
   ],
   "to_send_messages_create_or": [
-    "To send messages, create or join an account in Account. You can read this channel without an account.",
-    "메시지를 보내려면 ‘계정’에서 새 계정을 만들거나 기존 계정에 참여하세요. 이 채널은 계정 없이도 읽을 수 있습니다."
+    "To send messages, create an account. You can read without one.",
+    "메시지를 보내려면 계정을 만드세요. 글은 계정 없이도 읽을 수 있습니다."
   ],
   "today": [
     "Today",

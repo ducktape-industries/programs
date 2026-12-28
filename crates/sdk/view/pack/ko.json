@@ -75,6 +75,10 @@
     "{count}s",
     "{count}초"
   ],
+  "create_account": [
+    "Create account",
+    "계정 만들기"
+  ],
   "create_account_to_act": [
     "Create an account to {act}",
     "{act} 계정을 만드세요"
@@ -142,6 +146,10 @@
   "dismiss": [
     "Dismiss",
     "닫기"
+  ],
+  "do_this": [
+    "do this",
+    "이 작업을 하려면"
   ],
   "done_of_of_done": [
     "{done} of {of} done",

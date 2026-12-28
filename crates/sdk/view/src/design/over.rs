@@ -4,7 +4,7 @@
 //! its reader puts it away. A line stays only where what it says still is so and is shown nowhere
 //! else here: a write nobody answered, words that were not saved on a page that is not open.
 use super::answers::reading_ms;
-use super::{Ladder, arrives, icon, icon_button, space};
+use super::{Ladder, arrives, icon, icon_button, space, text};
 use crate::prelude::*;
 use crate::{Div, Fitted, Stateful, deferred, fitted};
 use std::rc::Rc;
@@ -42,6 +42,17 @@ pub fn passes_over_content(id: impl Into<ElementId>, line: impl IntoElement, the
 fn holds_presses(id: impl Into<ElementId>) -> Stateful<Div> {
     let shown = div().id(id).motion(arrives());
     shown.block_mouse_except_scroll()
+}
+
+pub fn standing_line(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .px(space::BLOCK)
+        .py(space::MD)
+        .bg(theme.warning_soft)
+        .text_color(theme.muted)
+        .text_size(text::SECONDARY)
 }
 
 /// A line that stays for as long as what it says is so.

@@ -517,6 +517,13 @@ impl Doc {
         }
     }
 
+    pub(crate) fn is_now_by(&mut self, account: u64) {
+        self.by = Some(account);
+        if self.saving.why_not().is_some() {
+            self.saving = Saving::Edited;
+        }
+    }
+
     pub(crate) fn next_edit(&mut self, seated: bool) -> Option<(u64, Vec<BlockEdit>)> {
         if self.saving == Saving::Saved {
             return None;

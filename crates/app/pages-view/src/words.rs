@@ -84,6 +84,7 @@ pub(crate) const GONE: Words = crate::sentences::this_page_no_longer_exists;
 pub(crate) const NOTHING_WRITTEN: Words = crate::sentences::nothing_is_written_here_yet;
 pub(crate) const GONE_HINT: Words = crate::sentences::it_was_deleted_or_its;
 pub(crate) const NEVER_LANDED: Words = crate::sentences::last_edit_never_reached_network;
+pub(crate) const KEEP_WHAT_YOU_WRITE: Words = crate::sentences::keep_what_you_write_here;
 pub(crate) const MAY_HAVE_LANDED: Words = crate::sentences::someone_changed_same_words_before;
 
 pub(crate) fn left_unsaved(title: &str, why: &str) -> String {

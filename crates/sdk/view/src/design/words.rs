@@ -2,12 +2,13 @@
 //! that did not land. One table, so no view words them its own way (the
 //! Expo app's `src/write/words.ts:72-85`).
 
-use ::program::{Ending, Unsigned};
+use ::program::{Ending, OF_NO_ACCOUNT, Unsigned};
 
 use crate::Words;
 use crate::bulk;
 use crate::host::{Ended, Error, may_have_left};
 use crate::methods::{Submitted, refusal};
+use crate::nobody::Nobody;
 use crate::schema::Unread;
 
 pub fn heard(lines: impl IntoIterator<Item = String>) -> String {
@@ -82,6 +83,7 @@ pub fn sentence(error: &Error) -> String {
             let began = bulk::BEGAN_AT_PROTOCOL;
             say!(this_network_cant_take_these, began)
         }
+        _ if error.message == OF_NO_ACCOUNT => Nobody::NoAccount.before(say!(do_this)),
         _ => for_a_person(&error.message),
     }
 }
@@ -236,6 +238,10 @@ mod tests {
         assert_eq!(
             sentence(&error("unknown_program", "$bulk")),
             "This network can’t take these changes as one yet. It can from protocol 3, once its validators vote it in."
+        );
+        assert_eq!(
+            sentence(&error("unauthorized", OF_NO_ACCOUNT)),
+            "Create an account to do this"
         );
         let stopped = "activity is on the roster at code 0a but does not run: trap: no fuel";
         assert_eq!(sentence(&error("unknown_program", stopped)), stopped);

@@ -67,7 +67,7 @@ pub(crate) fn list(
     }
     if let Some(nobody) = desk.chat().read(crate::Chat::nobody) {
         let what = words::WHAT_YOU_SAVED;
-        return scroll.child(nobody.screen("desk-nobody", "bookmark", &what, ladder, theme));
+        return scroll.child(nobody.screen("desk-nobody", "bookmark", &what, ladder, theme, cx));
     }
     let shown = desk.saved_shown();
     if shown.is_empty() {

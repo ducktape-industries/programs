@@ -228,19 +228,10 @@ impl<V: View> Driver<V> {
         }
         self.busy |= self.app.settle_once_every_answer_is_heard();
         let host = self.app.host();
-        if host.wants_hosted() {
-            let asked = host.ask::<crate::methods::HostMethods>(());
-            let learning = host.clone();
-            self.app
-                .spawn(async move |_| {
-                    if let Ok(hosted) = asked.await {
-                        learning.learn(hosted);
-                    }
-                })
-                .detach();
-        }
         self.older_host.heard(&self.app, &host.lacked());
-        if self.older_host.draws_anew() {
+        let older_line_moved = self.older_host.draws_anew();
+        let level_came = host.level_came();
+        if older_line_moved | level_came {
             self.app.inner.forget_kept();
             self.app.notify();
         }
@@ -511,6 +502,22 @@ impl<V: View> Driver<V> {
         }
     }
 
+    fn asks_what_its_host_answers(&mut self) -> bool {
+        let host = self.app.host();
+        if !host.wants_hosted() {
+            return false;
+        }
+        let asked = host.ask::<crate::methods::HostMethods>(());
+        self.app
+            .spawn(async move |_| {
+                if let Ok(hosted) = asked.await {
+                    host.learn(hosted);
+                }
+            })
+            .detach();
+        true
+    }
+
     fn frame(&mut self) -> wire::Frame {
         let inner = self.app.inner.clone();
         let unseen = inner.draws_unseen.get();
@@ -544,7 +551,8 @@ impl<V: View> Driver<V> {
         }
         self.tell_widgets(&parts, &lists, draws);
         self.app.asks_for_what_it_said();
-        if self.app.keeps_time(self.pane != Pane::Rests) {
+        let asked = self.asks_what_its_host_answers();
+        if self.app.keeps_time(self.pane != Pane::Rests) | asked {
             self.settle();
         }
         self.busy |=

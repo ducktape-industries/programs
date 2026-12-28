@@ -232,6 +232,10 @@ fn page(view: &Pages, doc: &Doc, cx: Cx, k: &Kit) -> AnyElement {
         false => page.goes_on(super::title_key(doc.page.id)),
     };
     let page = page.drops(words::PAGE_ACTIONS, is_open, acts);
+    let page = match doc.saving.why_not() {
+        Some(why) => page.caption(why.to_owned()),
+        None => page,
+    };
     page.trailing(design::icon_button(
         "pages-discussion",
         design::icon("messages-square", k.ladder.icon),
@@ -241,6 +245,7 @@ fn page(view: &Pages, doc: &Doc, cx: Cx, k: &Kit) -> AnyElement {
         discussion,
     ))
     .children(super::removing(view, cx, k))
+    .children(super::nobody(view, cx, k))
     .children(super::find::bar(view, cx, k))
     .children(super::note(view, cx, k))
     .child(

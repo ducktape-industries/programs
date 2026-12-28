@@ -184,6 +184,8 @@ struct Registry {
     hosted: Option<methods::Hosted>,
     schemas: crate::schema::Schemas,
     asked_hosted: bool,
+    asks_level: bool,
+    level_came: bool,
     unknown: std::collections::BTreeSet<MethodKind>,
     misread: std::collections::BTreeSet<MethodKind>,
     stands_no_question: bool,
@@ -739,8 +741,19 @@ impl Host {
         );
         async move { Ok(methods::id_from(&prefix, &drawn.await?)) }
     }
+    pub fn is_at_level(&self, level: u32) -> bool {
+        let mut registry = self.registry.borrow_mut();
+        registry.asks_level = true;
+        let hosted = registry.hosted.as_ref();
+        hosted.is_some_and(|hosted| hosted.level >= level)
+    }
     pub(crate) fn learn(&self, hosted: methods::Hosted) {
-        self.registry.borrow_mut().hosted = Some(hosted);
+        let mut registry = self.registry.borrow_mut();
+        registry.hosted = Some(hosted);
+        registry.level_came = registry.asks_level;
+    }
+    pub(crate) fn level_came(&self) -> bool {
+        std::mem::take(&mut self.registry.borrow_mut().level_came)
     }
     pub(crate) fn wants_hosted(&self) -> bool {
         let mut registry = self.registry.borrow_mut();
@@ -748,7 +761,8 @@ impl Host {
             .unknown
             .contains(&MethodKind::of::<methods::HostMethods>());
         let lacking = !registry.unknown.is_empty() || !registry.misread.is_empty();
-        let wanted = lacking && registry.hosted.is_none() && !registry.asked_hosted && !refused;
+        let has_a_use = lacking || registry.asks_level;
+        let wanted = has_a_use && registry.hosted.is_none() && !registry.asked_hosted && !refused;
         registry.asked_hosted |= wanted;
         wanted
     }

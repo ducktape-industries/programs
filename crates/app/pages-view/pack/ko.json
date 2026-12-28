@@ -271,6 +271,10 @@
     "Keep this page as our weekly review. Each week, add a section at the top: what we finished, what slipped and why, what we learned and what comes next. Ask me here which day suits us and whose work it covers.",
     "이 페이지에 우리 팀의 주간 회고를 쌓아 가고 싶어요. 어느 요일이 좋을지, 누구의 일을 다룰지 여기서 저한테 먼저 물어봐 주세요. 매주 페이지 맨 위에 새 섹션을 만들어 이번 주에 끝낸 일, 미뤄진 일과 그 이유, 배운 점, 다음에 할 일을 적어 주세요."
   ],
+  "keep_what_you_write_here": [
+    "keep what you write here",
+    "여기에 쓰는 내용을 저장하려면"
+  ],
   "last_edit_never_reached_network": [
     "The last edit never reached the network",
     "마지막 수정 내용이 네트워크에 전달되지 않았습니다"

@@ -948,7 +948,10 @@ fn the_badge_is_a_dot_while_a_change_waits_on_my_judgment() {
 
 #[test]
 fn a_key_without_an_account_writes_nothing() {
-    let (cx, view) = seated(b"stranger", None);
+    let (mut cx, view) = seated(b"stranger", None);
+    let key = cx.host().stream::<WatchKey>();
+    key.send(KeyState::Open(abi::hex(b"stranger")));
+    cx.run_until_parked();
     view.read(|forge| {
         assert_eq!(forge.my_account(), None);
         assert_eq!(forge.me_principal(), None);
@@ -956,24 +959,37 @@ fn a_key_without_an_account_writes_nothing() {
     });
     assert!(disabled(&cx, "forge-filter-judgment"));
     assert!(disabled(&cx, "forge-filter-authored"));
-    assert!(cx.find("forge-no-account").is_some());
+    assert!(cx.find("forge-nobody").is_some());
+    assert!(cx.has_text("Create account"), "{:?}", cx.texts());
     assert!(judged(&cx).is_empty());
+    cx.simulate_click("forge-nobody-account");
+    assert_eq!(cx.host().requests::<HostShow>(), [Place::Account]);
+    key.send(KeyState::Locked);
+    cx.run_until_parked();
+    assert!(
+        !cx.has_text("Create account"),
+        "they may have one: {:?}",
+        cx.texts()
+    );
+    assert!(cx.has_text("Unlock"), "{:?}", cx.texts());
 }
 
 #[test]
 fn a_session_that_was_not_read_asks_nobody_for_an_account_until_one_is() {
     let (mut cx, _) = seated(b"stranger", None);
     let sessions = cx.host().stream::<HostSession>();
+    let key = KeyState::Open(abi::hex(b"stranger"));
+    cx.host().stream::<WatchKey>().send(key);
     sessions.refuse("unavailable", "the key is locked");
     cx.run_until_parked();
     cx.simulate_seconds(15);
     let says_so = |cx: &TestAppContext| cx.find("forge-session-unread").is_some();
     assert!(says_so(&cx), "none is read yet: {:?}", cx.texts());
-    assert!(cx.find("forge-no-account").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("forge-nobody").is_none(), "{:?}", cx.texts());
     sessions.send(seat(b"stranger", None));
     cx.run_until_parked();
     assert!(!says_so(&cx), "{:?}", cx.texts());
-    assert!(cx.find("forge-no-account").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("forge-nobody").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1016,7 +1032,7 @@ fn an_account_gained_later_is_who_forge_judges() {
     props.send(seat(b"reviewer", Some(2)));
     cx.run_until_parked();
     view.read(|forge| assert_eq!(forge.my_account(), Some(2)));
-    assert!(cx.find("forge-no-account").is_none());
+    assert!(cx.find("forge-nobody").is_none());
     cx.simulate_click("forge-filter-judgment");
     cx.run_until_parked();
     assert_eq!(judged(&cx), [forge::Principal::Account(2)]);

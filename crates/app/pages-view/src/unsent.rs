@@ -1,6 +1,6 @@
-//! Each page's edits until the program has answered for them, whether the page is open or was left:
-//! one edit out at a time, what was typed after it sent next, a refusal said wherever the reader is
-//! by then, and what is unsent carried into the view's next instance.
+//! Each page's edits until the program has answered for them, whether the page is open or was left: one
+//! edit out at a time, what was typed after it next, what nobody's account typed once one is here, a
+//! refusal said wherever the reader is by then, and what is unsent carried into the next instance.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -203,6 +203,10 @@ impl Pages {
         }
     }
 
+    fn is_ours(&self, key: Key) -> bool {
+        key.0.is_none() | (key.0 == self.me)
+    }
+
     pub(crate) fn is_open(&self, key: Key) -> bool {
         self.doc.as_ref().is_some_and(|doc| doc.key() == key)
     }
@@ -254,7 +258,7 @@ impl Pages {
     }
 
     pub(crate) fn save_page(&mut self, key: Key, cx: &mut Context<Self>) {
-        let seated = key.0 == self.me;
+        let seated = self.is_ours(key) & self.nobody().is_none();
         let Some(doc) = self.held(key) else { return };
         let unheard = doc.sync.is_unheard();
         let next = doc.next_edit(seated);
@@ -401,7 +405,7 @@ impl Pages {
     }
 
     fn say_refused(&mut self, key: Key) {
-        let elsewhere = (key.0 == self.me) & !self.is_open(key);
+        let elsewhere = self.is_ours(key) & !self.is_open(key);
         let left = self.left.get(&key).filter(|_| elsewhere);
         if left.is_some_and(|doc| doc.saving.why_not().is_some()) {
             self.says_unsaved = Some(key);
@@ -411,7 +415,7 @@ impl Pages {
     /// The page left with words that were not saved, said for as long as they are not and it is not
     /// open: nothing else on screen tells of them.
     pub(crate) fn left_unsaved(&self) -> Option<String> {
-        let key = self.says_unsaved.filter(|key| key.0 == self.me)?;
+        let key = self.says_unsaved.filter(|key| self.is_ours(*key))?;
         let doc = self.left.get(&key)?;
         let why = doc.saving.why_not()?;
         Some(words::left_unsaved(&doc.called(), why))
@@ -462,6 +466,7 @@ impl Pages {
     ) {
         let open = self.is_open(key);
         let mut in_hand = self.in_hand(key);
+        let writer = key.0.or(self.me);
         let Some(doc) = self.held(key) else { return };
         cx.notify();
         let flew = doc.sync.flown();
@@ -475,7 +480,7 @@ impl Pages {
             }
             let told = doc.ticks_in(event);
             let heard = match event.seq == doc.sync.seq + 1 {
-                true => doc.hear(event, key.0, in_hand),
+                true => doc.hear(event, writer, in_hand),
                 false => Err(crate::sync::Gap),
             };
             let stands = |(id, is_done): &(u64, bool)| {
@@ -635,17 +640,34 @@ impl Pages {
                 self.visit(page, None, cx);
             }
         }
-        if let Some(doc) = &mut self.doc {
-            doc.by = doc.by.or(me);
-        }
-        let mine = self.held_keys().into_iter().filter(|key| key.0 == me);
-        let mine: Vec<Key> = mine.collect();
-        for key in &mine {
+        self.takes_up_nobodys();
+        let ours = self.held_keys().into_iter();
+        let ours: Vec<Key> = ours.filter(|key| self.is_ours(*key)).collect();
+        for key in &ours {
             self.go_on(*key, cx);
             self.say_refused(*key);
         }
         self.follow_heads(cx);
         self.ask_the_outbox(cx);
+    }
+
+    fn takes_up_nobodys(&mut self) {
+        let Some(me) = self.me else { return };
+        if let Some(doc) = self.doc.as_mut().filter(|doc| doc.by.is_none()) {
+            doc.is_now_by(me);
+        }
+        let nobodys = self.left.keys().filter(|key| key.0.is_none());
+        let pages: Vec<PageId> = nobodys.map(|key| key.1).collect();
+        for page in pages {
+            let mine = (Some(me), page);
+            if self.held(mine).is_some() {
+                continue;
+            }
+            if let Some(mut doc) = self.left.remove(&(None, page)) {
+                doc.is_now_by(me);
+                self.left.insert(mine, doc);
+            }
+        }
     }
 
     pub(crate) fn go_on_with_a_gone_panes(&mut self, doc: Doc, cx: &mut Context<Self>) {
@@ -678,11 +700,10 @@ impl Pages {
     }
 
     fn ask_the_outbox(&mut self, cx: &mut Context<Self>) {
-        let me = self.me;
-        let mine: Vec<Key> = (self.held_keys().into_iter())
-            .filter(|key| key.0 == me)
+        let ours: Vec<Key> = (self.held_keys().into_iter())
+            .filter(|key| self.is_ours(*key))
             .collect();
-        let asks = (mine.into_iter())
+        let asks = (ours.into_iter())
             .any(|key| (self.held(key)).is_some_and(|doc| doc.sync.told_by(Teller::Outbox)));
         self.outbox = asks.then(|| {
             cx.follow::<OpHeld>((), |view, item, cx| match item {
@@ -715,9 +736,9 @@ impl Pages {
             self.outbox_ended(end, cx);
         }
         let held: BTreeSet<(PageId, u64)> = holding.iter().filter_map(edit_of).collect();
-        let me = self.me;
         for key in self.held_keys() {
-            let Some(doc) = self.held(key).filter(|_| key.0 == me) else {
+            let is_ours = self.is_ours(key);
+            let Some(doc) = self.held(key).filter(|_| is_ours) else {
                 continue;
             };
             let known = (doc.sync.flown()).is_some_and(|tag| held.contains(&(key.1, tag)));
@@ -730,8 +751,18 @@ impl Pages {
     }
 
     fn outbox_ended(&mut self, end: HeldEnd, cx: &mut Context<Self>) {
-        if let Some((page, tag)) = edit_of(&end.call) {
-            self.answered((self.me, page), tag, end.answer, cx);
+        let Some((page, tag)) = edit_of(&end.call) else {
+            return;
+        };
+        let flew = [self.me, None]
+            .map(|by| (by, page))
+            .into_iter()
+            .find(|key| {
+                let doc = self.held(*key);
+                doc.is_some_and(|doc| doc.sync.flown() == Some(tag))
+            });
+        if let Some(key) = flew {
+            self.answered(key, tag, end.answer, cx);
         }
     }
 
@@ -795,8 +826,11 @@ impl Pages {
     }
 
     fn page_closed_to_us(&mut self, page: PageId, refusal: &Error, cx: &mut Context<Self>) {
-        let ours = (self.me, page);
-        self.page_lost(ours, Saving::Refused(design::sentence(refusal)), cx);
+        let held = self.held_keys().into_iter().filter(|key| key.1 == page);
+        let ours: Vec<Key> = held.filter(|key| self.is_ours(*key)).collect();
+        for key in ours {
+            self.page_lost(key, Saving::Refused(design::sentence(refusal)), cx);
+        }
     }
 
     fn page_moved(&mut self, key: Key, seq: u64, cx: &mut Context<Self>) {

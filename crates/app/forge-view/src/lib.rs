@@ -62,6 +62,7 @@ mod review;
 mod ui;
 
 use view::accounts::Found;
+use view::methods::WatchKey;
 use view::prelude::*;
 
 pub(crate) use select::Stage;
@@ -99,6 +100,14 @@ impl View for Forge {
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.touch = window.touch();
         self.fences = fence_view::Fences::new(cx);
+        cx.follow::<WatchKey>((), |forge, key, cx| match key {
+            Ok(key) => {
+                forge.key = Some(key);
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("this device's key", &refused),
+        })
+        .detach();
         cx.follow::<HostSession>((), |forge, item, cx| match item {
             Ok(session) => forge.session_changed(session, cx),
             Err(refusal) => {

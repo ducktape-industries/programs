@@ -177,6 +177,7 @@ impl Voice {
                 say!(agents_you_can_call),
                 ladder,
                 theme,
+                cx,
             );
             return list.flex_1().child(screen);
         }

@@ -1278,12 +1278,7 @@ fn with_no_account_here_the_list_and_the_composer_say_why() {
     for (state, says) in cases {
         key.send(state.clone());
         cx.run_until_parked();
-        let is_opened_there = matches!(
-            state,
-            KeyState::Locked | KeyState::Password | KeyState::Failed(_)
-        );
-        let way = cx.find("quickchat-account").is_some();
-        assert_eq!(way, is_opened_there, "{state:?}");
+        assert!(cx.find("quickchat-account").is_some(), "{state:?}");
         for said in says {
             assert!(cx.has_text(said), "{state:?}: {:?}", cx.texts());
         }

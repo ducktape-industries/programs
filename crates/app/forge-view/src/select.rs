@@ -22,6 +22,7 @@ use ownership_contract::{Party, Writers};
 use view::Paged;
 use view::accounts::Names;
 use view::faces::{Faces, Wearer};
+use view::nobody::Nobody;
 
 pub(crate) const BRANCHES: &[u8] = b"refs/heads/";
 pub(crate) const TAGS: &[u8] = b"refs/tags/";
@@ -201,6 +202,11 @@ impl Forge {
     /// The reader's account number, as the host resolved it.
     pub(crate) fn my_account(&self) -> Option<u64> {
         self.session.account
+    }
+
+    pub(crate) fn nobody(&self) -> Option<Nobody> {
+        let account = self.my_account();
+        Nobody::of(&self.session.chain_id, account, self.key.as_ref())
     }
 
     /// The reader as a principal: their account; nobody while their seated key

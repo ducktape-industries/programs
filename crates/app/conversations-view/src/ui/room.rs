@@ -296,7 +296,7 @@ pub fn write_gate(
         .items_center()
         .gap(design::space::SM)
         .child(div().flex_1().min_w_0().child(why));
-    if let Some(said) = gate.way() {
+    if let Some(said) = gate.way(cx) {
         let open = cx.listener(|_, _: &ClickEvent, _window, cx| {
             cx.host().notify::<HostShow>(Place::Account);
         });

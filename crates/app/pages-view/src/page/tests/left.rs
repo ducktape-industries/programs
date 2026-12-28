@@ -2,7 +2,9 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use pages::{BlockEdit, BlockId, Change, Event, PageBlock, Since, order};
-use view::methods::{ChainHeads, Head, Held, HeldEnd, OpHeld, StoreTurn, refusal};
+use view::methods::{
+    ChainHeads, Head, Held, HeldEnd, KeyState, OpHeld, StoreTurn, WatchKey, refusal,
+};
 
 use super::*;
 
@@ -842,4 +844,88 @@ fn a_page_that_could_not_be_read_again_is_read_at_its_next_change() {
     node.moved();
     cx.run_until_parked();
     assert!(cx.has_text(&words::MAY_HAVE_LANDED), "{:?}", cx.texts());
+}
+
+const TO_KEEP_IT: &str = "Create an account to keep what you write here";
+
+const PANES: [(bool, f32); 2] = [(true, 390.), (false, 1200.)];
+
+#[test]
+fn what_is_written_with_no_account_says_so_and_goes_out_as_the_first_ones_there() {
+    for (touch, wide) in PANES {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        quiet(&host);
+        let chain = Chain::new(&host);
+        chain.takes_edits_of(&host, 15);
+        let (session, key) = (host.stream::<HostSession>(), host.stream::<WatchKey>());
+        cx.simulate_resize(wide, 844.);
+        let pages = cx.open::<Pages>();
+        cx.simulate_touch(touch);
+        session.send(Session {
+            account: None,
+            ..seated(15)
+        });
+        key.send(KeyState::Absent);
+        cx.run_until_parked();
+        goes_to(&mut cx, &pages, PLANS);
+        assert!(cx.has_text(TO_KEEP_IT), "touch {touch}: {:?}", cx.texts());
+        types(&mut cx, "Plans for May");
+        goes_to(&mut cx, &pages, NOTES);
+        types(&mut cx, "Notes for May");
+        let sent = host.requests::<Send>();
+        let edits = sent
+            .iter()
+            .filter(|op| matches!(op, pages::Op::Edit { .. }));
+        assert_eq!(edits.count(), 0, "nobody signs it yet: {sent:?}");
+        session.send(seated(15));
+        cx.run_until_parked();
+        let titles = [PLANS, NOTES].map(|page| chain.title(page));
+        assert_eq!(titles, ["Plans for May", "Notes for May"], "touch {touch}");
+        assert!(!cx.has_text(TO_KEEP_IT), "touch {touch}");
+    }
+}
+
+#[test]
+fn an_edit_refused_on_a_phone_says_why_under_the_pages_title() {
+    let (mut cx, _, _) = at_plans();
+    cx.simulate_resize(390., 844.);
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(cx.find("pages-page-caption").is_none());
+    types(&mut cx, "Plans for May");
+    refuses(&cx, "only its maker edits this page");
+    cx.host().answer_held::<Send>();
+    cx.run_until_parked();
+    assert!(cx.find("pages-page-caption").is_some(), "{:?}", cx.texts());
+    assert!(cx.has_text("only its maker edits this page"));
+}
+
+#[test]
+fn what_is_written_under_a_locked_key_goes_out_beside_a_refused_edit_of_the_same_page() {
+    let (mut cx, pages, chain) = at_plans_of(1);
+    let host = cx.host();
+    let (session, key) = (host.stream::<HostSession>(), host.stream::<WatchKey>());
+    types(&mut cx, "Plans for May");
+    refuses(&cx, "only its maker edits this page");
+    host.answer_held::<Send>();
+    cx.run_until_parked();
+    session.send(Session {
+        account: None,
+        ..seated(15)
+    });
+    key.send(KeyState::Locked);
+    cx.run_until_parked();
+    let sent = host.requests::<Send>().len();
+    cx.simulate_input(&crate::hand::field_id(line_id(0)), "written under lock");
+    cx.run_until_parked();
+    assert_eq!(host.requests::<Send>().len(), sent, "nobody signs it yet");
+    chain.takes_edits_of(&host, 15);
+    session.send(seated(15));
+    cx.run_until_parked();
+    let written = chain.0.borrow()[&PLANS].blocks.clone();
+    let says: Vec<&str> = written.iter().map(|block| block.text.as_str()).collect();
+    assert_eq!(says, ["Plans for May", "written under lock"]);
+    let is_let_go = cx.update(&pages, |view, _, _| view.held((None, PLANS)).is_none());
+    assert!(is_let_go, "it never heard its own edit land");
 }
