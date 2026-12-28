@@ -1,5 +1,5 @@
 //! Each reason's words, and how a message's author and first line take their place.
-use crate::attributed::{CHANNEL, DIRECT, HERE, THREAD, WATCH};
+use crate::attributed::{CHANNEL, DIRECT, HERE, LISTEN, THREAD, WATCH};
 use crate::worded::{Told, body};
 use notifications_contract::Reason;
 
@@ -24,6 +24,10 @@ fn a_reason_alone_is_told_in_its_own_words() {
         (
             Reason::Defined(THREAD.into()),
             "Replied in a thread you are in",
+        ),
+        (
+            Reason::Defined(LISTEN.into()),
+            "New in a conversation you listen to",
         ),
         (
             Reason::Defined(WATCH.into()),

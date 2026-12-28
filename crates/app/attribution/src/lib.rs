@@ -1,6 +1,7 @@
 //! The `attribution` program, which fills the notifications role: which accounts each program's
 //! objects relate to and how strongly each is told, every change to those relations, each
 //! account's notices, and the program each change is handed to.
+mod alerts;
 mod kept;
 mod panels;
 mod program;
@@ -70,6 +71,16 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Read { reads, .. } => (
             format!("Tell my other devices how far I read ({})", reads.len()),
             Vec::new(),
+        ),
+        Op::AlertMeOf { program, reasons } => (
+            match reasons.is_empty() {
+                true => format!("Alert me only of what {program} itself alerts me of"),
+                false => format!("Alert me of more that {program} tells me"),
+            },
+            reasons
+                .iter()
+                .map(|reason| field("reason", Value::text(reason.said())))
+                .collect(),
         ),
     };
     describe::Description { title, fields }

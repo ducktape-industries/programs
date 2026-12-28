@@ -9,6 +9,7 @@ use ::program::{Error, ExecCtx, QueryCtx, Reply, invalid, stale, unexpected_repl
 use identity_contract::{Kind as Account, Moderation as _, Profile, Standing};
 use notifications_contract::tables::{ENDS, NOTICES, RECEIVED, RECEIVED_ON};
 
+use crate::alerts::{Strengths, raise};
 use crate::reader::Reader;
 use crate::state::{
     ADDED, CHANGES, FOLLOWS, LIVE_NOTICES, NOTICE_WALK, NOTICES_SINCE, OBJECTS, OF, ObjectKey,
@@ -20,6 +21,7 @@ use crate::{
 };
 
 type Held = BTreeMap<(AccountNumber, Reason), Vec<u8>>;
+pub(crate) type Kinds = BTreeMap<(AccountNumber, Reason), Kind>;
 
 fn object_key(source: &Source) -> ObjectKey {
     (
@@ -29,21 +31,25 @@ fn object_key(source: &Source) -> ObjectKey {
     )
 }
 
-fn placed(ctx: &QueryCtx, asked: &ObjectKey) -> Result<ObjectKey, Error> {
-    let mut at = asked.clone();
-    let mut seen = BTreeSet::new();
-    loop {
-        if !seen.insert(at.0.clone()) {
-            return Ok(asked.clone());
-        }
-        if OBJECTS.has(ctx, &at) {
-            return Ok(at);
-        }
-        match FOLLOWS.get(ctx, &at.0)? {
-            Some(from) => at.0 = from,
-            None => return Ok(asked.clone()),
-        }
+pub(crate) fn names_newest_first(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+) -> Result<Vec<ProgramId>, Error> {
+    let mut names = Vec::new();
+    let mut next = Some(program.clone());
+    while let Some(name) = next.filter(|name| !names.contains(name)) {
+        next = FOLLOWS.get(ctx, &name)?;
+        names.push(name);
     }
+    Ok(names)
+}
+
+fn placed(ctx: &QueryCtx, asked: &ObjectKey) -> Result<ObjectKey, Error> {
+    let (program, kind, id) = asked;
+    let kept = (names_newest_first(ctx, program)?.into_iter())
+        .map(|name| (name, kind.clone(), id.clone()))
+        .find(|at| OBJECTS.has(ctx, at));
+    Ok(kept.unwrap_or_else(|| asked.clone()))
 }
 
 type Added = BTreeMap<(AccountNumber, Reason), u64>;
@@ -69,6 +75,10 @@ fn keep_added(ctx: &ExecCtx, key: &ObjectKey, added: Added) {
     ADDED.put(ctx, key, &kept.collect());
 }
 
+pub(crate) fn unnamed(reason: &Reason) -> bool {
+    matches!(reason, Reason::Defined(name) if name.is_empty())
+}
+
 fn well_formed(report: &Report) -> Result<(), Error> {
     report.object.well_named()?;
     let actor_named = match &report.actor {
@@ -87,8 +97,7 @@ fn well_formed(report: &Report) -> Result<(), Error> {
         if relation.recipient == 0 {
             return Err(invalid("a recipient is a live account"));
         }
-        let unnamed = matches!(&relation.reason, Reason::Defined(name) if name.is_empty());
-        if unnamed {
+        if unnamed(&relation.reason) {
             return Err(invalid("a defined reason has a name"));
         }
         let distinct = seen.insert((relation.recipient, relation.reason.clone()));
@@ -114,11 +123,7 @@ fn held(relations: &[Relation]) -> Held {
         .collect()
 }
 
-fn kinds(
-    before: &Held,
-    after: &Held,
-    transfers: &[Transfer],
-) -> Result<BTreeMap<(AccountNumber, Reason), Kind>, Error> {
+fn kinds(before: &Held, after: &Held, transfers: &[Transfer]) -> Result<Kinds, Error> {
     let mut kinds = BTreeMap::new();
     for key in after.keys().filter(|key| !before.contains_key(*key)) {
         kinds.insert(key.clone(), Kind::Added);
@@ -207,14 +212,14 @@ fn strength_ended(
     })
 }
 
-fn begins(kind: &Kind) -> bool {
+pub(crate) fn begins(kind: &Kind) -> bool {
     matches!(kind, Kind::Added | Kind::TransferredIn { .. })
 }
 
 fn blocking(
     ctx: &QueryCtx,
     actor: &Actor,
-    kinds: &BTreeMap<(AccountNumber, Reason), Kind>,
+    kinds: &Kinds,
 ) -> Result<BTreeSet<AccountNumber>, Error> {
     let Actor::Account(actor) = actor else {
         return Ok(BTreeSet::new());
@@ -228,7 +233,7 @@ fn blocking(
 
 fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), Error> {
     well_formed(&report)?;
-    let mut strengths = BTreeMap::new();
+    let mut strengths = Strengths::new();
     let mut relations = Vec::new();
     for noted in report.relations {
         let made_by_its_recipient = report.actor == Actor::Account(noted.recipient);
@@ -264,6 +269,7 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
         .unwrap_or_default();
     let after = held(&relations);
     let kinds = kinds(&before, &after, &report.transfers)?;
+    raise(ctx, program, &kinds, &mut strengths)?;
     let changed = !kinds.is_empty();
     let held_before = !before.is_empty();
     let mut added = match changed & held_before {

@@ -10,7 +10,7 @@ use notifications_contract::{
 };
 
 use crate::address::{MESSAGE as MESSAGE_PART, Part};
-use crate::attributed::{CHANNEL, DIRECT, HERE, MESSAGE, REPORT, THREAD, WATCH};
+use crate::attributed::{CHANNEL, DIRECT, HERE, LISTEN, MESSAGE, REPORT, THREAD, WATCH};
 use crate::state::{MESSAGE_IDS, MLS_BODIES};
 use crate::{Address, Block, MsgRow, Op, Principal, SealedPost};
 
@@ -252,6 +252,7 @@ fn told_for(reason: &Reason) -> String {
     match word.as_str() {
         DIRECT => "Sent you a message",
         THREAD => "Replied in a thread you are in",
+        LISTEN => "New in a conversation you listen to",
         WATCH => "New in a conversation you watch",
         CHANNEL => "Called everyone in the room",
         HERE => "Called everyone here",

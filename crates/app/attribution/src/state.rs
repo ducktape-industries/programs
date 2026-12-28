@@ -1,6 +1,6 @@
-//! Everything attribution keeps: each object's current relations and the change that added each, every
-//! change and its indexes, the programs changes are handed to, who words each reporter's notices and
-//! draws them, the programs with panels to show, and how far each account has read, sealed.
+//! Everything attribution keeps: each object's relations and the change that added each, every change
+//! and its indexes, the programs changes are handed to, who words and draws each reporter's notices,
+//! who has panels to show, what each account asked to be alerted of and how far it has read, sealed.
 use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
@@ -27,6 +27,7 @@ pub const WORDS: Map<ProgramId, Worder> = Map::new("words/");
 pub type Worder = (ProgramId, WordsAsk, Later<bool>);
 pub const PANELS: Map<ProgramId, PanelsAsk> = Map::new("panels/");
 pub const FOLLOWS: Map<ProgramId, ProgramId> = Map::new("follows/");
+pub const ALERTS: Set<(AccountNumber, ProgramId, Reason)> = Set::new("alerts/");
 pub const LIVE_NOTICES: Set<(AccountNumber, u64)> = Set::new("live-notice/");
 pub const NOTICES_SINCE: Item<u64> = Item::new("notices-since");
 pub const NOTICE_WALK: Item<Walk> = Item::new("notice-walk");

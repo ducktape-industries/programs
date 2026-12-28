@@ -29,14 +29,6 @@ pub(crate) fn shown_key(account: u64) -> String {
     format!("stream/{account}/shown")
 }
 
-fn swept_key(account: u64) -> String {
-    format!("stream/{account}/addressed")
-}
-
-fn sweep_at_key(account: u64) -> String {
-    format!("stream/{account}/addressed-at")
-}
-
 /// Sidebar's notifier: the reader of the session's account, and what that account looks for, with what
 /// was told to be found; and what is asked beside that, each being answered or answered already.
 #[derive(Default)]
@@ -80,7 +72,6 @@ struct Reader {
     tells: Tells,
     asked: Option<Task<()>>,
     waiting: BTreeMap<u64, Waiting>,
-    sweep: Sweep,
     out: Option<(Out, Task<()>)>,
 }
 
@@ -96,7 +87,6 @@ struct Waiting {
 enum Out {
     Starting,
     Wording,
-    Sweeping,
     /// Refused: it goes on once what was refused is answered, or gives way to what is heard next.
     Held,
 }
@@ -109,14 +99,6 @@ enum Tells {
     AsOne,
 }
 
-/// The once-per-device walk of the relations that stood before they were addressed.
-#[derive(Clone, Default, PartialEq)]
-enum Sweep {
-    At(Option<Vec<u8>>),
-    #[default]
-    Done,
-}
-
 /// Where a reader starts: the place its store keeps, or, on a device that never read, past what
 /// stands now, handed over as read.
 #[derive(Clone, PartialEq)]
@@ -124,7 +106,6 @@ struct Start {
     since: u64,
     tells: Tells,
     first: Option<Vec<NoticeTold>>,
-    sweep: Sweep,
 }
 
 /// The oldest of the notices heard, no more than a page of them, worded for the host, oldest first, and
@@ -254,7 +235,6 @@ impl SidebarNotices {
         reader.out = None;
         reader.since = Some(start.since);
         reader.tells = start.tells;
-        reader.sweep = start.sweep;
         if let Some(first) = start.first {
             self.hand(start.since, first, cx);
         }
@@ -308,33 +288,16 @@ impl SidebarNotices {
         };
         let to = reader.to.clone();
         let out = reader.out.as_ref().map(|(out, _)| *out);
-        let heard = !reader.waiting.is_empty();
-        let busy = match out {
-            Some(Out::Starting | Out::Wording) => true,
-            Some(Out::Sweeping) => !heard,
-            Some(Out::Held) | None => false,
-        };
-        if busy {
+        if matches!(out, Some(Out::Starting | Out::Wording)) {
             return;
         }
-        reader.out = match (&reader.sweep, heard) {
-            (_, true) => {
-                let wording = cx.keep(
-                    move |notices, reading| worded(reading.host(), to.clone(), notices.waiting()),
-                    Self::passed,
-                );
-                Some((Out::Wording, wording))
-            }
-            (Sweep::At(after), false) => {
-                let after = after.clone();
-                let sweeping = cx.keep(
-                    move |_, reading| sweep_page(reading.host(), to.clone(), after.clone()),
-                    Self::swept,
-                );
-                Some((Out::Sweeping, sweeping))
-            }
-            (Sweep::Done, false) => None,
-        };
+        reader.out = (!reader.waiting.is_empty()).then(|| {
+            let wording = cx.keep(
+                move |notices, reading| worded(reading.host(), to.clone(), notices.waiting()),
+                Self::passed,
+            );
+            (Out::Wording, wording)
+        });
     }
 
     fn waiting(&self) -> Vec<Waiting> {
@@ -362,28 +325,6 @@ impl SidebarNotices {
             Err(refused) => {
                 reader.held();
                 log_refused(cx, "the reader's changes", &refused);
-            }
-        }
-    }
-
-    fn swept(&mut self, swept: Result<(Vec<NoticeTold>, Sweep), Error>, cx: &mut Context<Self>) {
-        let host = cx.host();
-        let Some(reader) = &mut self.reader else {
-            return;
-        };
-        match swept {
-            Ok((notices, sweep)) => {
-                for notice in notices {
-                    tell(&host, reader.tells, notice);
-                }
-                keep_sweep(&host, reader.to.account, &sweep);
-                reader.sweep = sweep;
-                reader.out = None;
-                self.read(cx);
-            }
-            Err(failed) => {
-                reader.held();
-                log_sweep_held(&host, &failed);
             }
         }
     }
@@ -447,12 +388,10 @@ async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
     let tells = how_it_tells(&host).await?;
     let account = to.account;
     if let Some(since) = store::get::<u64>(&host, &since_key(account)).await? {
-        let sweep = kept_sweep(&host, account).await?;
         return Ok(Start {
             since,
             tells,
             first: None,
-            sweep,
         });
     }
     let standing: Vec<Waiting> = (live_now(&host, account).await?.into_iter())
@@ -473,7 +412,6 @@ async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
         since: newest.unwrap_or(0),
         tells,
         first: Some(first),
-        sweep: Sweep::Done,
     })
 }
 
@@ -499,7 +437,7 @@ async fn wording(
 ) -> Result<Vec<NoticeTold>, Error> {
     let each = waiting.iter().zip(news).map(|(one, news)| {
         let told = &one.told;
-        let notice = notice_of(host, to, one.followed, told, news, false);
+        let notice = notice_of(host, to, one.followed, told, news);
         (told.change.seq, notice)
     });
     answered(host, each).await
@@ -557,57 +495,6 @@ fn log_passed(host: &Host, seq: u64, refused: &Error) {
     host.log(format!("{name}: change {seq} passed: {refused}"));
 }
 
-async fn kept_sweep(host: &Host, account: u64) -> Result<Sweep, Error> {
-    if store::get::<bool>(host, &swept_key(account))
-        .await?
-        .is_some()
-    {
-        return Ok(Sweep::Done);
-    }
-    let at = store::get::<Option<Vec<u8>>>(host, &sweep_at_key(account)).await?;
-    Ok(Sweep::At(at.flatten()))
-}
-
-async fn sweep_page(
-    host: Host,
-    to: Addressed,
-    after: Option<Vec<u8>>,
-) -> Result<(Vec<NoticeTold>, Sweep), Error> {
-    let read = host
-        .query(notifications_contract::ask::LiveNotices {
-            recipient: to.account,
-            page: PageRequest { after, limit: None },
-        })
-        .await?;
-    let each = read.items.iter().map(|told| {
-        let notice = notice_of(&host, &to, false, told, NoticeNews::Past, true);
-        (told.change.seq, notice)
-    });
-    let notices = answered(&host, each).await?;
-    let next = match read.next {
-        Some(next) => Sweep::At(Some(next)),
-        None => Sweep::Done,
-    };
-    Ok((notices, next))
-}
-
-fn keep_sweep(host: &Host, account: u64, sweep: &Sweep) {
-    match sweep {
-        Sweep::At(after) => store::set(host, &sweep_at_key(account), Some(after)),
-        Sweep::Done => {
-            store::set(host, &swept_key(account), Some(&true));
-            store::set::<Option<Vec<u8>>>(host, &sweep_at_key(account), None);
-        }
-    }
-}
-
-fn log_sweep_held(host: &Host, held: &Error) {
-    let name = SidebarNotices::NAME;
-    host.log(format!(
-        "{name}: the sweep keeps its place in the standing relations: {held}"
-    ));
-}
-
 async fn live_now(host: &Host, account: u64) -> Result<Vec<Notice>, Error> {
     let page = PageRequest::default();
     let live = host
@@ -644,7 +531,6 @@ async fn notice_of(
     following: bool,
     told: &Notice,
     news: NoticeNews,
-    sweeping: bool,
 ) -> Result<Option<NoticeTold>, Error> {
     let change = &told.change;
     let taken_away = matches!(change.kind, Kind::Withdrawn | Kind::TransferredOut { .. });
@@ -657,12 +543,6 @@ async fn notice_of(
     }
     let told_nowhere = !tells(told.strength, !following);
     if told_nowhere {
-        return Ok(None);
-    }
-    let a_message = change.source.program == conversations_contract::PROGRAM
-        && change.source.object.kind() == conversations_contract::attributed::MESSAGE;
-    let addressed = !a_message || conversations_contract::attributed::addressed(&change.reason);
-    if addressed == sweeping {
         return Ok(None);
     }
     let Some(words) = words_of(host, change).await? else {

@@ -45,16 +45,11 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   the reader the place or the message) is passed and the reader's place moves past it; one the
   host or node did not answer, or that its program says is behind (`stale`, `not_yet`), keeps
   the place for the next move. What it missed is worded a page at a time, every notice of a page asked
-  for at once, and each page is handed on before the next is asked for. A message's notice is filed only when it addresses the reader
-  (`conversations_contract::attributed::addressed`: a mention, a direct room, `@channel`, `@here`, or a
-  notice that concerns them); a reply in a thread the reader took part in, a listened room's
-  post or a watched one is no notice and raises no row; its row's dot is the involved place's
-  (below). Once per device and account, a notifier that read before
-  hands the standing unaddressed ones as read, so the rows an earlier notifier filed for them go
-  dark: one page of `LiveNotices` in each read that has no new notice to hand, so a new notice never
-  waits behind it, keeping its place in the pages (`stream/<account>/addressed-at`) until the
-  last page marks it done. A page the node did not answer keeps that place for the reader's next
-  move and fails nothing else.
+  for at once, and each page is handed on before the next is asked for. The strength alone decides: a
+  reply in a thread the reader took part in, or a message of a room they listen to, is `quiet` in the record
+  and raises nothing, its row's dot being the involved place's (below), until the reader asks to be
+  alerted of such notices (attribution's `AlertMeOf`), and then it is an `alert` there and is told as
+  any other.
   A pane showing that place is the same item: its view answers `host.item` with that path for
   any route to the place, so a place, its notices and its panes are one row.
   The view dots each row whose item is here, and each row whose place the reader is involved in

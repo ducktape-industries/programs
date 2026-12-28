@@ -1296,6 +1296,34 @@ fn a_call_to_the_room_relates_each_person_in_it_and_a_persons_here_each_agent_to
 }
 
 #[test]
+fn a_message_reaches_a_listener_as_an_answer_or_a_call_before_it_does_as_listened_to() {
+    let chain = chain();
+    open_general(&chain);
+    listen(&chain, BO, "general", true).unwrap();
+    listen(&chain, CY, "general", true).unwrap();
+    let seat = Op::Follow {
+        resource: room("general"),
+        account: 3,
+        following: true,
+    };
+    chain.submit(signed(CY), crate::PROGRAM, &seat).unwrap();
+    post(&chain, ADA, "general", "root", "a question");
+    post_in(&chain, CY, "general", "answer", "an answer", Some(1));
+    post_in(&chain, ADA, "general", "thanks", "thank you", Some(1));
+    assert_eq!(
+        held(&chain, chat_source("thanks")),
+        [(2, listening()), (3, in_thread())],
+        "Cy listens too, and is in the thread"
+    );
+    post(&chain, ADA, "general", "call", "@here look");
+    let here = Reason::Defined(HERE.into());
+    assert_eq!(
+        held(&chain, chat_source("call")),
+        [(2, here.clone()), (3, here)]
+    );
+}
+
+#[test]
 fn reached_answers_the_people_a_post_relates_and_whom_it_tags() {
     let chain = chain();
     let scout: &[u8] = b"scout-key";

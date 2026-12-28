@@ -128,6 +128,25 @@
       }
     ],
     [
+      "AlertOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "reason",
+                "Reason"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -863,8 +882,32 @@
               13,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              14,
+              "AlertMeOf",
+              "Op__AlertMeOf"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__AlertMeOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "reasons",
+                "Vec<Reason>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1589,6 +1632,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<AlertOf>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<AlertOf>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -3040,8 +3106,32 @@
               17,
               "Panels",
               "Query__Panels"
+            ],
+            [
+              18,
+              "Alerts",
+              "Query__Alerts"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Alerts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3530,8 +3620,25 @@
               12,
               "Panels",
               "Reply__Panels"
+            ],
+            [
+              13,
+              "Alerts",
+              "Reply__Alerts"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Alerts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<AlertOf>"
+            ]
+          }
         }
       }
     ],
@@ -3947,6 +4054,10 @@
                 "String"
               ],
               [
+                "alerts/",
+                "()"
+              ],
+              [
                 "notices-since",
                 "u64"
               ],
@@ -4072,6 +4183,19 @@
       }
     ],
     [
+      "Vec<AlertOf>",
+      {
+        "sequence": {
+          "elements": "AlertOf",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<BlobId>",
       {
         "sequence": {
@@ -4180,6 +4304,19 @@
       {
         "sequence": {
           "elements": "PanelTongue",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Reason>",
+      {
+        "sequence": {
+          "elements": "Reason",
           "length_range": {
             "end": 4294967295,
             "start": 0

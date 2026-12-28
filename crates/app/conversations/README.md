@@ -792,8 +792,8 @@ there, noted as each message lands. The notifications role is told them as a mes
 thread's from it. A relation addresses its recipient only as a mention, a direct room's
 counterpart (`direct`), `@channel`/`@here`, or one a notice concerns (`notice`)
 (`attributed::addressed`); a call reaches a person who already took part as a call too. A thread's people,
-listeners, watchers and the agents a post calls are related without being addressed, and a
-reader tells a person of an addressed relation alone. The upgrade fills these facts in
+listeners, watchers and the agents a post calls are related without being addressed, and are told
+quietly unless the person asked for more (Notices, below). The upgrade fills these facts in
 for the messages kept before them (the move `who takes part`, which reads every message kept) and
 lets the rows it once kept them in go.
 
@@ -822,9 +822,15 @@ conversations tells whichever program fills the `notifications` role (attributio
 founding seats it; `notifications_contract::seated`) whom each message and reaction concerns and
 how strongly: alert where an account's message addresses them (a mention, a direct message, a call
 to the room), present-only for a `here` call, quiet for every other relation (a thread, a listen, a
-watch, `@agents`, a notice's concerns), for whatever the chain posted and for a reaction, so only
-an explicit tag raises a banner or a push. One message alerts an account once: a direct message that
-also names its counterpart alerts as `direct`, which stands however the message is edited, and holds
+watch, `@agents`, a notice's concerns), for whatever the chain posted and for a reaction, so unless its
+person asks for more, only what calls an account directly raises a banner or a push. A person who wants
+more asks the notifications role, which keeps it for them (`AlertMeOf` with this program's name and the
+reasons, each `Defined`): `thread`, an answer in a thread they are in or in the discussion of a page or
+a task they took part in, whoever wrote it; `listen`, a message that reaches them only because they listen
+to its place; and `here`, an `@here`. A message is told as an answer or a call before it is told as
+listened to, so every message of the places they listen to takes all three. conversations knows nothing
+of the choice, and what a place's level turns off (Who hears a room, above) relates no one, so it
+silences those too. One message alerts an account once: a direct message that also names its counterpart alerts as `direct`, which stands however the message is edited, and holds
 the mention quietly beside it. It relates only an account that may
 read the place (`Readers::admit`): a mention of someone outside a direct or kept room relates no
 one. A network that seats no program there is told nothing.

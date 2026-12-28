@@ -97,6 +97,16 @@ pub enum Reason {
     Defined(String),
 }
 
+impl store::KeyCodec for Reason {
+    fn encode_key(&self, out: &mut Vec<u8>) {
+        abi::encode(self).encode_key(out);
+    }
+
+    fn decode_key(bytes: &mut &[u8]) -> Option<Self> {
+        abi::decode(&Vec::<u8>::decode_key(bytes)?).ok()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Transfer {
     pub reason: Reason,
@@ -217,6 +227,13 @@ pub struct Notice {
     pub strength: Strength,
 }
 
+/// One reason an account asks to be alerted of a program's notices for, beside what it alerts of by itself.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AlertOf {
+    pub program: ProgramId,
+    pub reason: Reason,
+}
+
 /// How far an account has read one place, under a name and in bytes only its own devices make out.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct SealedRead {
@@ -260,7 +277,7 @@ pub const PROGRAM: &str = "ducktape-industries/attribution";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Notifications: how anyone on the network learns that something concerns them. An account reads its own notices here, which nobody else is shown, and a program whom its objects relate to; a program reports here so the people it concerns get told. The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). A program that words its notices says where it answers them (ReportWorded), so one notice reads finished, title and body and link, from here (Worded), and its words change with that program alone. Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (Notices) or starts from the ones standing now (LiveNotices); each account records how far it has received them (Received), a number that only moves forward, and how far it has read each place, sealed for its own devices alone (Read, Reads); and each change is handed to the program a scripted recipient's script calls, once it has registered."
+    "Notifications: how anyone on the network learns that something concerns them. An account reads its own notices here, which nobody else is shown, and a program whom its objects relate to; a program reports here so the people it concerns get told. The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). A program that words its notices says where it answers them (ReportWorded), so one notice reads finished, title and body and link, from here (Worded), and its words change with that program alone. Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (Notices) or starts from the ones standing now (LiveNotices); each account records how far it has received them (Received), a number that only moves forward, and how far it has read each place, sealed for its own devices alone (Read, Reads); and each change is handed to the program a scripted recipient's script calls, once it has registered. Each account chooses for itself what else rings its phone and raises a banner beside what calls it directly (AlertMeOf, Alerts): of conversations, the answers in the threads it is in (thread), or with listen and here beside it every message of the rooms it listens to."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -286,6 +303,11 @@ pub enum Op {
         description = "The next page of what attribution's rows from earlier builds need. An upgrade starts it and attribution books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
     )]
     CarryOn,
+    #[tool_op(ends = at_once, description = "From an account, as itself: from now on alert it, with a banner and a push, of one program's notices for these reasons too, beside those the program alerts it of by itself. A program tells most reasons quietly: of ducktape-industries/conversations, defined thread is an answer in a thread, or another discussion, the account is in, whoever wrote it; defined listen is a message that reaches it only because it listens to the room; and defined here is an @here, told by itself only to those in the app now. Every message of the rooms it listens to takes all three, since an answer or a call is told as that and not as listened to. A reason is kept as written, for only its program knows which it has. The list replaces the one kept for that program, and an empty one takes it back, so the account is told as the program says again. One act alerts an account once: a reason asked for here stays quiet where the same report already alerts it. What a place's own setting silences stays silent, and notices already made stay as they were. Nobody else sets it: for a person, ask them to sign it through approvals.", example = crate::examples::alert_me_of)]
+    AlertMeOf {
+        program: ProgramId,
+        reasons: Vec<Reason>,
+    },
 }
 
 #[derive(
@@ -362,6 +384,12 @@ pub enum Query {
     #[ask(Reply::Panels(Vec<(ProgramId, Open<Panel>)>))]
     #[tool_query(description = "What stands for one account at a glance, as a phone's home screen shows it with no app open: the panels of each program that registered some, each with its title, how it is laid out, how many there are in all, and up to `rows` rows (whom it is about, the text, whether it works, waits, is due or done, what it opens and what one press on it sends), and the look its program gives it, where it gives one. A program that does not answer is left out. Answered as Notices is.", example = crate::examples::panels)]
     Panels { of: PanelsFor },
+    #[ask(Reply::Alerts(PageResponse<AlertOf>))]
+    #[tool_query(description = "A page of what one account asked to be alerted of beyond what programs alert it of by themselves (AlertMeOf): each reason with its program, under the name that runs by now. Empty for an account that chose nothing. Answered as Notices is.", example = crate::examples::alerts)]
+    Alerts {
+        account: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -379,6 +407,7 @@ pub enum Reply {
     Reads(PageResponse<KeptRead>),
     Told(Option<Open<Told>>),
     Panels(Vec<(ProgramId, Open<Panel>)>),
+    Alerts(PageResponse<AlertOf>),
 }
 
 #[test]
@@ -400,6 +429,7 @@ fn op_variants_only_append() {
             "ReportDrawn",
             "RegisterPanels",
             "CarryOn",
+            "AlertMeOf",
         ]
     );
 }

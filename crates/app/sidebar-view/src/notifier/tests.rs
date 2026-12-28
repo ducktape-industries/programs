@@ -105,9 +105,7 @@ struct World {
     strengths: Rc<RefCell<BTreeMap<u64, Strength>>>,
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
     down: Rc<Cell<bool>>,
-    live_down: Rc<Cell<bool>>,
     refused: Rc<RefCell<BTreeMap<String, &'static str>>>,
-    paged: bool,
     height: Rc<Cell<u64>>,
     received: Rc<Cell<Option<u64>>>,
     taken_back: Rc<RefCell<BTreeSet<u64>>>,
@@ -130,25 +128,14 @@ impl World {
         });
         let world = self.clone();
         let answered = move |query| match query {
-            attribution::Query::LiveNotices { page, .. } => {
-                if world.live_down.get() {
-                    return Err(away());
-                }
+            attribution::Query::LiveNotices { .. } => {
                 let mut newest_first = world.live.borrow().clone();
                 newest_first.sort_by_key(|change| std::cmp::Reverse(change.seq));
-                let (items, next) = match world.paged {
-                    false => (newest_first, None),
-                    true => {
-                        let at = page.after.map_or(0, |after| after[0] as usize);
-                        let next = (at + 1 < newest_first.len()).then(|| vec![(at + 1) as u8]);
-                        (newest_first.into_iter().skip(at).take(1).collect(), next)
-                    }
-                };
-                let items = items.into_iter().map(|change| world.told(change));
+                let items = newest_first.into_iter().map(|change| world.told(change));
                 Ok(attribution::Reply::Notices(PageResponse {
                     height: 1,
                     items: items.collect(),
-                    next,
+                    next: None,
                 }))
             }
             attribution::Query::Notices { .. } if world.down.get() => Err(away()),
@@ -289,40 +276,18 @@ fn a_notice_handed_to_the_host_moves_how_far_this_device_has_shown() {
 }
 
 #[test]
-fn a_reply_in_a_thread_the_reader_took_part_in_is_no_notice() {
+fn an_answer_in_a_thread_is_raised_where_the_record_alerts_the_reader_of_it_alone() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
+    world.strengths.borrow_mut().insert(5, Strength::Quiet);
     world.makes(&mut cx, in_thread(5));
-    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
-    let posted = cx.host().requests::<NotifyTold>();
-    let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
-    assert_eq!(seqs, [4, 6]);
-}
-
-#[test]
-fn a_device_that_read_before_reads_its_standing_unaddressed_replies_once() {
-    let world = World::default();
-    let kept = borsh::to_vec(&3u64).unwrap();
-    world.kept.borrow_mut().insert(since_key(READER), kept);
-    world
-        .live
-        .borrow_mut()
-        .extend([in_thread(2), mention(3, Actor::Account(8), Kind::Added)]);
-    let cx = started(&world);
-    let posted = cx.host().requests::<NotifyTold>();
-    let handed: Vec<(u64, NoticeNews)> = posted
-        .iter()
-        .map(|notice| (notice.seq, notice.news))
-        .collect();
+    world.makes(&mut cx, in_thread(6));
     assert_eq!(
-        handed,
-        [(2, Past)],
-        "the reply is handed read, the mention left as it was"
+        raised(&cx),
+        [(4, Past), (6, New)],
+        "the second one the reader asked to be alerted of"
     );
-    assert!(world.kept.borrow().contains_key(&swept_key(READER)));
-    let again = started(&world);
-    assert!(again.host().requests::<NotifyTold>().is_empty());
 }
 
 fn away() -> view::host::Error {
@@ -332,59 +297,6 @@ fn away() -> view::host::Error {
 fn handed_seqs(cx: &TestNotifier<SidebarNotices>) -> Vec<u64> {
     let posted = cx.host().requests::<NotifyTold>();
     posted.iter().map(|notice| notice.seq).collect()
-}
-
-#[test]
-fn the_sweep_goes_a_page_a_read_after_the_new_changes() {
-    let world = World {
-        paged: true,
-        ..World::default()
-    };
-    let kept = borsh::to_vec(&3u64).unwrap();
-    world.kept.borrow_mut().insert(since_key(READER), kept);
-    let standing = [
-        in_thread(1),
-        in_thread(2),
-        mention(3, Actor::Account(8), Kind::Added),
-    ];
-    world.live.borrow_mut().extend(standing);
-    world.heard(mention(6, Actor::Account(8), Kind::Added));
-    let cx = started(&world);
-    let posted = cx.host().requests::<NotifyTold>();
-    let handed: Vec<(u64, NoticeNews)> = posted
-        .iter()
-        .map(|notice| (notice.seq, notice.news))
-        .collect();
-    assert_eq!(
-        handed,
-        [(6, New), (2, Past), (1, Past)],
-        "the new mention is not held behind the standing replies"
-    );
-    assert!(world.kept.borrow().contains_key(&swept_key(READER)));
-    assert!(!world.kept.borrow().contains_key(&sweep_at_key(READER)));
-}
-
-#[test]
-fn a_sweep_page_the_node_did_not_answer_keeps_its_place_and_the_new_changes_go() {
-    let world = World {
-        paged: true,
-        ..World::default()
-    };
-    let kept = borsh::to_vec(&3u64).unwrap();
-    world.kept.borrow_mut().insert(since_key(READER), kept);
-    world
-        .live
-        .borrow_mut()
-        .extend([in_thread(2), mention(3, Actor::Account(8), Kind::Added)]);
-    world.heard(mention(6, Actor::Account(8), Kind::Added));
-    world.live_down.set(true);
-    let mut cx = started(&world);
-    assert_eq!(handed_seqs(&cx), [6]);
-    assert!(!world.kept.borrow().contains_key(&swept_key(READER)));
-    world.live_down.set(false);
-    world.makes(&mut cx, mention(7, Actor::Account(8), Kind::Added));
-    assert_eq!(handed_seqs(&cx), [6, 7, 2]);
-    assert!(world.kept.borrow().contains_key(&swept_key(READER)));
 }
 
 #[test]

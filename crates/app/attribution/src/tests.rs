@@ -11,6 +11,7 @@ use store::Item;
 
 use crate::*;
 
+mod alerts;
 mod panels;
 mod words;
 

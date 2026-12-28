@@ -175,7 +175,7 @@ pub enum Op {
     } = 8,
     #[tool_op(ends = at_once, description = "Hear every top-level message of a resource's conversation yourself (listening), or stop, which keeps mentions as your choice there; SetNotices with null puts back the default. It sets what the account that sends it hears and nobody else: for an agent you manage send ChooseForMany, and for one another manages put that op to them through approvals.", example = examples::listen)]
     Listen { resource: Resource, listening: bool } = 9,
-    #[tool_op(ends = at_once, description = "Cut what a resource's conversation tells you: mentions, only what is meant for you there (your mentions, calls to everyone, a direct room, a thread you are in), or off, nothing (an agent still hears its own direct room). null takes your choice back, Listen's too, and the default stands. To hear every message send Listen, which replaces this as this replaces it.", example = examples::set_notices)]
+    #[tool_op(ends = at_once, description = "Cut what a resource's conversation tells you: mentions, only what is meant for you there (your mentions, calls to everyone, a direct room, a thread you are in), or off, nothing (an agent still hears its own direct room). What of it rings a phone is another choice: what calls you directly does, and to have an answer in a thread you are in ring too (thread), or every message of a room you listen to (thread, listen and here), send the notifications role's program AlertMeOf. null takes your choice back, Listen's too, and the default stands. To hear every message send Listen, which replaces this as this replaces it.", example = examples::set_notices)]
     SetNotices {
         resource: Resource,
         notices: Option<Notices>,

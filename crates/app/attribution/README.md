@@ -41,10 +41,26 @@ it, so a call answered on one device stops ringing on the others. A strength is 
 relation is added: reporting the same relation at another strength records no change. A source
 names `alert` only where an account's act addresses the recipient (a mention, a direct message, a
 call to the room, a review or a delivery asked of them) and `quiet` for every other relation
-(`Strength::of_act_by(actor, addressed)`; a program's or the chain's act is always quiet), so only
-an explicit tag raises a banner or a push. Where one act addresses a recipient by two relations, the
-source names `alert` for one of them and `quiet` for the other: a reader tells each notice by itself,
-so two would wake a phone twice.
+(`Strength::of_act_by(actor, addressed)`; a program's or the chain's act is always quiet), so
+unless its person asks for more, only what calls an account directly raises a banner or a push.
+Where one act addresses a recipient by two relations, the source names `alert` for one of them and
+`quiet` for the other: a reader tells each notice by itself, so two would wake a phone twice.
+
+What else wakes an account is its own to choose, and no program's. `AlertMeOf { program, reasons }`, sent
+as the account, keeps for that program the reasons it wants to be alerted of too, in place of those kept
+before; an empty list takes them back. Each is a row of its own (`alerts/<account>/<program>/<reason>`), so a
+report asks only for the reasons it begins and never reads what somebody else keeps. A program that does not
+run is refused, since a name spelled wrong would otherwise do nothing and say nothing; a reason is
+kept as written, since only its program knows which it has. As that program reports, a notice
+begun for one of those reasons joins the account's notices as `alert` in place of the strength the source
+named (`src/alerts.rs`), so every reader of the record follows the choice and none knows of it. It is
+raised once an act: nothing is raised where the report already rings or alerts the account, only the first
+of several asked for is, and what else that act tells the account is then `quiet`. A relation with no
+strength, one the account made itself and one made by somebody it blocks stay untold, a program that
+reports nothing of a place its reader turned off reports nothing to raise, and a notice made before the
+choice stays as it was. `Alerts { account, page }` reads the choices back, each reason with its program under
+the name it runs by now; one made before a rename stands after it. Which reasons a program has is its own to say
+(conversations' README for a message's).
 
 A reader starts from what stands now (`LiveNotices`, newest first, one withdrawn since gone)
 and goes on from the last change it read (`Notices { recipient, after }`, oldest first,
@@ -179,7 +195,7 @@ a ring.
 - `Report`, `ReportWorded`, `ReportDrawn`, `ReportBatch`: a program, about its own objects.
   An op a key signs is refused.
 - `Register`, `RegisterPanels`: a program, for itself.
-- `Received` (the op) and `Read`: an account, for itself.
+- `Received` (the op), `Read` and `AlertMeOf`: an account, for itself.
 - `CarryOn`: any account: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
 - A program's rename writes which id its objects are kept under and moves none of
   them: they are read, and reported on, under the new id where they stand.
@@ -187,8 +203,8 @@ a ring.
   a key identity says acts as the recipient or reads as it, the program whose own account the
   recipient is, a program asking for an account it runs (`Query::Runs`, how harness
   asks for an agent), or the chain (`Reading`, `crates/system/identity/contract/src/lib.rs`):
-  - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads` and
-    `Panels` refuse anyone else;
+  - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads`, `Panels` and
+    `Alerts` refuse anyone else;
   - `Notice`, `Told`, `Worded` and `Change` answer the recipient and the program whose object it is about,
     and refuse anyone else, but that the first three answer the program at the `push` role too: it puts what a
     notice says in the letter that wakes the recipient's phone;

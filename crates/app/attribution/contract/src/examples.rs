@@ -168,3 +168,17 @@ pub(crate) fn worded() -> Query {
 pub(crate) fn told() -> Query {
     Query::Told { seq: 1 }
 }
+
+pub(crate) fn alert_me_of() -> Op {
+    Op::AlertMeOf {
+        program: "ducktape-industries/conversations".into(),
+        reasons: vec![Reason::Defined("thread".into())],
+    }
+}
+
+pub(crate) fn alerts() -> Query {
+    Query::Alerts {
+        account: 17,
+        page: PageRequest::default(),
+    }
+}
