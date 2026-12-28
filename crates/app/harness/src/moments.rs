@@ -10,7 +10,7 @@ use store::{Map, Set};
 use crate::gists::Toolbox;
 use crate::sight::Sight;
 use crate::state::{CALL_ENDS, FRAMES, THREADS};
-use crate::threads::Part;
+use crate::threads::{Part, part};
 use crate::{
     Frame, GistTold, Moment, MomentKind, PageRequest, PageRows, StepsBy, ThreadRow, WhenNoted,
 };
@@ -19,7 +19,7 @@ pub(crate) const WALK: &str = "moments and steps noted";
 
 pub(crate) const MOMENTS: Set<(u64, u8, u64, u64)> = Set::packed("moment/", "moments/");
 pub(crate) const STEPS: Map<(u64, u64), StepsBy> = Map::packed("steps-by/", "steps-bys/");
-pub(crate) const NOTED: Part<Noted> = Part::new(|stored| &mut stored.noted);
+pub(crate) const NOTED: Part<Noted> = part!(noted);
 
 /// The last frame of a conversation whose moments and steps are noted, and its steps up to it.
 #[derive(

@@ -209,3 +209,146 @@ fn an_unnamed_booking_wakes_the_current_conversation_and_never_a_closed_one() {
     chain.at(31, 0);
     assert!(!wakes_of(chain, fresh).contains(&pending));
 }
+
+#[test]
+fn a_conversation_finds_its_own_among_all_its_agent_handed_on_and_booked() {
+    let world = schemed();
+    let chain = &world.chain;
+    let current = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Hi." }]),
+        "end_turn",
+    );
+    let ranger = super::accounts::agent_on(&world, "Ranger", MODEL, PROVIDER);
+    let by_ada = |op: Op| chain.submit(signed(ADA), PROGRAM, &op).unwrap();
+    let room = |channel: &str| Place::Channel {
+        channel: channel.into(),
+    };
+    let bound_to = |place: Place| -> u64 {
+        let agent = world.agent;
+        abi::decode(&by_ada(Op::OpenThread { agent, place })).unwrap()
+    };
+    let closed = |thread: u64| by_ada(Op::Close { thread });
+
+    for channel in ["side", "yard", "annex", "gone", "kept"] {
+        super::places::channel(&world, channel);
+    }
+    world.post(ADA, "yard", "y1", "a thread of its own");
+    let general = bound_to(room("general"));
+    let in_a_thread = bound_to(Place::Thread {
+        channel: "yard".into(),
+        root: 1,
+    });
+    let of_two = bound_to(room("side"));
+    by_ada(Op::Bind {
+        thread: of_two,
+        place: room("yard"),
+    });
+    let covered = Op::Covers {
+        resource: chat::room("side"),
+        place: room("annex"),
+        covered: true,
+    };
+    let its_own = Origin::Program(chat::PROGRAM.into());
+    chain.submit(its_own, PROGRAM, &covered).unwrap();
+    let gone = bound_to(room("gone"));
+    closed(gone);
+    let taken_over = bound_to(room("kept"));
+    closed(taken_over);
+    let heir = bound_to(room("kept"));
+
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    let whole = |channel: &str| chat::room(channel).key();
+    let block = ::conversations::Address::at(
+        chat::room("general"),
+        vec![::conversations::Part::new("block", "3")],
+    );
+    let tags = [
+        (whole("general"), None, general),
+        (whole("general"), Some(6), general),
+        (block.root_key(), None, general),
+        (whole("side"), None, of_two),
+        (whole("yard"), Some(1), in_a_thread),
+        (whole("yard"), Some(9), of_two),
+        (whole("annex"), None, of_two),
+        (whole("gone"), None, current),
+        (whole("lobby"), Some(1), current),
+        (whole("kept"), None, heir),
+    ];
+    for (place, thread, _) in &tags {
+        let tag = (world.agent, place.clone(), *thread, ranger);
+        crate::posted::HANDED_BY.insert(&ctx, &tag);
+    }
+    let runs = [
+        (Some(general), general),
+        (Some(of_two), of_two),
+        (Some(gone), current),
+        (Some(taken_over), heir),
+        (Some(9_999), current),
+        (None, current),
+    ];
+    for (entry, (thread, _)) in (2_000..).zip(&runs) {
+        let run = crate::Booking {
+            entry,
+            agent: world.agent,
+            thread: *thread,
+            booked: 1,
+            height: 1,
+            target: chat::PROGRAM.into(),
+            payload: Vec::new(),
+            ran: None,
+        };
+        crate::state::BOOKINGS.put(&ctx, &entry, &run);
+        crate::state::BOOKED.insert(&ctx, &(world.agent, entry));
+        crate::state::AHEAD.insert(&ctx, &(world.agent, entry));
+    }
+    let every = [
+        current,
+        general,
+        in_a_thread,
+        of_two,
+        gone,
+        taken_over,
+        heir,
+    ];
+    let told_to = |id: u64| {
+        let booked = (2_000..).zip(&runs).filter(|(_, (_, to))| *to == id);
+        let mut told: Vec<Wake> = booked.map(|(entry, _)| Wake::Booking { entry }).collect();
+        let handed = tags.iter().filter(|(_, _, to)| *to == id);
+        told.extend(handed.map(|(place, thread, _)| Wake::Handed {
+            taker: ranger,
+            place: place.clone(),
+            thread: *thread,
+        }));
+        told
+    };
+    let in_order = |mut wakes: Vec<Wake>| {
+        wakes.sort_by_key(abi::encode);
+        wakes
+    };
+    for id in every {
+        let mut told = wakes_of(chain, id);
+        told.retain(|wake| matches!(wake, Wake::Booking { .. } | Wake::Handed { .. }));
+        let expected = in_order(told_to(id));
+        assert_eq!(in_order(told), expected, "conversation {id}");
+    }
+
+    let reads = |id: u64| {
+        host.borrow_mut().work = Default::default();
+        wakes_of(chain, id);
+        host.borrow().work.gets
+    };
+    let before = reads(of_two);
+    for root in 100..200 {
+        let tag = (world.agent, whole("general"), Some(root), ranger);
+        crate::posted::HANDED_BY.insert(&ctx, &tag);
+    }
+    assert_eq!(
+        reads(of_two),
+        before,
+        "who hears a tag made elsewhere is not asked"
+    );
+}

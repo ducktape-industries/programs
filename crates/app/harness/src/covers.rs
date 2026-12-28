@@ -58,6 +58,11 @@ pub(crate) fn covering(
     Ok(None)
 }
 
+pub(crate) fn covered(ctx: &QueryCtx, whole: &Place) -> Result<Vec<Place>, Error> {
+    let covered = COVERS.scan(ctx, COVERS.prefix_of(&whole.key()))?;
+    Ok(covered.into_iter().map(|(_, place)| place).collect())
+}
+
 pub(crate) fn covered_by(ctx: &QueryCtx, wholes: &[Place], keys: &[String]) -> bool {
     let covers = |by: String, at: &String| COVERS.has(ctx, &(by, at.clone()));
     (wholes.iter()).any(|whole| keys.iter().any(|at| covers(whole.key(), at)))

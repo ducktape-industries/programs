@@ -12,7 +12,7 @@ use store::{PageRequest, PageResponse};
 
 use crate::calls::{refusal, relayable};
 use crate::conversations::{current, heir};
-use crate::state::{AHEAD, AHEAD_KEPT, BOOKED, BOOKED_FOR, BOOKINGS, THREADS, UNDER_WAY};
+use crate::state::{AHEAD, AHEAD_KEPT, BOOKED, BOOKED_FOR, BOOKINGS, HEIRS, THREADS, UNDER_WAY};
 use crate::tools::interface::answered;
 use crate::turns::{append, continue_turn, converse};
 use crate::{Body, Booking, HarnessNotice, OwnRun, Ran, ThreadRow};
@@ -315,6 +315,26 @@ pub(crate) fn reach(
         Some(open) => Reach::Row(open),
         None => current(ctx, agent)?.map_or(Reach::Nowhere, Reach::Row),
     })
+}
+
+/// Whether what a run booked for `thread` did is told to `row` (`reach`), asked without reading a
+/// conversation that leads to no other.
+pub(crate) fn reaches(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    is_current: bool,
+    thread: Option<u64>,
+) -> Result<bool, Error> {
+    let its_own = thread == Some(row.id);
+    if row.closed || its_own {
+        return Ok(!row.closed);
+    }
+    let was_taken_over = thread.is_some_and(|id| HEIRS.has(ctx, &id));
+    if !is_current && !was_taken_over {
+        return Ok(false);
+    }
+    let reached = reach(ctx, row.agent, thread)?;
+    Ok(matches!(reached, Reach::Row(told) if told.id == row.id))
 }
 
 pub(crate) fn note(

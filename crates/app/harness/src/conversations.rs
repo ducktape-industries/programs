@@ -5,6 +5,7 @@ use ::program::{
     Error, ExecCtx, Principal, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
+use conversations_contract::Resource;
 use identity_contract::AccountNumber;
 use store::PageRequest;
 
@@ -786,10 +787,19 @@ pub(crate) fn also(ctx: &QueryCtx, id: u64) -> Result<Vec<Place>, Error> {
     Ok(places.into_iter().map(|(_, place)| place).collect())
 }
 
-pub(crate) fn bound_in_resource(
-    ctx: &QueryCtx,
-    resource: &::conversations_contract::Resource,
-) -> Result<Vec<u64>, Error> {
+/// The resources in whose places it hears what is said there: those of the places it is bound to,
+/// and of the places these cover.
+pub(crate) fn hears_in(ctx: &QueryCtx, row: &ThreadRow) -> Result<Vec<Resource>, Error> {
+    let mut resources = Vec::new();
+    for bound in binding(ctx, row)?.into_iter().chain(also(ctx, row.id)?) {
+        let covered = crate::covers::covered(ctx, &bound)?;
+        resources.extend(covered.iter().map(Place::resource));
+        resources.push(bound.resource());
+    }
+    Ok(resources)
+}
+
+pub(crate) fn bound_in_resource(ctx: &QueryCtx, resource: &Resource) -> Result<Vec<u64>, Error> {
     let room = Place::Resource {
         resource: resource.clone(),
         root: None,

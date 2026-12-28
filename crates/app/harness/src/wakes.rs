@@ -7,13 +7,23 @@ use ::program::{AccountNumber, Error, QueryCtx};
 use store::{PageRequest, PageRows};
 
 use crate::agents::thread;
-use crate::bookings::{Reach, reach};
-use crate::state::{BOOKINGS, MODEL_ASKS, RETRIES};
+use crate::posted::Handoff;
+use crate::state::{BOOKINGS, CURRENT, MODEL_ASKS, RETRIES};
 use crate::under_way::{UNDER_WAY, UNDER_WAY_IN};
 use crate::{Asking, Place, ThreadRow, Wake};
 
 pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
     let row = thread(ctx, id)?;
+    let mut wakes = going_on(ctx, &row)?;
+    for wake in booked(ctx, &row)?.chain(handed(ctx, &row)?) {
+        wakes.push(wake?);
+    }
+    Ok(wakes)
+}
+
+/// Its own turn, and what it started that did not end yet.
+pub(crate) fn going_on(ctx: &QueryCtx, row: &ThreadRow) -> Result<Vec<Wake>, Error> {
+    let id = row.id;
     let mut wakes = Vec::new();
     if row.due() {
         wakes.push(Wake::Unseen);
@@ -52,27 +62,59 @@ pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
             watch: stream.watch,
         });
     }
-    for entry in crate::bookings::ahead(ctx, row.agent)? {
-        let Some(booking) = BOOKINGS.get(ctx, &entry)? else {
-            continue;
-        };
-        let reached = reach(ctx, row.agent, booking.thread)?;
-        if matches!(reached, Reach::Row(told) if told.id == id) {
-            wakes.push(Wake::Booking { entry });
-        }
-    }
-    for (place, thread, taker) in crate::posted::handed_by(ctx, row.agent)? {
-        let heard_here = hearing(ctx, row.agent, &place, thread)?.is_some_and(|at| at.id == id);
-        let an_answer_comes = heard_here && crate::posted::takes_turns(ctx, taker)?;
-        if an_answer_comes {
-            wakes.push(Wake::Handed {
-                taker,
-                place,
-                thread,
-            });
-        }
-    }
     Ok(wakes)
+}
+
+/// The runs still to come that tell this conversation what they did.
+pub(crate) fn booked<'a>(
+    ctx: &'a QueryCtx,
+    row: &'a ThreadRow,
+) -> Result<impl Iterator<Item = Result<Wake, Error>> + 'a, Error> {
+    let is_current = is_current(ctx, row)?;
+    let told_here = move |entry: u64| -> Result<Option<Wake>, Error> {
+        let Some(booking) = BOOKINGS.get(ctx, &entry)? else {
+            return Ok(None);
+        };
+        let reaches = crate::bookings::reaches(ctx, row, is_current, booking.thread)?;
+        Ok(reaches.then_some(Wake::Booking { entry }))
+    };
+    let ahead = crate::bookings::ahead(ctx, row.agent)?.into_iter();
+    Ok(ahead.filter_map(move |entry| told_here(entry).transpose()))
+}
+
+/// The tags that handed the turn to an agent that still acts, whose answer this conversation hears.
+/// Only an agent's current conversation hears what no other of its does, so it alone asks who hears
+/// each tag the agent handed on.
+pub(crate) fn handed<'a>(
+    ctx: &'a QueryCtx,
+    row: &'a ThreadRow,
+) -> Result<impl Iterator<Item = Result<Wake, Error>> + 'a, Error> {
+    let bound_to = match is_current(ctx, row)? {
+        true => None,
+        false => Some(crate::conversations::hears_in(ctx, row)?),
+    };
+    let may_be_heard_here = move |place: &str| {
+        let Some(bound_to) = &bound_to else {
+            return true;
+        };
+        Place::of_key(place).is_some_and(|place| bound_to.contains(&place.resource()))
+    };
+    let heard_here = move |(place, thread, taker): Handoff| -> Result<Option<Wake>, Error> {
+        let heard = may_be_heard_here(&place)
+            && hearing(ctx, row.agent, &place, thread)?.is_some_and(|at| at.id == row.id)
+            && crate::posted::takes_turns(ctx, taker)?;
+        Ok(heard.then_some(Wake::Handed {
+            taker,
+            place,
+            thread,
+        }))
+    };
+    let handed = crate::posted::handed_by(ctx, row.agent)?.into_iter();
+    Ok(handed.filter_map(move |handoff| heard_here(handoff).transpose()))
+}
+
+fn is_current(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
+    Ok(CURRENT.get(ctx, &row.agent)? == Some(row.id))
 }
 
 pub(crate) fn woken_by(

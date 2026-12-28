@@ -770,7 +770,9 @@ A conversation is one row (`conversation/<n>`, `src/threads.rs`): its `ThreadRow
 step of it writes beside that, such as the model call it waits for, the tool calls it has open, the
 streams it hears, its lane, tally and clocks, and what its turn does now. A step so writes one row where
 each of those was once a row of its own. Code reads and writes each of them alone (`Part`), since a run
-may hold a copy of one while it writes another. A network that ran harness before has them in the tables
+may hold a copy of one while it writes another. A run reads the row many times over and decodes it only
+where its bytes are not the ones it read last, so a write undone, or another's while the run waited,
+is seen. A network that ran harness before has them in the tables
 they were kept in (`src/apart.rs`): such a conversation reads the same, moves into its row at its first
 write, and an upgrade's walk (`conversations in one row`) moves the rest.
 

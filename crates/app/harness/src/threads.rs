@@ -2,9 +2,12 @@
 //! that, whatever a step of it writes each time, so a step writes this row once. Each part is read
 //! and written by itself, through the name it has in `state.rs`: whoever holds a `ThreadRow` over
 //! other writes puts back that part alone. Beside the row stand the conversations at work
-//! (`ASKING`) and when each agent's last moved (`MOVED`).
+//! (`ASKING`) and when each agent's last moved (`MOVED`). A run asks for one conversation's parts many
+//! times over, so what the last bytes it read hold stays decoded beside them (`LAST_READ`).
+use std::cell::RefCell;
+
 use ::program::schema::Table;
-use ::program::{BlobId, Error, ExecCtx, Order, QueryCtx, Range};
+use ::program::{BlobId, Error, ExecCtx, Order, QueryCtx, Range, corrupt};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use store::{Batch, Item, Map, Set};
@@ -14,6 +17,9 @@ use crate::payloads::Payloads;
 use crate::public_activity::Does;
 use crate::state::{Lane, Live, Pick, newest_first};
 use crate::{Asking, Place, Route, Tally, Thinking, ThreadRow, apart};
+
+#[cfg(test)]
+mod tests;
 
 /// Every conversation that asks its model, has a tool call open or hears a stream. One that asks no
 /// model is listed too, so who asks reads its row.
@@ -108,31 +114,59 @@ impl Stored {
     }
 }
 
-fn stored(ctx: &QueryCtx, id: u64) -> Result<Stored, Error> {
-    match STORED.get(ctx, &id)? {
-        Some(stored) => Ok(stored),
-        None => Ok(apart::gathered(ctx, id)?.unwrap_or_default()),
+thread_local! {
+    static LAST_READ: RefCell<Option<(Vec<u8>, Stored)>> = const { RefCell::new(None) };
+}
+
+// The row's bytes, none where the conversation is not a row yet, and what they hold. They are read
+// each time: an op undone, or whoever wrote while this run waited, may have changed them.
+fn read(ctx: &QueryCtx, id: u64) -> Result<(Option<Vec<u8>>, Stored), Error> {
+    let key = STORED.key(&id);
+    let Some(bytes) = ctx.get(&key) else {
+        return Ok((None, apart::gathered(ctx, id)?.unwrap_or_default()));
+    };
+    if let Some((_, stored)) = LAST_READ.take().filter(|(last, _)| *last == bytes) {
+        return Ok((Some(bytes), stored));
     }
+    let decoded = borsh::from_slice(&bytes);
+    let stored = decoded.map_err(|fault| corrupt(STORED.prefix(), &key, fault))?;
+    Ok((Some(bytes), stored))
+}
+
+fn ask<T>(ctx: &QueryCtx, id: u64, ask: impl FnOnce(&Stored) -> T) -> Result<T, Error> {
+    let (bytes, stored) = read(ctx, id)?;
+    let answer = ask(&stored);
+    LAST_READ.set(bytes.map(|bytes| (bytes, stored)));
+    Ok(answer)
 }
 
 // as the store's own tables, a row that does not read traps whoever writes over it
 fn change<T>(ctx: &ExecCtx, id: u64, change: impl FnOnce(&mut Stored) -> T) -> T {
-    let before = match stored(ctx, id) {
-        Ok(stored) => stored,
+    let (bytes, mut stored) = match read(ctx, id) {
+        Ok(read) => read,
         Err(fault) => panic!("{fault}"),
     };
-    let mut after = before.clone();
-    let answer = change(&mut after);
+    let is_a_row = bytes.is_some();
+    let before = bytes.unwrap_or_else(|| abi::encode(&stored));
+    let answer = change(&mut stored);
+    let after = abi::encode(&stored);
     if after != before {
-        keep(ctx, id, &after);
+        if !is_a_row {
+            apart::let_go(ctx, id);
+        }
+        write(ctx, id, &after, &stored);
     }
+    LAST_READ.set(Some((after, stored)));
     answer
 }
 
-pub(crate) fn keep(ctx: &ExecCtx, id: u64, stored: &Stored) {
-    if !STORED.has(ctx, &id) {
-        apart::let_go(ctx, id);
-    }
+/// Keeps a conversation the tables before held as its row.
+pub(crate) fn join(ctx: &ExecCtx, id: u64, stored: &Stored) {
+    apart::let_go(ctx, id);
+    write(ctx, id, &abi::encode(stored), stored);
+}
+
+fn write(ctx: &ExecCtx, id: u64, bytes: &[u8], stored: &Stored) {
     if let Some(row) = &stored.thread {
         let key = (row.agent, newest_first(row.id));
         match (ASKING.has(ctx, &key), stored.at_work().is_some()) {
@@ -141,14 +175,14 @@ pub(crate) fn keep(ctx: &ExecCtx, id: u64, stored: &Stored) {
             (true, true) | (false, false) => {}
         }
     }
-    STORED.put(ctx, &id, stored);
+    ctx.set(STORED.key(&id), bytes);
 }
 
 pub struct Threads;
 
 impl Threads {
     pub fn get(&self, ctx: &QueryCtx, id: &u64) -> Result<Option<ThreadRow>, Error> {
-        Ok(stored(ctx, *id)?.thread)
+        ask(ctx, *id, |stored| stored.thread.clone())
     }
 
     pub fn put(&self, ctx: &ExecCtx, id: &u64, row: &ThreadRow) {
@@ -199,9 +233,9 @@ impl Threads {
 }
 
 fn rows_of(ctx: &QueryCtx, ids: Vec<u64>) -> Result<Vec<(u64, ThreadRow)>, Error> {
-    let one = |id: u64| match stored(ctx, id) {
-        Ok(stored) => stored.thread.map(|row| Ok((id, row))),
-        Err(fault) => Some(Err(fault)),
+    let one = |id: u64| {
+        let row = Threads.get(ctx, &id).transpose()?;
+        Some(row.map(|row| (id, row)))
     };
     ids.into_iter().filter_map(one).collect()
 }
@@ -225,17 +259,27 @@ pub(crate) fn past(range: Range, id: Option<u64>, key: impl Fn(&u64) -> Vec<u8>)
 
 /// One value of a conversation's row, read and written as a table by the conversation's number is.
 pub struct Part<V: 'static> {
-    of: fn(&mut Stored) -> &mut Option<V>,
+    of: fn(&Stored) -> &Option<V>,
+    of_mut: fn(&mut Stored) -> &mut Option<V>,
 }
 
+macro_rules! part {
+    ($name:ident) => {
+        $crate::threads::Part::new(|stored| &stored.$name, |stored| &mut stored.$name)
+    };
+}
+pub(crate) use part;
+
 impl<V: Clone + 'static> Part<V> {
-    pub(crate) const fn new(of: fn(&mut Stored) -> &mut Option<V>) -> Part<V> {
-        Part { of }
+    pub(crate) const fn new(
+        of: fn(&Stored) -> &Option<V>,
+        of_mut: fn(&mut Stored) -> &mut Option<V>,
+    ) -> Part<V> {
+        Part { of, of_mut }
     }
 
     pub fn get(&self, ctx: &QueryCtx, id: &u64) -> Result<Option<V>, Error> {
-        let mut stored = stored(ctx, *id)?;
-        Ok((self.of)(&mut stored).take())
+        ask(ctx, *id, |stored| (self.of)(stored).clone())
     }
 
     pub fn has(&self, ctx: &QueryCtx, id: &u64) -> bool {
@@ -244,17 +288,17 @@ impl<V: Clone + 'static> Part<V> {
 
     pub fn put(&self, ctx: &ExecCtx, id: &u64, value: &V) {
         change(ctx, *id, |stored| {
-            *(self.of)(stored) = Some(value.clone());
+            *(self.of_mut)(stored) = Some(value.clone());
         });
     }
 
     pub fn remove(&self, ctx: &ExecCtx, id: &u64) {
-        change(ctx, *id, |stored| *(self.of)(stored) = None);
+        change(ctx, *id, |stored| *(self.of_mut)(stored) = None);
     }
 }
 
 pub(crate) fn open_calls(ctx: &QueryCtx, id: u64) -> Result<Vec<OpenCall>, Error> {
-    Ok(stored(ctx, id)?.calls)
+    ask(ctx, id, |stored| stored.calls.clone())
 }
 
 /// Notes what is so of an open call, and lets the call out of the row once nothing is.
@@ -285,7 +329,7 @@ pub(crate) fn note_call<T>(
 }
 
 pub(crate) fn streams(ctx: &QueryCtx, id: u64) -> Result<Vec<Streaming>, Error> {
-    Ok(stored(ctx, id)?.streams)
+    ask(ctx, id, |stored| stored.streams.clone())
 }
 
 pub(crate) fn listen(ctx: &ExecCtx, id: u64, stream: Streaming) {
@@ -312,8 +356,10 @@ pub(crate) fn unlisten(ctx: &ExecCtx, id: u64, watch: u64) {
 }
 
 pub(crate) fn clock(ctx: &QueryCtx, id: u64, purpose: &str) -> Result<Option<Clock>, Error> {
-    let mut clocks = stored(ctx, id)?.clocks.into_iter();
-    Ok(clocks.find(|clock| clock.purpose == purpose))
+    ask(ctx, id, |stored| {
+        let mut clocks = stored.clocks.iter();
+        clocks.find(|clock| clock.purpose == purpose).cloned()
+    })
 }
 
 fn set_clock(ctx: &ExecCtx, id: u64, clock: Clock) {
@@ -341,7 +387,7 @@ pub(crate) fn model_called(ctx: &ExecCtx, id: u64, purpose: &str) {
 
 /// What the last model call that went out was for.
 pub(crate) fn last_purpose(ctx: &QueryCtx, id: u64) -> Result<Option<String>, Error> {
-    Ok(stored(ctx, id)?.purpose)
+    ask(ctx, id, |stored| stored.purpose.clone())
 }
 
 pub(crate) fn model_call_ended(ctx: &ExecCtx, id: u64, purpose: &str) -> Result<(), Error> {
@@ -374,7 +420,7 @@ impl Lives {
     }
 
     pub(crate) fn any(&self, ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-        Ok(!stored(ctx, id)?.live.is_empty())
+        ask(ctx, id, |stored| !stored.live.is_empty())
     }
 
     pub(crate) fn index_of(
@@ -383,8 +429,10 @@ impl Lives {
         id: u64,
         call: &str,
     ) -> Result<Option<u64>, Error> {
-        let mut live = stored(ctx, id)?.live.into_iter();
-        Ok(live.find(|live| live.call == call).map(|live| live.index))
+        ask(ctx, id, |stored| {
+            let mut live = stored.live.iter();
+            live.find(|live| live.call == call).map(|live| live.index)
+        })
     }
 
     fn whole(&self, ctx: &QueryCtx, id: u64, call: LiveCall) -> Result<Live, Error> {
@@ -399,7 +447,7 @@ impl Lives {
     }
 
     pub(crate) fn of(&self, ctx: &QueryCtx, id: u64) -> Result<Vec<(u64, Live)>, Error> {
-        let mut calls = stored(ctx, id)?.live;
+        let mut calls = ask(ctx, id, |stored| stored.live.clone())?;
         calls.sort_by_key(|call| call.index);
         let whole = |call: LiveCall| Ok((call.index, self.whole(ctx, id, call)?));
         calls.into_iter().map(whole).collect()
@@ -407,8 +455,10 @@ impl Lives {
 
     pub(crate) fn get(&self, ctx: &QueryCtx, key: &(u64, u64)) -> Result<Option<Live>, Error> {
         let (id, index) = *key;
-        let mut calls = stored(ctx, id)?.live.into_iter();
-        let call = calls.find(|call| call.index == index);
+        let call = ask(ctx, id, |stored| {
+            let mut calls = stored.live.iter();
+            calls.find(|call| call.index == index).cloned()
+        })?;
         call.map(|call| self.whole(ctx, id, call)).transpose()
     }
 

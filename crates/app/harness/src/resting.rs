@@ -8,7 +8,7 @@ use ::program::{Ctx, Error, ExecCtx, QueryCtx, Reply};
 
 use crate::agents::thread;
 use crate::state::{FRAMES, THREADS};
-use crate::{Body, HarnessNotice, HeardInput, Op, Said, ThreadRow, Via, Wake};
+use crate::{Body, HarnessNotice, HeardInput, Op, Said, ThreadRow, Via, Wake, wakes};
 
 pub(crate) enum Rest {
     WorkGoesOn,
@@ -23,13 +23,18 @@ pub(crate) fn rest_of(ctx: &QueryCtx, row: &ThreadRow) -> Result<Rest, Error> {
     if !here || crate::failures::unresolved(ctx, row)? {
         return Ok(Rest::WorkGoesOn);
     }
-    let wakes = crate::wakes::wakes(ctx, row.id)?;
-    let booked = |wake: &Wake| matches!(wake, Wake::Booking { .. });
-    Ok(match (wakes.is_empty(), wakes.iter().all(booked)) {
-        (true, _) => Rest::Over,
-        (false, true) => Rest::OnlyBooked,
-        (false, false) => Rest::WorkGoesOn,
+    let going_on = !wakes::going_on(ctx, row)?.is_empty();
+    if going_on || some(wakes::handed(ctx, row)?)? {
+        return Ok(Rest::WorkGoesOn);
+    }
+    Ok(match some(wakes::booked(ctx, row)?)? {
+        true => Rest::OnlyBooked,
+        false => Rest::Over,
     })
+}
+
+fn some(mut wakes: impl Iterator<Item = Result<Wake, Error>>) -> Result<bool, Error> {
+    Ok(wakes.next().transpose()?.is_some())
 }
 
 pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {

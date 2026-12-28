@@ -10,9 +10,7 @@ use store::{Map, Set};
 use crate::moments::Noted;
 use crate::public_activity::Does;
 use crate::state::{CALLS, LIVE, Lane, Pick, WATCHES};
-use crate::threads::{
-    Clock, LiveCall, ModelAsk, OpenCall, STORED, Stored, Streaming, Turn, keep, past,
-};
+use crate::threads::{Clock, LiveCall, ModelAsk, OpenCall, STORED, Stored, Streaming, Turn, past};
 use crate::{CallState, Place, Route, Tally, Thinking, ThreadRow, ToolKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -137,7 +135,7 @@ pub(crate) fn at_work(ctx: &QueryCtx) -> Result<Vec<u64>, Error> {
 /// Brings a conversation into its row, where it is not one yet.
 pub(crate) fn join(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     if let Some(stored) = gathered(ctx, id)? {
-        keep(ctx, id, &stored);
+        crate::threads::join(ctx, id, &stored);
     }
     Ok(())
 }
