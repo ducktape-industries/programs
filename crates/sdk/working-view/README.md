@@ -99,7 +99,7 @@ What an agent is doing in a conversation, and beside which message: what every c
   harness's fact, so a tool this crate has never heard of is drawn too. A line that changes while it
   is watched pushes the one before it up (`design::rolled_line`), and `reads` says whether the agent
   looks at something now.
-- `under`: the row the marks of a message, or of a page's block, stand in, under its text, on every
+- `under`: the row the marks of a message stand in, under its text, on every
   pane width, so a mark takes no width from the text, covers none of it and never moves as its
   words change. Marks that do not fit one line go on to the next.
 - `there` (`src/there.rs`): the open conversations at each of many duck:// links, for every view that

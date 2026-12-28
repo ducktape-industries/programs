@@ -495,7 +495,8 @@ fn a_table_that_would_fit_but_for_the_pages_scroll_bar_is_slid() {
     let least = cx.update(&pages, |view, _, cx| {
         let k = crate::ui::kit(view, design::POINTER, cx);
         let row = view.doc.as_ref().and_then(|doc| doc.row(TABLE));
-        let table = crate::ui::blocks::table_of(view, row.expect("the table"), (0, 0), &k);
+        let least = crate::ui::blocks::least_lane_of(view, TABLE, (0, 0), &k);
+        let table = crate::ui::blocks::table_of(view, row.expect("the table"), (0, least), &k);
         let around = view::design::space::XL.0 + table.least_lane.0;
         table.columns.narrowest() + table.beside + around
     });

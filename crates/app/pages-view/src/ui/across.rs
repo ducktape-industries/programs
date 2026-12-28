@@ -1,6 +1,7 @@
 //! How a line of the page lies across its pane, by one rule at every width: its words in the middle, and
 //! right of them the lane, which takes the margin, up to a side's width and never less than the mark
-//! of its comments needs. The app lays it out, so no line is told how wide the pane is.
+//! of its comments and the faces at work there need. The app lays it out, so no line is told how wide
+//! the pane is.
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
@@ -10,6 +11,7 @@ use crate::{Kit, Pages};
 
 const FACES_ROOM: f32 = 72.;
 const COMMENTER_STEP: f32 = 12.;
+const AT_WORK_ROOM: f32 = 130.;
 const GUTTER: Rems = design::rem(12.);
 
 pub(crate) fn column_w(view: &Pages) -> f32 {
@@ -48,10 +50,18 @@ pub(super) fn margins_hold_faces(view: &Pages, cx: &App) -> bool {
     super::measured(view, cx, move |pane| pane >= least)
 }
 
-pub(super) fn margin_holds_a_bubble(view: &Pages, commenters: usize, cx: &App) -> bool {
+fn margin_holds_past_the_faces(view: &Pages, commenters: usize, more: f32, cx: &App) -> bool {
     let faces = COMMENTER_STEP * commenters as f32;
-    let least = column_w(view) + 2. * (FACES_ROOM + faces + super::fresh::BUBBLE_W);
+    let least = column_w(view) + 2. * (FACES_ROOM + faces + more);
     super::measured(view, cx, move |pane| pane >= least)
+}
+
+pub(super) fn margin_holds_a_bubble(view: &Pages, commenters: usize, cx: &App) -> bool {
+    margin_holds_past_the_faces(view, commenters, super::fresh::BUBBLE_W, cx)
+}
+
+pub(super) fn margin_holds_what_an_agent_does(view: &Pages, commenters: usize, cx: &App) -> bool {
+    margin_holds_past_the_faces(view, commenters, AT_WORK_ROOM, cx)
 }
 
 /// The page's widths in rems, as the app lays its lines out: all there is across it, the most its

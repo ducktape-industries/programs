@@ -32,7 +32,7 @@ pub(super) struct Marks {
     pub(super) comments: BTreeMap<BlockId, usize>,
     pub(super) sections: BTreeMap<BlockId, BTreeSet<u64>>,
     pub(super) bylines: Rc<BTreeMap<BlockId, Byline>>,
-    pub(super) working: BTreeMap<BlockId, Vec<Shown>>,
+    pub(super) working: BTreeMap<Beside, Vec<Shown>>,
     pub(super) here: BTreeMap<Beside, Vec<Person>>,
     /// The tables wider than the page, each as far as it is slid.
     pub(super) slid: BTreeMap<BlockId, Slid>,
@@ -40,7 +40,7 @@ pub(super) struct Marks {
 }
 
 impl Marks {
-    pub(super) fn of(view: &Pages, working: BTreeMap<BlockId, Vec<Shown>>, k: &Kit) -> Self {
+    pub(super) fn of(view: &Pages, working: BTreeMap<Beside, Vec<Shown>>, k: &Kit) -> Self {
         Self {
             comments: view.discussed_blocks(),
             sections: view.sections(),
@@ -61,16 +61,44 @@ impl Marks {
             let mark = |id: &u64| Some((*id, marks.get(id)?.clone()));
             blocks.iter().filter_map(mark).collect()
         }
-        let here = (self.here.iter()).filter(|((block, _), _)| blocks.contains(block));
+        fn beside<T: Clone>(
+            marks: &BTreeMap<Beside, T>,
+            blocks: &[BlockId],
+        ) -> BTreeMap<Beside, T> {
+            let marks = marks
+                .iter()
+                .filter(|((block, _), _)| blocks.contains(block));
+            marks.map(|(at, mark)| (*at, mark.clone())).collect()
+        }
         Self {
             comments: kept(&self.comments, blocks),
             sections: kept(&self.sections, blocks),
             bylines: Rc::new(kept(&self.bylines, blocks)),
-            working: kept(&self.working, blocks),
-            here: here.map(|(at, people)| (*at, people.clone())).collect(),
+            working: beside(&self.working, blocks),
+            here: beside(&self.here, blocks),
             slid: kept(&self.slid, blocks),
             still: true,
         }
+    }
+
+    pub(super) fn at_work(&self, at: Beside) -> &[Shown] {
+        self.working.get(&at).map_or(&[], Vec::as_slice)
+    }
+
+    /// How many comments stand beside `block`, and how many agents at work beside the line of it with
+    /// the most of them.
+    pub(super) fn counted_beside(&self, block: BlockId) -> (usize, usize) {
+        let comments = self.comments.get(&block).copied().unwrap_or_default();
+        let lines = self.working.range((block, 0)..=(block, usize::MAX));
+        let agents = lines.map(|(_, there)| there.len()).max();
+        (comments, agents.unwrap_or_default())
+    }
+
+    fn agents_at_work(&self) -> BTreeMap<BlockId, usize> {
+        let blocks = self.working.keys();
+        blocks
+            .map(|(block, _)| (*block, self.counted_beside(*block).1))
+            .collect()
     }
 
     fn people(&self) -> impl Iterator<Item = (Beside, u64)> + '_ {
@@ -83,7 +111,9 @@ impl Marks {
             .flat_map(|(block, editing)| editing.iter().map(move |by| ((*block, 0), *by)));
         let here = (self.here.iter())
             .flat_map(|(at, people)| people.iter().map(move |person| (*at, person.account)));
-        bylines.chain(sections).chain(here)
+        let working = (self.working.iter())
+            .flat_map(|(at, there)| there.iter().map(move |shown| (*at, shown.agent)));
+        bylines.chain(sections).chain(here).chain(working)
     }
 }
 
@@ -240,8 +270,8 @@ impl Reads {
         if !Rc::ptr_eq(&stood.bylines, &marks.bylines) {
             lines.at(apart(&stood.bylines, &marks.bylines));
         }
-        lines.at(apart(&stood.working, &marks.working));
-        lines.feet(apart(&stood.working, &marks.working));
+        lines.beside(apart(&stood.working, &marks.working));
+        lines.whole(apart(&stood.agents_at_work(), &marks.agents_at_work()));
         lines.beside(apart(&stood.here, &marks.here));
         if !Rc::ptr_eq(&was.changed, &self.changed) {
             lines.at(apart(&was.changed, &self.changed));

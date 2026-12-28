@@ -1,5 +1,5 @@
-//! Who works for each block (harness MarksInParts), each agent's mark under its block saying
-//! what its turn is doing (TurnsNow).
+//! Who works for each block (harness MarksInParts), each agent's mark saying what its turn is
+//! doing (TurnsNow). `ui/at_work.rs` draws them right of the block's words.
 use std::collections::BTreeMap;
 
 use harness_contract::{Mark, Place};
@@ -8,6 +8,7 @@ use view::prelude::*;
 use working_view::{Doing, Shown};
 
 use crate::Pages;
+use crate::page_lines::{Beside, beside};
 
 impl Pages {
     fn working_resource(&self) -> Option<conversations_contract::Resource> {
@@ -55,20 +56,20 @@ impl Pages {
         }
     }
 
-    pub(crate) fn working_marks(&self, cx: &App) -> BTreeMap<BlockId, Vec<Shown>> {
+    pub(crate) fn working_marks(&self, cx: &App) -> BTreeMap<Beside, Vec<Shown>> {
+        let mut marks: BTreeMap<Beside, Vec<Shown>> = BTreeMap::new();
+        let Some(doc) = &self.doc else { return marks };
         let works = self
             .open_page
             .working
             .ready()
             .map_or(&[][..], Vec::as_slice);
-        let mut marks: BTreeMap<BlockId, Vec<Shown>> = BTreeMap::new();
         for work in works {
-            let Some(block) = block_at(&work.place) else {
-                continue;
-            };
+            let place = block_at(&work.place).and_then(|block| beside(doc.around(block), block));
+            let Some(at) = place else { continue };
             let name = self.name_of(work.agent);
             let shown = Shown::of(work, &self.open_page.turns, name, cx);
-            marks.entry(block).or_default().push(shown);
+            marks.entry(at).or_default().push(shown);
         }
         marks
     }

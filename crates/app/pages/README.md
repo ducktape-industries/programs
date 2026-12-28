@@ -159,18 +159,25 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   of them, at every step of an edge that is dragged or as it passes one width. The app lays them out
   by one rule at every width instead (`ui/across.rs`): the words stand in the middle and give way as
   the pane narrows, and the lane right of them takes the margin, up to a side's width and never less
-  than the mark of the block's comments needs. A table's column somebody sized keeps its width and the
+  than the mark of the block's comments and the faces of the agents at work there need. A table's column somebody sized keeps its width and the
   others share the rest, down to their least (`columns::Width`), and a picture is as wide as it is,
   down to the page's width, in its own shape. A table's lines leave the same room for a toggle around
   it and for the lane, so its last column is whole.
-- **Three things on a page go by the pane's width**, and each is sent for its own lines alone. The
+- **An agent at work on a block stands right of its words** (`ui/at_work.rs`), on every pane: its face,
+  with a ring going round it while its turn does, behind the count of the comments, so nothing that
+  stood there moves as it comes. One called in a table's cell stands right of that cell's line, and
+  every line of the table leaves the same room for it. The face takes the same room whatever its agent
+  does, so a narrow lane never cuts it and it stays where it is as the turn goes on. What the agent does
+  is the face's tooltip and its name to a screen reader, and a press opens the agent's conversation.
+- **Four things on a page go by the pane's width**, and each is sent for its own lines alone. The
   faces of who wrote, changed and commented on a block stand only where the margins have room for them
   (`margins_hold_faces`): in a narrower lane they would go on to a next line and make their block
-  taller. The others are a bubble of what was just said, for where it stands, and a table wider than
-  the page, for how far it can slide. The paper asks the last once for all tables (`Marks::slid`),
-  with the room the app keeps beside the page for its scroll bar taken away (`of_the_page`).
-- **What stands under a table**, its comments' box and who works on it, stands under its last line
-  (`Row::foot`), so its rows stay together, and opening the box turns the page to that line.
+  taller. What an agent alone on a block does is said beside its face only where the margin has room for
+  the words (`margin_holds_what_an_agent_does`). The others are a bubble of what was just said, for where
+  it stands, and a table wider than the page, for how far it can slide. The paper asks the last once for
+  all tables (`Marks::slid`), with the room the app keeps beside the page for its scroll bar taken away (`of_the_page`).
+- **The box of a table's comments** stands under its last line (`Row::foot`), so its rows stay
+  together, and opening it turns the page to that line.
 - **A table wider than the page** slides to the column the keys come to or that is written in
   (`columns.rs`), and with large letters most tables are. A cell under a hand stays where it is.
 
@@ -494,7 +501,7 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   comments; null for a removed page or block or any
   other part), `PlaceOf { kind, id }` (where an object pages tells attribution about is
   discussed: a page and a version at the page's own conversation, a block `<page>.<block>` at the
-  page's `[block:<id>]` part, so an agent a block's mention woke shows as working under that
+  page's `[block:<id>]` part, so an agent a block's mention woke shows as working beside that
   block; null for a removed or missing page or block), `Held { limit }` (the next rows of the hand stream) and
   `Holds { message_id }` (whether a note by that message id has not been handed yet).
 - `Editing { page, list }` (in block order, each block an open run holds with that run's

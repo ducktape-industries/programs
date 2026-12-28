@@ -18,8 +18,8 @@ use view::{
 use super::across::{
     column, column_w, in_the_column, lane, least_lane, of_the_page, under_the_words, words_and_lane,
 };
-use super::here;
 use super::reads::{Marks, Reads};
+use super::{at_work, here};
 use crate::block::{Kind, Shape};
 use crate::byline::Byline;
 use crate::columns::{Bar, Columns, Sizing, Slid, Slides, Table, Width};
@@ -58,7 +58,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         return div().id("pages-paper");
     };
     let mut marks = Marks::of(view, view.working_marks(cx), k);
-    marks.slid = tables_past_the_page(view, (doc, &laid), &marks.comments, k, cx);
+    marks.slid = tables_past_the_page(view, (doc, &laid), &marks, k, cx);
     let marks = Rc::new(marks);
     let reads = Reads::of(view, doc, (&laid, &marks), k);
     let moved = cx.processor(
@@ -457,11 +457,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .when(holds_caret(view, id), |line| hears_presses_off(line, cx))
         .when_some(ground, |line, ground| line.bg(ground))
         .children(edited.map(|edited| fresh::light(edited, &theme)));
-    let read_now = (marks.working.get(&id)).is_some_and(|at| at.iter().any(Shown::reads));
-    if read_now {
-        let light = ElementId::Name(format!("pages-row-{id}-read").into());
-        line = line.child(reads_over(light, theme.agent));
-    }
+    line = line.children(read_light(row, 0, marks, k));
     let framed = matches!(&row.block.kind, Kind::Embed { link, .. } if view.embed_open(id, link));
     line = if framed {
         line.child(
@@ -487,7 +483,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         false => {
             let stood = Stood {
                 depth,
-                comments: count,
+                least_lane: least_lane_of(view, id, marks.counted_beside(id), k),
                 slid: marks.slid.get(&id).copied().unwrap_or_default(),
             };
             drawn_words(view, row, stood, ground, cx, k)
@@ -552,7 +548,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let beside = lane_and_the_least_it_keeps(view, id, marks, cx, k);
     let line = band(view, named_by_line(row, 0, "-band"), line, beside, k);
     let line = match row.line_id(0) == row.foot() {
-        true => over_its_box(view, row, (line, depth), marks, cx, k),
+        true => over_its_box(view, id, line, marks, cx, k),
         false => line,
     };
     let open = !row.is_folded();
@@ -737,35 +733,23 @@ fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Vec<Stateful<Div>> 
 
 fn over_its_box(
     view: &Pages,
-    row: &Row,
-    (line, depth): (AnyElement, usize),
+    id: u64,
+    line: AnyElement,
     marks: &Marks,
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
-    let id = row.id;
     let card = (view.open_page.talk.open == Some(id))
         .then(|| super::discussion::bubble(view, id, cx, k))
         .flatten();
-    let working = working_marks(view, id, marks, cx, k);
-    let indent = row.block.kind.indent() as usize + depth;
-    let under = (!working.is_empty()).then(|| {
-        let key = ElementId::Name(format!("pages-row-{id}-working").into());
-        working_view::under(key, working).pl(rem(INDENT_PX * indent as f64))
-    });
-    let has_box = card.is_some();
-    if !has_box & under.is_none() {
-        return line;
-    }
+    let Some(card) = card else { return line };
     let below = under_the_words(view, k)
         .flex()
         .flex_col()
         .pt(space::XS)
-        .gap(space::XS)
-        .children(under)
-        .children(card);
+        .child(card);
     let sight = sight_name(view, &format!("pages-row-{id}"));
-    let sight = sight.filter(|_| has_box & !marks.still);
+    let sight = sight.filter(|_| !marks.still);
     let sight = sight.map(|name| told_sight(name, Sight::box_told, cx));
     div()
         .relative()
@@ -777,29 +761,45 @@ fn over_its_box(
         .into_any_element()
 }
 
-fn working_marks(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Vec<Stateful<Div>> {
-    let shown = marks.working.get(&id).map_or(&[][..], Vec::as_slice);
-    (shown.iter())
-        .map(|shown| {
-            let (agent, conversation) = (shown.agent, shown.conversation);
-            let opens = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-                view.open_work(agent, conversation, cx)
-            });
-            let key = format!("pages-row-{id}-working-{}", shown.key);
-            let leads = view.work_link(agent, conversation);
-            working_view::mark(ElementId::Name(key.into()), shown, &k.theme, &k.ladder)
-                .role(Role::Button)
-                .focusable()
-                .when_some(leads, |mark, link| mark.resource(link))
-                .on_click(opens)
-                .consumes_click()
-        })
-        .collect()
-}
-
 fn comments_mark_w(view: &Pages, id: u64, count: usize, k: &Kit) -> Option<view::Rems> {
     let has_a_mark = (count > 0) | offers_comment(view, id, k);
     has_a_mark.then(|| mark_w(count, k))
+}
+
+/// The least a block's lane takes: the mark of its comments and the faces of the agents at work
+/// there, which stand beside its words on every pane.
+fn least_lane_of(view: &Pages, id: u64, (comments, agents): (usize, usize), k: &Kit) -> view::Rems {
+    let comments = comments_mark_w(view, id, comments, k);
+    let both = comments.into_iter().chain(at_work::faces_w(agents));
+    let held = both.reduce(|before, after| view::Rems(before.0 + space::XS.0 + after.0));
+    least_lane(held, k.ladder.touch)
+}
+
+/// The lane of a table's line under its first: who is at work there, and nothing else.
+fn lane_of_a_later_line(
+    view: &Pages,
+    row: &Row,
+    line: usize,
+    (marks, least): (&Marks, view::Rems),
+    cx: Cx,
+    k: &Kit,
+) -> Option<Stateful<Div>> {
+    let at = (row.id, line);
+    if marks.at_work(at).is_empty() {
+        return None;
+    }
+    let says_what_it_does = at_work::says_what_it_does(view, at, marks, cx);
+    let working = at_work::faces(view, at, marks, says_what_it_does, cx, k);
+    let lane = lane(named_by_line(row, line, "-lane"), least)
+        .when(says_what_it_does, |lane| lane.flex_nowrap())
+        .children(working);
+    Some(lane)
+}
+
+/// The light that passes over a line while an agent at work there reads.
+fn read_light(row: &Row, line: usize, marks: &Marks, k: &Kit) -> Option<Stateful<Div>> {
+    let is_read = marks.at_work((row.id, line)).iter().any(Shown::reads);
+    is_read.then(|| reads_over(named_by_line(row, line, "-read"), k.theme.agent))
 }
 
 fn lane_and_the_least_it_keeps(
@@ -809,24 +809,35 @@ fn lane_and_the_least_it_keeps(
     cx: Cx,
     k: &Kit,
 ) -> (Option<Stateful<Div>>, view::Rems) {
-    let count = marks.comments.get(&id).copied().unwrap_or_default();
-    let mark = comments_mark_w(view, id, count, k);
-    let least = least_lane(mark, k.ladder.touch);
+    let (count, agents) = marks.counted_beside(id);
+    let least = least_lane_of(view, id, (count, agents), k);
     let section = marks.sections.get(&id).filter(|_| k.margins_hold_faces);
     let byline = marks.bylines.get(&id);
-    let section = section.map(|section| section_marks(view, id, section, k));
-    if byline.is_none() & mark.is_none() & section.is_none() {
+    let has_comments_mark = comments_mark_w(view, id, count, k).is_some();
+    let has_a_mark = has_comments_mark | (agents > 0) | section.is_some() | byline.is_some();
+    if !has_a_mark {
         return (None, least);
     }
+    let section = section.map(|section| section_marks(view, id, section, k));
     let byline = byline.map(|byline| faces(view, id, byline, k));
+    let words = (id, 0);
+    let says_what_it_does = section.is_none() && at_work::says_what_it_does(view, words, marks, cx);
+    let working = at_work::faces(view, words, marks, says_what_it_does, cx, k);
     let comments = comments(view, id, marks, cx, k);
+    let (said, to_say) = match count {
+        0 => (None, comments),
+        _ => (comments, None),
+    };
     let lane = lane(
         ElementId::Name(format!("pages-row-{id}-lane").into()),
         least,
     );
     let lane = lane
+        .when(says_what_it_does, |lane| lane.flex_nowrap())
         .children(byline.into_iter().flatten())
-        .children(comments)
+        .children(said)
+        .children(working)
+        .children(to_say)
         .children(section);
     (Some(lane), least)
 }
@@ -1312,12 +1323,12 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
         })
 }
 
-/// Where a block stands: how deep in others, with how many comments beside it, and a table wider than
-/// the page as far as it is slid.
+/// Where a block stands: how deep in others, the least its lane takes, and a table wider than the page
+/// as far as it is slid.
 #[derive(Clone, Copy, Debug, Default)]
 struct Stood {
     depth: usize,
-    comments: usize,
+    least_lane: view::Rems,
     slid: Slid,
 }
 
@@ -1338,7 +1349,7 @@ fn cell_insets() -> f32 {
     2. * space::SM.0
 }
 
-fn table_of(view: &Pages, row: &Row, (depth, comments): (usize, usize), k: &Kit) -> Table {
+fn table_of(view: &Pages, row: &Row, (depth, least_lane): (usize, view::Rems), k: &Kit) -> Table {
     let count = (row.lines.iter()).map(|line| line.cells.len()).max();
     let count = count.unwrap_or(0);
     let dragged = (view.open_page.sizing.as_ref())
@@ -1351,7 +1362,7 @@ fn table_of(view: &Pages, row: &Row, (depth, comments): (usize, usize), k: &Kit)
             None => Columns::of(count, row.block.kind.kept_widths(), least),
         },
         beside: beside_a_table(depth),
-        least_lane: least_lane(comments_mark_w(view, row.id, comments, k), k.ladder.touch),
+        least_lane,
     }
 }
 
@@ -1360,13 +1371,13 @@ fn table_of(view: &Pages, row: &Row, (depth, comments): (usize, usize), k: &Kit)
 fn tables_past_the_page(
     view: &Pages,
     (doc, laid): (&Doc, &Laid),
-    comments: &BTreeMap<u64, usize>,
+    marks: &Marks,
     k: &Kit,
     cx: &App,
 ) -> BTreeMap<u64, Slid> {
     let tables = laid.tables.iter().filter_map(|(id, depth)| {
-        let comments = comments.get(id).copied().unwrap_or_default();
-        let table = table_of(view, doc.row(*id)?, (*depth, comments), k);
+        let least = least_lane_of(view, *id, marks.counted_beside(*id), k);
+        let table = table_of(view, doc.row(*id)?, (*depth, least), k);
         Some((*id, table, view.slid_to(*id)))
     });
     let tables: Vec<_> = tables.collect();
@@ -1463,7 +1474,7 @@ fn column_edge(
 }
 
 fn table_head(view: &Pages, row: &Row, stood: Stood, cx: Cx, k: &Kit) -> AnyElement {
-    let table = Rc::new(table_of(view, row, (stood.depth, stood.comments), k));
+    let table = Rc::new(table_of(view, row, (stood.depth, stood.least_lane), k));
     let edges = column_edges(row.id, &table, cx, k);
     table_line(view, row, 0, (table, stood.slid, Some(edges)), cx, k)
 }
@@ -1681,8 +1692,8 @@ fn table_line_row(
     let count = marks.comments.get(&id).copied().unwrap_or_default();
     let people = (marks.here.get(&(id, line))).map_or(&[][..], Vec::as_slice);
     let theme = k.theme;
-    let table = Rc::new(table_of(view, row, (depth, count), k));
-    let least = table.least_lane;
+    let least = least_lane_of(view, id, marks.counted_beside(id), k);
+    let table = Rc::new(table_of(view, row, (depth, least), k));
     let slid = marks.slid.get(&id).copied().unwrap_or_default();
     let pressed = presses(id, cx);
     let up = cx.listener(move |view: &mut Pages, event: &MouseUpEvent, _, cx| {
@@ -1702,6 +1713,7 @@ fn table_line_row(
     let here = here::beside(view, (id, line), people, first, k);
     let has_caret = line_holds_caret(view, row, line);
     let edited = view.told(k).and_then(|fresh| fresh.edited(row, line));
+    let lane = lane_of_a_later_line(view, row, line, (marks, least), cx, k);
     let at = div()
         .id(named_by_line(row, line, ""))
         .relative()
@@ -1720,6 +1732,7 @@ fn table_line_row(
         .capture_any_mouse_down(pressed)
         .capture_any_mouse_up(up)
         .children(edited.map(|edited| fresh::light(edited, &theme)))
+        .children(read_light(row, line, marks, k))
         .child(
             div()
                 .id(named_by_line(row, line, "-words"))
@@ -1734,11 +1747,11 @@ fn table_line_row(
         view,
         named_by_line(row, line, "-band"),
         at,
-        (None, least),
+        (lane, least),
         k,
     );
     match line_id == row.foot() {
-        true => over_its_box(view, row, (at, depth), marks, cx, k),
+        true => over_its_box(view, id, at, marks, cx, k),
         false => at,
     }
 }
@@ -2535,7 +2548,9 @@ mod row_tests {
         let widths = cx.update(pages, |view, _, cx| {
             let k = crate::ui::kit(view, design::POINTER, cx);
             let row = view.doc.as_ref().and_then(|doc| doc.row(6));
-            let table = super::table_of(view, row.expect("the table"), stood, &k);
+            let (depth, comments) = stood;
+            let least = super::least_lane_of(view, 6, (comments, 0), &k);
+            let table = super::table_of(view, row.expect("the table"), (depth, least), &k);
             table.widths_on(super::of_the_page(view, cx, |page| page))
         });
         widths.into_iter().map(|width| width * rem).collect()
@@ -4148,21 +4163,101 @@ mod row_tests {
         within(cx.node(outer), inner)
     }
 
-    #[test]
-    fn an_agent_a_blocks_mention_woke_stands_under_that_block_on_every_width() {
-        let mark = mark_on(5, &at_work(5, 17));
-        for (width, touch) in [(2000., false), (864., false), (863., false), (390., true)] {
-            let cx = discussed_on(width, touch, working);
-            assert!(holds(&cx, "pages-row-5-working", &mark), "{width}");
-            assert!(cx.has_text("thinking"), "{:?}", cx.texts());
-        }
-        let cx = discussed(2000., |_| {});
-        assert!(cx.find(&mark).is_none(), "no one works");
-        assert!(cx.find("pages-row-5-working").is_none());
+    fn does(work: &harness::Mark) -> String {
+        format!("{}-does", mark_on(5, work))
+    }
+
+    fn told_by(cx: &TestAppContext, mark: &str) -> String {
+        let said = cx.interactivity(mark).aria.label.clone();
+        said.expect("an agent at work is named").to_string()
+    }
+
+    fn goes_round(cx: &TestAppContext, mark: &str) -> bool {
+        holds(cx, mark, "goes-round")
     }
 
     #[test]
-    fn a_working_agents_line_opens_its_conversation_beside_the_page_at_a_press() {
+    fn an_agent_a_blocks_mention_woke_stands_right_of_its_words_on_every_width() {
+        let work = at_work(5, 17);
+        let mark = mark_on(5, &work);
+        for (width, touch) in [
+            (2000., false),
+            (1124., false),
+            (1123., false),
+            (863., false),
+            (390., true),
+        ] {
+            let cx = discussed_on(width, touch, working);
+            assert!(holds(&cx, "pages-row-5-lane", &mark), "{width}");
+            assert!(goes_round(&cx, &mark), "{width}");
+            assert_eq!(told_by(&cx, &mark), "ada · thinking", "{width}");
+            let says_it = cx.find(&does(&work)).is_some();
+            assert_eq!(says_it, width >= 1124., "{width}: {:?}", cx.texts());
+            assert_eq!(cx.has_text("thinking"), says_it, "{width}");
+        }
+        let cx = discussed(2000., |_| {});
+        assert!(cx.find(&mark).is_none(), "no one works");
+    }
+
+    #[test]
+    fn what_an_agent_does_shows_and_goes_with_the_room_of_an_open_pane() {
+        let work = at_work(5, 17);
+        let mut cx = discussed(1124., working);
+        assert!(cx.find(&does(&work)).is_some());
+        for (width, says_it) in [(1123., false), (1124., true)] {
+            cx.simulate_resize(width, 1000.);
+            cx.run_until_parked();
+            assert_eq!(cx.find(&does(&work)).is_some(), says_it, "{width}");
+        }
+    }
+
+    #[test]
+    fn a_ring_goes_round_an_agent_only_while_its_turn_runs() {
+        use harness::ActivityState;
+        for (state, runs) in [
+            (ActivityState::Preparing, true),
+            (ActivityState::Answering, true),
+            (ActivityState::Held, false),
+            (ActivityState::Stopped, false),
+        ] {
+            let work = harness::Mark {
+                state,
+                ..at_work(5, 17)
+            };
+            let mark = mark_on(5, &work);
+            let cx = discussed(2000., |view| {
+                view.accounts = agent_named();
+                view.open_page.working = Loadable::Ready(vec![work]).into();
+            });
+            assert_eq!(goes_round(&cx, &mark), runs, "{}", told_by(&cx, &mark));
+        }
+    }
+
+    #[test]
+    fn nothing_that_stood_beside_a_block_moves_as_an_agent_comes_to_work_there() {
+        let (mut cx, pages) = paged(2000., false, |view| {
+            view.accounts = agent_named();
+            *view.open_page.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
+        });
+        let order = |cx: &TestAppContext| -> Vec<String> {
+            let beside = cx.node("pages-row-5-lane").children().iter();
+            beside
+                .filter_map(|child| child.key().map(str::to_owned))
+                .collect()
+        };
+        let alone = order(&cx);
+        cx.update(&pages, |view, _, cx| {
+            working(view);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let mut with_the_agent = alone.clone();
+        with_the_agent.push(mark_on(5, &at_work(5, 17)));
+        assert_eq!(order(&cx), with_the_agent);
+    }
+
+    #[test]
+    fn a_working_agents_face_opens_its_conversation_beside_the_page_at_a_press() {
         let mark = mark_on(5, &at_work(5, 17));
         for (width, touch) in [(2000., false), (390., true)] {
             let mut cx = discussed_on(width, touch, working);
@@ -4180,7 +4275,8 @@ mod row_tests {
         let mut row = div().flex_wrap().max_w_full().flex_1().min_w_0();
         let row = row.style().clone();
         let words = Some(words_in(720.).into());
-        let the_comments_mark = 30.;
+        let (the_comments_mark, a_face, gap) = (30., 27., 6.);
+        let kept = the_comments_mark + 2. * (gap + a_face);
         for (width, shows_faces) in [(864., true), (2000., true), (863., false), (600., false)] {
             let (mut cx, pages) = paged(width, false, |view| {
                 view.accounts = agent_named();
@@ -4207,16 +4303,14 @@ mod row_tests {
                 cx.notify();
             });
             cx.run_until_parked();
-            assert!(cx.has_text("received, waiting its turn"), "{width}");
-            let under = cx.style("pages-row-5-working");
-            assert_eq!(under.flex_wrap, row.flex_wrap, "{width}");
             for agent in [17, 18] {
-                let mark = mark_on(5, &at_work(5, agent));
-                assert!(holds(&cx, "pages-row-5-working", &mark), "{width}");
-                let mark = cx.style(&mark);
-                assert_eq!(mark.max_size.width, row.max_size.width, "{width}");
-                assert_eq!(mark.text.white_space, None, "its words wrap: {width}");
+                let work = at_work(5, agent);
+                let mark = mark_on(5, &work);
+                assert!(holds(&cx, "pages-row-5-lane", &mark), "{width}");
+                assert!(cx.find(&does(&work)).is_none(), "two by their faces");
             }
+            let held = mark_on(5, &at_work(5, 17));
+            assert_eq!(told_by(&cx, &held), "ada · received, waiting its turn");
             let editors = format!("pages-section-{}", pages::TITLE);
             let wraps = |many: &str| {
                 let many = cx.style(many);
@@ -4234,7 +4328,8 @@ mod row_tests {
                 "the lane is the room right of the words: {width}"
             );
             let least = view::testing::drawn_px(lane.min_size.width);
-            assert_eq!(least, Some(the_comments_mark), "{width}");
+            let least = least.expect("a least width");
+            assert!((least - kept).abs() < 0.05, "{width}: {least}");
             let words_beside = cx.style("pages-row-5");
             assert_eq!(words_beside.size.width, words, "{width}");
             assert_eq!(words_beside.min_size.width, row.min_size.width, "{width}");
@@ -4334,16 +4429,71 @@ mod row_tests {
         let stands_in =
             |cx: &TestAppContext, line: &str, key: &str| drawn_deferred(cx.node(line), false, key);
         let (head, foot) = ("pages-row-6-7-whole", "pages-row-6-10-whole");
-        assert!(stands_in(&cx, head, "pages-row-6-read").is_some());
-        assert!(stands_in(&cx, foot, "pages-row-6-working").is_some());
-        assert!(stands_in(&cx, head, "pages-row-6-working").is_none());
+        assert!(stands_in(&cx, head, "pages-row-6-7-read").is_some());
+        let mark = mark_on(6, &at_work(6, 17));
+        assert!(stands_in(&cx, head, &mark).is_some());
+        assert!(stands_in(&cx, foot, &mark).is_none());
         cx.update(&pages, |view, _, cx| {
             view.open_page.working = Loadable::Ready(Vec::new()).into();
             cx.notify();
         });
         cx.run_until_parked();
-        assert!(cx.find("pages-row-6-read").is_none());
-        assert!(cx.find("pages-row-6-working").is_none());
+        assert!(cx.find("pages-row-6-7-read").is_none());
+        assert!(cx.find(&mark).is_none());
+    }
+
+    #[test]
+    fn an_agent_called_in_a_cell_stands_right_of_the_line_the_cell_is_in() {
+        let (cell, state) = (11, harness::ActivityState::Tools);
+        let work = harness::Mark {
+            state,
+            ..at_work(cell, 17)
+        };
+        let mark = mark_on(6, &work);
+        for (width, touch) in [(2000., false), (390., true)] {
+            let (mut cx, pages) = paged(width, touch, |view| {
+                view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+                view.accounts = agent_named();
+                view.open_page.working = Loadable::Ready(vec![work.clone()]).into();
+            });
+            turns_now(&mut cx, &pages, harness::ToolKind::Looks);
+            assert!(holds(&cx, "pages-row-6-10-lane", &mark), "{width}");
+            assert!(!holds(&cx, "pages-row-6-7-whole", &mark), "{width}");
+            assert!(cx.find("pages-row-6-10-read").is_some(), "{width}");
+            assert!(cx.find("pages-row-6-7-read").is_none(), "{width}");
+            cx.host().handle::<LinkVisit>(|_| Ok(()));
+            cx.simulate_click(&mark);
+            cx.run_until_parked();
+            let link = working_view::work_link(CHAIN, 17, 170).expect("a conversation's link");
+            let beside = Visit::to(link, LinkPlace::Beside);
+            assert_eq!(cx.host().requests::<LinkVisit>(), [beside], "{width}");
+        }
+    }
+
+    #[test]
+    fn every_line_of_a_table_gives_way_to_an_agent_that_comes_to_work_there() {
+        let (mut cx, pages) = paged(600., false, |view| {
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+            view.accounts = agent_named();
+        });
+        let head = |cx: &TestAppContext| {
+            let lane = cx.style("pages-row-6-lane");
+            view::testing::drawn_px(lane.min_size.width).expect("the lane's least")
+        };
+        let foot = |cx: &TestAppContext| {
+            let words = cx.style("pages-row-6-10");
+            let kept = view::testing::drawn_px(words.margin.right);
+            kept.expect("the room kept for the lane")
+        };
+        let gutter = foot(&cx) - head(&cx);
+        let alone = head(&cx);
+        cx.update(&pages, |view, _, cx| {
+            view.open_page.working = Loadable::Ready(vec![at_work(6, 17)]).into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(head(&cx) > alone);
+        assert!((foot(&cx) - head(&cx) - gutter).abs() < 0.05);
     }
 
     #[test]
@@ -4368,7 +4518,8 @@ mod row_tests {
         for mark in &marks {
             assert!(cx.find(mark).is_some(), "{mark}: {:?}", cx.texts());
         }
-        assert!(cx.has_text("received, waiting its turn"));
+        assert_eq!(told_by(&cx, &marks[0]), "ada · thinking");
+        assert_eq!(told_by(&cx, &marks[1]), "ada · received, waiting its turn");
     }
 
     #[test]
