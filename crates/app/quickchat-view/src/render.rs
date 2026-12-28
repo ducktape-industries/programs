@@ -281,17 +281,6 @@ impl Quickchats {
                 .named(name)
                 .selected(self.choosing)
         });
-        let field = div().w_full().flex().gap(design::space::SM);
-        let gives_the_words_a_line_of_their_own = ladder.touch | ladder.narrow;
-        let field = match gives_the_words_a_line_of_their_own {
-            true => field
-                .flex_wrap()
-                .child(input.min_w_full())
-                .children(chip)
-                .child(div().flex_1())
-                .child(send),
-            false => field.children(chip).child(input).child(send),
-        };
         let choices = (self.choosing & has_choice).then(|| self.choices(ladder, theme, cx));
         let agents = has_none.then(|| {
             let open =
@@ -306,8 +295,11 @@ impl Quickchats {
             .small()
             .leads_to(self.agents_link())
         });
+        let gives_the_words_a_line_of_their_own = ladder.touch | ladder.narrow;
+        let has_room_beside_send = gives_the_words_a_line_of_their_own & chip.is_none();
         let said = self.composer_line(named.as_deref());
-        let said = said.filter(|(_, alarm)| *alarm | has_none | !ladder.narrow);
+        let said =
+            said.filter(|(_, alarm)| *alarm | has_none | has_room_beside_send | !ladder.narrow);
         let line = said.map(|(said, alarm)| {
             let line = div()
                 .id("quickchat-composer-said")
@@ -318,6 +310,21 @@ impl Quickchats {
                 false => line.child(said),
             }
         });
+        let (beside_send, line) = match has_room_beside_send {
+            true => (line, None),
+            false => (None, line),
+        };
+        let field = div().w_full().flex().gap(design::space::SM);
+        let field = match gives_the_words_a_line_of_their_own {
+            true => field
+                .flex_wrap()
+                .items_center()
+                .child(input.min_w_full())
+                .children(chip)
+                .child(div().flex_1().min_w_0().children(beside_send))
+                .child(send),
+            false => field.children(chip).child(input).child(send),
+        };
         div()
             .w_full()
             .max_w(design::widths::DETAIL)

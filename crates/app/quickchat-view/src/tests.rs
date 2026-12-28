@@ -13,6 +13,7 @@ use view::methods::{
     WatchKey, WatchListAsks, WatchTitleAsks,
 };
 use view::prelude::{Query as Asked, Submit};
+use view::testing::laid::laid;
 use view::testing::{TestAppContext, TestNotifier};
 
 use super::agent::AGENT;
@@ -623,6 +624,27 @@ fn one_agent_alone_is_named_and_offers_no_choice() {
     let cx = routed_as(&held, "", &[(TECH, "tech")], None);
     assert!(cx.has_text(&words::opens_with("tech")), "{:?}", cx.texts());
     assert!(cx.find("quickchat-agent").is_none());
+}
+
+#[test]
+fn under_a_finger_who_answers_is_said_beside_send_where_no_chip_stands_there() {
+    let one = [(TECH, "tech")];
+    let two = [(TECH, "tech"), (17, "chief")];
+    for (listed, stands_beside_send) in [(&one[..], true), (&two[..], false)] {
+        let held: Held = Rc::new(RefCell::new(Vec::new()));
+        let mut cx = routed_as(&held, "", listed, None);
+        cx.simulate_touch(true);
+        cx.run_until_parked();
+        let drawn = laid(cx.root(), cx.styles(), 390.);
+        let place = |key| drawn.place(key).expect("it is drawn");
+        let question = place("quickchat-draft");
+        let send = place("quickchat-send");
+        let who = place("quickchat-composer-said");
+        assert!(question.bottom <= send.top, "{question:?} {send:?}");
+        let is_beside = send.top <= who.top && who.bottom <= send.bottom;
+        assert_eq!(is_beside, stands_beside_send, "{who:?} {send:?}");
+        assert!(!is_beside || who.right <= send.left, "{who:?} {send:?}");
+    }
 }
 
 #[test]
