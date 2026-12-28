@@ -2243,10 +2243,10 @@ import, `ducktape_view.panicked`, exactly five function exports,
 view in `VIEWS`, runs `wasm-opt`, checks the ABI and prints the size;
 `make view-wasm-check`
 proves no view reaches a crate in `VIEW_FORBIDDEN`. Wire bytes are
-held by `view-wire/tests/golden.rs` against main's build on forge's merge line:
-`gates.toml#tests` runs it at main with `WIRE_GOLDEN_OUT` set, which writes the
+held by `view-wire/tests/golden.rs` against those of the commit a landing stands on, main or the squash
+tested ahead of it: `gates.toml#tests` runs it there with `WIRE_GOLDEN_OUT` set, which writes the
 samples (`frame.bin`, `methods.bin`, `units.json`, `level.bin`), then among the change's tests with
-`WIRE_GOLDEN_BASE` naming them, and fails when a method's sampled bytes move or main's
+`WIRE_GOLDEN_BASE` naming them, and fails when a method's sampled bytes move or that commit's
 frame reads otherwise. No sample's bytes are committed. The shape, `schema.txt`, is committed, since deploy checks
 read it at the commit an app pins, and is regenerated with `WIRE_GOLDEN_WRITE=1`.
 
@@ -2360,13 +2360,13 @@ The app is released apart from the views it runs, so a view meets hosts
 built before and after it. The wire only grows: a field at its struct's end,
 with `#[serde(default)]`; a variant at its enum's end; a method; a manifest
 line. Nothing that crosses is moved or retyped, and the merge line holds every
-change to it against main's build (above). An append sets `WIRE_LEVEL` one past
+change to it against the build of the commit it stands on (above). An append sets `WIRE_LEVEL` one past
 the level main has as it lands, and no two share one: an app may pin the commit
 between them, and says that level without knowing the later append. It names its
 level on the line under `WIRE_LEVEL` (`SAVE_BYTES_LEVEL`), where two changes that
 take the same one conflict. A method says that level right after its kind in
 `methods!` (`methods::since`) as well, and the same test fails for a new one
-whose level main has already.
+whose level that commit has already.
 
 Each side reads what the other appended. The reader (`view-wire`
 `codec/read.rs`) steps over a struct's fields and a sparse struct's keys it

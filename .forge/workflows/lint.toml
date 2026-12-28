@@ -1,23 +1,22 @@
 # What a change most often fails, on each change opened or given a new head, so its author sees a red before asking
 # to merge, a required status. What passed there stands for the change's squash (`stands`), since of 111 squashes
 # linted again in twelve hours none was red, so the merge line runs it only where the head did not pass. A push to
-# main runs it for what only a merge breaks, one run at a time and then the newest that waited (`supersede`), with a
-# change's checks and not behind them (`awaited`); that run also keeps the build the next heads start from. A newer
-# head ends the older head's run. It is one job: what takes seconds asks for no place of its own, where it would
-# wait as long as a build does, and goes first in the one job that builds. It goes past a step it refuses, so one
-# run names every red. The first steps are rustfmt and every tools/check-*.py and tools/*-test.py the tree holds,
-# but the two -abi ones, which a build asks of each module it made. None is named in a step: forge reads this file
-# as the change and main merge and the rest at the change's own head, so a script named here is missing from every
-# change opened before it. They hold the license every crate states (tools/check-licenses.py), a name of its own for
-# every binary and example (tools/check-target-names.py), the release's packing script
-# (tools/check-release-pack.py), the tests' runner (tools/beside-test.py), what tells whether a crate is made of the
-# same in two checkouts (tools/made-of-test.py), that a crate which speaks two languages says every word in both
-# (tools/check-tongues.py and its own test), and that no test names a hosted network's node: tests found their own
-# local network. clippy then checks the `Cargo.lock` of the two workspaces beside this one and this one's code, as
-# its tests build it and as it ships, where a crate only tests may name is not there, and view-wire's golden
-# samples, where the wire is made of something else than at the commit of main the change starts from
-# (tools/made-of.py), or the run has none to compare with: a variant or a method appended with no sample, a
-# `schema.txt` left behind.
+# main runs it for what only a merge breaks, one run at a time and then the newest that waited (`supersede`), with
+# a change's checks and not behind them (`awaited`); that run also keeps the build the next heads start from. A
+# newer head ends the older head's run. It is one job: what takes seconds asks for no place of its own, where it
+# would wait as long as a build does, and goes first in the one job that builds. It goes past a step it refuses, so
+# one run names every red. The first steps are rustfmt and every tools/check-*.py and tools/*-test.py the tree
+# holds, but the two -abi ones, which a build asks of each module it made. None is named in a step: forge reads
+# this file as the change and main merge and the rest at the change's own head, so a script named here is missing
+# from every change opened before it. They hold the license every crate states (tools/check-licenses.py), a name of
+# its own for every binary and example (tools/check-target-names.py), the release's packing script
+# (tools/check-release-pack.py), what tells whether a crate is made of the same in two checkouts
+# (tools/made-of-test.py), that a crate which speaks two languages says every word in both (tools/check-tongues.py
+# and its own test), and that no test names a hosted network's node: tests found their own local network. clippy
+# then checks the `Cargo.lock` of the two workspaces beside this one and this one's code, as its tests build it and
+# as it ships, where a crate only tests may name is not there, and view-wire's golden samples, where the wire is
+# made of something else than at the commit of main the change starts from (tools/made-of.py), or the run has none
+# to compare with: a variant or a method appended with no sample, a `schema.txt` left behind.
 name = "lint"
 
 [on]

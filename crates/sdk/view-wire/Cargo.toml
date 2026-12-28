@@ -2,9 +2,9 @@
 # tree out, meaning-level events in, requests and responses beside. The view
 # half is here (`view` and the views under `crates/app/*-view`); the host
 # half is the app repo, which pins this crate by git rev. The format is ours,
-# and `tests/golden.rs` holds it: the bytes of what its fixtures sample, against
-# main's build on the merge line, and the shape of every type that crosses
-# (`schema.txt`).
+# and `tests/golden.rs` holds it: the bytes of what its fixtures sample, on the
+# merge line against the build of the commit a landing stands on, and the shape
+# of every type that crosses (`schema.txt`).
 [package]
 name = "view-wire"
 version.workspace = true

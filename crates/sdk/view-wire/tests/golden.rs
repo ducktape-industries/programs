@@ -1,7 +1,8 @@
 //! The wire's samples: every `Node`, style, `Event`, `WidgetCommand` and unit variant (`frame.bin`)
 //! and a request and reply through every method (`bodies.bin`, and `methods.bin` as a view built
-//! before `BODIES_LEVEL` reads them), written under `WIRE_GOLDEN_OUT` and
-//! held to main's under `WIRE_GOLDEN_BASE` (`gates.toml#tests`); `golden/schema.rs`: the shape.
+//! before `BODIES_LEVEL` reads them), written under `WIRE_GOLDEN_OUT` and held to what the base
+//! wrote, the commit a landing stands on, under `WIRE_GOLDEN_BASE` (`gates.toml#tests`);
+//! `golden/schema.rs`: the shape.
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::PathBuf;
@@ -32,7 +33,7 @@ mod storage_fixture;
 #[path = "golden/traffic.rs"]
 mod traffic_fixture;
 
-const MESSAGE: &str = "the wire changed in place: a sample main's view-wire wrote reads otherwise here; append instead (a field with a default, a variant at its enum's end, a new method kind)";
+const MESSAGE: &str = "the wire changed in place: a sample written at the base, the commit this landing stands on (main, or the squash tested ahead of it), reads otherwise here; append instead (a field with a default, a variant at its enum's end, a new method kind)";
 
 fn written(name: &str, bytes: &[u8]) {
     if let Some(out) = std::env::var_os("WIRE_GOLDEN_OUT") {
@@ -42,27 +43,27 @@ fn written(name: &str, bytes: &[u8]) {
     }
 }
 
-fn main_wrote(name: &str) -> Option<Vec<u8>> {
+fn base_wrote(name: &str) -> Option<Vec<u8>> {
     let path = PathBuf::from(std::env::var_os("WIRE_GOLDEN_BASE")?).join(name);
     let read = std::fs::read(&path);
     if read.is_err() {
         println!(
-            "{}: main wrote no {name}, nothing to compare",
+            "{}: the base wrote no {name}, nothing to compare",
             path.display()
         );
     }
     read.ok()
 }
 
-fn holds(main: &serde_json::Value, here: &serde_json::Value) -> bool {
-    match (main, here) {
-        (serde_json::Value::Object(main), serde_json::Value::Object(here)) => main
+fn holds(base: &serde_json::Value, here: &serde_json::Value) -> bool {
+    match (base, here) {
+        (serde_json::Value::Object(base), serde_json::Value::Object(here)) => base
             .iter()
             .all(|(key, was)| here.get(key).is_some_and(|now| holds(was, now))),
-        (serde_json::Value::Array(main), serde_json::Value::Array(here)) => {
-            main.len() == here.len() && main.iter().zip(here).all(|(was, now)| holds(was, now))
+        (serde_json::Value::Array(base), serde_json::Value::Array(here)) => {
+            base.len() == here.len() && base.iter().zip(here).all(|(was, now)| holds(was, now))
         }
-        _ => main == here,
+        _ => base == here,
     }
 }
 
@@ -115,9 +116,9 @@ fn as_written(value: &impl serde::Serialize) -> serde_json::Value {
     serde_json::from_str(&serde_json::to_string(value).unwrap()).unwrap()
 }
 
-fn units_gone(main: &serde_json::Value, here: &serde_json::Value) -> Vec<String> {
+fn units_gone(base: &serde_json::Value, here: &serde_json::Value) -> Vec<String> {
     let mut gone = Vec::new();
-    for (of, units) in main.as_object().into_iter().flatten() {
+    for (of, units) in base.as_object().into_iter().flatten() {
         let now = here.get(of).and_then(serde_json::Value::as_array);
         for unit in units.as_array().into_iter().flatten() {
             let kept = now.is_some_and(|now| now.contains(unit));
@@ -130,22 +131,22 @@ fn units_gone(main: &serde_json::Value, here: &serde_json::Value) -> Vec<String>
 }
 
 #[test]
-fn a_frame_main_wrote_holds_when_read_here_and_fails_when_moved() {
-    let main = serde_json::json!({ "root": { "a": 1, "b": [1, 2] } });
+fn a_frame_the_base_wrote_holds_when_read_here_and_fails_when_moved() {
+    let base = serde_json::json!({ "root": { "a": 1, "b": [1, 2] } });
     assert!(holds(
-        &main,
+        &base,
         &serde_json::json!({ "root": { "a": 1, "b": [1, 2], "c": 3 } })
     ));
     assert!(!holds(
-        &main,
+        &base,
         &serde_json::json!({ "root": { "a": 2, "b": [1, 2] } })
     ));
     assert!(!holds(
-        &main,
+        &base,
         &serde_json::json!({ "root": { "b": [1, 2] } })
     ));
     assert!(!holds(
-        &main,
+        &base,
         &serde_json::json!({ "root": { "a": 1, "b": [1] } })
     ));
     let units = serde_json::json!({ "Cursor": ["Arrow", "Hand"] });
@@ -163,7 +164,7 @@ fn a_frame_main_wrote_holds_when_read_here_and_fails_when_moved() {
 }
 
 #[test]
-fn a_float_main_wrote_reads_back_as_its_text_does() {
+fn a_float_the_base_wrote_reads_back_as_its_text_does() {
     let text = serde_json::to_vec(&[0.1f32]).unwrap();
     let wrote: serde_json::Value = serde_json::from_slice(&text).unwrap();
     assert!(holds(&wrote, &as_written(&[0.1f32])));
@@ -250,7 +251,7 @@ use widget_fixture::every_widget_command;
 type Sample = (Frame, Vec<Event>, Vec<WidgetCommand>);
 
 #[test]
-fn frame_and_events_main_wrote_read_the_same_here() {
+fn frame_and_events_the_base_wrote_read_the_same_here() {
     let frame = every_frame();
     let events = every_event();
     let widget_commands = every_widget_command();
@@ -287,20 +288,21 @@ fn frame_and_events_main_wrote_read_the_same_here() {
         units
     );
 
-    if let Some(main) = main_wrote("frame.bin") {
-        let read = view_wire::decode::<Sample>(&main)
-            .unwrap_or_else(|error| panic!("{MESSAGE} (main's frame.bin: {error})"));
+    if let Some(base) = base_wrote("frame.bin") {
+        let read = view_wire::decode::<Sample>(&base)
+            .unwrap_or_else(|error| panic!("{MESSAGE} (the base's frame.bin: {error})"));
         let mut wrote: serde_json::Value =
-            serde_json::from_slice(&main_wrote("frame.json").expect("main's frame.json")).unwrap();
+            serde_json::from_slice(&base_wrote("frame.json").expect("the base's frame.json"))
+                .unwrap();
         without_what_went(&mut wrote);
         let reads = as_written(&read);
         assert!(
             holds(&wrote, &reads),
-            "{MESSAGE} (main's frame.bin reads as another frame here)"
+            "{MESSAGE} (the base's frame.bin reads as another frame here)"
         );
     }
-    if let Some(main) = main_wrote("units.json") {
-        let mut wrote: serde_json::Value = serde_json::from_slice(&main).unwrap();
+    if let Some(base) = base_wrote("units.json") {
+        let mut wrote: serde_json::Value = serde_json::from_slice(&base).unwrap();
         without_what_went(&mut wrote);
         assert_eq!(
             units_gone(&wrote, &units_named),
@@ -2604,13 +2606,13 @@ fn notification() -> methods::Notification {
 type Methods = BTreeMap<String, Vec<(Vec<u8>, Vec<u8>)>>;
 
 #[test]
-fn every_body_main_wrote_reads_the_same_here() {
+fn every_body_the_base_wrote_reads_the_same_here() {
     let samples = every_method();
     let reads = |kind: &str, request: &[u8], reply: &[u8]| {
         let here = samples.iter().find(|sample| sample.exchange.0 == kind);
         let here = here.unwrap_or_else(|| panic!("{MESSAGE} ({kind} is gone)"));
         (here.reads)(request, reply)
-            .unwrap_or_else(|error| panic!("{MESSAGE} (main's {kind}: {error})"))
+            .unwrap_or_else(|error| panic!("{MESSAGE} (the base's {kind}: {error})"))
     };
     let bodies: Vec<(Exchange, String)> = samples
         .iter()
@@ -2621,21 +2623,21 @@ fn every_body_main_wrote_reads_the_same_here() {
         })
         .collect();
     written("bodies.bin", &methods::encode(&bodies));
-    let main = main_wrote("bodies.bin").map(|main| methods::decode(&main).unwrap());
-    let main: Vec<(Exchange, String)> = main.unwrap_or_default();
+    let base = base_wrote("bodies.bin").map(|base| methods::decode(&base).unwrap());
+    let base: Vec<(Exchange, String)> = base.unwrap_or_default();
     let kept = |(kind, ..): &Exchange| !methods::GONE.contains(&kind.as_str());
-    for ((kind, request, reply), told) in main.into_iter().filter(|(sample, _)| kept(sample)) {
+    for ((kind, request, reply), told) in base.into_iter().filter(|(sample, _)| kept(sample)) {
         let mut wrote: serde_json::Value = serde_json::from_str(&told).unwrap();
         without_what_went(&mut wrote);
         assert!(
             holds(&wrote, &reads(&kind, &request, &reply)),
-            "{MESSAGE} (main's {kind} reads as another here)"
+            "{MESSAGE} (the base's {kind} reads as another here)"
         );
     }
 }
 
 #[test]
-fn a_view_built_before_the_bodies_level_is_answered_the_bytes_main_wrote() {
+fn a_view_built_before_the_bodies_level_is_answered_the_bytes_the_base_wrote() {
     let mut built = Methods::new();
     for Sampled { exchange, .. } in every_method() {
         let (kind, request, reply) = exchange;
@@ -2652,27 +2654,27 @@ fn a_view_built_before_the_bodies_level_is_answered_the_bytes_main_wrote() {
     let gone: BTreeSet<&str> = methods::GONE.iter().copied().collect();
     assert!(all.is_disjoint(&gone), "a gone kind's name is taken again");
     written("methods.bin", &methods::encode(&built));
-    if let Some(main) = main_wrote("methods.bin") {
-        let mut main: Methods = methods::decode(&main).unwrap();
-        for (_, answered) in main.get_mut("blob.manifest").into_iter().flatten() {
+    if let Some(base) = base_wrote("methods.bin") {
+        let mut base: Methods = methods::decode(&base).unwrap();
+        for (_, answered) in base.get_mut("blob.manifest").into_iter().flatten() {
             without_the_socket(answered);
         }
-        assert_eq!(moved(&main, &built), Vec::<String>::new(), "{MESSAGE}");
+        assert_eq!(moved(&base, &built), Vec::<String>::new(), "{MESSAGE}");
     }
 }
 
 #[test]
-fn a_kind_main_has_not_comes_at_a_level_of_its_own() {
+fn a_kind_the_base_has_not_comes_at_a_level_of_its_own() {
     written("level.bin", &methods::encode(&WIRE_LEVEL));
-    let mains = main_wrote("level.bin").map(|level| methods::decode::<u32>(&level).unwrap());
-    let main = main_wrote("methods.bin").map(|main| methods::decode::<Methods>(&main).unwrap());
+    let level = base_wrote("level.bin").map(|level| methods::decode::<u32>(&level).unwrap());
+    let base = base_wrote("methods.bin").map(|base| methods::decode::<Methods>(&base).unwrap());
     for kind in methods::ALL.iter().chain(methods::former::ALL) {
         let since = methods::since(kind).unwrap();
         assert!((1..=WIRE_LEVEL).contains(&since), "{kind} at {since}");
-        let is_new = (main.as_ref()).is_some_and(|main| !main.contains_key(*kind));
+        let is_new = (base.as_ref()).is_some_and(|base| !base.contains_key(*kind));
         assert!(
-            !is_new || mains.is_none_or(|main| main < since),
-            "{kind} is new: its row says a level past main's ({mains:?}), and WIRE_LEVEL is that level"
+            !is_new || level.is_none_or(|base| base < since),
+            "{kind} is new: its row says a level past that of the base, the commit this landing stands on ({level:?}), and WIRE_LEVEL is that level"
         );
     }
     assert!(
