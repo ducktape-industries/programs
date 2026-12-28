@@ -8,7 +8,7 @@ const SEED: [u8; 32] = [7; 32];
 const HERE: (&str, u64) = ("pond#aa", ADA);
 
 fn open(home: &Path, (chain, account): (&str, u64), seed: &[u8; 32]) -> Shelf {
-    let alone = || panic!("no other command runs");
+    let alone = || panic!("{HELD}");
     Shelf::open(home.join("ada.sealed"), chain.into(), account, seed, alone).unwrap()
 }
 

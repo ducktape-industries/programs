@@ -27,7 +27,13 @@ pub(super) fn recovers(computer: &Computer, words: &str) -> Result<(), Stop> {
     let papers = Paper::by_each_key_of(words)?;
     let speaks_by = |paper: &Paper| computer.near(paper.signer.clone());
     let key = wallet(computer.key);
-    let paper = block_on(joins_by_words(papers, speaks_by, &*key, NETWORK))?;
+    let paper = block_on(joins_by_words(
+        papers,
+        speaks_by,
+        &*key,
+        "Phone".into(),
+        NETWORK,
+    ))?;
     block_on(computer.person()?.recovers(&paper))
 }
 

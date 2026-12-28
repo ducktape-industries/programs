@@ -115,6 +115,7 @@ pub async fn joins_by_words<N: Net>(
     papers: [Paper; 2],
     speaks_by: impl Fn(&Paper) -> N,
     computer: &dyn Signer,
+    label: String,
     chain: &str,
 ) -> Result<Paper, Stop> {
     let (paper, by_words, account) = standing_on_an_account(papers, speaks_by).await?;
@@ -124,7 +125,6 @@ pub async fn joins_by_words<N: Net>(
         return Ok(paper);
     }
     only_a_person(&by_words, account).await?;
-    let label = identity_client::label("ducktape");
     puts_on_account(&by_words, computer, (chain, account), label).await?;
     Ok(paper)
 }

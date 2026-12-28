@@ -369,7 +369,8 @@ impl Desk {
     async fn recovers(&self) -> Result<(), Stop> {
         let papers = Paper::by_each_key_of(&recovery_words()?)?;
         let speaks_by = |paper: &Paper| self.node(&paper.signer);
-        let paper = joins_by_words(papers, speaks_by, &*self.key, &self.chain).await?;
+        let label = identity_client::label("ducktape");
+        let paper = joins_by_words(papers, speaks_by, &*self.key, label, &self.chain).await?;
         self.person().await?.recovers(&paper).await
     }
 }

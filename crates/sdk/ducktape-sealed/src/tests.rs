@@ -1,5 +1,7 @@
 //! People at computers with no app, over the real identity, conversations, chat, files, email and
 //! ownership on one chain founded as a network is. Every command opens its shelf anew, as the program does.
+//! No test starts a process: until it runs its program it holds a copy of every file open here, and
+//! with it the lock of a shelf that another test let go of.
 mod folders;
 mod mail;
 mod message_files;
@@ -31,6 +33,7 @@ use crate::stop::Stop;
 const NETWORK: &str = "net";
 const CHAT_BEFORE: &str = "chat";
 const NOW: u64 = 1_800_000_000_000;
+const HELD: &str = "no other command runs, so a process started here holds a copy of the lock";
 
 const LAPTOP: &[u8] = &[0xa1; 32];
 const PHONE: &[u8] = &[0xa2; 32];
@@ -171,7 +174,7 @@ impl Computer {
     fn person(&self) -> Result<Person<Near>, Stop> {
         let seed = self.key.try_into().unwrap();
         let folder = self.home.path().join("ada.sealed");
-        let alone = || panic!("no other command runs");
+        let alone = || panic!("{HELD}");
         let near = self.near(wallet(self.key));
         let shelf = |account| Shelf::open(folder, NETWORK.into(), account, &seed, alone);
         let again = self.again;
