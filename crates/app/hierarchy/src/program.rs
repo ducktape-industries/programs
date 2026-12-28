@@ -148,6 +148,11 @@ impl Program for Hierarchy {
                 let ungrouped = are_ungrouped(ctx, &kept.asked(&addresses)?);
                 Reply::IsUngrouped(as_asked(addresses, ungrouped))
             }
+            Query::LinksFound(ask) => {
+                Reply::LinksFound(::store::found::answer(ctx, ask, |typed, page| {
+                    crate::finding::links(ctx, typed, &page)
+                })?)
+            }
         })
     }
 }

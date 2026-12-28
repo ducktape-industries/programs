@@ -2,7 +2,7 @@
 //! `links_found` is asked for it, all at once, and what they answer is one list: what is called
 //! that, the best fit first and each program's first before any one's second, then what says it.
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::join_all;
 use store::found::{self, FoundBy, FoundLink};
@@ -138,25 +138,29 @@ impl Finder {
 fn rows(chain: &str, text: &str, said: &BTreeMap<String, Said>) -> Vec<SlotFoundRow> {
     let typed = words::fold(text);
     let mut rows = Vec::new();
-    for (program, said) in said {
+    for (answered, said) in said {
         for (place, link) in said.links.iter().enumerate() {
             let Some(address) = ducklink::on_chain(chain, &link.address) else {
                 continue;
             };
             let by_name = link.by == FoundBy::Name;
+            let named = ducklink::program_of(&link.address).filter(|_| by_name);
             let stands = by_name.then(|| (Reverse(Fit::of(&typed, &link.name, "")), place));
             let row = SlotFoundRow {
                 title: link.name.clone(),
                 meta: link.beside.clone(),
                 link: address,
-                program: program.clone(),
+                program: named.unwrap_or_else(|| answered.clone()),
                 by_name,
             };
             rows.push(((!by_name, stands), row));
         }
     }
     rows.sort_by_key(|(stands, _)| *stands);
-    rows.into_iter().map(|(_, row)| row).collect()
+    let mut links = BTreeSet::new();
+    (rows.into_iter().map(|(_, row)| row))
+        .filter(|row| links.insert(row.link.clone()))
+        .collect()
 }
 
 pub(crate) fn look_for<V: Finds>(view: &mut V, sought: Sought, cx: &mut Context<V>) {

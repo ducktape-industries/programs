@@ -114,6 +114,7 @@ harness: tool lists kept whole let go
 hierarchy: folders and entries in one order
 hierarchy: arrivals let go
 hierarchy: kept folders by owner
+hierarchy: folders by the words of their name
 identity: accounts by name, runner and sort
 identity: accounts by every part of their name
 identity: pictures held

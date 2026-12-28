@@ -2187,7 +2187,8 @@ impl Tree {
             | hierarchy::Query::Ungrouped { .. }
             | hierarchy::Query::Personal { .. }
             | hierarchy::Query::IsUngrouped { .. }
-            | hierarchy::Query::Kept { .. } => None,
+            | hierarchy::Query::Kept { .. }
+            | hierarchy::Query::LinksFound(_) => None,
         };
         let held = self.held.borrow();
         let shot = (held.iter()).find(|shot| Some(&shot.question) == question.as_ref());
@@ -2281,6 +2282,9 @@ impl Tree {
                     })
                     .collect(),
             ),
+            hierarchy::Query::LinksFound(asked) => {
+                panic!("a finder asks by the name alone: {asked:?}")
+            }
         }
     }
 }

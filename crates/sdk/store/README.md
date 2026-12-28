@@ -33,7 +33,8 @@ stand now beside its name for whoever reads them, what they are to that reader (
 something works there, or a person's hand is wanted) and the accounts they count. The path with
 nothing in it is the program itself. None says there is nothing to say. `found` is the links_found contract a
 program with things to find answers for the text a reader typed: a page of `FoundLink`, each a duck://
-address without the network, what the thing is called, the few words beside it that tell it from another
+address without the network (its own, or another program's it finds by something of its own, as the
+hierarchy does what a folder holds by the folder's name), what the thing is called, the few words beside it that tell it from another
 so called (the program's own words there, such as Direct message, are English whoever asks, like all a
 program answers, and a finder shows them as they came), and what holds the text (`FoundBy`: its name, or its words, where `name` is what it says from
 the first word found on). A finder asks every program whose schema has the query, so a program is

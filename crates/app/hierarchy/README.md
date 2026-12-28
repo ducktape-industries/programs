@@ -254,6 +254,15 @@ in the commit's step order.
   members alone, newest registered first. Workspace lists the reader's as Direct Messages.
 - `kept {children}`: for each folder or entry asked, in order, the account whose kept folder it
   sits within, or null. Answered for anyone.
+- `links_found {text, page}` (the contract `store::found`): what sits right in each folder whose name
+  has a word that starts so, in its order there, named by the folder and itself: `engineering / all`.
+  Desk names a row's folder ahead of its title, so a person looks for the room `all` in the folder
+  `engineering` by either: chat finds it by the first, and this by the second. The workspace keeps no
+  title, so each program is asked once, for all of its own among them, what it calls them
+  (`link_previews`, `store::labels::asked_each`), and what has no name there is left out. No kept
+  folder is found, nor what is in it: another program answers the workspace what everyone may read,
+  so it could not name a private page to its owner either. Until the names of the folders an earlier
+  build made are read (`by-name-whole`) it is refused, since a partial answer reads as no such thing.
 
 Every other query leaves out what sits within another account's kept folder (Kept folders, above).
 
@@ -282,7 +291,8 @@ out each entry such a build left in a folder it deleted, as `sweep` does.
 `next` (the next folder's number), `f/` folders, `e/` entries by program and rest of path, `o/` each
 level's rows in one order (holder, position, child), `l/` the rows a build before that order kept
 with a level's folders apart from its entries (holder, 0 for a folder or 1 for an entry, position,
-child), `n/` folders by parent and name, `g/` registrations by program and rest of path, `registered`
+child), `n/` folders by parent and name, `by-name/` each folder everyone reads by its name from each
+of its words on, `by-name-whole` how far the walk that fills it has come, `g/` registrations by program and rest of path, `registered`
 the last registration number, `u/` Ungrouped by program and rest of path, `p/` each member's
 resources by account and newest number, `s/` the programs that register every resource, `k/` each kept folder's owner by folder number, `h/` each program's keep hooks by its id,
 `y/` each account's kept folders, `x/` whom each resource that ended in a kept folder is still kept for, by program and rest of path,

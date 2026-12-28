@@ -132,6 +132,10 @@ fn harbors() -> Held {
 }
 
 pub(super) fn looking() -> TestAppContext {
+    looking_at(harbors())
+}
+
+fn looking_at(held: Held) -> TestAppContext {
     let Workspace { mut cx, .. } = phone();
     let mut rail = chat_on_the_rail();
     rail.rows[1].places = vec![SlotPlace {
@@ -146,7 +150,7 @@ pub(super) fn looking() -> TestAppContext {
         ..SlotRow::default()
     }));
     cx.host().stream::<WatchSlotRail>().send(rail);
-    network_finds(&cx.host(), harbors());
+    network_finds(&cx.host(), held);
     cx.run_until_parked();
     tap(&mut cx, "sidebar-find");
     cx
@@ -188,6 +192,35 @@ fn what_a_program_the_sidebar_never_heard_of_holds_is_found_by_name_and_then_by_
         cx.find("sidebar-find-text").is_none(),
         "what it was for is open"
     );
+}
+
+#[test]
+fn what_one_program_finds_of_another_stands_once_by_its_own_program_or_with_who_keeps_the_words() {
+    let in_folders = vec![
+        found("guild/rooms", "a", "Harbor / all", "", FoundBy::Name),
+        found("guild/rooms", "h", "Old harbor / harbor", "", FoundBy::Name),
+    ];
+    let mut held = harbors();
+    let said = found("guild/rooms", "s", "harbor, he said", "", FoundBy::Words);
+    held[0].1[1].push(said);
+    held.push(("guild/shelves", vec![in_folders]));
+    let mut cx = looking_at(held);
+    types(&mut cx, "Harb");
+    let called = [
+        row("guild/rooms", "h"),
+        row("guild/rooms", "a"),
+        row("guild/notes", "7"),
+    ];
+    assert_eq!(rows_in(&cx, "found-names"), called);
+    let says = [row("guild/notes", "9"), row("guild/rooms", "s")];
+    assert_eq!(rows_in(&cx, "found-in-guild/notes"), says);
+    assert!(cx.has_text("Harbor / all"), "{:?}", cx.texts());
+    for text in ["Shelves", "Old harbor / harbor"] {
+        assert!(!cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+    tap(&mut cx, &called[1]);
+    let opened = cx.host().visited(LinkPlace::Here);
+    assert_eq!(opened, [link("guild/rooms", "a")]);
 }
 
 #[test]

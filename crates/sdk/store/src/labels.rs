@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{PageRequest, PageResponse};
 
 pub const QUERY: &str = "link_previews";
+const ASKED: &str = "LinkPreviews";
 
 /// The link paths a reader shows, decoded, and the page of their labels it wants.
 #[derive(
@@ -70,8 +71,22 @@ pub(crate) fn each_path<T>(
 
 /// What a program calls one of its own paths, or none where it calls it nothing or is not asked.
 pub fn asked(ctx: &QueryCtx, program: &str, path: Vec<String>) -> Result<Option<String>, Error> {
-    let said = crate::asked::one(ctx, program, "LinkPreviews", path)?;
+    let said = crate::asked::one(ctx, program, ASKED, path)?;
     Ok(said.flatten())
+}
+
+/// What a program calls each of its own paths, without those it calls nothing: none of them where it
+/// is not asked.
+pub fn asked_each(
+    ctx: &QueryCtx,
+    program: &str,
+    paths: Vec<Vec<String>>,
+) -> Result<Vec<(Vec<String>, String)>, Error> {
+    let said = crate::asked::each::<String>(ctx, program, ASKED, paths)?;
+    let named = said.into_iter().flatten();
+    Ok(named
+        .filter_map(|(path, said)| Some((path, said?)))
+        .collect())
 }
 
 #[cfg(feature = "json")]

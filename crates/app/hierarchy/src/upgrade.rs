@@ -4,9 +4,10 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
+use crate::finding::{self, NOTED};
 use crate::levels::into_one_order_page;
 use crate::rules::note_kept_by_page;
-use crate::state::{ENDED, KEPT_BY, LEVELS, TAKEN, TAKEN_FROM};
+use crate::state::{BY_NAME, ENDED, KEPT_BY, LEVELS, TAKEN, TAKEN_FROM};
 
 const ARRIVALS: &[&str] = &["a/", "arrived", "r/"];
 
@@ -29,6 +30,11 @@ pub(crate) const MOVES: &[Move] = &[
         TAKEN.table(),
         TAKEN_FROM.table(),
     ]),
+    Move::new("folders by the words of their name", |ctx, _| {
+        Ok(moves::more(!finding::note_page(ctx, 50)?))
+    })
+    .whole_at(NOTED.table(), |ctx| NOTED.begun(ctx))
+    .refilling(&[BY_NAME.table()]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

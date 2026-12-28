@@ -1,12 +1,13 @@
 //! A question every program answers for its own duck:// link paths, asked by another on chain by the
-//! query's name alone, at the tags its live code gives it.
+//! query's name alone, at the tags its live code gives it: of one path, or of many at once.
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 use program::{Error, QueryCtx, invalid, schema, section};
 
 use crate::{PageRequest, PageResponse};
 
-type Answers<T> = PageResponse<(Vec<String>, Option<T>)>;
+type Answer<T> = (Vec<String>, Option<T>);
+type Answers<T> = PageResponse<Answer<T>>;
 
 /// What a program answers for one of its paths, or none where no code of that name runs or its code
 /// has no such query.
@@ -16,25 +17,40 @@ pub(crate) fn one<T: BorshDeserialize>(
     query: &str,
     path: Vec<String>,
 ) -> Result<Option<Option<T>>, Error> {
+    let said = each(ctx, program, query, vec![path])?;
+    Ok(said.map(|said| said.into_iter().next().and_then(|(_, said)| said)))
+}
+
+/// What a program answers for each of its paths, page by page as it answers them.
+pub(crate) fn each<T: BorshDeserialize>(
+    ctx: &QueryCtx,
+    program: &str,
+    query: &str,
+    paths: Vec<Vec<String>>,
+) -> Result<Option<Vec<Answer<T>>>, Error> {
     let Some((asks, answers)) = tags(ctx, program, query)? else {
         return Ok(None);
     };
-    let page = PageRequest {
-        after: None,
-        limit: Some(1),
-    };
-    let answer = ctx.query_raw(program, abi::encode(&(asks, vec![path], page)))?;
-    let page = answer
-        .split_first()
-        .filter(|(tag, _)| **tag == answers)
-        .and_then(|(_, page)| abi::decode::<Answers<T>>(page).ok())
-        .ok_or_else(|| {
-            invalid(format!(
-                "{program} answers {query} otherwise than its contract"
-            ))
-        })?;
-    let said = page.items.into_iter().next();
-    Ok(Some(said.and_then(|(_, said)| said)))
+    let limit = paths.len() as u64;
+    let mut page = PageRequest::first(limit);
+    let mut said = Vec::new();
+    loop {
+        let answer = ctx.query_raw(program, abi::encode(&(asks, &paths, &page)))?;
+        let answered = answer
+            .split_first()
+            .filter(|(tag, _)| **tag == answers)
+            .and_then(|(_, page)| abi::decode::<Answers<T>>(page).ok())
+            .ok_or_else(|| {
+                invalid(format!(
+                    "{program} answers {query} otherwise than its contract"
+                ))
+            })?;
+        said.extend(answered.items);
+        if answered.next.is_none() {
+            return Ok(Some(said));
+        }
+        page = PageRequest::resume(answered.next, limit);
+    }
 }
 
 fn tags(ctx: &QueryCtx, program: &str, query: &str) -> Result<Option<(u8, u8)>, Error> {

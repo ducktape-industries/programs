@@ -192,6 +192,82 @@
       }
     ],
     [
+      "FoundBy",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Name",
+              "FoundBy__Name"
+            ],
+            [
+              1,
+              "Words",
+              "FoundBy__Words"
+            ],
+            [
+              255,
+              "Other",
+              "FoundBy__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "FoundBy__Name",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__Words",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundLink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "beside",
+                "String"
+              ],
+              [
+                "by",
+                "FoundBy"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Hooks",
       {
         "struct": {
@@ -204,6 +280,25 @@
               [
                 "kept",
                 "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -743,6 +838,19 @@
       }
     ],
     [
+      "Open<FoundLink>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<Folder>",
       {
         "enum": {
@@ -855,6 +963,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<FoundLink>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<FoundLink>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1058,6 +1189,11 @@
               9,
               "IsUngrouped",
               "Query__IsUngrouped"
+            ],
+            [
+              10,
+              "LinksFound",
+              "Query__LinksFound"
             ]
           ]
         }
@@ -1143,6 +1279,18 @@
       }
     ],
     [
+      "Query__LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinksFound"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Personal",
       {
         "struct": {
@@ -1205,6 +1353,46 @@
                 "addresses",
                 "Vec<String>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Reached__Through"
+            ],
+            [
+              1,
+              "All",
+              "Reached__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reached__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reached__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
             ]
           }
         }
@@ -1302,6 +1490,11 @@
               9,
               "IsUngrouped",
               "Reply__IsUngrouped"
+            ],
+            [
+              10,
+              "LinksFound",
+              "Reply__LinksFound"
             ]
           ]
         }
@@ -1362,6 +1555,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Placed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<FoundLink>>"
             ]
           }
         }
@@ -1672,6 +1877,14 @@
                 "()"
               ],
               [
+                "by-name/",
+                "()"
+              ],
+              [
+                "by-name-whole",
+                "Reached"
+              ],
+              [
                 "o/",
                 "()"
               ],
@@ -1880,6 +2093,19 @@
       }
     ],
     [
+      "Vec<Open<FoundLink>>",
+      {
+        "sequence": {
+          "elements": "Open<FoundLink>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Placed>",
       {
         "sequence": {
@@ -1973,6 +2199,10 @@
               ],
               [
                 "kept folders by owner",
+                "()"
+              ],
+              [
+                "folders by the words of their name",
                 "()"
               ]
             ]

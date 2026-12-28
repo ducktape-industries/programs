@@ -8,6 +8,7 @@ use ::program::{
 
 use crate::address::{self, Address};
 use crate::brought_back::placed_anew;
+use crate::finding;
 use crate::keep::{self, Reader, begins_again, keeper, kept, taking_out, tell, writes_in};
 use crate::levels;
 use crate::names::shown;
@@ -255,6 +256,7 @@ fn make_folder(
     description: &str,
     parent: Option<FolderId>,
     spot: &Spot,
+    kept_for: Option<AccountNumber>,
 ) -> Result<FolderId, Error> {
     if let Some(parent) = parent {
         stored_folder(ctx, parent)?;
@@ -273,6 +275,11 @@ fn make_folder(
         changed: stamp(ctx, by),
     };
     FOLDERS.put(ctx, &id, &row);
+    if let Some(owner) = kept_for {
+        KEPT_FOLDERS.put(ctx, &id, &owner);
+        KEPT_BY.insert(ctx, &(owner, id));
+    }
+    finding::note(ctx, &row)?;
     Ok(id)
 }
 
@@ -285,7 +292,7 @@ pub(crate) fn create_folder(
 ) -> Result<FolderId, Error> {
     let by = writer(ctx)?;
     writes_in(ctx, by, keeper(ctx, &under(parent))?)?;
-    let id = make_folder(ctx, by, named(name)?, description, parent, spot)?;
+    let id = make_folder(ctx, by, named(name)?, description, parent, spot, None)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
 }
@@ -297,21 +304,8 @@ pub(crate) fn create_kept(
     spot: &Spot,
 ) -> Result<FolderId, Error> {
     let by = writer(ctx)?;
-    let id = make_kept(ctx, by, named(name)?, description, spot)?;
+    let id = make_folder(ctx, by, named(name)?, description, None, spot, Some(by))?;
     ctx.set_return_data(abi::encode(&id));
-    Ok(id)
-}
-
-fn make_kept(
-    ctx: &ExecCtx,
-    by: AccountNumber,
-    name: String,
-    description: &str,
-    spot: &Spot,
-) -> Result<FolderId, Error> {
-    let id = make_folder(ctx, by, name, description, None, spot)?;
-    KEPT_FOLDERS.put(ctx, &id, &by);
-    KEPT_BY.insert(ctx, &(by, id));
     Ok(id)
 }
 
@@ -335,7 +329,10 @@ pub(crate) fn last_in_own_kept_folder(
     let own = KEPT_BY.scan(ctx, KEPT_BY.prefix_of(&owner).limit(1))?;
     let folder = match own.into_iter().next() {
         Some((_, folder)) => folder,
-        None => make_kept(ctx, owner, "Personal Workspace".to_owned(), "", &Spot::Last)?,
+        None => {
+            let name = "Personal Workspace".to_owned();
+            make_folder(ctx, owner, name, "", None, &Spot::Last, Some(owner))?
+        }
     };
     let parent = Parent::Folder(folder);
     let last = || position(ctx, &parent, &Spot::Last);
@@ -352,10 +349,11 @@ pub(crate) fn rename_folder(ctx: &ExecCtx, folder: FolderId, name: &str) -> Resu
     }
     NAMED.remove(ctx, &(row.parent, row.name.clone(), folder));
     NAMED.insert(ctx, &(row.parent, name.clone(), folder));
+    finding::let_go(ctx, &row)?;
     row.name = name;
     row.changed = stamp(ctx, by);
     FOLDERS.put(ctx, &folder, &row);
-    Ok(())
+    finding::note(ctx, &row)
 }
 
 pub(crate) fn describe_folder(
@@ -472,6 +470,7 @@ pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error
         &row.position,
         &Child::Folder(folder),
     )?;
+    finding::let_go(ctx, &row)?;
     NAMED.remove(ctx, &(row.parent, row.name, folder));
     FOLDERS.remove(ctx, &folder);
     if let Some(owner) = KEPT_FOLDERS.get(ctx, &folder)? {
@@ -729,7 +728,7 @@ pub(crate) fn file_by_path(ctx: &ExecCtx, filed: &str, folders: &[String]) -> Re
         let name = named(name)?;
         let folder = match folder_named(ctx, by, parent, &name)? {
             Some(folder) => folder,
-            None => make_folder(ctx, by, name, "", parent, &Spot::Last)?,
+            None => make_folder(ctx, by, name, "", parent, &Spot::Last, None)?,
         };
         parent = Some(folder);
     }

@@ -15,9 +15,10 @@ pub struct LinksFound {
     pub page: PageRequest,
 }
 
-/// One thing found, as a row shows it: its duck:// address without the network, what it is called
-/// or, found by its words, what it says from the first one found on, and beside that the few words
-/// that tell it from another of the same name, in English where they are the program's own.
+/// One thing found, as a row shows it: its duck:// address without the network, of whichever program
+/// it names, what it is called or, found by its words, what it says from the first one found on, and
+/// beside that the few words that tell it from another of the same name, in English where they are the
+/// program's own.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct FoundLink {
     pub address: String,

@@ -241,3 +241,10 @@ pub(crate) fn kept() -> Query {
         ],
     }
 }
+
+pub(crate) fn links_found() -> Query {
+    Query::LinksFound(::store::found::LinksFound {
+        text: "design".into(),
+        page: PageRequest::first(20),
+    })
+}

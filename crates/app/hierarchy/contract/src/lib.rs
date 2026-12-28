@@ -265,6 +265,9 @@ pub enum Query {
     #[ask(Reply::IsUngrouped(Vec<(String, bool)>))]
     #[tool_query(description = "Whether each address asked is Ungrouped, in the order asked: its program registered it for everyone and it is filed nowhere, so `file` puts it somewhere. False for one filed anywhere, one registered for a few members alone (a direct room) and one no program registered, which `where` answers null for alike.", example = crate::examples::is_ungrouped)]
     IsUngrouped { addresses: Vec<String> },
+    #[ask(Reply::LinksFound(::store::found::Found))]
+    #[tool_query(description = "What sits in a folder that text finds by the folder's name, for whoever looks for something without saying which program keeps it: each resource filed right in a folder whose name has a word that starts so, in its order there, as its link and, for its name, the folder's and what its own program calls it: engineering / all. What a folder within it holds is found by that folder's own name. A Personal Workspace and what is within it are left out, and so is what its program gives no name. A page may hold fewer than its limit, or none, and still have next.", example = crate::examples::links_found)]
+    LinksFound(::store::found::LinksFound),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -280,6 +283,7 @@ pub enum Reply {
     Personal(PageResponse<String>),
     Kept(Vec<(Child, Option<AccountNumber>)>),
     IsUngrouped(Vec<(String, bool)>),
+    LinksFound(::store::found::Found),
 }
 
 pub fn tell_the_workspace(ctx: &::program::ExecCtx, op: &Op) {
@@ -333,7 +337,8 @@ fn query_and_reply_variants_only_append() {
             "Ungrouped",
             "Personal",
             "Kept",
-            "IsUngrouped"
+            "IsUngrouped",
+            "LinksFound"
         ]
     );
     assert_eq!(
@@ -348,7 +353,8 @@ fn query_and_reply_variants_only_append() {
             "Ungrouped",
             "Personal",
             "Kept",
-            "IsUngrouped"
+            "IsUngrouped",
+            "LinksFound"
         ]
     );
     assert_eq!(describe::variants::<Step>(), ["Folder", "Entry"]);

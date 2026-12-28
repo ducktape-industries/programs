@@ -1,8 +1,8 @@
 //! Every table the workspace keeps: folders, entries and each level's order (LEVELS holds what
-//! earlier builds kept of it, read by levels.rs until its walk has moved it), folders by name,
-//! what programs register (by address, Ungrouped, per member, which register every resource), each
-//! kept folder's owner, whom what ended in one is kept for, which End each ended address went with,
-//! the places Ends took each entry from, and keep hooks.
+//! earlier builds kept of it, read by levels.rs until its walk has moved it), folders by name and by
+//! the words of it, what programs register (by address, Ungrouped, per member, which register every
+//! resource), each kept folder's owner, whom what ended in one is kept for, which End each ended
+//! address went with, the places Ends took each entry from, and keep hooks.
 use ::program::schema::{Table, joined};
 use ::program::{AccountNumber, Range};
 
@@ -14,6 +14,8 @@ pub const NEXT: Item<FolderId> = Item::new("next");
 pub const FOLDERS: Map<FolderId, Folder> = Map::new("f/");
 pub const ENTRIES: Map<(String, String), Entry> = Map::new("e/");
 pub const NAMED: Set<(Option<FolderId>, String, FolderId)> = Set::new("n/");
+/// Each folder everyone reads, by its name from one of its words on.
+pub const BY_NAME: Set<(String, FolderId)> = Set::new("by-name/");
 pub const ORDER: Set<(Holder, Vec<u8>, Child)> = Set::new("o/");
 pub const LEVELS: Set<(Holder, u8, Vec<u8>, Child)> = Set::new("l/");
 pub const REGISTERED: Map<(String, String), Registered> = Map::new("g/");
@@ -38,6 +40,8 @@ const OWN: &[Table] = &[
     FOLDERS.table(),
     ENTRIES.table(),
     NAMED.table(),
+    BY_NAME.table(),
+    crate::finding::NOTED.table(),
     ORDER.table(),
     LEVELS.table(),
     REGISTERED.table(),

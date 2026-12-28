@@ -5,7 +5,7 @@ use ::program::{Env, Error, ExecCtx, MockHost, Origin, Program};
 use store::PageRequest;
 
 use crate::levels::into_one_order_page;
-use crate::state::{ENTRIES, FOLDERS, LEVELS, NAMED, ORDER};
+use crate::state::{BY_NAME, ENTRIES, FOLDERS, LEVELS, NAMED, ORDER};
 use crate::*;
 
 const TECH: u64 = 21;
@@ -117,6 +117,9 @@ fn kept_apart_as_before(host: &MockHost) {
             Child::Entry(_) => 1,
         };
         LEVELS.insert(&ctx, &(held_by, list, position, child));
+    }
+    for word in BY_NAME.scan(&ctx, BY_NAME.prefix_of(&())).unwrap() {
+        BY_NAME.remove(&ctx, &word);
     }
 }
 

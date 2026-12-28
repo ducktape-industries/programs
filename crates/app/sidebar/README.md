@@ -97,9 +97,11 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   schema has `links_found` (`store::found`), all at once, so a program nobody here has heard of is found
   as chat and pages are. The answers are one list: what is called that comes first, the best fit
   (`words::Fit`) leading and each program's first before any one's second, so that twenty tasks bury no
-  room; what says it follows by program. It tells what it has as each program answers, whether more may
-  come, and whether one could not be asked, since an app says that nothing matches only once all have
-  answered. No more than twenty rows come from one program, and nothing says so: past them a longer text
+  room; what says it follows by the program that keeps the words. A thing stands once, where it fits
+  best, and one found by a name is a row of the program its address names, whoever answered it: the
+  hierarchy finds the room `all` by its folder, as `engineering / all`, and the row is Chat's. It tells
+  what it has as each program answers, whether more may come, and whether one could not be asked, since
+  an app says that nothing matches only once all have answered. No more than twenty rows come from one program, and nothing says so: past them a longer text
   is typed, and what a program calls each thing stands as it answered it, its own words in English. What was found stands until something is found for the next letter. Which programs have the
   query is read of each code once and kept (`view::schema::part_in`), at the first text on a network no
   view of which is seated. A host before level 115 refuses both `unknown_request`.
