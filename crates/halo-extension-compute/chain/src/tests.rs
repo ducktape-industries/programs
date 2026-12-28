@@ -202,7 +202,7 @@ fn offered(
     chain.submit(Origin::Signed(key.to_vec()), PROGRAM, &op)
 }
 
-fn ruled(chain: &MockChain, node: &[u8], terms: halo::Terms) {
+fn slot_on(chain: &MockChain, node: &[u8]) -> u64 {
     let asked = halo::Query::Placements {
         node: node.to_vec(),
         after: None,
@@ -216,8 +216,12 @@ fn ruled(chain: &MockChain, node: &[u8], terms: halo::Terms) {
         .iter()
         .find(|placement| placement.program == PROGRAM)
         .expect("compute is placed on the node");
+    slot.id
+}
+
+fn ruled(chain: &MockChain, node: &[u8], terms: halo::Terms) {
     let rule = halo::Op::Terms {
-        id: slot.id,
+        id: slot_on(chain, node),
         terms: Some(terms),
     };
     let by_the_vote = Origin::Program("valset".into());

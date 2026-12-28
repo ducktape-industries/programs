@@ -437,6 +437,15 @@ pub fn placed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<u64>, Error> {
     Ok(listed.and_then(|listed| listed.owner))
 }
 
+pub fn chain_places(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let asked = HaloQuery::Hosting { key: node.to_vec() };
+    match ctx.query(halo.clone(), &asked)? {
+        HaloReply::Hosting(hosting) => Ok(hosting.is_some_and(|hosting| hosting.chain_places)),
+        other => Err(unexpected_reply(&halo, "Hosting", &other)),
+    }
+}
+
 pub fn terms_on(ctx: &QueryCtx, node: &[u8]) -> Result<halo::Terms, Error> {
     let Some(placement) = placed_on(ctx, node)? else {
         return Ok(halo::Terms::default());

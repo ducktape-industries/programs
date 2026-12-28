@@ -416,6 +416,59 @@ fn a_check_no_computer_offered_takes_waits_and_what_it_waits_for_is_said_at_once
         panic!("it says once that none takes it: {:?}", told(&chain));
     };
     assert!(why.starts_with("no computer offered now takes"), "{why}");
+    assert!(!why.contains("opens it"), "{why}");
+}
+
+fn opens(chain: &MockChain, node: [u8; 32]) -> String {
+    let terms = json!({ "terms": { "id": slot_on(chain, &node), "terms": {
+        "labels": [halo::node_label(&node)],
+        "reserved": false,
+        "callers": null,
+    } } });
+    format!("the validators' vote opens it to everyone with halo's op {terms}")
+}
+
+#[test]
+fn a_check_a_computer_kept_for_some_accounts_could_run_names_the_vote_that_opens_it() {
+    let chain = with_checker();
+    offered(&chain, OTHER_KEY, RESERVED, None).unwrap();
+    let its_owners_alone = halo::Op::Attach {
+        node: NODE.to_vec(),
+        attached: false,
+    };
+    chain
+        .submit(
+            Origin::Signed(OWNER_KEY.to_vec()),
+            halo::PROGRAM,
+            &its_owners_alone,
+        )
+        .unwrap();
+    checker(&chain, Said::Hand { check: 7 });
+    let [Said::Untaken { check: 7, why }] = &told(&chain).0[..] else {
+        panic!("it says once that none takes it: {:?}", told(&chain));
+    };
+    let attach = json!({ "attach": { "node": abi::hex(&NODE), "attached": true } });
+    let after = format!(
+        "{}, once its owner lets the chain place there with {attach}.",
+        opens(&chain, NODE)
+    );
+    assert!(why.contains(&after), "{why}");
+
+    let mut kept = offer(&[&halo::node_label(&RESERVED)], true);
+    kept.terms.callers = Some(vec![1]);
+    offered(&chain, OTHER_KEY, RESERVED, Some(kept)).unwrap();
+    checker(&chain, Said::Hand { check: 8 });
+    let [_, Said::Untaken { check: 8, why }] = &told(&chain).0[..] else {
+        panic!("it says once that none takes it: {:?}", told(&chain));
+    };
+    let at_once = format!("{}.", opens(&chain, RESERVED));
+    assert!(why.contains(&at_once), "{why}");
+
+    let opened = offer(&[&halo::node_label(&RESERVED)], false);
+    offered(&chain, OTHER_KEY, RESERVED, Some(opened)).unwrap();
+    let told = told(&chain).0;
+    assert!(told.contains(&claim(7, 1)), "{told:?}");
+    assert!(told.contains(&claim(8, 2)), "{told:?}");
 }
 
 #[test]

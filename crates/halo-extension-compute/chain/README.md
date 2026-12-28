@@ -76,7 +76,12 @@ was read under.
    did so gets its account from halo's own upgrade.
 5. **Place compute.** The validators' vote places it, so that the slot takes every account's
    runs: `{vote: {role: "halo", op: place_on {node, program: <compute>, folder: null}}}`. A slot
-   the owner places takes only the owner's runs.
+   the owner places takes only the owner's runs that want the node by its own label, `node=<key>`,
+   and no repository's checks, and a `place_on` over it leaves whom it takes as it is. The vote opens
+   that one to every run with a vote of halo's own `terms`, `{"vote": {"role": "halo", "op": {"terms":
+   {"id": <the slot>, "terms": {"labels": [<those it has>], "reserved": false, "callers": null}}}}}`:
+   halo `does {node}` answers the slot's id, and `<compute>` `terms {node}` the labels it has, which the
+   owner's own runs go on naming it by.
 6. **Offer more than the system has.** From then on the computer takes the runs that need no more than
    the system's own folders: a run finds its tools there, and connects to the
    node alone. Where runs need more, the owner sends `<compute>` `offer {node, offer: {read, toolchains,

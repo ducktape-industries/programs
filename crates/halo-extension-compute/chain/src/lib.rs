@@ -504,7 +504,7 @@ impl Kind {
         }
     }
 
-    fn taken_by_none(&self) -> String {
+    fn taken_by_none(&self, kept: Option<Kept>) -> String {
         let wants = [
             self.labels.clone(),
             self.toolchain.clone().into_iter().collect(),
@@ -514,8 +514,9 @@ impl Kind {
             true => String::new(),
             false => format!(" that wants {}", wants.join(", ")),
         };
+        let opens = kept.map_or_else(String::new, |kept| kept.opens());
         format!(
-            "no computer offered now takes a run of account {}{wants}. It starts by itself once one does: compute's Offers lists the computers and Terms says what each takes",
+            "no computer offered now takes a run of account {}{wants}.{opens} It starts by itself once one does: compute's Offers lists the computers and Terms says what each takes",
             self.account
         )
     }
@@ -547,8 +548,46 @@ impl Taker {
     }
 
     fn takes(&self, kind: &Kind) -> bool {
+        self.takes_by(&self.terms, kind)
+    }
+
+    fn takes_by(&self, terms: &Terms, kind: &Kind) -> bool {
         let holds_it = holds(&self.offer, kind.toolchain.as_deref());
-        holds_it & self.terms.takes(&kind.labels, Some(kind.account))
+        holds_it & terms.takes(&kind.labels, Some(kind.account))
+    }
+
+    fn opened_to(&self, kind: &Kind) -> Option<Terms> {
+        self.terms.callers.as_ref()?;
+        let opened = Terms {
+            reserved: false,
+            callers: None,
+            ..self.terms.clone()
+        };
+        self.takes_by(&opened, kind).then_some(opened)
+    }
+}
+
+struct Kept {
+    slot: Placement,
+    opened: Terms,
+    chain_places: bool,
+}
+
+impl Kept {
+    fn opens(&self) -> String {
+        let terms = json!({ "terms": { "id": self.slot.id, "terms": {
+            "labels": self.opened.labels,
+            "reserved": self.opened.reserved,
+            "callers": self.opened.callers,
+        } } });
+        let attach = json!({ "attach": { "node": abi::hex(&self.slot.node), "attached": true } });
+        let first = match self.chain_places {
+            true => String::new(),
+            false => format!(", once its owner lets the chain place there with {attach}"),
+        };
+        format!(
+            " One runs compute for some accounts alone, and the validators' vote opens it to everyone with halo's op {terms}{first}."
+        )
     }
 }
 
@@ -766,6 +805,7 @@ const NOBODY_OFFERS: &str = "no computer of this network runs checks or builds. 
 fn why_untaken(ctx: &QueryCtx, kind: &Kind) -> Result<Option<String>, Error> {
     let mut after = None;
     let mut anybody_offers = false;
+    let mut kept: Option<Kept> = None;
     loop {
         let (placed, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
         for slot in placed {
@@ -776,6 +816,18 @@ fn why_untaken(ctx: &QueryCtx, kind: &Kind) -> Result<Option<String>, Error> {
                 return Ok(None);
             }
             anybody_offers = true;
+            if let Some(opened) = taker.opened_to(kind) {
+                let chain_places = halo_queue::chain_places(ctx, &slot.node)?;
+                let one = Kept {
+                    slot,
+                    opened,
+                    chain_places,
+                };
+                kept = [one]
+                    .into_iter()
+                    .chain(kept)
+                    .max_by_key(|kept| kept.chain_places);
+            }
         }
         after = next;
         if after.is_none() {
@@ -783,7 +835,7 @@ fn why_untaken(ctx: &QueryCtx, kind: &Kind) -> Result<Option<String>, Error> {
         }
     }
     Ok(Some(match anybody_offers {
-        true => kind.taken_by_none(),
+        true => kind.taken_by_none(kept),
         false => NOBODY_OFFERS.to_owned(),
     }))
 }
