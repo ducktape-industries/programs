@@ -139,6 +139,11 @@ release: codes by channel
 release: what each channel brings
 release: notices of what waited
 release: held for each other, judged again
+release: what each channel carries, in order
+release: pages under way before older code ran
+release: how far each follower was told
+release: those who began to follow meanwhile
+release: how far each release was told let go
 scheduler: index of programs named let go
 scheduler: walk of that index let go
 secrets: open asks apart

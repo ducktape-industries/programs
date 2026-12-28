@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(u64, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "Announcement",
       {
         "struct": {
@@ -1549,6 +1560,11 @@
               27,
               "UnfollowNetwork",
               "Op__UnfollowNetwork"
+            ],
+            [
+              28,
+              "BundleTaken",
+              "Op__BundleTaken"
             ]
           ]
         }
@@ -1621,6 +1637,37 @@
               [
                 "note",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__BundleTaken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "word",
+                "u64"
+              ],
+              [
+                "delivery",
+                "Delivery"
               ]
             ]
           }
@@ -2105,6 +2152,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Option<(u64, u64)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, u64)"
+            ]
+          ]
         }
       }
     ],
@@ -3993,6 +4060,18 @@
                 "()"
               ],
               [
+                "carries/",
+                "()"
+              ],
+              [
+                "told_to/",
+                "Told"
+              ],
+              [
+                "idle/",
+                "()"
+              ],
+              [
                 "sent/",
                 "Option<u64>"
               ],
@@ -4127,6 +4206,25 @@
               [
                 "moves_considered",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Told",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "up_to",
+                "(u64, u64)"
+              ],
+              [
+                "awaits",
+                "Option<(u64, u64)>"
               ]
             ]
           }
@@ -4475,6 +4573,26 @@
               ],
               [
                 "held for each other, judged again",
+                "()"
+              ],
+              [
+                "what each channel carries, in order",
+                "()"
+              ],
+              [
+                "pages under way before older code ran",
+                "()"
+              ],
+              [
+                "how far each follower was told",
+                "()"
+              ],
+              [
+                "those who began to follow meanwhile",
+                "()"
+              ],
+              [
+                "how far each release was told let go",
                 "()"
               ]
             ]

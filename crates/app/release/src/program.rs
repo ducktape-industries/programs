@@ -9,22 +9,22 @@ use release_protocol::{Arrival, Bundled, Released};
 use crate::checksum;
 use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
-    ANSWERS, ARRIVALS, ASKING, AUTO, BUNDLED_TO, BUNDLES, CAUGHT_UP_TO, CHECKSUMS, COMING, FOLLOWS,
-    GOING, HEARD, HEARS, HELD_FOR, ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL,
-    NEXT_IN, NOTES, ORIGINS, PENDING, PUBLISHED, SAID_OF, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
-    WANTED, WANTED_AUTO,
+    ANSWERS, ARRIVALS, ASKING, AUTO, BUNDLED_TO, BUNDLES, CARRIES, CAUGHT_UP_TO, CHECKSUMS, COMING,
+    FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, IDLE_FOLLOWERS, ISSUED, ISSUED_CHECKSUMS, LANDS,
+    LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS, PENDING, PUBLISHED, SAID_OF, SENT_TO,
+    SOURCES, SUBSCRIBERS, TOLD_GO, TOLD_TO, WANTED, WANTED_AUTO,
 };
-use crate::{Compared, Op, PROGRAM, Query, Reply, Ring, Wanted, bundles, coming, wanted};
+use crate::{Compared, Op, PROGRAM, Query, Reply, Ring, Wanted, bundles, coming, telling, wanted};
 
 pub struct Release;
 
 impl release_protocol::Release for Release {
     fn follow(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error> {
-        rules::followed(ctx, peer, channel)
+        telling::followed(ctx, peer, channel)
     }
 
     fn unfollow(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error> {
-        rules::unfollowed(ctx, peer, channel)
+        telling::unfollowed(ctx, peer, channel)
     }
 
     fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result<Arrival, Error> {
@@ -86,6 +86,9 @@ impl Program for Release {
         PUBLISHED.table(),
         NEWEST.table(),
         SUBSCRIBERS.table(),
+        CARRIES.table(),
+        TOLD_TO.table(),
+        IDLE_FOLLOWERS.table(),
         SENT_TO.table(),
         CAUGHT_UP_TO.table(),
         ANSWERS.table(),
@@ -219,8 +222,8 @@ impl Program for Release {
             } => rules::source(ctx, subject, link, channel),
             Op::Go { arrival } => rules::go(ctx, arrival),
             Op::Withdraw { arrival } => rules::withdraw(ctx, arrival),
-            Op::Send { channel, n } => rules::send(ctx, channel, n),
-            Op::CatchUp { channel, link } => rules::catch_up(ctx, channel, link),
+            Op::Send { channel, n } => telling::send(ctx, channel, n),
+            Op::CatchUp { channel, link } => telling::catch_up(ctx, channel, link),
             Op::Answered {
                 link,
                 channel,
@@ -235,7 +238,7 @@ impl Program for Release {
                 link,
                 n,
                 delivery,
-            } => rules::taken(ctx, channel, link, n, delivery),
+            } => telling::taken(ctx, (channel, link), n, delivery),
             #[allow(deprecated)]
             Op::SetEnded { arrival, ended } => rules::set_ended(ctx, arrival, ended),
             Op::Announced(activity) => rules::announced(ctx, &activity),
@@ -249,13 +252,20 @@ impl Program for Release {
                 delivery,
             } => rules::origin_told(ctx, arrival, code, delivery),
             Op::Bundle { channel, note } => bundles::bundle(ctx, channel, note),
-            Op::SendBundle { channel } => bundles::send_bundle(ctx, channel),
+            Op::SendBundle { channel } => telling::send_bundle(ctx, channel),
             Op::AskForVotes { link, channel } => coming::ask_for_votes(ctx, link, channel),
             Op::NotAsked {
                 link,
                 channel,
                 refused,
             } => coming::not_asked(ctx, link, channel, refused),
+            Op::BundleTaken {
+                channel,
+                link,
+                n,
+                word,
+                delivery: _,
+            } => telling::word_taken(ctx, (channel, link), (n, word)),
         }
     }
 

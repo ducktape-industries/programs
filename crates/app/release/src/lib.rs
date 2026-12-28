@@ -8,6 +8,7 @@ mod composing;
 mod program;
 mod rules;
 mod state;
+mod telling;
 #[cfg(test)]
 mod tests;
 mod upgrade;
@@ -135,6 +136,10 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Taken { channel, link, .. } => (
             format!("What link {link} made of a release of {channel}"),
+            Vec::new(),
+        ),
+        Op::BundleTaken { channel, link, .. } => (
+            format!("That link {link} heard that {channel} goes together"),
             Vec::new(),
         ),
         Op::Announced(activity) => (format!("Hear activity {}", activity.n), Vec::new()),

@@ -19,12 +19,25 @@ binaries, and a web release the archive of the web app a network's nodes serve, 
 `web`: one of another kind is refused here, since no network's vote would take it. release holds each blob it publishes until a newer release of the same subject replaces
 it, and offers it to each following link for as long as it holds it.
 
-Each release is told to every following link a page (`crosspond_contract::MAX_PAGE` links) a block:
-`Send { channel, n }` offers the bytes and sends the release for release's own account, then books
-the next page through the scheduler. A link that begins to follow gets the channel's newest
-release of each subject the same way (`CatchUp`), and so does one that asks again. A page asks
-crosspond of each link whether it is open: one that closed loses its own subscription there and
-the others are told as ever.
+A channel carries the newest release of each subject and, last of all, the word that it goes together
+(`Bundle`, below). Each has its place in the order it was published (`CARRIES`): a release that replaces
+another leaves that one's place and takes the last. For each following link release keeps how far it was
+told (`TOLD_TO`) and tells it what comes after that, a page (`crosspond_contract::MAX_PAGE` packets) at a
+time, the next one only once the last is answered. So a network that never answers again, as one founded to
+try something and then left, costs its publisher that one page however much is published afterwards, and
+one that comes back is told what the channel carries by then and nothing that was replaced meanwhile.
+Telling a release offers its bytes, takes back the offers of those of its subject the link was told
+before, and sends the release for release's own account.
+
+`Publish` tells the links that have no page to answer, those told least first (`IDLE_FOLLOWERS`): a page
+of packets a run, and `Send { channel, n }` is the run after it, booked through the scheduler while any of
+them is left. It reads nothing of the links that still have a page to answer. Those are told as they
+answer: the last answer of a page books `CatchUp { channel, link }`, in a run of its own, since crosspond
+brings an answer once and nothing that is refused later may lose it. A link that begins to follow, or asks
+again, is told from the first place the same way. release asks crosspond of each link it is to tell
+whether it is open: one that closed loses its own subscription there and the others are told as ever. The
+first thing a network that comes back hears is the page it had not answered, of releases whose bytes may
+be gone here; what the next page tells takes their place.
 
 What a follower made of a release comes back as the answer to its packet (`Taken`, crosspond's
 alone), and `Answers { channel }` keeps each follower's last answer of each subject: taken in
@@ -39,12 +52,12 @@ carries now goes together, with `note`, what the releases since the last such wo
 words. Programs are published one by one, so without it a follower would ask its validators again for
 each one that comes; until it hears the word it asks for nothing. Whoever published the channel's
 newest release says it, so an account that may publish one program ends its own publishing.
-`SendBundle` tells it to the followers a page a block, as `Send` does. The word (`Bundled`) names no
-release: it is about every one that came before it, and crosspond hands over what one network sends
-another in the order it was sent. So release keeps that order: the word waits while a release of the
-channel is still told to its followers, whose last page sends it on, and it goes to nobody once
-something newer was published, whose own word is still to come. A link still being caught up is passed
-over by those pages and hears the word at the end of its `CatchUp`.
+The word (`Bundled`) names no release: it is about every one that came before it, and crosspond hands over
+what one network sends another in the order it was sent. So it has the last place of what the channel
+carries: every link is told it after every release it is about, the ones that are behind too, and a newer
+release takes it back from whoever was not told it yet, since the word on that one is still to come. One
+said again with another note takes the place of the last. `SendBundle` books its runs as `Send` does a
+release's, and `BundleTaken` is its answer, which `Answers` does not keep.
 
 A release is told to every following link, in the newest version of the protocol both ends speak or,
 for a kind of release that version has no word for, in the oldest that has. A network that speaks no
@@ -202,8 +215,9 @@ stateDiagram-v2
   already (`Core` of the version in force), or a release
   whose code is already being fetched or applied from a channel still followed over an open link, is
   answered `AlreadyHave`. So is one older than the last heard of that app from its source, by their
-  numbers on the channel, whether or not the newer was kept: a first follow is sent the newest release
-  of each name, in the order of the names, so an app its publisher renamed can come newer first. A
+  numbers on the channel, whether or not the newer was kept: a link that asks again is told from the
+  first place, where an app its publisher renamed still has the last release by its old name, and an
+  earlier build of the publisher's release tells in the order of the names, not of their numbers. A
   release of code that already runs still ends the arrival kept before it, which would otherwise go on
   waiting to put older code on.
 - Only a channel's numbers say which of two codes is the newer. When a code was made does not, since
@@ -430,7 +444,8 @@ followed, or refuses, or as the follow is taken back.
 - `Publish`: the validators' vote, or for a program or view the account holding its name
   (programs `Owner`); for core and web, the account holding release's own name.
 - `Bundle`: whoever published the channel's newest release, the validators' vote, or the account
-  holding release's own name.
+  holding release's own name. It and `Publish` are refused while `CarryOn` still reads how far each
+  follower was told.
 - `Follow`, `FollowNetwork`, `Unfollow`, `UnfollowNetwork`, `Settings`, `SettingsEdit`, `Source`: the validators' vote or the holder of
   release's name; the vote alone where one of them turns a channel `auto`.
 - `Go { arrival }` (fetch a failed or withdrawn release, then Set it where release may Set
@@ -439,7 +454,8 @@ followed, or refuses, or as the follow is taken back.
 - `GoLatest { after }` (update all): anyone; it says go only to the newest arrivals that wait for
   one (as `Go` takes, but never one in `Review`) and whose go the sender gives, a
   page of subjects at a time, and returns the subject to resume after.
-- `Send`, `SendBundle`, `CatchUp`: anyone; release books each page itself, and a page past the last does nothing.
+- `Send`, `SendBundle`, `CatchUp`: anyone; release books each run itself, and one that finds nothing left
+  to tell, or an answer still to come, does nothing.
 - `Announced`: the subscriptions role alone, with what programs, valset or crosspond announced.
 - `Judge { arrival }`: release alone, as an arrival's bytes are held or a program it was held for
   moves. `JudgeRefused`: the scheduler alone, as such a run is refused.
@@ -449,12 +465,16 @@ followed, or refuses, or as the follow is taken back.
   role.
 - `SetEnded` (deprecated): programs alone, once a Set scheduled with `ScheduleTold` ended.
 - `Settle { arrival }` (deprecated): anyone, at any block; it only reads.
-- `Answered`, `Taken`, `OriginTold`, `Carried`: crosspond alone, when a sent op is acked or a requested
-  blob's fetch ends.
+- `Answered`, `Taken`, `BundleTaken`, `OriginTold`, `Carried`: crosspond alone, when a sent op is acked or
+  a requested blob's fetch ends.
 - `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`): the index of the codes
   published before by channel (`ISSUED`), which answers another network's `Origins`, what each channel
   brings (`COMING`) from the arrivals kept, and the end of the notices an earlier build kept of how many
-  waited. What waited then is asked for with the publisher's next word.
+  waited. What waited then is asked for with the publisher's next word. Then what each channel carries, in
+  order (`CARRIES`), and how far each follower was told (`TOLD_TO`), from how far that build had come with
+  each release (`SENT_TO`, `BUNDLED_TO`). A release published before that is read could pass a follower
+  by, so none is until then, and a link that begins to follow meanwhile waits in `CAUGHT_UP_TO`, where that
+  build kept those it still brought up to date, and is told from the first place as the walk ends.
 
 ## Queries
 

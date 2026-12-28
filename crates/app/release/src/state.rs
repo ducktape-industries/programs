@@ -13,6 +13,18 @@ use crate::{
     Origin, ProgramId, Published, Wanted,
 };
 
+/// A place in what a channel carries, in the order it is told: release `.0` has `(.0, 0)`, and the
+/// `.1`-th word said of all up to that release (`Bundle`) comes after it.
+pub type Place = (u64, u64);
+
+/// How far a follower was told what a channel carries, and the last place of the page it has not
+/// answered yet, while there is one: it is told nothing more until it does.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Told {
+    pub up_to: Place,
+    pub awaits: Option<Place>,
+}
+
 /// What a publisher said of all a channel carried up to its n-th release.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Said {
@@ -25,10 +37,10 @@ pub const PUBLISHED: Map<(String, u64), Published> = Map::new("published/");
 pub const NEWEST: Map<(String, String), u64> = Map::new("newest/");
 pub const SUBSCRIBERS: Set<(String, LinkId)> = Set::new("subscribers/");
 pub const ANSWERS: Map<(String, LinkId, String), Answered> = Map::new("answers/");
-pub const SENT_TO: Map<(String, u64), Option<LinkId>> = Map::new("sent/");
-pub const CAUGHT_UP_TO: Map<(String, LinkId), Option<String>> = Map::new("caught/");
 pub const BUNDLES: Map<String, Said> = Map::new("bundles/");
-pub const BUNDLED_TO: Map<String, Option<LinkId>> = Map::new("bundled_to/");
+pub const CARRIES: Set<(String, Place)> = Set::new("carries/");
+pub const TOLD_TO: Map<(String, LinkId), Told> = Map::new("told_to/");
+pub const IDLE_FOLLOWERS: Set<(String, Place, LinkId)> = Set::new("idle/");
 
 pub const FOLLOWS: Map<(LinkId, String), Follow> = Map::new("follows/");
 pub const SOURCES: Map<String, (LinkId, String)> = Map::new("sources/");
@@ -61,6 +73,10 @@ pub struct Brought {
     pub arrival: u64,
     pub by: Option<AccountNumber>,
 }
+
+pub const SENT_TO: Map<(String, u64), Option<LinkId>> = Map::new("sent/");
+pub const BUNDLED_TO: Map<String, Option<LinkId>> = Map::new("bundled_to/");
+pub const CAUGHT_UP_TO: Map<(String, LinkId), Option<String>> = Map::new("caught/");
 
 /// The table earlier builds counted a followed channel's waiting arrivals in, for one notice of them.
 pub const WAITED: &str = "waiting/";

@@ -1,6 +1,6 @@
-//! Each op's rule: publishing and sending a channel's releases, following another network's channels,
-//! and walking each arrived release to its end: installed by release where its channel is automatic,
-//! else left for a person to install, and moved by what programs and valset announce of it.
+//! Each op's rule: publishing a channel's releases, which `telling` tells its followers, following
+//! another network's channels, and walking each arrived release to its end: installed by release
+//! where its channel is automatic, else by a person, and moved by what programs and valset announce.
 use ::program::schema::{CALLS_SECTION, SECTION as SCHEMA_SECTION, judge};
 use ::program::{
     AccountNumber, Error, ExecCtx, Interface, MessageId, Outcome, ProgramId, QueryCtx,
@@ -32,14 +32,14 @@ use valset_contract::{Adopted, Motion, web};
 use crate::checksum;
 use crate::composing::Met;
 use crate::state::{
-    ANSWERS, ARRIVALS, ASKING, AUTO, Brought, CAUGHT_UP_TO, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR,
-    ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS,
-    PENDING, PUBLISHED, Pending, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, WANTED, WANTED_AUTO,
-    Waiting,
+    ANSWERS, ARRIVALS, ASKING, AUTO, Brought, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, ISSUED,
+    ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS, PENDING,
+    PUBLISHED, Pending, SOURCES, SUBSCRIBERS, TOLD_GO, WANTED, WANTED_AUTO, Waiting,
 };
+use crate::upgrade::{CODES_BY_CHANNEL, has_walked};
 use crate::{
     Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Origin, Published, Ring,
-    STABLE, Source, State, Took, UPDATES, bundles, coming, composing, wanted,
+    STABLE, Source, State, UPDATES, coming, composing, telling, wanted,
 };
 
 pub(crate) const PAGE: u64 = crosspond_contract::MAX_PAGE as u64;
@@ -75,7 +75,7 @@ pub(crate) fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
     }
 }
 
-fn crosspond(ctx: &QueryCtx) -> Result<ProgramId, Error> {
+pub(crate) fn crosspond(ctx: &QueryCtx) -> Result<ProgramId, Error> {
     Ok(ctx.env().role(abi::role::CROSSPOND)?.clone())
 }
 
@@ -142,7 +142,7 @@ fn still_sends(ctx: &QueryCtx, source: &(LinkId, String)) -> Result<bool, Error>
     Ok(FOLLOWS.has(ctx, source) && open(ctx, source.0)?)
 }
 
-fn from_crosspond(ctx: &QueryCtx) -> Result<(), Error> {
+pub(crate) fn from_crosspond(ctx: &QueryCtx) -> Result<(), Error> {
     let crosspond = crosspond(ctx)?;
     ctx.sent_by(&crosspond)
 }
@@ -168,38 +168,26 @@ fn unknown_carried() -> Carried {
     }
 }
 
-fn answered_told(link: LinkId, channel: &str) -> Vec<u8> {
+pub(crate) fn told_as(with: impl FnOnce(Delivery) -> Op) -> Vec<u8> {
     let unknown = unknown_delivery();
     let tail = abi::encode(&unknown).len();
-    let whole = Op::Answered {
-        link,
-        channel: channel.to_owned(),
-        delivery: unknown,
-    };
-    told_prefix(&whole, tail)
+    told_prefix(&with(unknown), tail)
 }
 
-fn taken_told(link: LinkId, released: &Released) -> Vec<u8> {
-    let unknown = unknown_delivery();
-    let tail = abi::encode(&unknown).len();
-    let whole = Op::Taken {
-        channel: released.channel.clone(),
+fn answered_told(link: LinkId, channel: &str) -> Vec<u8> {
+    told_as(|delivery| Op::Answered {
         link,
-        n: released.n,
-        delivery: unknown,
-    };
-    told_prefix(&whole, tail)
+        channel: channel.to_owned(),
+        delivery,
+    })
 }
 
 fn origin_told_as(arrival: u64, code: crate::BlobId) -> Vec<u8> {
-    let unknown = unknown_delivery();
-    let tail = abi::encode(&unknown).len();
-    let whole = Op::OriginTold {
+    told_as(|delivery| Op::OriginTold {
         arrival,
         code,
-        delivery: unknown,
-    };
-    told_prefix(&whole, tail)
+        delivery,
+    })
 }
 
 fn carried_told(arrival: u64) -> Vec<u8> {
@@ -249,7 +237,7 @@ fn codes(what: &mut What) -> Vec<&mut Code> {
     }
 }
 
-fn blob_ids(what: &What) -> Vec<crate::BlobId> {
+pub(crate) fn blob_ids(what: &What) -> Vec<crate::BlobId> {
     what.blobs().into_iter().map(|code| code.blob).collect()
 }
 
@@ -285,6 +273,7 @@ pub(crate) fn publish(ctx: &ExecCtx, publishing: Publishing) -> Result<(), Error
     for code in codes(&mut what) {
         at_held_length(ctx, code)?;
     }
+    telling::every_follower_has_its_place(ctx)?;
     let subject = what.subject();
     let replaced = NEWEST.get(ctx, &(channel.clone(), subject.clone()))?;
     let newest = match replaced {
@@ -340,8 +329,8 @@ pub(crate) fn publish(ctx: &ExecCtx, publishing: Publishing) -> Result<(), Error
     };
     PUBLISHED.put(ctx, &(channel.clone(), n), &published);
     NEWEST.put(ctx, &(channel.clone(), subject), &n);
-    SENT_TO.put(ctx, &(channel.clone(), n), &None);
-    send(ctx, channel, n)?;
+    telling::carry_release(ctx, &channel, n, replaced)?;
+    telling::send(ctx, channel, n)?;
     ctx.set_return_data(abi::encode(&n));
     Ok(())
 }
@@ -372,7 +361,6 @@ fn supersede_published(ctx: &ExecCtx, channel: &str, n: u64) -> Result<(), Error
     };
     published.superseded = true;
     PUBLISHED.put(ctx, &key, &published);
-    SENT_TO.remove(ctx, &key);
     ISSUED_CHECKSUMS.remove(ctx, &key);
     ctx.blob_release_lines(published_line(channel, n));
     Ok(())
@@ -408,187 +396,6 @@ fn keep_notes(ctx: &ExecCtx, released: &Released) {
     }
 }
 
-fn offer_and_tell(
-    ctx: &ExecCtx,
-    link: LinkId,
-    published: &Published,
-    account: AccountNumber,
-) -> Result<(), Error> {
-    let told = checksum::told(ctx, link, &published.released)?;
-    let crosspond = crosspond(ctx)?;
-    let offered = published
-        .released
-        .what
-        .blobs()
-        .into_iter()
-        .map(|code| (code.blob, code.len))
-        .collect();
-    let offer = crosspond_contract::Op::Offer {
-        link,
-        port: <release_protocol::Op as protocol::Protocol>::ROLE.to_owned(),
-        blobs: offered,
-    };
-    ctx.emit(crosspond.clone(), &offer, Wanted::None);
-    if let Some(replaced) = published.replaced {
-        withdraw_replaced(ctx, link, &published.released, replaced)?;
-    }
-    let answered = taken_told(link, &published.released);
-    release_protocol::send(ctx, link, &told, account, Some(answered))?;
-    Ok(())
-}
-
-pub(crate) fn taken(
-    ctx: &ExecCtx,
-    channel: String,
-    link: LinkId,
-    n: u64,
-    delivery: Delivery,
-) -> Result<(), Error> {
-    from_crosspond(ctx)?;
-    let Some(published) = PUBLISHED.get(ctx, &(channel.clone(), n))? else {
-        return Ok(());
-    };
-    let taken = match delivery.result.map(|bytes| abi::decode::<Answer>(&bytes)) {
-        Ok(Ok(Answer::Arrival(taken))) => Ok(taken.into()),
-        Ok(Ok(other)) => Err(format!("it answered {other:?} to a release")),
-        Ok(Err(refusal)) | Err(refusal) => Err(refusal.sentence),
-    };
-    keep_answer(ctx, link, &published.released, taken)
-}
-
-fn keep_answer(
-    ctx: &ExecCtx,
-    link: LinkId,
-    released: &Released,
-    taken: Result<Took, String>,
-) -> Result<(), Error> {
-    let subject = released.what.subject();
-    let key = (released.channel.clone(), link, subject.clone());
-    let newer = ANSWERS
-        .get(ctx, &key)?
-        .is_some_and(|kept| kept.n > released.n);
-    if newer {
-        return Ok(());
-    }
-    let answered = Answered {
-        link,
-        subject,
-        n: released.n,
-        height: ctx.env().height,
-        taken,
-    };
-    ANSWERS.put(ctx, &key, &answered);
-    Ok(())
-}
-
-fn unsubscribe(ctx: &ExecCtx, channel: &str, link: LinkId) {
-    SUBSCRIBERS.remove(ctx, &(channel.to_owned(), link));
-    CAUGHT_UP_TO.remove(ctx, &(channel.to_owned(), link));
-}
-
-fn withdraw_replaced(
-    ctx: &ExecCtx,
-    link: LinkId,
-    released: &Released,
-    replaced: u64,
-) -> Result<(), Error> {
-    let Some(older) = PUBLISHED.get(ctx, &(released.channel.clone(), replaced))? else {
-        return Ok(());
-    };
-    let carried_now = blob_ids(&released.what);
-    let gone: Vec<_> = blob_ids(&older.released.what)
-        .into_iter()
-        .filter(|blob| !carried_now.contains(blob))
-        .collect();
-    if gone.is_empty() {
-        return Ok(());
-    }
-    let withdraw = crosspond_contract::Op::Withdraw {
-        link,
-        port: <release_protocol::Op as protocol::Protocol>::ROLE.to_owned(),
-        blobs: gone,
-    };
-    ctx.emit(crosspond(ctx)?, &withdraw, Wanted::None);
-    Ok(())
-}
-
-pub(crate) fn send(ctx: &ExecCtx, channel: String, n: u64) -> Result<(), Error> {
-    let key = (channel.clone(), n);
-    let Some(after) = SENT_TO.get(ctx, &key)? else {
-        return Ok(());
-    };
-    let Some(published) = PUBLISHED.get(ctx, &key)? else {
-        return Err(not_found(format!("no release {n} of {channel}")));
-    };
-    let links = followers_after(ctx, &channel, after)?;
-    let account = own_account(ctx)?;
-    for link in &links {
-        match open(ctx, *link)? {
-            true => offer_and_tell(ctx, *link, &published, account)?,
-            false => unsubscribe(ctx, &channel, *link),
-        }
-    }
-    let full = links.len() as u64 == PAGE;
-    match links.last() {
-        Some(last) if full => {
-            SENT_TO.put(ctx, &key, &Some(*last));
-            again_next_block(ctx, &Op::Send { channel, n })
-        }
-        _ => {
-            SENT_TO.remove(ctx, &key);
-            bundles::send_bundle(ctx, channel)
-        }
-    }
-}
-
-/// The next page of the networks that follow a channel, after the last one of the page before.
-pub(crate) fn followers_after(
-    ctx: &QueryCtx,
-    channel: &str,
-    after: Option<LinkId>,
-) -> Result<Vec<LinkId>, Error> {
-    let channel = channel.to_owned();
-    let mut range = SUBSCRIBERS.prefix_of(&channel).limit(PAGE);
-    if let Some(after) = after {
-        range = range.after(SUBSCRIBERS.key(&(channel, after)));
-    }
-    let links = SUBSCRIBERS.scan(ctx, range)?.into_iter();
-    Ok(links.map(|(_, link)| link).collect())
-}
-
-pub(crate) fn catch_up(ctx: &ExecCtx, channel: String, link: LinkId) -> Result<(), Error> {
-    let key = (channel.clone(), link);
-    let Some(after) = CAUGHT_UP_TO.get(ctx, &key)? else {
-        return Ok(());
-    };
-    if !open(ctx, link)? {
-        unsubscribe(ctx, &channel, link);
-        return Ok(());
-    }
-    let mut range = NEWEST.prefix_of(&channel).limit(PAGE);
-    if let Some(after) = after {
-        range = range.after(NEWEST.key(&(channel.clone(), after)));
-    }
-    let newest = NEWEST.scan(ctx, range)?;
-    let account = own_account(ctx)?;
-    for (_, n) in &newest {
-        if let Some(published) = PUBLISHED.get(ctx, &(channel.clone(), *n))? {
-            offer_and_tell(ctx, link, &published, account)?;
-        }
-    }
-    let full = newest.len() as u64 == PAGE;
-    match newest.last() {
-        Some(((_, subject), _)) if full => {
-            CAUGHT_UP_TO.put(ctx, &key, &Some(subject.clone()));
-            again_next_block(ctx, &Op::CatchUp { channel, link })
-        }
-        _ => {
-            CAUGHT_UP_TO.remove(ctx, &key);
-            bundles::tell_newest(ctx, link, &channel, account)
-        }
-    }
-}
-
 pub(crate) fn from_their_release(peer: &Peer, what: &str) -> Result<(), Error> {
     if peer.speaks_for_its_network {
         return Ok(());
@@ -598,20 +405,6 @@ pub(crate) fn from_their_release(peer: &Peer, what: &str) -> Result<(), Error> {
         "link {} {what} only through the program filling {role} there, not by a plain Send from its account {}",
         peer.link, peer.account
     )))
-}
-
-pub(crate) fn followed(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error> {
-    from_their_release(peer, "follows a channel here")?;
-    channel_name(&channel)?;
-    SUBSCRIBERS.insert(ctx, &(channel.clone(), peer.link));
-    CAUGHT_UP_TO.put(ctx, &(channel.clone(), peer.link), &None);
-    catch_up(ctx, channel, peer.link)
-}
-
-pub(crate) fn unfollowed(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error> {
-    from_their_release(peer, "stops following a channel here")?;
-    unsubscribe(ctx, &channel, peer.link);
-    Ok(())
 }
 
 pub(crate) struct Subscribing {
@@ -1232,7 +1025,7 @@ pub(crate) fn own_releases(
 ) -> Result<Vec<Vec<Issued>>, Error> {
     from_their_release(peer, "asks which release a code is")?;
     within_a_page(&codes)?;
-    if !moves::are_done(ctx, crate::upgrade::MOVES)? {
+    if !has_walked(ctx, CODES_BY_CHANNEL)? {
         return Err(wrong_state(
             "the releases of its earlier builds are not listed by code yet",
         ));

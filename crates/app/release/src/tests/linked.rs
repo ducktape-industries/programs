@@ -131,6 +131,7 @@ fn founded() -> MockChain {
     };
     chain.init("programs", &genesis).unwrap();
     chain.init(CROSSPOND, &HERE_NETWORK).unwrap();
+    chain.init(PROGRAM, &()).unwrap();
     let open = crosspond_contract::Op::Open {
         network: THERE_NETWORK,
         name: "there".into(),
@@ -219,9 +220,13 @@ fn told(chain: &MockChain, n: u64, what: What) -> Result<Vec<u8>, Error> {
         n,
         ..released(STABLE, what)
     };
+    says(chain, &release_protocol::Op::Released(released))
+}
+
+fn says(chain: &MockChain, op: &release_protocol::Op) -> Result<Vec<u8>, Error> {
     let envelope = Envelope {
         version: version(),
-        op: abi::encode(&release_protocol::Op::Released(released)),
+        op: abi::encode(op),
     };
     let role = release_protocol::Op::ROLE;
     crosspond_rig::delegated::run(chain, OPENED, role, THEIR_RELEASE, abi::encode(&envelope))
@@ -509,6 +514,61 @@ fn an_update_a_person_sets_with_their_own_right_lands_as_theirs_and_one_taken_ba
     lands(&chain, sets_it());
     assert_eq!(chat_runs(&chain), first.blob);
     assert_eq!(stands(&chain, 1), State::Landed);
+}
+
+fn releases_owed(chain: &MockChain) -> Vec<u64> {
+    let asked = crosspond_contract::Query::Outbound {
+        to: OPENED,
+        after: 0,
+        limit: None,
+    };
+    let packets = match chain.query(CROSSPOND, &asked).unwrap() {
+        crosspond_contract::Reply::Outbound { packets, .. } => packets,
+        other => panic!("{other:?}"),
+    };
+    let release = |packet: crosspond_contract::Packet| {
+        let envelope: Envelope = abi::decode(&packet.op).unwrap();
+        match abi::decode(&envelope.op).unwrap() {
+            release_protocol::Op::Released(released)
+            | release_protocol::Op::ReleasedWithChecksum { released, .. } => Some(released.n),
+            _ => None,
+        }
+    };
+    packets.into_iter().filter_map(release).collect()
+}
+
+fn followers(chain: &MockChain) -> Vec<u64> {
+    let asked = Query::Subscribers {
+        channel: STABLE.into(),
+        page: PageRequest::default(),
+    };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::Subscribers(page) => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_follower_that_never_answers_is_owed_one_release_and_none_once_its_link_closes() {
+    let chain = founded();
+    let follow = release_protocol::Op::Follow {
+        channel: STABLE.into(),
+    };
+    says(&chain, &follow).unwrap();
+    for build in 1..=3 {
+        let update = publishes(STABLE, code(&chain, build).blob);
+        vote(&chain, PROGRAM, &update);
+        all_is_heard(&chain);
+    }
+    assert_eq!(releases_owed(&chain), [1]);
+    assert_eq!(followers(&chain), [OPENED]);
+    vote(
+        &chain,
+        CROSSPOND,
+        &crosspond_contract::Op::Close { link: OPENED },
+    );
+    all_is_heard(&chain);
+    assert_eq!((releases_owed(&chain), followers(&chain)), (vec![], vec![]));
 }
 
 const FAR_NETWORK: NetworkId = [0x33; 32];

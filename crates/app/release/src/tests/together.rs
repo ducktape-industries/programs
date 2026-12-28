@@ -510,7 +510,11 @@ fn nothing_is_asked_for_a_channel_followed_no_more() {
 }
 
 fn words_told(host: &MockHost) -> usize {
-    let sent = sent_to(&host.take_emitted(), CROSSPOND).into_iter();
+    words_in(&host.take_emitted())
+}
+
+fn words_in(emitted: &[Emitted]) -> usize {
+    let sent = sent_to(emitted, CROSSPOND).into_iter();
     let sent = sent.map(|(_, payload)| decoded(&payload).unwrap());
     let word = |op: &crosspond_contract::Op| match op {
         crosspond_contract::Op::SendAbout { op, .. } => {
@@ -537,47 +541,15 @@ fn whoever_published_last_says_once_that_the_channel_goes_together_and_each_foll
     let nothing_yet = run(&host, signed(HOLDER), bundle("Faster.")).unwrap_err();
     assert_eq!(nothing_yet.code, code::NOT_FOUND);
     publish(&host, HOLDER, PUBLISHED).unwrap();
-    assert_eq!(words_told(&host), 0);
+    let published = host.take_emitted();
+    assert_eq!(words_in(&published), 0);
+    each_answers(&host, &published);
     let stranger = run(&host, signed(STRANGER), bundle("Faster.")).unwrap_err();
     assert_eq!(stranger.code, code::UNAUTHORIZED);
     run(&host, signed(HOLDER), bundle("Faster.")).unwrap();
     assert_eq!(words_told(&host), 1);
     run(&host, signed(HOLDER), bundle("Faster.")).unwrap();
     assert_eq!(words_told(&host), 0);
-}
-
-#[test]
-fn the_word_reaches_no_follower_before_every_release_it_is_about() {
-    let host = host();
-    let page = crate::rules::PAGE;
-    for link in 100..=100 + page {
-        followed(&host, &over(link)).unwrap();
-    }
-    let goes_on_telling = Op::Send {
-        channel: STABLE.into(),
-        n: 1,
-    };
-    let sends_the_word = || Op::SendBundle {
-        channel: STABLE.into(),
-    };
-    let words_told_by = |env: Env, op: Op| {
-        host.take_emitted();
-        run_alone(&host, env, op).unwrap();
-        words_told(&host)
-    };
-    let a_release = publishes(STABLE, PUBLISHED);
-    assert_eq!(words_told_by(signed(HOLDER), a_release), 0);
-    let too_early = words_told_by(signed(HOLDER), bundle("Faster."));
-    assert_eq!(too_early, 0, "one was not told the release yet");
-    assert_eq!(words_told_by(signed(STRANGER), sends_the_word()), 0);
-    assert_eq!(words_told_by(own_run(), goes_on_telling), page as usize);
-    assert_eq!(words_told_by(own_run(), sends_the_word()), 1);
-    let again = words_told_by(signed(HOLDER), bundle("Faster by far."));
-    assert_eq!(again, page as usize);
-    let one_more = 3;
-    crate::state::NEXT_IN.put(&host.exec(base()), &STABLE.to_owned(), &one_more);
-    let late = words_told_by(own_run(), sends_the_word());
-    assert_eq!(late, 0, "it is not about what came since");
 }
 
 #[test]
@@ -588,8 +560,8 @@ fn a_network_that_follows_later_hears_the_word_last_unless_more_was_published_si
     host.take_emitted();
     followed(&host, &peer(THEIRS)).unwrap();
     assert_eq!(words_told(&host), 1);
-    let one_more = 3;
-    crate::state::NEXT_IN.put(&host.exec(base()), &STABLE.to_owned(), &one_more);
-    followed(&host, &peer(THEIRS)).unwrap();
+    publish(&host, HOLDER, NEW).unwrap();
+    host.take_emitted();
+    followed(&host, &over(RELINKED)).unwrap();
     assert_eq!(words_told(&host), 0);
 }

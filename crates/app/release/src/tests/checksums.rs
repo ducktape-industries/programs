@@ -19,8 +19,8 @@ fn publish_from(host: &MockHost, source: &str) {
     run(host, signed(HOLDER), op).unwrap();
 }
 
-fn told_over_links(host: &MockHost) -> Vec<(u64, Told)> {
-    sent_to(&host.take_emitted(), CROSSPOND)
+fn told_over_links(emitted: &[Emitted]) -> Vec<(u64, Told)> {
+    sent_to(emitted, CROSSPOND)
         .iter()
         .filter_map(|(_, payload)| match decoded(payload).unwrap() {
             crosspond_contract::Op::SendAbout { to, op, .. } => {
@@ -129,11 +129,13 @@ fn a_checksum_is_told_to_each_follower_known_to_read_one_and_the_release_alone_t
         let again = Checksum::of(released, "home-01010101", validators.clone());
         assert_eq!(again.sum, *checksum);
     };
-    tells_each(&told_over_links(&host));
+    let published = host.take_emitted();
+    tells_each(&told_over_links(&published));
+    each_answers(&host, &published);
     followed(&host, &peer(THEIRS)).unwrap();
     followed(&host, &older).unwrap();
     followed(&host, &over(UNHEARD_LINK)).unwrap();
-    tells_each(&told_over_links(&host));
+    tells_each(&told_over_links(&host.take_emitted()));
 }
 
 #[test]
@@ -146,7 +148,7 @@ fn a_network_with_no_name_of_its_own_publishes_with_no_checksum() {
     IS_NAMED.set(true);
     assert_eq!(checksum_of(&host, PUBLISHED), None);
     assert!(matches!(
-        told_over_links(&host)[..],
+        told_over_links(&host.take_emitted())[..],
         [(LINK, Told::Released(_))]
     ));
 }

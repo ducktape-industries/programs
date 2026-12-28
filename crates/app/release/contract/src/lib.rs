@@ -214,7 +214,7 @@ pub mod op {
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
     pub enum Op {
-        #[tool_op(ends = at_once, description = "Publish a release in channel, which carries every app this network shares and is named after none of them: a network follows a channel and takes what is published there, so a release in one nobody follows reaches nobody. stable is the one everybody is meant to follow (Subscribers says who follows a channel). what is a program's or a view's held code (its sha256 id; its len is written as the length held here, so 0 does; params says whether your own Set of it changed the program's params) or a core build's binaries or the archive of the web app its nodes serve (a blob of kind web), note what it changes in plain words, source the duck:// address of the commit it was built from, tag a forge tag you made. A checksum is issued with it, over its files, this network, its validators now and source, and goes with it (Checksums reads it). It becomes the channel's newest release of that program, view, core or web app, and is offered and told to each following network that reads its kind a page a block. The vote, or for a program or view the holder of its name, for core and the web app the holder of release's; refused for code not held here, or for the code the channel's newest release already carries with another note, params, source or tag. The same release sent twice is published once. Returns its number in the channel.", returns = u64, example = crate::examples::publish)]
+        #[tool_op(ends = at_once, description = "Publish a release in channel, which carries every app this network shares and is named after none of them: a network follows a channel and takes what is published there, so a release in one nobody follows reaches nobody. stable is the one everybody is meant to follow (Subscribers says who follows a channel). what is a program's or a view's held code (its sha256 id; its len is written as the length held here, so 0 does; params says whether your own Set of it changed the program's params) or a core build's binaries or the archive of the web app its nodes serve (a blob of kind web), note what it changes in plain words, source the duck:// address of the commit it was built from, tag a forge tag you made. A checksum is issued with it, over its files, this network, its validators now and source, and goes with it (Checksums reads it). It becomes the channel's newest release of that program, view, core or web app, and each following network is offered and told it, one that still has an answer to give once it gave that. The vote, or for a program or view the holder of its name, for core and the web app the holder of release's; refused for code not held here, or for the code the channel's newest release already carries with another note, params, source or tag, or while release, just updated itself, still reads how far each follower was told. The same release sent twice is published once. Returns its number in the channel.", returns = u64, example = crate::examples::publish)]
         Publish {
             channel: String,
             what: What,
@@ -248,9 +248,9 @@ pub mod op {
         Go { arrival: u64 } = 5,
         #[tool_op(ends = at_once, description = "Withdraw the requests for arrived release arrival's bytes while they are fetched; one withdrawn already stays so. The account its channel rings, or the vote or release's holder.", example = crate::examples::withdraw)]
         Withdraw { arrival: u64 } = 6,
-        #[tool_op(ends = at_once, description = "Offer and tell published release n of channel to the next page of the networks that follow it, from where the last page ended, and book the page after it; nothing once every follower has it or a newer release replaced it. release books each page itself; anyone may run one sooner.", example = crate::examples::send)]
+        #[tool_op(ends = at_once, description = "Tell the next of the networks that follow channel, those not told as far as its release n and with no answer still to give, a page of what it carries that they were not told yet, each release with its bytes offered, and book the run after it; nothing once none of them is left. release books each run itself; anyone may send one sooner.", example = crate::examples::send)]
         Send { channel: String, n: u64 } = 7,
-        #[tool_op(ends = at_once, description = "Offer and tell the next page of channel's newest releases to the network over link that began to follow it, from where the last page ended, and book the page after it; nothing once it has them all or stopped following. release books each page itself; anyone may run one sooner.", example = crate::examples::catch_up)]
+        #[tool_op(ends = at_once, description = "Tell the network over link the next page of what channel carries that it was not told yet, in the order it was published, each release with its bytes offered; nothing while it has not answered the page before, or once it was told all or follows no more. release books each page itself as the one before is answered; anyone may send one sooner.", example = crate::examples::catch_up)]
         CatchUp { channel: String, link: LinkId } = 8,
         #[tool_op(ends = at_once, description = "What the network over link answered release's ask about channel: whether it follows. Only crosspond sends it, once the packet's ack lands.", example = crate::examples::answered)]
         Answered {
@@ -270,7 +270,7 @@ pub mod op {
             description = "Read again from programs or valset where arrived release arrival stands: Landed once its code runs, Scheduled while a change to its code waits, ready again where neither holds any more. Release hears all of that by itself. Anyone; nothing while the arrival is being fetched or Set, or once it ended."
         )]
         Settle { arrival: u64 } = 12,
-        #[tool_op(ends = at_once, description = "What the network over link made of release n of channel, kept as its Answers. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.", example = crate::examples::taken)]
+        #[tool_op(ends = at_once, description = "What the network over link made of release n of channel, kept as its Answers; the last answer of a page has it told what else the channel carries by then. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.", example = crate::examples::taken)]
         Taken {
             channel: String,
             link: LinkId,
@@ -331,13 +331,13 @@ pub mod op {
         CarryOn = 20,
         #[tool_op(
             ends = at_once,
-            description = "Say that what channel carries now goes together and that no more of it is on its way, with note, what the releases since the last such word bring in plain words: each following network then asks its validators for one vote for the update, as every release of it has arrived there, and says every word that came for what the update holds, so note names what it is about. Say it after the last Publish, also of a single release: until then a follower fetches what came and asks nobody. Said again with nothing new published and the same note, it is done already. Whoever published the channel's newest release, or the vote or release's holder; refused not_found where the channel carries nothing.",
+            description = "Say that what channel carries now goes together and that no more of it is on its way, with note, what the releases since the last such word bring in plain words: each following network then asks its validators for one vote for the update, as every release of it has arrived there, and says every word that came for what the update holds, so note names what it is about. Say it after the last Publish, also of a single release: until then a follower fetches what came and asks nobody. Said again with nothing new published and the same note, it is done already. Whoever published the channel's newest release, or the vote or release's holder; refused not_found where the channel carries nothing, and wrong_state while release, just updated itself, still reads how far each follower was told.",
             example = crate::examples::bundle
         )]
         Bundle { channel: String, note: String } = 21,
         #[tool_op(
             ends = at_once,
-            description = "Tell the next page of the networks that follow channel that what it carries goes together, from where the last page ended, and book the page after it; nothing once every follower was told, while a release of the channel is still told to them, or once something newer was published. release books each page itself; anyone may run one sooner.",
+            description = "Tell the next of the networks that follow channel, those with no answer still to give, a page of what it carries that they were not told yet, the word that it goes together last, and book the run after it; nothing once none of them is left. release books each run itself; anyone may send one sooner.",
             example = crate::examples::send_bundle
         )]
         SendBundle { channel: String } = 22,
@@ -373,6 +373,18 @@ pub mod op {
         } = 26,
         #[tool_op(ends = at_once, description = "Stop following channel of the network whose id is network, whichever link it is followed over, a closed one too (as Unfollow does for one link), or only wished for (Wanted): no more of it is taken, and release gives back the right to update what runs once no automatic channel is left. The vote or release's holder.", example = crate::examples::unfollow_network)]
         UnfollowNetwork { network: NetworkId, channel: String } = 27,
+        #[tool_op(
+            ends = at_once,
+            description = "That the network over link heard, or can no longer hear, that what channel carried up to its release n goes together, word counting how often that was said of it: it is told next what else the channel carries by then. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.",
+            example = crate::examples::bundle_taken
+        )]
+        BundleTaken {
+            channel: String,
+            link: LinkId,
+            n: u64,
+            word: u64,
+            delivery: Delivery,
+        } = 28,
     }
 }
 

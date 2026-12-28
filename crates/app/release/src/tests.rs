@@ -33,6 +33,7 @@ use crate::{
 mod chain;
 mod checksums;
 mod linked;
+mod telling;
 mod together;
 mod two_writers;
 
@@ -530,6 +531,7 @@ fn booking(message: &::program::Message) -> Option<Booking> {
             payload,
             told,
         } => (height, target, payload, Some(told)),
+        scheduler::Op::ScheduleInTurn { .. } => return None,
         other => panic!("{other:?}"),
     };
     Some(Booking {
@@ -725,6 +727,22 @@ fn unfollowed(host: &MockHost, from: &Peer) -> Result<(), Error> {
             STABLE.into(),
         )
     })
+}
+
+fn comes_back(host: &MockHost, to: u64, told: Vec<u8>, result: Result<Vec<u8>, abi::Refusal>) {
+    let delivery = Delivery { to, seq: 1, result };
+    let answered = [told, abi::encode(&delivery)].concat();
+    run(host, from_crosspond(), decoded(&answered).unwrap()).unwrap();
+}
+
+fn each_answers(host: &MockHost, emitted: &[Emitted]) {
+    for (_, payload) in sent_to(emitted, CROSSPOND) {
+        let crosspond_contract::Op::SendAbout { to, told, .. } = decoded(&payload).unwrap() else {
+            continue;
+        };
+        let told = told.expect("the answer is asked for");
+        comes_back(host, to, told, Ok(abi::encode(&Answer::Following)));
+    }
 }
 
 fn subscribers(host: &MockHost) -> Vec<u64> {
@@ -2680,11 +2698,17 @@ fn a_publisher_says_which_release_of_its_own_a_code_is_to_the_other_networks_rel
 
 #[test]
 fn a_publisher_says_nothing_of_a_code_until_what_its_earlier_builds_released_is_listed() {
-    let host = of_an_earlier_build();
+    let host = host();
     let said = publishes_on_both(&host);
-    for issued in crate::state::ISSUED.all(&host.exec(base())).unwrap() {
-        crate::state::ISSUED.remove(&host.exec(base()), &issued.0);
+    let rows = host.exec(base());
+    for (code, _) in crate::state::ISSUED.all(&rows).unwrap() {
+        crate::state::ISSUED.remove(&rows, &code);
     }
+    moves::begin_again(
+        &rows,
+        crate::upgrade::MOVES,
+        crate::upgrade::CODES_BY_CHANNEL,
+    );
     let refused = is_asked_of_published_and_live(&host, &peer(THEIRS)).unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
     moves::walked(|| host.exec(base()), crate::upgrade::MOVES);
@@ -2879,13 +2903,7 @@ fn what_each_follower_made_of_a_release_is_kept_a_refusal_with_its_reason() {
             _ => None,
         });
     for ((to, told), result) in tolds.zip(results) {
-        let delivery = Delivery { to, seq: 1, result };
-        let bytes = [
-            told.expect("the answer is asked for"),
-            abi::encode(&delivery),
-        ]
-        .concat();
-        run(&host, from_crosspond(), abi::decode(&bytes).unwrap()).unwrap();
+        comes_back(&host, to, told.expect("the answer is asked for"), result);
     }
     assert_eq!(
         answers(&host),
@@ -2963,10 +2981,12 @@ fn a_web_app_is_told_to_each_follower_in_a_version_that_has_a_word_for_it() {
     let to_both = [LINK, LINK, OLDER_LINK, OLDER_LINK];
     assert_eq!(told_links(&web_is_told), to_both);
     assert_eq!(told_in(&web_is_told), [newest, first_with_web]);
+    each_answers(&host, &web_is_told);
     publish(&host, HOLDER, PUBLISHED).unwrap();
     let program_is_told = host.take_emitted();
     assert_eq!(told_links(&program_is_told), to_both);
     assert_eq!(told_in(&program_is_told), [newest, versions[0]]);
+    each_answers(&host, &program_is_told);
     followed(&host, &older).unwrap();
     assert_eq!(told_links(&host.take_emitted()), [OLDER_LINK; 4]);
 }

@@ -319,6 +319,20 @@ pub(crate) fn send_bundle() -> Op {
     }
 }
 
+pub(crate) fn bundle_taken() -> Op {
+    Op::BundleTaken {
+        channel: "stable".into(),
+        link: 1,
+        n: 3,
+        word: 1,
+        delivery: Delivery {
+            to: 1,
+            seq: 1,
+            result: Ok(Vec::new()),
+        },
+    }
+}
+
 pub(crate) fn ask_for_votes() -> Op {
     Op::AskForVotes {
         link: 1,
