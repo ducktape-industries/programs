@@ -309,6 +309,50 @@ fn the_overview_shows_the_figures_and_the_latest_blocks_and_transactions() {
     assert!(cx.find("explorer-tx-11-0").is_some() && cx.find("explorer-tx-12-0").is_some());
 }
 
+fn has_a_dash(cx: &TestAppContext) -> bool {
+    cx.has_text(crate::words::NO_VALUE)
+}
+
+fn overview_over(is_phone: bool, prepare: impl FnOnce(&TestAppContext)) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(12)));
+    prepare(&cx);
+    cx.open::<Explorer>();
+    cx.run_until_parked();
+    if is_phone {
+        phone(&mut cx);
+    }
+    cx
+}
+
+#[test]
+fn a_figure_of_the_overview_is_reading_until_it_lands_and_a_dash_once_refused() {
+    for is_phone in [false, true] {
+        let held = overview_over(is_phone, |cx| {
+            cx.host().never::<ChainStatus>();
+            cx.host().never::<Query<Valset>>();
+        });
+        assert!(held.find("explorer-tx-11-0").is_some(), "the blocks stand");
+        for said in [
+            "Height, Reading the chain, Block time",
+            "Epoch, Reading the chain, Next epoch",
+            "Validators, Reading the chain",
+        ] {
+            assert!(held.is_reading(said), "{said:?} in {:?}", held.reading());
+        }
+        assert!(!has_a_dash(&held), "{:?}", held.texts());
+        let refused = overview_over(is_phone, |cx| {
+            cx.host()
+                .refuse::<ChainStatus>("unavailable", "the node is catching up");
+            cx.host()
+                .refuse::<Query<Valset>>("unavailable", "the node is catching up");
+        });
+        let reads = |said: &String| said.contains("Reading the chain");
+        assert!(!refused.reading().iter().any(reads), "{is_phone}");
+        assert!(has_a_dash(&refused), "{:?}", refused.texts());
+    }
+}
+
 #[test]
 fn a_window_without_transactions_says_so() {
     let (cx, _) = linked(10);
@@ -614,6 +658,8 @@ fn an_account_page_says_reading_then_why_identity_refused() {
 fn an_accounts_activity_says_reading_then_why_it_was_refused() {
     let mut cx = opened_over("account/3", |cx| cx.host().never::<Query<Activity>>());
     shows(&cx, "Reading the activity");
+    shows(&cx, "Transactions, Reading the activity, recorded");
+    assert!(!has_a_dash(&cx), "{:?}", cx.texts());
     for touch in [true, false] {
         cx.simulate_touch(touch);
         cx.run_until_parked();
@@ -629,6 +675,7 @@ fn an_accounts_activity_says_reading_then_why_it_was_refused() {
             .refuse::<Query<Activity>>("unknown_program", "activity")
     });
     shows(&cx, "This network runs no program called activity.");
+    assert!(has_a_dash(&cx), "{:?}", cx.texts());
     assert!(
         !cx.has_text(crate::words::NOT_USED_LATELY),
         "{:?}",

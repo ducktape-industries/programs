@@ -19,6 +19,7 @@ use crate::account::place_of;
 use crate::actions::{COPY_LINK, DONE};
 use crate::chain::{Line, lines};
 use crate::decode::{ago, clip, date, grouped, short};
+use crate::ui::figures::{Fact, figures};
 use crate::ui::{aged, heard, spoken_ago};
 use crate::words;
 use crate::{BlockRow, Cx, Explorer, Note, Route, TxList, TxRow};
@@ -311,34 +312,12 @@ pub(super) fn more_link(
         .into_any_element()
 }
 
-pub(super) struct Fact {
-    pub(super) key: &'static str,
-    pub(super) label: &'static str,
-    pub(super) value: String,
-    pub(super) caption: Option<String>,
-}
-
-pub(super) fn facts(id: &'static str, facts: Vec<Fact>, k: &Look) -> Stateful<Div> {
-    let cells = facts
-        .into_iter()
-        .map(|fact| {
-            let figure = design::figure(
-                SharedString::from(format!("{id}-{}", fact.key)),
-                fact.label,
-                fact.value,
-                &k.ladder,
-                &k.theme,
-            );
-            match fact.caption {
-                Some(caption) => figure.note(caption).into_any_element(),
-                None => figure.into_any_element(),
-            }
-        })
-        .collect();
-    design::section(&k.theme)
-        .id(id)
-        .flex_none()
-        .child(design::figures(cells, &k.ladder))
+pub(super) fn facts(
+    id: &'static str,
+    facts: impl IntoIterator<Item = Fact>,
+    k: &Look,
+) -> Stateful<Div> {
+    figures(id, facts, &k.ladder, &k.theme).flex_none()
 }
 
 pub(super) fn key_value(

@@ -4,7 +4,7 @@
 use view::design::{mono, space};
 use view::faces::Wearer;
 use view::prelude::*;
-use view::{Div, Rems, Stateful};
+use view::{Div, Rems};
 
 use crate::account::{OpenAccount, place_of};
 use crate::decode::{grouped, plural};
@@ -16,8 +16,8 @@ use crate::{Cx, Explorer, Route};
 
 use super::Look;
 use super::parts::{
-    Fact, Who, aside, column, copy_link, empty, ends_with, facts, frame_line, in_the_tail,
-    list_row, over, quiet, refused, scroller, section, title_and_caption, tx_line,
+    Who, aside, column, copy_link, empty, ends_with, facts, frame_line, in_the_tail, list_row,
+    over, quiet, refused, scroller, section, title_and_caption, tx_line,
 };
 
 const DAY_SIDE: f32 = 17.;
@@ -47,7 +47,7 @@ pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElem
     page.child(
         scroller("explorer-page")
             .child(head(opened, account, view.wearer(account), &kind, k))
-            .child(figures(opened, account, k))
+            .child(facts("explorer-account-facts", opened.facts(account), k))
             .children(devices(view, opened, account, cx, k))
             .children(programs_used(opened, cx, k))
             .children(activity(view, opened, cx, k)),
@@ -111,28 +111,6 @@ fn head(
                 .text_color(k.theme.muted),
         )
         .children(blocked(page, &k.ladder, &k.theme))
-}
-
-fn figures(page: &OpenAccount, account: &identity_contract::Account, k: &Look) -> Stateful<Div> {
-    let total = page.sent();
-    facts(
-        "explorer-account-facts",
-        vec![
-            Fact {
-                key: "transactions",
-                label: "Transactions",
-                value: total.map_or_else(|| words::NO_VALUE.to_owned(), grouped),
-                caption: Some("recorded".into()),
-            },
-            Fact {
-                key: "devices",
-                label: "Devices",
-                value: grouped(account.keys().len() as u64),
-                caption: None,
-            },
-        ],
-        k,
-    )
 }
 
 fn devices(

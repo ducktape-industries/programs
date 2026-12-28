@@ -23,59 +23,14 @@ pub(super) fn overview(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         .flex()
         .flex_col()
         .flex_1()
-        .child(stats(view, theme))
+        .child(figures(
+            "explorer-stats",
+            view.overview_facts(),
+            &design::POINTER,
+            theme,
+        ))
         .child(latest)
         .into_any_element()
-}
-
-fn stats(view: &Explorer, theme: &Theme) -> impl IntoElement {
-    let status = view.status.ready();
-    let dash = || words::NO_VALUE.to_owned();
-    let (height, cadence) = match status {
-        Some(status) => (
-            grouped(status.height),
-            words::block_every(status.block_time_ms),
-        ),
-        None => (dash(), String::new()),
-    };
-    let (epoch, next) = match (status, view.epoch_left()) {
-        (Some(status), Some(left)) => (grouped(status.epoch), words::next_in(left)),
-        _ => (dash(), String::new()),
-    };
-    let validators = view
-        .validators
-        .ready()
-        .map_or_else(dash, |keys| grouped(keys.len() as u64));
-    let accounts = view.counts.all().map_or_else(dash, grouped);
-    let ladder = &design::POINTER;
-    let figure = |id: &'static str, label: &'static str, value: String, note: String| {
-        let figure = design::figure(id, label, value, ladder, theme);
-        match note.is_empty() {
-            true => figure.into_any_element(),
-            false => figure.note(note).into_any_element(),
-        }
-    };
-    design::section(theme)
-        .id("explorer-stats")
-        .child(design::figures(
-            vec![
-                figure("explorer-stat-height", "Height", height, cadence),
-                figure("explorer-stat-epoch", "Epoch", epoch, next),
-                figure(
-                    "explorer-stat-validators",
-                    "Validators",
-                    validators,
-                    String::new(),
-                ),
-                figure(
-                    "explorer-stat-accounts",
-                    "Accounts",
-                    accounts,
-                    String::new(),
-                ),
-            ],
-            ladder,
-        ))
 }
 
 fn latest_blocks(view: &Explorer, side: bool, cx: Cx, theme: &Theme) -> impl IntoElement {

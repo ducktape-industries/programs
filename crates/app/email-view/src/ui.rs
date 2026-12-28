@@ -106,7 +106,12 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     }
     if view.addresses.ready().is_none() {
         let list = list::to_come("email-reading", look);
-        let list = div().size_full().overflow_hidden().child(list);
+        let head = (!look.alone).then(|| list::head_box(look));
+        let list = div()
+            .size_full()
+            .overflow_hidden()
+            .children(head)
+            .child(list);
         let list = list.into_any_element();
         return match look.alone {
             true => page_or_bare(view, list, look, cx),

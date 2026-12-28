@@ -68,11 +68,7 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         .into_any_element()
 }
 
-fn head(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Div {
-    let title = match view.lists_archive {
-        true => words::ARCHIVE.to_owned(),
-        false => at.address.clone(),
-    };
+pub(super) fn head_box(look: &Look) -> Div {
     div()
         .flex()
         .flex_none()
@@ -83,6 +79,14 @@ fn head(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Div {
         .py(design::space::SM)
         .border_b_1()
         .border_color(look.theme.border)
+}
+
+fn head(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Div {
+    let title = match view.lists_archive {
+        true => words::ARCHIVE.to_owned(),
+        false => at.address.clone(),
+    };
+    head_box(look)
         .child(div().flex_1().min_w_0().truncate().child(design::heading(
             "email-address",
             title,

@@ -35,6 +35,9 @@ pub(crate) fn suggested(kind: Kind) -> &'static str {
 }
 
 pub(crate) const NO_VALUE: &str = "—";
+pub(crate) const BLOCK_TIME: &str = "Block time";
+pub(crate) const NEXT_EPOCH: &str = "Next epoch";
+pub(crate) const RECORDED: &str = "recorded";
 pub(crate) const NO_COUNT: &str = "–";
 pub(crate) const VIEW_ONLY: &str = "view only";
 pub(crate) const NO_PARAMS: &str = "none";

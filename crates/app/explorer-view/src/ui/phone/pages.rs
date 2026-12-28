@@ -11,15 +11,15 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use crate::accounts::AccountList;
-use crate::decode::{grouped, plural};
+use crate::decode::plural;
 use crate::state::landed;
 use crate::words::{self, unindexed};
 use crate::{Cx, Explorer, Route, TxList};
 
 use super::Look;
 use super::parts::{
-    Fact, Who, aside, block_lines, chevron, column, ends_with, facts, list_row, more_link, opens,
-    quiet, refused, scroller, section, tail, title_and_caption, tx_line, tx_window,
+    Who, aside, block_lines, chevron, column, ends_with, facts, list_row, more_link, opens, quiet,
+    refused, scroller, section, tail, title_and_caption, tx_line, tx_window,
 };
 
 const LATEST: usize = 12;
@@ -89,7 +89,7 @@ fn overview(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         k,
     );
     scroller("explorer-page")
-        .child(facts("explorer-stats", figures(view), k))
+        .child(facts("explorer-stats", view.overview_facts(), k))
         .child(section(
             "explorer-latest-blocks-heading",
             "Latest activity",
@@ -108,43 +108,6 @@ fn overview(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         ))
         .child(txs)
         .into_any_element()
-}
-
-fn figures(view: &Explorer) -> Vec<Fact> {
-    let status = view.status.ready();
-    let dash = || words::NO_VALUE.to_owned();
-    let left = view.epoch_left();
-    vec![
-        Fact {
-            key: "height",
-            label: "Height",
-            value: status.map_or_else(dash, |status| grouped(status.height)),
-            caption: status.map(|status| words::block_every(status.block_time_ms)),
-        },
-        Fact {
-            key: "epoch",
-            label: "Epoch",
-            value: status
-                .filter(|_| left.is_some())
-                .map_or_else(dash, |status| grouped(status.epoch)),
-            caption: left.map(words::next_in),
-        },
-        Fact {
-            key: "validators",
-            label: "Validators",
-            value: view
-                .validators
-                .ready()
-                .map_or_else(dash, |keys| grouped(keys.len() as u64)),
-            caption: None,
-        },
-        Fact {
-            key: "accounts",
-            label: "Accounts",
-            value: view.counts.all().map_or_else(dash, grouped),
-            caption: None,
-        },
-    ]
 }
 
 fn blocks(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {

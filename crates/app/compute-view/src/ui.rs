@@ -751,7 +751,6 @@ impl Render for Compute {
                     }
                     _ => page.child(
                         design::coming("compute-reading", "Reading", ladder, &theme)
-                            .facts(3)
                             .rows(design::Lead::Icon, design::placeholder::PAGE)
                             .build(),
                     ),
