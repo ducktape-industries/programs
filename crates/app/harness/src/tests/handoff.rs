@@ -30,7 +30,7 @@ fn only_thread(chain: &MockChain, agent: AccountNumber) -> u64 {
     thread.id
 }
 
-fn said_in_thread(world: &World, key: &[u8], root: u64, id: &str, text: &str) {
+pub(super) fn said_in_thread(world: &World, key: &[u8], root: u64, id: &str, text: &str) {
     let post = ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room("general"), Some(root)),
         message_id: id.into(),

@@ -1,14 +1,14 @@
 //! Server-tool continuations preserve use/result order and hold later input until answered.
 use super::*;
 
-fn searcher() -> Config {
+pub(super) fn searcher() -> Config {
     Config {
         server_tools: vec![ServerTool::WebSearch, ServerTool::WebFetch],
         ..scout()
     }
 }
 
-fn searched_and_fetched() -> Value {
+pub(super) fn searched_and_fetched() -> Value {
     json!([
         { "type": "text", "text": "Looking it up." },
         {
@@ -118,7 +118,12 @@ fn server_tools_are_offered_only_to_an_agent_that_lists_them() {
     );
 }
 
-fn said_on_one_account(chain: &MockChain, content: Value, stop: &str, input_tokens: u64) {
+pub(super) fn said_on_one_account(
+    chain: &MockChain,
+    content: Value,
+    stop: &str,
+    input_tokens: u64,
+) {
     let (request, _) = open_request(chain);
     let said = reply(content, stop, input_tokens);
     let mut said: http::Response = abi::decode(&said).unwrap();

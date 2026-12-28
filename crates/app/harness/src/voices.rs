@@ -13,7 +13,7 @@ use transcripts_contract::Said;
 
 use crate::heard_text::heard_text;
 use crate::pictures::{Picture, PictureSource};
-use crate::state::{HEARING, PICTURES, RUNNING, THREADS, WITHHELD};
+use crate::state::{HEARING, PICTURES, RUNNING, THREADS};
 use crate::{Asking, Body, HarnessNotice, ThreadRow};
 
 // one message's voices being written down: since when this conversation waits for them, and the
@@ -122,7 +122,8 @@ pub(crate) fn unwritten(
     let mut unwritten = Vec::new();
     for ((id, seq), pictures) in PICTURES.scan(ctx, range)? {
         let key = (id, seq);
-        let passed = tried.contains(&seq) || HEARING.has(ctx, &key) || WITHHELD.has(ctx, &key);
+        let left_out = crate::turns::is_left_out(ctx, id, seq);
+        let passed = tried.contains(&seq) || HEARING.has(ctx, &key) || left_out;
         let sounds = match passed {
             true => Vec::new(),
             false => sounds(ctx, &pictures),

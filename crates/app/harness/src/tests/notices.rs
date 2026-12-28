@@ -326,6 +326,26 @@ fn a_mention_it_does_not_answer_is_told_to_its_author_in_the_thread() {
 }
 
 #[test]
+fn a_mention_it_does_not_answer_leaves_what_it_owes_in_that_thread_owed() {
+    let world = world();
+    let chain = &world.chain;
+    world.opened_owing("m1", "fix the build", Some(WINDOW));
+    let lines = owed_lines(chain, world.agent);
+    manager_only(&world);
+    let asks = format!("<@{}> and mine", world.agent);
+    super::handoff::said_in_thread(&world, BO, 1, "b1", &asks);
+    let asked = ::conversations::Query::MessageById {
+        message_id: format!("undelivered-{}-b1", world.agent),
+    };
+    let told = chain.query(::conversations::PROGRAM, &asked).unwrap();
+    assert!(
+        matches!(&told, ::conversations::Reply::Message(Some(row)) if row.thread == Some(1)),
+        "{told:?}"
+    );
+    assert_eq!(owed_lines(chain, world.agent), lines);
+}
+
+#[test]
 fn a_drop_whose_author_notice_chat_refuses_keeps_its_notice_and_says_the_author_was_not_told() {
     let world = world();
     let chain = &world.chain;

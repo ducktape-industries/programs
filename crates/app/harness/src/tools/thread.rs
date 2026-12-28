@@ -10,10 +10,13 @@ use super::{ReadTool, Run, Seat, Tool, object, write};
 use crate::state::{FRAMES, TOPICS};
 use crate::{Body, Frame, Op, PROGRAM, Place};
 
+fn kept(ctx: &QueryCtx, thread: u64, seq: u64) -> Result<Option<Frame>, Error> {
+    let frame = FRAMES.get(ctx, &(thread, seq))?;
+    Ok(frame.map(|frame| crate::refusals::readable(ctx, thread, frame)))
+}
+
 fn frame(ctx: &QueryCtx, thread: u64, seq: u64) -> Result<Frame, Error> {
-    FRAMES
-        .get(ctx, &(thread, seq))?
-        .ok_or_else(|| not_found(format!("this thread has no frame {seq}")))
+    kept(ctx, thread, seq)?.ok_or_else(|| not_found(format!("this thread has no frame {seq}")))
 }
 
 fn frame_schema(what: &str) -> Value {
@@ -124,7 +127,7 @@ fn search(ctx: &QueryCtx, thread: u64, args: &SearchArgs) -> Result<Value, Error
         if read >= TEXT_A_PAGE {
             return Ok(json!({ "hits": hits, "next": format!("{seq}:1") }));
         }
-        let Some(frame) = FRAMES.get(ctx, &(thread, seq))? else {
+        let Some(frame) = kept(ctx, thread, seq)? else {
             continue;
         };
         let passed_over = args.frame.is_none() & answers_its_record(&frame.body);

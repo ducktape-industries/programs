@@ -1,9 +1,12 @@
 //! A turn the model refuses is asked once more, told to its conversation alone. Refused again, its
-//! conversation compacts and the input is asked once from there; refused there too, it is given up.
-//! Whoever waits for the answer reads both where they asked, else the room the conversation lives in.
+//! conversation compacts and the input is asked once from there; refused there too, it is given up,
+//! no later request holds what the model refused, and the conversation is at rest until its next input,
+//! which is answered. Whoever waits for the refused answer reads both where they asked, else the room the
+//! conversation lives in; whoever waits for another one is told nothing and is still owed it.
 use super::compaction_progress::{asks_its_summary_again, cut_with_no_event, errors};
 use super::*;
-use crate::refusals::{NOT_ANSWERED, SHORTENED};
+use crate::refusals::{LEFT_OUT, NOT_ANSWERED, REFUSED, SHORTENED};
+use crate::state::{ACTIVITY_CHANNELS, FINAL_ERRORS};
 use ::conversations::message::Status;
 
 const EXPLANATION: &str = "This request was declined because it could enable cyber harm.";
@@ -58,17 +61,15 @@ fn told_where_asked(world: &World, thread: u64, height: u64) -> (Status, String)
     (notice.status, notice.detail)
 }
 
-fn final_error(world: &World, thread: u64) -> String {
-    let asked = Query::FinalErrors {
-        agent: world.agent,
-        page: PageRequest::default(),
-    };
-    let Reply::FinalErrors(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
-        panic!()
-    };
-    assert_eq!(page.items.len(), 1);
-    assert_eq!(page.items[0].thread, thread);
-    page.items[0].text.clone()
+fn gave_up_and_rests(world: &World, thread: u64) {
+    let chain = &world.chain;
+    let told = notices(chain, thread);
+    assert_eq!(told.last().map(String::as_str), Some(NOT_ANSWERED));
+    assert!(errors(world).is_empty(), "nobody has anything to press");
+    assert!(thread_row(chain, thread).rests());
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let shown_at = ACTIVITY_CHANNELS.scan(&ctx, ACTIVITY_CHANNELS.prefix_of(&thread));
+    assert!(shown_at.unwrap().is_empty(), "no place shows it stopped");
 }
 
 fn turns(chain: &MockChain, thread: u64) -> usize {
@@ -141,13 +142,370 @@ fn a_second_refusal_with_nothing_to_compact_gives_the_input_up_and_the_room_hear
     assert_eq!(given_up, NOT_ANSWERED);
     chain.at(6, 0);
     assert!(called(chain).is_empty(), "no third ask");
-    let row = thread_row(chain, thread);
-    assert_eq!((row.asking, row.due()), (Asking::Idle, false));
-    assert_eq!(final_error(&world, thread), NOT_ANSWERED);
+    gave_up_and_rests(&world, thread);
     world.post(ADA, "general", "m2", &format!("<@{}> next", world.agent));
     chain.at(7, 0);
-    let sent = serde_json::to_string(&sent_messages(chain)).unwrap();
+    let sent = sent(chain);
     assert!(sent.contains("next"), "{sent}");
+    assert!(sent.contains(LEFT_OUT), "{sent}");
+    assert!(!sent.contains("hello"), "{sent}");
+}
+
+fn sent(chain: &MockChain) -> String {
+    serde_json::to_string(&sent_messages(chain)).unwrap()
+}
+
+/// Every turn asked from height on is refused, until harness asks no more. Answers the next height.
+pub(super) fn refused_for_good(chain: &MockChain, mut height: u64) -> u64 {
+    let far_too_long = height + 40;
+    loop {
+        assert!(height < far_too_long, "harness asks the model without end");
+        chain.at(height, 0);
+        height += 1;
+        if called(chain).is_empty() {
+            return height;
+        }
+        refuses_what_is_asked(chain);
+    }
+}
+
+fn refuses_what_is_asked(chain: &MockChain) {
+    let (_, head) = open_request(chain);
+    match path(&head) {
+        model_wire::SUMMARY => summarized(chain, "Ada set out the plan."),
+        _ => refused(chain),
+    }
+}
+
+/// Every turn asked from height on is refused, until the input is given up. Answers the block of it.
+fn given_up_from(chain: &MockChain, thread: u64, height: u64) -> u64 {
+    let gives_up = |height: &u64| {
+        chain.at(*height, 0);
+        refuses_what_is_asked(chain);
+        notices(chain, thread)
+            .last()
+            .is_some_and(|text| text == NOT_ANSWERED)
+    };
+    let given_up = (height..height + 6).find(gives_up);
+    given_up.expect("a refused input is given up")
+}
+
+fn answers(chain: &MockChain, text: &str) {
+    model_says(chain, json!([{ "type": "text", "text": text }]), "end_turn");
+}
+
+#[test]
+fn what_says_that_an_input_was_refused_for_good_never_changes() {
+    assert_eq!(
+        NOT_ANSWERED,
+        "the model would not answer the last message, so no answer to it is coming; the next message is answered as usual",
+        "conversations on every network hold these words, and what to leave out of them is found by the words"
+    );
+}
+
+// nothing of it marked, and listed among the failures someone may pick up
+fn as_an_older_harness_left_it(world: &World, thread: u64) {
+    let chain = &world.chain;
+    let row = thread_row(chain, thread);
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    for seq in 1..=row.frames {
+        REFUSED.remove(&ctx, &(thread, seq));
+    }
+    let listed = crate::FinalError {
+        thread,
+        text: NOT_ANSWERED.to_owned(),
+        frame: row.frames,
+        height: row.last_height,
+        time: row.last_time,
+        since: row.last_height,
+        count: 1,
+    };
+    FINAL_ERRORS.put(&ctx, &(world.agent, thread), &listed);
+}
+
+const REFUSED_AFTER_IT: [&str; 6] = [
+    "are you there?",
+    "the board is up",
+    "still nothing?",
+    "say something",
+    "so are you stuck?",
+    "image.png",
+];
+
+// duckpond's conversation 7998 on 28 December 2026: one input refused, and then every one after it
+fn a_conversation_with_seven_refused_inputs_answers_the_eighth(left_by_an_older_harness: bool) {
+    let world = world();
+    let chain = &world.chain;
+    let thread = noted(&world);
+    super::rules::set_rules(&world, "Write in French.");
+    world.mention("m2", "and now?");
+    let mut height = refused_for_good(chain, 4);
+    for (n, words) in REFUSED_AFTER_IT.iter().enumerate() {
+        world.mention(&format!("r{n}"), words);
+        height = refused_for_good(chain, height);
+    }
+    gave_up_and_rests(&world, thread);
+    if left_by_an_older_harness {
+        as_an_older_harness_left_it(&world, thread);
+    }
+    world.mention("last", "what is for lunch?");
+    chain.at(height, 0);
+    let sent = sent(chain);
+    assert!(sent.contains("what is for lunch?"), "{sent}");
+    assert_eq!(sent.matches(LEFT_OUT).count(), 7, "{sent}");
+    for words in REFUSED_AFTER_IT.iter().chain(&["and now?"]) {
+        assert!(!sent.contains(words), "{words} is sent: {sent}");
+        let is_kept = |body: &Body| body.text().contains(words);
+        assert!(frames(chain, thread).iter().any(is_kept), "{words} is gone");
+    }
+    assert!(
+        sent.contains("Write in French."),
+        "the rules it works by stay: {sent}"
+    );
+    answers(chain, "Soup.");
+    assert_eq!(turns(chain, thread), 2);
+    assert!(errors(&world).is_empty());
+}
+
+#[test]
+fn a_conversation_that_refused_seven_inputs_answers_the_next() {
+    a_conversation_with_seven_refused_inputs_answers_the_eighth(false);
+}
+
+#[test]
+fn a_conversation_left_stuck_by_an_older_harness_comes_free_with_its_next_input() {
+    a_conversation_with_seven_refused_inputs_answers_the_eighth(true);
+}
+
+#[test]
+fn the_note_says_who_wrote_and_where_and_asks_for_no_answer() {
+    let world = world();
+    let chain = &world.chain;
+    noted(&world);
+    let asked = format!("<@{}> and now?", world.agent);
+    world.post_owing(ADA, "general", "m2", &asked);
+    let height = refused_for_good(chain, 4);
+    world.mention("m3", "something else");
+    chain.at(height, 0);
+    let sent = sent(chain);
+    let (before, _) = sent.split_once(LEFT_OUT).expect("the note is sent");
+    let (_, line) = before.rsplit_once("heard ").expect("under the line");
+    assert!(line.contains("from=\\\"Ada (account "), "{line}");
+    assert!(line.contains(" seq="), "{line}");
+    assert!(!line.contains("owed="), "{line}");
+}
+
+#[test]
+fn every_input_heard_with_the_refused_one_is_left_out_with_it() {
+    let world = world();
+    let chain = &world.chain;
+    refused_twice(&world);
+    world.mention("m3", "one more thing");
+    let height = refused_for_good(chain, 6);
+    world.mention("m4", "something else");
+    chain.at(height, 0);
+    let sent = sent(chain);
+    assert!(sent.contains("something else"), "{sent}");
+    assert_eq!(sent.matches(LEFT_OUT).count(), 2, "{sent}");
+    for words in ["and now?", "one more thing"] {
+        assert!(!sent.contains(words), "{words} is sent: {sent}");
+    }
+}
+
+fn lists_files() -> Value {
+    tool_use("toolu_l", "files_list", json!({ "path": "/" }))
+}
+
+#[test]
+fn a_refused_result_is_left_out_and_the_answered_turn_that_asked_for_it_stays() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "list the files", Some(WINDOW));
+    chain.at(3, 0);
+    let listing = json!({ "type": "text", "text": "Listing them." });
+    model_says(chain, json!([listing, lists_files()]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_l");
+    let height = refused_for_good(chain, 5);
+    gave_up_and_rests(&world, thread);
+    world.mention("m2", "never mind");
+    chain.at(height, 0);
+    assert_eq!(super::oversize::sent_result(chain, "toolu_l"), LEFT_OUT);
+    let sent = sent(chain);
+    assert!(sent.contains("Listing them."), "{sent}");
+    assert!(sent.contains("never mind"), "{sent}");
+}
+
+#[test]
+fn a_turn_refused_once_its_calls_had_started_goes_with_the_input_and_keeps_its_calls() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = noted(&world);
+    world.mention("m2", "and now?");
+    chain.at(4, 0);
+    let begun = json!({ "type": "text", "text": "Here is how to brea" });
+    model_says(chain, json!([begun, lists_files()]), "refusal");
+    chain.at(5, 0);
+    let_call_run(chain, "toolu_l");
+    let height = refused_for_good(chain, 6);
+    gave_up_and_rests(&world, thread);
+    world.mention("m3", "something else");
+    chain.at(height, 0);
+    assert_eq!(super::oversize::sent_result(chain, "toolu_l"), LEFT_OUT);
+    let sent = sent(chain);
+    assert!(sent.contains("something else"), "{sent}");
+    for words in ["and now?", "how to brea"] {
+        assert!(!sent.contains(words), "{words} is sent: {sent}");
+    }
+}
+
+#[test]
+fn a_paused_turn_whose_continuation_is_refused_is_left_out() {
+    use super::server_tools::{said_on_one_account, searched_and_fetched, searcher};
+    let mut world = world();
+    super::accounts::offered(&mut world, &["a"]);
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &md(&searcher()));
+    let thread = world.opened("m1", "search and fetch it", Some(WINDOW));
+    chain.at(3, 0);
+    let all = searched_and_fetched();
+    let paused = json!(all.as_array().unwrap()[..4].to_vec());
+    said_on_one_account(chain, paused, "pause_turn", 10);
+    let height = refused_for_good(chain, 4);
+    gave_up_and_rests(&world, thread);
+    world.mention("m2", "something else");
+    chain.at(height, 0);
+    let sent = sent(chain);
+    assert!(sent.contains("something else"), "{sent}");
+    for words in ["Looking it up.", "srvtoolu_"] {
+        assert!(!sent.contains(words), "{words} is sent: {sent}");
+    }
+}
+
+#[test]
+fn a_refused_picture_is_shown_no_more() {
+    use super::pictures::{attached, grained_jpeg, last_content, mentioned, put_with};
+    let world = world();
+    let chain = &world.chain;
+    let bytes = grained_jpeg(64, 64, 80);
+    let path = "/shared/qa/shot.jpg";
+    let shot = put_with(chain, path, &bytes, Default::default());
+    mentioned(
+        &world,
+        vec![attached(path, shot, "image/jpeg", bytes.len())],
+    );
+    let is_image = |block: &Value| block["type"] == "image";
+    assert!(last_content(chain).iter().any(is_image));
+    let height = refused_for_good(chain, 3);
+    world.mention("m2", "something else");
+    chain.at(height, 0);
+    let content = last_content(chain);
+    assert!(!content.iter().any(is_image), "{content:?}");
+    let sent = sent(chain);
+    assert!(sent.contains(LEFT_OUT), "{sent}");
+    assert!(!sent.contains("look at this"), "{sent}");
+}
+
+#[test]
+fn neither_retry_nor_resume_asks_a_refused_input_again() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = refused_twice(&world);
+    let height = refused_for_good(chain, 6);
+    let retried = chain.submit(signed(ADA), PROGRAM, &Op::Retry { thread });
+    assert_eq!(retried.unwrap_err().code, code::WRONG_STATE);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    chain.at(height, 0);
+    assert!(called(chain).is_empty());
+    gave_up_and_rests(&world, thread);
+}
+
+#[test]
+fn a_retry_of_what_an_older_harness_lists_as_stopped_lets_it_rest() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = refused_twice(&world);
+    let height = refused_for_good(chain, 6);
+    as_an_older_harness_left_it(&world, thread);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    chain.at(height, 0);
+    assert!(called(chain).is_empty());
+    gave_up_and_rests(&world, thread);
+}
+
+#[test]
+fn another_model_is_never_sent_what_the_model_refused() {
+    use super::model_change::{change, destination_window};
+    let world = world();
+    let chain = &world.chain;
+    let thread = refused_twice(&world);
+    let height = refused_for_good(chain, 6);
+    change(&world, thread, false);
+    chain.at(height, 0);
+    destination_window(chain, WINDOW);
+    let (request, _) = open_request(chain);
+    let asked = provider_body(chain, &request);
+    assert_eq!(asked["model"], "claude-next");
+    let sent = asked["messages"].to_string();
+    assert!(sent.contains(LEFT_OUT), "{sent}");
+    assert!(!sent.contains("and now?"), "{sent}");
+}
+
+#[test]
+fn a_fork_leaves_out_what_its_source_does() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = refused_twice(&world);
+    let height = refused_for_good(chain, 6);
+    world.mention("m3", "something else");
+    chain.at(height, 0);
+    answers(chain, "Sure.");
+    let fork = Op::ForkThread { agent: world.agent };
+    let fork = chain.submit(signed(ADA), PROGRAM, &fork).unwrap();
+    let fork: u64 = abi::decode(&fork).unwrap();
+    let newest = thread_row(chain, fork).frames;
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let left_out = |thread: u64| -> Vec<u64> {
+        (1..=newest)
+            .filter(|seq| REFUSED.has(&ctx, &(thread, *seq)))
+            .collect()
+    };
+    assert_eq!(left_out(thread).len(), 1);
+    assert_eq!(left_out(fork), left_out(thread));
+}
+
+#[test]
+fn the_agent_that_looks_a_refused_input_up_reads_the_note() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = refused_twice(&world);
+    let height = refused_for_good(chain, 6);
+    let bodies = frames(chain, thread);
+    let at = bodies
+        .iter()
+        .position(|body| body.text().contains("and now?"));
+    let refused = at.expect("the conversation keeps it") + 1;
+    world.mention("m3", "what did I ask before?");
+    chain.at(height, 0);
+    let read = tool_use("toolu_r", "thread_read", json!({ "frame": refused }));
+    let search = tool_use("toolu_s", "thread_search", json!({ "pattern": "now?" }));
+    model_says(chain, json!([read, search]), "tool_use");
+    chain.at(height + 1, 0);
+    let_call_run(chain, "toolu_r");
+    let_call_run(chain, "toolu_s");
+    let (read, failed) = result_of(chain, thread, "toolu_r");
+    assert!(!failed, "{read}");
+    assert!(read.contains(LEFT_OUT), "{read}");
+    assert!(!read.contains("and now?"), "{read}");
+    let (found, failed) = result_of(chain, thread, "toolu_s");
+    assert!(!failed, "{found}");
+    let found: Value = serde_json::from_str(&found).unwrap();
+    let hits = found["hits"].as_array().unwrap();
+    assert!(hits.iter().all(|hit| hit["frame"] != refused), "{hits:?}");
 }
 
 fn noted(world: &World) -> u64 {
@@ -276,11 +634,9 @@ fn an_input_refused_from_the_fresh_start_too_is_given_up_with_no_further_ask() {
         (notice.status, notice.detail.as_str()),
         (Status::Failed, NOT_ANSWERED)
     );
-    assert_eq!(final_error(&world, thread), NOT_ANSWERED);
     chain.at(200, 0);
     assert!(called(chain).is_empty(), "harness does not go on trying");
-    let row = thread_row(chain, thread);
-    assert_eq!((row.asking, row.due()), (Asking::Idle, false));
+    gave_up_and_rests(&world, thread);
     world.mention("m3", "something else");
     chain.at(201, 0);
     model_says(
@@ -288,10 +644,7 @@ fn an_input_refused_from_the_fresh_start_too_is_given_up_with_no_further_ask() {
         json!([{ "type": "text", "text": "Sure." }]),
         "end_turn",
     );
-    assert!(
-        errors(&world).is_empty(),
-        "the next answer takes it off the list"
-    );
+    assert_eq!(turns(chain, thread), 2);
     assert!(!has_a_fresh_start(chain, thread));
 }
 
@@ -370,4 +723,157 @@ fn who_waits_reads_where_they_asked_that_no_answer_is_coming_and_is_owed_none() 
     let told = told_where_asked(&world, thread, 7);
     assert_eq!(told, (Status::Failed, NOT_ANSWERED.to_owned()));
     assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn an_agent_that_waits_hears_only_that_no_answer_is_coming_and_is_owed_none() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = noted(&world);
+    agent_says(chain, "m2", &format!("<@{}> and now?", world.agent));
+    assert_eq!(owed_lines(chain, world.agent).len(), 1);
+    refused_in_a_row(chain);
+    assert_eq!(
+        line(chain, format!("harness-refused-{thread}-5-0")),
+        None,
+        "it can do nothing about a conversation being shortened"
+    );
+    assert_eq!(room_notice(chain, thread, 5), None);
+    chain.at(6, 0);
+    summarized(chain, "Ada set out the plan.");
+    chain.at(7, 0);
+    refused(chain);
+    let told = line(chain, format!("harness-refused-{thread}-7-0"));
+    let told = told.expect("it is told where it asked");
+    let asked = line(chain, "m2".into()).unwrap();
+    assert_eq!(told.thread, Some(asked.seq));
+    let notice = told.notice().unwrap();
+    assert_eq!(
+        (notice.status, notice.detail.as_str()),
+        (Status::Failed, NOT_ANSWERED)
+    );
+    assert!(notice.concerns.is_empty(), "no person is told");
+    assert_eq!(room_notice(chain, thread, 7), None, "it is told once");
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+fn said_beside_the_refused_one(world: &World, key: &[u8], id: &str, text: &str) {
+    let asked = line(&world.chain, "m2".into()).unwrap();
+    super::handoff::said_in_thread(world, key, asked.seq, id, text);
+}
+
+#[test]
+fn a_message_heard_while_the_refused_request_is_out_is_still_owed_and_asked_next() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = refused_twice_with_a_person_waiting(&world);
+    chain.at(6, 0);
+    summarized(chain, "Ada set out the plan.");
+    asks_a_turn(chain);
+    let asks = format!("<@{}> what is for lunch?", world.agent);
+    said_beside_the_refused_one(&world, ADA, "m3", &asks);
+    let [_, heard_since] = owed_lines(chain, world.agent)[..] else {
+        panic!("both are owed an answer")
+    };
+    chain.at(7, 0);
+    refused(chain);
+    let told = told_where_asked(&world, thread, 7);
+    assert_eq!(told, (Status::Failed, NOT_ANSWERED.to_owned()));
+    assert_eq!(owed_lines(chain, world.agent), [heard_since]);
+    chain.at(8, 0);
+    let asked = asks_a_turn(chain);
+    assert!(asked.contains("what is for lunch?"), "{asked}");
+    assert!(!asked.contains("and now?"), "{asked}");
+}
+
+#[test]
+fn an_agent_that_waits_for_another_answer_there_is_handed_its_turn_by_that_one() {
+    let world = world();
+    let chain = &world.chain;
+    let ranger = super::accounts::agent_on(&world, "Ranger", MODEL, PROVIDER);
+    let key = key_of(ranger);
+    noted(&world);
+    let asks = format!("<@{}> and now?", world.agent);
+    world.post_owing(&key, "general", "m2", &asks);
+    refused_in_a_row(chain);
+    chain.at(6, 0);
+    summarized(chain, "Ada set out the plan.");
+    let asks = format!("<@{}> what is for lunch?", world.agent);
+    said_beside_the_refused_one(&world, &key, "m3", &asks);
+    chain.at(7, 0);
+    refused(chain);
+    let waits = || {
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        crate::posted::handed_by(&ctx, ranger).unwrap().len()
+    };
+    let has_a_turn = || {
+        let page = PageRequest::every();
+        let asked = Query::Threads {
+            agent: ranger,
+            page,
+        };
+        let Reply::Threads(page) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("harness answers threads")
+        };
+        !page.items.is_empty()
+    };
+    assert_eq!(owed_lines(chain, world.agent).len(), 1);
+    assert_eq!((waits(), has_a_turn()), (1, false));
+    said_beside_the_refused_one(&world, &key_of(world.agent), "a1", "Soup.");
+    assert!(owed_lines(chain, world.agent).is_empty());
+    assert_eq!((waits(), has_a_turn()), (0, true));
+}
+
+#[test]
+fn an_earlier_question_whose_work_goes_on_is_still_owed_once_a_later_input_is_refused() {
+    let world = super::under_way::yard();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "build the Ark", Some(WINDOW));
+    let its_answer = owed_lines(chain, world.agent);
+    let laid = super::under_way::lay("Ark");
+    super::schedule::turn(&world, 3, &[("y1", "network_call", laid)]);
+    super::under_way::rests(&world, 5);
+    let asks = format!("<@{}> and now?", world.agent);
+    world.post_owing(ADA, "general", "m2", &asks);
+    assert_eq!(owed_lines(chain, world.agent).len(), 2);
+    let given_up_at = given_up_from(chain, thread, 6);
+    let told = told_where_asked(&world, thread, given_up_at);
+    assert_eq!(told, (Status::Failed, NOT_ANSWERED.to_owned()));
+    let second = format!("harness-refused-{thread}-{given_up_at}-1");
+    assert_eq!(line(chain, second), None, "nobody else is told");
+    assert_eq!(owed_lines(chain, world.agent), its_answer);
+}
+
+#[test]
+fn an_earlier_question_nothing_works_on_is_asked_of_the_agent_once_a_later_input_is_refused() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "fix the build", Some(WINDOW));
+    let its_answer = owed_lines(chain, world.agent);
+    chain.at(3, 0);
+    let listing = json!({ "type": "text", "text": "Listing the files." });
+    model_says(chain, json!([listing, lists_files()]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_l");
+    let given_up_at = given_up_from(chain, thread, 5);
+    let told = room_notice(chain, thread, given_up_at);
+    assert_eq!(told, None, "nobody reads that no answer is coming");
+    assert_eq!(owed_lines(chain, world.agent), its_answer);
+    let asked = |body: &Body| {
+        matches!(
+            body,
+            Body::Harness {
+                notice: HarnessNotice::Unanswered { .. }
+            }
+        )
+    };
+    assert_eq!(
+        frames(chain, thread)
+            .iter()
+            .filter(|body| asked(body))
+            .count(),
+        1
+    );
+    chain.at(given_up_at + 1, 0);
+    assert!(sent(chain).contains(LEFT_OUT));
 }

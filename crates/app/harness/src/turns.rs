@@ -555,7 +555,7 @@ fn opens(thread: &ThreadRow) -> bool {
     thread.sealed == 0 && thread.summary.is_none()
 }
 
-fn left_out(seq: u64, body: &Body) -> String {
+fn too_large(seq: u64, body: &Body) -> String {
     let size = match body {
         Body::Read { len, .. } => format!("{len} bytes"),
         _ => {
@@ -568,8 +568,7 @@ fn left_out(seq: u64, body: &Body) -> String {
     )
 }
 
-fn withheld(seq: u64, body: Body) -> Body {
-    let note = left_out(seq, &body);
+pub(crate) fn withheld(body: Body, note: String) -> Body {
     match body {
         Body::Result {
             call, tool, failed, ..
@@ -627,14 +626,24 @@ fn told_withheld(items: Vec<crate::HeardInput>, note: String) -> Vec<crate::Hear
     kept.collect()
 }
 
+/// The frame as the model is sent it: a note where it was refused, or is too large to take whole.
 pub(crate) fn shown(ctx: &QueryCtx, thread: u64, frame: Frame) -> Frame {
-    match WITHHELD.has(ctx, &(thread, frame.seq)) {
-        true => Frame {
-            body: withheld(frame.seq, frame.body),
-            ..frame
-        },
-        false => frame,
+    if crate::refusals::REFUSED.has(ctx, &(thread, frame.seq)) {
+        return crate::refusals::left_out(frame);
     }
+    if !WITHHELD.has(ctx, &(thread, frame.seq)) {
+        return frame;
+    }
+    let note = too_large(frame.seq, &frame.body);
+    Frame {
+        body: withheld(frame.body, note),
+        ..frame
+    }
+}
+
+pub(crate) fn is_left_out(ctx: &QueryCtx, thread: u64, seq: u64) -> bool {
+    let key = (thread, seq);
+    WITHHELD.has(ctx, &key) || crate::refusals::REFUSED.has(ctx, &key)
 }
 
 fn tail(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Vec<Frame>, Error> {
@@ -771,6 +780,7 @@ fn last_sealed_spoken(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Option<Frame>
         let Some(frame) = FRAMES.get(ctx, &(thread.id, seq))? else {
             continue;
         };
+        let frame = shown(ctx, thread.id, frame);
         let spoken = frame.body.role().is_some();
         if spoken {
             return Ok(Some(frame));
@@ -1349,6 +1359,7 @@ fn plan(
         return Ok(Some(Step::Learn { asked, model }));
     };
     let window = model.window.tokens();
+    crate::refusals::leave_out(ctx, thread)?;
     reseal(ctx, thread, &asked)?;
     if pictures::looking(ctx, thread.id)? {
         return Ok(None);
@@ -1569,7 +1580,7 @@ fn largest_unseen(
     let unseen = tail(ctx, thread)?.into_iter().filter(|frame| {
         let new = frame.seq > thread.seen;
         let input = frame.body.role() == Some(Role::User);
-        let kept = !WITHHELD.has(ctx, &(thread.id, frame.seq));
+        let kept = !is_left_out(ctx, thread.id, frame.seq);
         new && input && shrinks(&frame.body) && kept
     });
     let mut sized = Vec::new();
@@ -2035,7 +2046,7 @@ fn largest_input(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Option<Frame>, Err
     let frames = FRAMES.scan(ctx, range)?.into_iter().map(|(_, frame)| frame);
     let kept = frames.filter(|frame| {
         let input = frame.body.role() == Some(Role::User);
-        input && shrinks(&frame.body) && !WITHHELD.has(ctx, &(thread.id, frame.seq))
+        input && shrinks(&frame.body) && !is_left_out(ctx, thread.id, frame.seq)
     });
     Ok(kept.max_by_key(|frame| frame.body.size()))
 }

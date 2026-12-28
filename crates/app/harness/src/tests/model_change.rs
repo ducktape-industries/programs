@@ -23,7 +23,7 @@ fn asked(world: &World, key: &[u8], thread: u64, compact: bool) -> Result<Vec<u8
     world.chain.submit(signed(key), PROGRAM, &change)
 }
 
-fn change(world: &World, thread: u64, compact: bool) {
+pub(super) fn change(world: &World, thread: u64, compact: bool) {
     asked(world, ADA, thread, compact).unwrap();
 }
 
@@ -56,7 +56,7 @@ fn kept(chain: &MockChain, thread: u64) -> Option<ModelKept> {
         .and_then(|row| row.kept)
 }
 
-fn destination_window(chain: &MockChain, window: u64) {
+pub(super) fn destination_window(chain: &MockChain, window: u64) {
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::model_path("claude-next"));
     answer(

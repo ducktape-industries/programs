@@ -1290,6 +1290,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
         if WITHHELD.has(ctx, &(from.id, frame.seq)) {
             WITHHELD.insert(ctx, &(row.id, frame.seq));
         }
+        crate::refusals::copied(ctx, from.id, row.id, frame.seq);
         if let Some(lane) = LANES.get(ctx, &(from.id, frame.seq))? {
             LANES.put(ctx, &(row.id, frame.seq), &lane);
         }

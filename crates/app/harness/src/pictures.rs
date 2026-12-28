@@ -17,7 +17,7 @@ pub(crate) use model_wire::picture::{Format, dimensions, format, plain_jpeg};
 use crate::calls::refusal;
 use crate::state::{
     CALL_PICTURES, HELD_PICTURES, HIDDEN, LOOKING, PICTURE_WORDS, PICTURES, PICTURES_SHOWN,
-    RUNNING, THREADS, WITHHELD,
+    RUNNING, THREADS,
 };
 use crate::tools::files::{chunks, hold_chunks, read_here, resolved, stat};
 use crate::turns::held_on;
@@ -303,7 +303,7 @@ pub(crate) fn looks(
     let hidden = HIDDEN.get(ctx, &thread)?;
     let mut looks = Looks::new();
     for frame in frames {
-        if WITHHELD.has(ctx, &(thread, frame.seq)) {
+        if crate::turns::is_left_out(ctx, thread, frame.seq) {
             continue;
         }
         let Some(pictures) = PICTURES.get(ctx, &(thread, frame.seq))? else {
@@ -368,7 +368,7 @@ pub(crate) fn unshown(
     let mut unshown = Vec::new();
     for ((_, seq), pictures) in PICTURES.scan(ctx, range)? {
         let refused = hidden.is_some_and(|through| seq <= through);
-        if refused || WITHHELD.has(ctx, &(thread.id, seq)) {
+        if refused || crate::turns::is_left_out(ctx, thread.id, seq) {
             continue;
         }
         let key = (thread.id, seq);

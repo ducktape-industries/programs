@@ -30,7 +30,7 @@ pub type Handing = (AccountNumber, String, Option<u64>, AccountNumber);
 pub const HANDED_BY: Set<Handing> = Set::new("handed-by/");
 pub const THE_ONE_HANDER_KEPT_BEFORE: Map<Handoff, AccountNumber> = Map::new("handed/");
 
-type Part = (String, Option<u64>);
+pub(crate) type Part = (String, Option<u64>);
 type Stopped = (AccountNumber, Standing);
 pub type Handoff = (String, Option<u64>, AccountNumber);
 
@@ -152,17 +152,29 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
     let mut carried = Vec::new();
     let mut answers = Vec::new();
     if let Some(agent) = answering {
+        let is_an_answer = !says_no_answer_comes(&row);
         carried = carried_on(ctx, agent, &row)?;
         let here = crate::rooms::thread_at(crate::rooms::address(&row)?, part.1);
         for at in carried.iter().chain([&here]) {
-            for hander in took(ctx, &part_of(at), agent)? {
-                answers.push((hander, at.clone()));
+            let its_part = part_of(at);
+            let still_waiting = match is_an_answer {
+                true => Vec::new(),
+                false => crate::owed::still_waiting(ctx, agent, &its_part)?,
+            };
+            for hander in took(ctx, &its_part, agent)? {
+                match still_waiting.contains(&hander) {
+                    true => hand(ctx, its_part.clone(), agent, hander),
+                    false => answers.push((hander, at.clone())),
+                }
             }
         }
-        answered(ctx, agent, &row, threads)?;
-        for thread in &carried {
-            let (root_key, root) = part_of(thread);
-            crate::owed::answered(ctx, agent, &root_key, root, row.seq)?;
+        spoke_last(ctx, agent, &row, threads)?;
+        if is_an_answer {
+            crate::owed::answered(ctx, agent, &row.root_key, row.thread, row.seq)?;
+            for thread in &carried {
+                let (root_key, root) = part_of(thread);
+                crate::owed::answered(ctx, agent, &root_key, root, row.seq)?;
+            }
         }
     }
     let mut tags = Vec::new();
@@ -219,6 +231,14 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
 fn says_the_work_goes_on(row: &MsgRow) -> bool {
     let running = conversations_contract::message::Status::Running;
     row.notice().is_some_and(|notice| notice.status == running)
+}
+
+// harness's own words as the agent, about one message there: the agent's other answers there stand
+fn says_no_answer_comes(row: &MsgRow) -> bool {
+    let of_one_message = [crate::agents::UNDELIVERED, crate::owed::ENDED_UNANSWERED];
+    row.notice().is_some_and(|notice| {
+        of_one_message.contains(&notice.kind.as_str()) || crate::refusals::gave_up(&notice.detail)
+    })
 }
 
 fn takers(
@@ -329,7 +349,12 @@ fn said(ctx: &QueryCtx, reader: Principal, message_id: &str) -> Result<Option<Ms
     }
 }
 
-fn answered(ctx: &ExecCtx, agent: AccountNumber, row: &MsgRow, threads: bool) -> Result<(), Error> {
+fn spoke_last(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    row: &MsgRow,
+    threads: bool,
+) -> Result<(), Error> {
     hold(
         ctx,
         &(row.root_key.clone(), discussion(row, threads)),
@@ -339,7 +364,6 @@ fn answered(ctx: &ExecCtx, agent: AccountNumber, row: &MsgRow, threads: bool) ->
     if row.thread.is_none() && threads {
         hold(ctx, &(row.root_key.clone(), None), row.seq, agent)?;
     }
-    crate::owed::answered(ctx, agent, &row.root_key, row.thread, row.seq)?;
     Ok(())
 }
 

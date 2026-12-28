@@ -350,8 +350,9 @@ fn in_its_turn(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Option<String>
     let Some((turn, _)) = CALL_POSITIONS.get(ctx, &(thread, call.to_owned()))? else {
         return Ok(None);
     };
-    let Some(Body::Turn { said, .. }) = FRAMES.get(ctx, &(thread, turn))?.map(|frame| frame.body)
-    else {
+    let made_in = FRAMES.get(ctx, &(thread, turn))?;
+    let made_in = made_in.map(|frame| crate::turns::shown(ctx, thread, frame).body);
+    let Some(Body::Turn { said, .. }) = made_in else {
         return Ok(None);
     };
     Ok(said.into_iter().find_map(|said| match said {

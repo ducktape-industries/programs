@@ -1,6 +1,8 @@
 //! A turn the model refused (stop reason `refusal`) is not kept and is asked once more. Refused again, its conversation
-//! compacts and the same input is asked once from there; refused there too, or with nothing to compact, the input is given up.
-//! Whoever waits for the answer, else the place the conversation lives in, hears that it was shortened, or that none is coming.
+//! compacts and the same input is asked once from there; refused there too, or with nothing to compact, the input is given up:
+//! the model is sent a note in its place from then on (`leave_out`), and the conversation keeps it for whoever reads there.
+//! Whoever waits for its answer hears there that the conversation was shortened, or that none is coming; where no answer is
+//! owed at all, the place the conversation lives in does.
 use std::collections::BTreeMap;
 
 use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx};
@@ -9,13 +11,16 @@ use conversations_contract::message::Status;
 use conversations_contract::{Address, Notice, Op};
 use store::{Map, Set};
 
-use crate::state::ACTIVITY_ORIGINS;
-use crate::turns::{append, give_up};
-use crate::{Body, Place, Said, ThreadRow, Wire, wire};
+use crate::owed::Waiting;
+use crate::state::{ACTIVITY_ORIGINS, FRAMES};
+use crate::turns::{append, give_up, unseal, withheld};
+use crate::{Body, Frame, HeardInput, Place, Said, Stop, ThreadRow, Via, Wire, wire};
 
 pub(crate) const REFUSED_ONCE: Set<u64> = Set::new("refused-once/");
 pub(crate) const STOP_DETAILS: Map<u64, String> = Map::new("stop-details/");
 pub(crate) const FRESH_STARTS: Map<u64, FreshStart> = Map::new("fresh-start/");
+/// The frames the model refused for good, each by its conversation.
+pub(crate) const REFUSED: Set<(u64, u64)> = Set::new("refused-for-good/");
 
 /// The one fresh start a conversation gets for an input the model refused twice in a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize, BorshSchema)]
@@ -27,12 +32,16 @@ pub(crate) enum FreshStart {
 }
 
 pub(crate) const SHORTENED: &str = "the model would not answer here, so this conversation is being shortened and the last message is asked once more from there";
+// `leave_out` finds what to leave out by this notice, and every network keeps frames that hold it word for word
 pub(crate) const NOT_ANSWERED: &str = "the model would not answer the last message, so no answer to it is coming; the next message is answered as usual";
+pub(crate) const LEFT_OUT: &str = "left out of your context: the model refused to answer with it there, and whoever waited for an answer was told that none is coming";
 
 pub(crate) struct Told {
     lives_in: Option<Place>,
     status: Status,
     detail: &'static str,
+    /// The answers owed for what the model refused, by their records.
+    owed: Vec<u64>,
 }
 
 pub(crate) fn stopped(ctx: &ExecCtx, thread: u64, wire: Wire, data: &[u8]) {
@@ -64,6 +73,7 @@ pub(crate) fn refused(
         return Ok(None);
     }
     let lives_in = lives_in(ctx, thread)?;
+    let owed = owed_for(&after_its_last_turn(ctx, thread)?);
     let compacts = !had_its_fresh_start && crate::turns::has_a_settled_prefix(ctx, thread)?;
     let (status, detail) = match compacts {
         true => {
@@ -84,6 +94,7 @@ pub(crate) fn refused(
         lives_in,
         status,
         detail,
+        owed,
     }))
 }
 
@@ -109,6 +120,148 @@ pub(crate) fn cleared(ctx: &ExecCtx, thread: u64) {
     FRESH_STARTS.remove(ctx, &thread);
 }
 
+pub(crate) fn gave_up(notice: &str) -> bool {
+    notice == NOT_ANSWERED
+}
+
+/// What came after the last turn the model ended itself, newest first. That turn shows that the model
+/// takes all that stands before it; which of these it refuses, when it refuses, nothing says.
+fn after_its_last_turn(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Vec<Frame>, Error> {
+    let mut back = FRAMES.back_from(thread.id, thread.frames);
+    let mut after = Vec::new();
+    while let Some(frame) = back.next(ctx)? {
+        if frame.seq < thread.base || ended_by_the_model(&frame.body) {
+            break;
+        }
+        after.push(frame);
+    }
+    Ok(after)
+}
+
+fn owed_for(refused: &[Frame]) -> Vec<u64> {
+    let heard = refused.iter().filter_map(|frame| match &frame.body {
+        Body::Heard { items } => Some(items),
+        _ => None,
+    });
+    let owed = heard.flatten().filter_map(|told| match told.via {
+        Via::Owed { owed, .. } => Some(owed),
+        _ => None,
+    });
+    owed.collect()
+}
+
+pub(crate) fn is_given_up(body: &Body) -> bool {
+    matches!(body, Body::Notice { text } if gave_up(text))
+}
+
+/// Marks what the model refused for good, before a request is made of the conversation: all it was
+/// asked after its last turn, up to the newest input given up as refused.
+pub(crate) fn leave_out(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
+    let after = after_its_last_turn(ctx, thread)?.into_iter();
+    let given_up = after.skip_while(|frame| !is_given_up(&frame.body));
+    for frame in given_up.filter(|frame| may_be_refused(&frame.body)) {
+        let key = (thread.id, frame.seq);
+        if REFUSED.has(ctx, &key) {
+            continue;
+        }
+        REFUSED.insert(ctx, &key);
+        if frame.seq < thread.tail_from {
+            unseal(thread);
+        }
+    }
+    Ok(())
+}
+
+fn ended_by_the_model(body: &Body) -> bool {
+    matches!(body, Body::Turn { stop, .. } if !matches!(stop, Stop::Pause | Stop::Refusal))
+}
+
+fn may_be_refused(body: &Body) -> bool {
+    match body {
+        Body::Harness { notice } => !crate::resting::tells_what_it_runs_on(notice),
+        Body::Receipt { .. } | Body::Notice { .. } | Body::Compaction { .. } => false,
+        #[allow(deprecated)]
+        Body::Post { .. }
+        | Body::Light { .. }
+        | Body::Turn { .. }
+        | Body::Refused { .. }
+        | Body::Result { .. }
+        | Body::Arrived { .. }
+        | Body::Read { .. }
+        | Body::Heard { .. } => true,
+    }
+}
+
+/// The frame as its agent may read it, whether it is sent to the model or looked up by it.
+pub(crate) fn readable(ctx: &QueryCtx, thread: u64, frame: Frame) -> Frame {
+    match REFUSED.has(ctx, &(thread, frame.seq)) {
+        true => left_out(frame),
+        false => frame,
+    }
+}
+
+pub(crate) fn left_out(frame: Frame) -> Frame {
+    let body = match frame.body {
+        Body::Heard { items } => Body::Heard {
+            items: items.into_iter().map(without_its_words).collect(),
+        },
+        Body::Turn {
+            model,
+            config,
+            said,
+            stop,
+            usage,
+        } => match only_its_calls(said) {
+            said if said.is_empty() => Body::Notice {
+                text: LEFT_OUT.to_owned(),
+            },
+            said => Body::Turn {
+                model,
+                config,
+                said,
+                stop,
+                usage,
+            },
+        },
+        body => withheld(body, LEFT_OUT.to_owned()),
+    };
+    Frame { body, ..frame }
+}
+
+fn without_its_words(mut told: HeardInput) -> HeardInput {
+    told.envelope.text = LEFT_OUT.to_owned();
+    told.envelope.names = None;
+    told.via = match told.via {
+        Via::Owed { wait, .. } => wait.map_or(Via::Heard, |wait| Via::Wait { wait }),
+        via => via,
+    };
+    told
+}
+
+// each call has its result in the frames that follow, which a request holds only together
+fn only_its_calls(said: Vec<Said>) -> Vec<Said> {
+    let calls = said.into_iter().filter_map(|said| match said {
+        Said::ToolUse { id, name, .. } => Some(Said::ToolUse {
+            id,
+            name,
+            input: "{}".to_owned(),
+        }),
+        Said::Text(_)
+        | Said::Thinking { .. }
+        | Said::RedactedThinking(_)
+        | Said::ServerToolUse { .. }
+        | Said::ServerToolResult(_)
+        | Said::Cited { .. } => None,
+    });
+    calls.collect()
+}
+
+pub(crate) fn copied(ctx: &ExecCtx, from: u64, to: u64, seq: u64) {
+    if REFUSED.has(ctx, &(from, seq)) {
+        REFUSED.insert(ctx, &(to, seq));
+    }
+}
+
 pub(crate) fn refused_after_calls(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
@@ -127,40 +280,71 @@ pub(crate) async fn tell(ctx: &Ctx, id: u64, told: Option<Told>) {
     let Ok(row) = crate::agents::thread(ctx, id) else {
         return;
     };
-    let waiting = waiting_for_the_answer(ctx, id).unwrap_or_default();
-    if waiting.is_empty() {
+    let owes = crate::owed::waited_for(ctx, id).unwrap_or_default();
+    if owes.is_empty() {
         return tell_where_it_lives(ctx, &row, told).await;
     }
+    let no_answer_comes = told.status == Status::Failed;
+    let waiting = who_hears(owes, &told).unwrap_or_default();
     let height = ctx.env().height;
-    for (n, (at, concerns)) in waiting.into_values().enumerate() {
+    for (n, asked) in waiting.into_values().enumerate() {
         let op = Op::Notify {
-            at,
+            at: asked.at,
             message_id: format!("harness-refused-{id}-{height}-{n}"),
-            notice: notice(ctx, &row, &told, concerns),
+            notice: notice(ctx, &row, &told, asked.people),
             by: None,
             text: None,
         };
+        if no_answer_comes && crate::owed::never_came(ctx, &asked.answers).is_err() {
+            return;
+        }
         let payload = abi::encode(&op);
-        let _ = ctx
+        let sent = ctx
             .carry_raw_as(row.agent, conversations_contract::PROGRAM, payload)
             .await;
+        if no_answer_comes && sent.is_err() {
+            let _ = crate::owed::untold(ctx, &asked.answers);
+        }
     }
 }
 
-type Waiting = BTreeMap<(String, Option<u64>), (Address, Vec<AccountNumber>)>;
+struct Asked {
+    at: Address,
+    people: Vec<AccountNumber>,
+    answers: Vec<Waiting>,
+}
 
-fn waiting_for_the_answer(ctx: &Ctx, thread: u64) -> Result<Waiting, Error> {
-    let mut waiting = Waiting::new();
-    for (person, record) in crate::owed::to_people(ctx, thread)? {
+/// Each place an answer to what the model refused is waited for in; what else the conversation owes
+/// stands. An agent hears a post there as a turn of its own, which it has a use for only once no
+/// answer is coming: it may ask someone else.
+fn who_hears(
+    owes: Vec<Waiting>,
+    told: &Told,
+) -> Result<BTreeMap<(String, Option<u64>), Asked>, Error> {
+    let no_answer_comes = told.status == Status::Failed;
+    let mut places = BTreeMap::new();
+    for answer in owes {
+        let hears_it = answer.person.is_some() || no_answer_comes;
+        let was_refused = told.owed.contains(&answer.id);
+        if !(hears_it && was_refused) {
+            continue;
+        }
+        let record = &answer.record;
         let at = crate::rooms::address_of(&record.channel)?;
         let at = crate::rooms::thread_at(at, record.discussion);
-        let place = (record.channel, record.discussion);
-        let (_, people) = waiting.entry(place).or_insert((at, Vec::new()));
-        if !people.contains(&person) {
-            people.push(person);
-        }
+        let place = (record.channel.clone(), record.discussion);
+        let asked = places.entry(place).or_insert(Asked {
+            at,
+            people: Vec::new(),
+            answers: Vec::new(),
+        });
+        let another = answer
+            .person
+            .filter(|person| !asked.people.contains(person));
+        asked.people.extend(another);
+        asked.answers.push(answer);
     }
-    Ok(waiting)
+    Ok(places)
 }
 
 async fn tell_where_it_lives(ctx: &Ctx, row: &ThreadRow, told: Told) {

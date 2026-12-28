@@ -528,6 +528,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::calls::STARTED.table(),
     crate::channels::OPEN_ROOMS.table(),
     crate::refusals::REFUSED_ONCE.table(),
+    crate::refusals::REFUSED.table(),
     ACTIVITY_CHANNELS.table(),
     HELD_CONTINUATIONS.table(),
     COMPACTION_NOTED.table(),

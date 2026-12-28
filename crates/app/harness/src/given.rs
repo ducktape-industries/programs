@@ -96,13 +96,13 @@ pub(crate) fn carried(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
 }
 
 pub(crate) fn heard(ctx: &ExecCtx, conversation: u64, body: &Body) {
-    let this_notice = matches!(
-        body,
-        Body::Harness {
-            notice: HarnessNotice::Resting { .. }
+    let something_new = match body {
+        Body::Harness { notice } => {
+            let this_notice = matches!(notice, HarnessNotice::Resting { .. });
+            !this_notice && !crate::resting::asks_nothing(notice)
         }
-    );
-    let something_new = body.heard_input() && !this_notice;
+        body => body.heard_input(),
+    };
     if something_new {
         TOLD.remove(ctx, &conversation);
     }

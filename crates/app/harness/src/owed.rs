@@ -21,6 +21,7 @@ use crate::agents::{places_of, running, sender_words, thread};
 
 use crate::conversations::route;
 use crate::notice::UnansweredCall;
+use crate::posted::Part;
 use crate::resting::{Rest, rest_of};
 use crate::state::{PLACES, THREADS};
 use crate::tools::Write;
@@ -165,23 +166,53 @@ pub(crate) fn owed_by(
     })
 }
 
-pub(crate) fn to_people(
-    ctx: &QueryCtx,
-    thread: u64,
-) -> Result<Vec<(AccountNumber, Record)>, Error> {
+pub(crate) struct Waiting {
+    pub(crate) id: u64,
+    pub(crate) record: Record,
+    pub(crate) person: Option<AccountNumber>,
+}
+
+pub(crate) fn waited_for(ctx: &QueryCtx, thread: u64) -> Result<Vec<Waiting>, Error> {
     let mut waiting = Vec::new();
     for (_, id) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&thread))? {
         let Some(record) = RECORDS.get(ctx, &id)? else {
             continue;
         };
-        let Some(author) = record.envelope.author.account() else {
-            continue;
+        let author = record.envelope.author.account();
+        let person = match from_a_person(ctx, &record)? {
+            true => author,
+            false => None,
         };
-        if from_a_person(ctx, &record)? {
-            waiting.push((author, record));
-        }
+        waiting.push(Waiting { id, record, person });
     }
     Ok(waiting)
+}
+
+pub(crate) fn to_people(
+    ctx: &QueryCtx,
+    thread: u64,
+) -> Result<Vec<(AccountNumber, Record)>, Error> {
+    let waiting = waited_for(ctx, thread)?.into_iter();
+    Ok(waiting
+        .filter_map(|waiting| Some((waiting.person?, waiting.record)))
+        .collect())
+}
+
+/// Ends answers that never come. Whoever waits is told after it, since what is said there hands a
+/// turn back only to who is owed nothing more there.
+pub(crate) fn never_came(ctx: &ExecCtx, waiting: &[Waiting]) -> Result<(), Error> {
+    for Waiting { id, record, .. } in waiting {
+        over(ctx, *id, record, Went::Errored)?;
+    }
+    Ok(())
+}
+
+/// Ends the turns handed over for answers nobody could be told of, which a post there would end.
+pub(crate) fn untold(ctx: &ExecCtx, waiting: &[Waiting]) -> Result<(), Error> {
+    for Waiting { record, .. } in waiting {
+        handoffs_over(ctx, record.agent, &record.root_key, vec![record.discussion])?;
+    }
+    Ok(())
 }
 
 pub(crate) fn hold(
@@ -269,7 +300,7 @@ fn announce(ctx: &ExecCtx, id: u64, record: &Record, went: Went) -> Result<(), E
     let how = match went {
         Went::Asked | Went::Started => "is owed",
         Went::Ended => "was given, or needed no words",
-        Went::Errored => "never came: its turn ended twice without one",
+        Went::Errored => "never came: its turn ended without one",
         Went::Withdrawn => "is owed no more: what it answers is gone or was heard anew",
     };
     let announced = went.at(address, format!("answer {id} of agent {agent} {how}"));
@@ -351,6 +382,19 @@ fn owed_at(
         owed.extend(RECORDS.get(ctx, &id)?.map(|record| (id, record)));
     }
     Ok(owed)
+}
+
+/// The accounts whose messages in this part of a place its agent still owes an answer.
+pub(crate) fn still_waiting(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    (root_key, discussion): &Part,
+) -> Result<Vec<AccountNumber>, Error> {
+    let owed = owed_at(ctx, agent, root_key)?.into_iter();
+    let there = owed.filter(|(_, record)| record.discussion == *discussion);
+    Ok(there
+        .filter_map(|(_, record)| record.envelope.author.account())
+        .collect())
 }
 
 pub(crate) fn owes_at(

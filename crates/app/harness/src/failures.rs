@@ -1,6 +1,7 @@
 //! A conversation's failed model asks (`FINAL_ERRORS`, by agent and thread) and their pickup: `Retry`
 //! or a person's `Resume` asks the input a step gave up on again, or compacts again after a failed idle
 //! compaction; an answered turn, a summary after a compaction that gave up, or a close clears them.
+//! What the model refused is never asked again, so it is reported and leaves nothing to pick up.
 use ::program::{Error, ExecCtx, QueryCtx, Range};
 use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse};
@@ -28,10 +29,24 @@ pub(crate) fn gave_up(
     if thread.closed {
         return Ok(());
     }
+    if crate::refusals::gave_up(&text) {
+        return refused(ctx, thread, &text);
+    }
     if compacting {
         COMPACTION_GAVE_UP.insert(ctx, &thread.id);
     }
     recorded(ctx, thread, text, Next::Stopped)
+}
+
+fn refused(ctx: &ExecCtx, thread: &ThreadRow, text: &str) -> Result<(), Error> {
+    crate::usage::model_failed(ctx, thread, text)?;
+    cleared(ctx, thread)?;
+    let line = format!(
+        "thread {} ({}, agent {}): {text}; harness never sends the model again what it refused, so there is nothing to retry",
+        thread.id, thread.title, thread.agent
+    );
+    crate::resume::queue_failure_report(ctx, thread, line)?;
+    Ok(())
 }
 
 fn recorded(ctx: &ExecCtx, thread: &ThreadRow, text: String, next: Next) -> Result<(), Error> {
@@ -144,7 +159,7 @@ pub(crate) fn picked_up(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Err
         return Ok(());
     }
     let compaction = COMPACTION_GAVE_UP.has(ctx, &thread.id);
-    if !answered(ctx, thread)? {
+    if !is_settled(ctx, thread)? {
         COMPACTION_GAVE_UP.remove(ctx, &thread.id);
         thread.seen = thread.last_input - 1;
         let by = crate::agents::sender_words(ctx);
@@ -158,7 +173,8 @@ pub(crate) fn picked_up(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Err
     cleared(ctx, thread)
 }
 
-fn answered(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
+/// Whether its last input leaves nothing to ask: it was answered, or the model refused it for good.
+fn is_settled(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
     let its_last_turn_stands = thread.last_stop.is_some();
     let nothing_to_answer = thread.last_input == 0 || its_last_turn_stands;
     if nothing_to_answer {
@@ -169,9 +185,10 @@ fn answered(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
         FRAMES.prefix_of(&thread.id).end,
     );
     let frames = FRAMES.scan(ctx, since)?;
-    Ok(frames
-        .into_iter()
-        .any(|(_, frame)| matches!(frame.body, Body::Turn { .. })))
+    Ok(frames.into_iter().any(|(_, frame)| {
+        let was_answered = matches!(frame.body, Body::Turn { .. });
+        was_answered || crate::refusals::is_given_up(&frame.body)
+    }))
 }
 
 pub(crate) fn compaction_over(ctx: &ExecCtx, thread: &ThreadRow) -> Result<(), Error> {

@@ -1535,6 +1535,8 @@ async fn tell_author(ctx: &Ctx, undelivered: Undelivered) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) const UNDELIVERED: &str = "delivery";
+
 fn not_delivered(
     agent: &Agent,
     author: AccountNumber,
@@ -1542,7 +1544,7 @@ fn not_delivered(
     message_id: &str,
 ) -> Result<conversations_contract::Op, Error> {
     let notice = conversations_contract::Notice {
-        kind: "delivery".into(),
+        kind: UNDELIVERED.into(),
         group: format!("undelivered {} {message_id}", agent.number),
         subject: format!("message {} to {}", row.seq, agent.name),
         link: ducklink::path(

@@ -88,6 +88,22 @@ fn a_given_conversation_resting_with_nothing_to_wake_it_is_told_once_until_it_he
     assert!(called(chain).is_empty());
 }
 
+#[test]
+fn a_given_conversation_the_model_refuses_every_step_of_is_told_once_and_asked_no_more() {
+    let world = world();
+    let chain = &world.chain;
+    super::network_context::told_of_a_network(chain);
+    let thread = given(&world, "j-a");
+    chain.at(3, 0);
+    ends(chain, "Noted.");
+    super::refusals::refused_for_good(chain, 4);
+    assert_eq!(
+        told_resting(chain, thread),
+        1,
+        "the network's context, told again after a summary, is nothing new"
+    );
+}
+
 fn hands_on(world: &World) -> AccountNumber {
     let chain = &world.chain;
     let ranger = super::accounts::agent_on(world, "Ranger", MODEL, PROVIDER);

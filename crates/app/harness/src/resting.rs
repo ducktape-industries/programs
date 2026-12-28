@@ -142,7 +142,13 @@ fn a_person_was_answered(ctx: &QueryCtx, items: &[HeardInput]) -> Result<bool, E
 }
 
 // what comes along with a message for the model to know, and gives it no turn of its own
-fn asks_nothing(notice: &HarnessNotice) -> bool {
+pub(crate) fn asks_nothing(notice: &HarnessNotice) -> bool {
+    tells_what_it_runs_on(notice) || matches!(notice, HarnessNotice::WrittenDown { .. })
+}
+
+/// A room's rules, the network's context, the system prompt and the tools, each told once: the rest
+/// of the conversation is read with them.
+pub(crate) fn tells_what_it_runs_on(notice: &HarnessNotice) -> bool {
     matches!(
         notice,
         HarnessNotice::Rules { .. }
@@ -151,6 +157,5 @@ fn asks_nothing(notice: &HarnessNotice) -> bool {
             | HarnessNotice::SystemChanged { .. }
             | HarnessNotice::SystemRestored
             | HarnessNotice::ToolsChanged { .. }
-            | HarnessNotice::WrittenDown { .. }
     )
 }

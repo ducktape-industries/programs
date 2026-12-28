@@ -20,6 +20,15 @@ fn told(chain: &MockChain, thread: u64, words: &str) -> usize {
         .count()
 }
 
+pub(super) fn told_of_a_network(chain: &MockChain) {
+    let manifest = "[[section]]\nname = \"Network\"\nfile = \"network.md\"\n";
+    commit(chain, ADA, &format!("{ROOT}/context.toml"), manifest);
+    commit(chain, ADA, &format!("{ROOT}/network.md"), "A test network.");
+    let vote = Origin::Program(::program::MockHost::role(abi::role::VALIDATORS));
+    let set = Op::SetContext { root: ROOT.into() };
+    chain.submit(vote, harness(), &set).unwrap();
+}
+
 #[test]
 fn a_conversation_is_told_the_network_context_whole_then_only_what_changed() {
     let world = world();
@@ -60,12 +69,7 @@ fn a_conversation_told_it_all_reads_the_context_kept_no_more_until_it_changes() 
     use crate::network_context::CONTEXT_KEPT;
     let world = world();
     let chain = &world.chain;
-    let manifest = "[[section]]\nname = \"Network\"\nfile = \"network.md\"\n";
-    commit(chain, ADA, &format!("{ROOT}/context.toml"), manifest);
-    commit(chain, ADA, &format!("{ROOT}/network.md"), "A test network.");
-    let vote = Origin::Program(::program::MockHost::role(abi::role::VALIDATORS));
-    let set = Op::SetContext { root: ROOT.into() };
-    chain.submit(vote, harness(), &set).unwrap();
+    told_of_a_network(chain);
     let thread = world.opened("m1", "hello", Some(WINDOW));
     let before = posts(chain, thread).len();
     {

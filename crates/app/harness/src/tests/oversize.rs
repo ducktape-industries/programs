@@ -100,7 +100,7 @@ fn a_request_too_large_for_the_service_leaves_its_largest_result_out_and_asks_ag
     );
 }
 
-fn sent_result(chain: &MockChain, call: &str) -> String {
+pub(super) fn sent_result(chain: &MockChain, call: &str) -> String {
     let messages = sent_messages(chain);
     let blocks: Vec<Value> = messages
         .iter()
