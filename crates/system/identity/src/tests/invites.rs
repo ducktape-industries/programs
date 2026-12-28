@@ -122,6 +122,37 @@ fn an_invited_device_creates_its_account_once_and_the_invite_is_gone() {
 }
 
 #[test]
+fn an_invite_lets_nobody_in_while_the_network_stops_whoever_made_it() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let bob = create(&store, BOB, "Bob");
+    super::operators::seat_owners(&store, alice);
+    let made = Op::Invite {
+        key: INVITE.to_vec(),
+    };
+    run(&store, &signed(&store, BOB), made).unwrap();
+    let operator = signed(&store, ALICE);
+    let joins = || Op::CreateInvited {
+        name: "Carol".into(),
+        scheme: Scheme::Ed25519,
+        invite: INVITE.to_vec(),
+        proof: used_by(SECOND),
+    };
+
+    run(&store, &operator, Op::Suspend { account: bob }).unwrap();
+    assert_eq!(maker(&store, &INVITE), Reply::Number(None));
+    let none = carrier::Answer::Identity(carrier::identity::Answer::Invited(None));
+    assert_eq!(invited(&store, &INVITE), none);
+    let turned_down = refused(&store, &signed(&store, SECOND), joins());
+    assert_eq!(turned_down.code, code::UNAUTHORIZED);
+
+    run(&store, &operator, Op::Resume { account: bob }).unwrap();
+    assert_eq!(maker(&store, &INVITE), Reply::Number(Some(bob)));
+    run(&store, &signed(&store, SECOND), joins()).unwrap();
+    assert_eq!(maker(&store, &INVITE), Reply::Number(None));
+}
+
+#[test]
 fn an_invited_device_joins_an_account_by_consent_and_uses_the_invite_up() {
     let store = memory();
     create(&store, ALICE, "Alice");

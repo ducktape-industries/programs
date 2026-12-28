@@ -4,13 +4,82 @@ valset keeps which computers make up this network and holds the votes that decid
 
 A member is a computer, not a person. People and agents have accounts, which identity makes and invites; what a computer does for the network, and taking one out for good, is halo's; which programs run is programs'. valset carries those programs' votes: whatever only the validators may decide about a program goes there as a vote for an op of its role.
 
+## Opening the network to the public
+
+People mean different things by this, and each shows outsiders more than the one before. Take from their words which one they want, tell them what it exposes, and do that one alone.
+
+| They want | It takes | What outsiders then see | Who approves |
+|---|---|---|---|
+| to use the network away from home, or bring in invited people from anywhere | a coordinator on halo's list, which most new networks have | nothing | the validators' vote, and only where the list is empty |
+| to open it in a browser, or let an outside service call in | a web address | the network's name, that people come in by invite, the keys of its computers, the programs it runs and how its blocks come; nothing anyone wrote | the owner of the computer it leads to |
+| anyone to read it, or anyone to join | `signed`, one setting for both, and a web address | everything that is not sealed, and they can make an account | the validators' vote |
+
+A family needs the first row alone. So does a team, with a web address if somebody works in a browser. An open community needs all three, best on a network founded for it, where nothing private was ever written.
+
+### Reach it from outside
+
+This takes no Tailscale, no web address and no port opened by hand. A *coordinator* is a small server that tells a phone and the network's computer where the other one is, and the two then connect directly. It learns their keys and internet addresses, and none of what they say to each other. It brings in nobody who has neither an account nor an invite.
+
+1. Ask halo `"coordinators"`. If `list` names one, go on to step 2. Networks founded by an older release have an empty list, and then no invite leads anybody in. Ask for the coordinator new networks start with, which the makers of ducktape run:
+
+   ```json
+   {"ask": {"motion": {"role": {"role": "halo", "op": {"change_coordinators": {"add": [{"at": "relay.ducktape.industries:9100", "key": "7458c2f335802a05f970e628ede14294c1ee2ee6ad87ac5bac1284b4b069d01d"}], "remove": []}}}}, "note": "Your phones and computers can then open this network away from home, and people you invite can come in from anywhere. A small server run by the makers of ducktape tells them where this network's computer is. It learns their internet addresses, never what is said. The same kind of vote takes it back."}}
+   ```
+
+   A network that would rather depend on nobody names its own: the command `halo coordinate`, on a computer with an internet address.
+2. The computer that keeps the network stays on and awake. While it sleeps, nobody gets in from anywhere.
+3. How each person comes in:
+   - **Somebody whose app opens the network now** opens it once more the way they always did. The app keeps what it needs, and connects from anywhere after that.
+   - **Somebody with an account whose app no longer finds the network** opens a new invite, and is in with the account they have. That uses nothing up, so have its maker withdraw the invite afterwards.
+   - **A new phone of somebody here** opens an invite too, and chooses Add this phone from another device, not Create an account.
+   - **Somebody new** opens an invite and makes an account. Whoever invites them makes it on [their Invites screen](duck://example-0a1b2c3d/programs/invites). An invite made while the list was empty never leads in: withdraw it and make another.
+4. See that it works: with Wi-Fi and any VPN off, open the network on a phone. Its page under Settings, Networks then says "Linked straight to the node".
+
+If it fails, that page says why:
+
+| It says | What to do |
+|---|---|
+| the node is off, or its computer is not on the internet | Have that computer switched on and kept from sleeping. |
+| the node turned this device down | The invite was used or withdrawn. Make a new one. |
+| it could not reach the coordinator's address | The phone's own connection blocks it, or that server is down. Try mobile data or another Wi-Fi. |
+| no way in opened | Neither router let the direct link through, and nothing carries the traffic instead. Try another connection. If most of them fail, the app on the network's computer names one UDP port under Settings, Networks, This computer's node: have the person forward it in their router. Or give the network a web address. |
+
+### Let anyone read it, or anyone join
+
+Who may read and who may make an account are one setting, which `QueryPolicy` answers:
+
+- **`closed`**, as a new network starts: its own people and computers read, and an account takes an invite, which any of them can make.
+- **`signed`**: whoever reaches the network reads everything that is not sealed, and makes an account with no invite. `open` is the same, and lets a script read with no key.
+
+Nothing lies between them: a network strangers can read is one they can join. To show outsiders one thing only, put it somewhere public, or share a room with their network over a link (crosspond).
+
+**Closing it again takes nothing back. Tell the person that, and what follows, before you ask for the vote:**
+
+- Everything not sealed that was ever written here can be read. Private rooms, talks with an agent and Personal Workspace pages are only kept out of other people's apps: a stranger with the right tool reads them, and any password somebody once pasted. Look for what must not get out. Where there is much of it, advise a new network.
+- What somebody read or copied stays with them, and an account made meanwhile stays in and reads on. To put one out, close the network first and then suspend it (identity's guide, `## Block or suspend somebody`): while the network is open, whoever was suspended makes another account.
+- A newcomer can do what a member can: write in open rooms, change shared pages, make agents, and ask yours, which spends your AI account. First choose whom your agents answer (identity's guide, `## Choose whom an agent answers`), and let only members post in the rooms that should stay yours (chat's `SetPostPolicy`).
+
+Then ask for it, with that in the note: `{"ask": {"motion": {"queries": {"policy": "signed"}}, "note": "<what it opens, and that closing takes nothing back>"}}`. Strangers find the network by a web address alone, so give it one. `{"queries": {"policy": "closed"}}` shuts it to newcomers at once. The door for other people's computers is a setting of its own and stays shut: `## Letting a computer in`.
+
+### Give it a web address
+
+The app needs none. A browser needs one, because it can't connect directly to a computer behind a home router, and so do strangers. A service that signs in to an agent account needs a single path: connect's guide, `## Give a cloud product an https address`.
+
+The person whose computer it is does this, as it takes a domain name and an account with whoever carries the address. Tell them what to get, and stay with them:
+
+1. On the computer that keeps the network, a tunnel such as Cloudflare Tunnel, or a web server with a certificate, passes `https://club.example.org` on to the network's own address there, WebSockets included. The app on that computer shows it to copy under Settings, Networks, This computer's node, and `ducktape nodes` prints it as `address`, such as `http://127.0.0.1:8844`. A tunnel opens no port at home and hides the home's internet address.
+2. `https://club.example.org/app/` opens the network in a browser, and the app takes `https://club.example.org` where it asks for a node's address.
+3. See that it works from outside: egress gets `https://club.example.org/v1/network` with status 200. Then the person opens the page on a phone with Wi-Fi off.
+
+While the network is `closed`, a browser makes no account: a member adds it as one more device of theirs. Stopping the tunnel takes the address away.
+
 ## Letting a computer in
 
 A computer joins with an invite. A validator's own key signs it, so the validator's computer makes it by a command, and no op of yours does: tell its person what to do there, and never ask them for the texts it prints. With `ducktape` on both computers (https://ducktape.industries/start.md, step 1):
 
-1. On the validator's computer, `ducktape --workspace <the node's folder> invite` prints an invite that lets one computer in and is good for 72 hours. `ducktape --workspace <its owner's wallet folder> --node <the node's address> access` prints the text the other computer reaches this network by; it begins with 🦆.
-2. Both texts go to the other person in private, outside this network. Whoever holds them gets in, and what is posted here everyone reads.
-3. On the new computer, `ducktape --workspace <a new folder> run --join '<the 🦆 text>' --invite <the invite>`. It needs no address of its own and no open port.
+1. On the validator's computer, `ducktape --workspace <the node's folder> invite` prints an invite that lets one computer in and is good for 72 hours. `ducktape --workspace <its owner's wallet folder> --node <the node's address> access` prints the link the other computer reaches this network by, which begins `duck://`.
+2. Both go to the other person in private, outside this network. Whoever holds them gets in, and what is posted here everyone reads.
+3. On the new computer, `ducktape --workspace <a new folder> run --join '<that link>' --invite <the invite>`. It needs no address of its own and no open port.
 4. See that it came: `members` names its key. It is a resident, which follows the network and does not vote. Its owner then claims it in halo, which is where it is lent, given work and taken out.
 
 What goes wrong most: an invite is used once and ends after 72 hours, or when its signer takes it back (`WithdrawInvite`), so make a new one rather than send the old one again. A network that holds as many members as `MemberCap` answers takes no more until a vote raises it.
@@ -61,7 +130,7 @@ Each of these is a motion for `Ask`, and a query answers what stands now and wha
 | the program the computers themselves run | `core_update` | `Core`, `Running` | each computer in turn |
 | the rules blocks follow | `begin` | `ProtocolAt` | the first block it can, for good |
 
-- **Who may read.** `closed` answers this network's own accounts and computers alone, `signed` anyone with a key, `open` everyone. Closing also shuts both doors, this program's and identity's, and neither opens again by itself. It hides nothing from whoever is in: what only some of them may read is sealed, by the program that keeps it.
+- **Who may read** is also who may make an account, and nothing read is taken back: `## Opening the network to the public` before you ask for it. It hides nothing from whoever is in: what only some of them may read is sealed, by the program that keeps it.
 - **A new version of the computers' own program, of the web page or of the rules** mostly comes from the network this one takes updates from, and release asks for the vote by itself. Its guide says how, so write one of these motions yourself only for files somebody built here.
 - **Newer rules can't be taken back.** They begin only once enough validators run a core that knows them, and `Running` says who does. An `Ask` for `begin` waits for that by itself.
 - **A limit set too low** stops programs in the middle of their work, which looks like many faults at once. Read `Limits` when several programs refuse for want of fuel or memory, and change one thing at a time so that you see what it did.

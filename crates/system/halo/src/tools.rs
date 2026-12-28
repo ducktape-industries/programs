@@ -59,7 +59,7 @@ fn node_key() -> Vec<u8> {
 
 impl Described for Ops {
     const RETURNS: &'static [Return] = <crate::Contract as ::program::Interface>::RETURNS;
-    const ABOUT: &'static str = "The network's computers: whose each one is, what it can do, and which programs work there for what no block can do, such as running commands, building code, answering AI models and reaching the web. Reach for it when somebody asks whether a computer of theirs can do something, wants one used for something, wants to add, lend, restart or remove one, or says that one does not answer. NodesOf lists a person's computers and Does answers in one read what one does, what it lacks and why: read it before you say what a computer can do. PlaceFor puts a program to work there for its owner and their agents, Unplace takes it off; the owner signs most of it, and the validators' vote what works for everyone. Not here: commands and files on a computer are workspace's, the toolchains it builds with compute's, AI accounts model's, and who validates valset's. The guide has ## Put a program to work on a computer, ## Bring a computer in and ## When a computer is in trouble.";
+    const ABOUT: &'static str = "The network's computers: whose each one is, what it can do, and which programs work there for what no block can do, such as running commands, building code, answering AI models and reaching the web. Reach for it when somebody asks whether a computer of theirs can do something, wants one used for something, wants to add, lend, restart or remove one, or says that one does not answer. NodesOf lists a person's computers and Does answers in one read what one does, what it lacks and why: read it before you say what a computer can do. PlaceFor puts a program to work there for its owner and their agents, Unplace takes it off; the owner signs most of it, and the validators' vote what works for everyone. Not here: commands and files on a computer are workspace's, the toolchains it builds with compute's, AI accounts model's, and who validates valset's, whose guide also says how a network is reached from outside (## Opening the network to the public). The guide has ## Put a program to work on a computer, ## Bring a computer in and ## When a computer is in trouble.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -285,7 +285,7 @@ impl Described for Ops {
             ),
             op(
                 "ChangeCoordinators",
-                "List coordinators the network's nodes meet at and take others off by key, and leave the rest as they are; one listed already is listed at the address named now. The sequence goes up by one where the list changes. The validators' vote alone.",
+                "List coordinators the network's nodes meet at and take others off by key, and leave the rest as they are; one listed already is listed at the address named now. The sequence goes up by one where the list changes. The validators' vote alone. Which one to name, and what it opens: valset's guide, ## Opening the network to the public.",
                 Op::ChangeCoordinators {
                     add: vec![Coordinator {
                         key: node_key(),
@@ -453,7 +453,7 @@ impl Described for Queries {
             ),
             query(
                 "Coordinators",
-                "The coordinators the network's nodes meet at, each a node key and the host:port it takes halo links on over UDP, and the list's sequence, which goes up by one with each change and never goes back.",
+                "The coordinators the network's nodes meet at, each a node key and the host:port it takes halo links on over UDP, and the list's sequence, which goes up by one with each change and never goes back. They introduce a phone or computer that is somewhere else to this network's, so while the list is empty no invite leads anybody in: valset's guide, ## Opening the network to the public, says which to name.",
                 Query::Coordinators,
             ),
             query(

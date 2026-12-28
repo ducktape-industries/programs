@@ -380,7 +380,7 @@ pub enum Query {
     #[tool_query(description = "Which validators somebody votes for, by the key they sign with: key itself where it is one, else the validators on active accounts that key's account manages. Empty for a key that has no vote.", example = crate::tools::voices)]
     Voices { key: Vec<u8> },
     #[ask(Reply::QueryPolicy(QueryPolicy))]
-    #[tool_query(description = "Who may read this network. signed: anyone whose key signs the question. open: unsigned questions too. closed: its own accounts and computers alone, and nobody new gets in without an invite, here or at identity. To change it, Ask for the motion queries.", example = crate::tools::query_policy)]
+    #[tool_query(description = "Who may read this network. signed: anyone whose key signs the question. open: unsigned questions too. closed: its own accounts and computers alone, and nobody new gets in without an invite, here or at identity. Under signed and open anyone who reaches the network can make an account too. To change it, read the guide's ## Opening the network to the public, then Ask for the motion queries.", example = crate::tools::query_policy)]
     QueryPolicy,
     /// The keys of the members that have no direct halo address.
     #[ask(Reply::HaloCleared(Vec<Vec<u8>>))]

@@ -6,7 +6,7 @@ use ::program::{not_found, unauthorized, wrong_state};
 use store::{Map, Set};
 
 use crate::refusals::sent_by;
-use crate::rules::{account, add_key, create, person_of};
+use crate::rules::{account, add_key, create, may_act, person_of};
 use crate::{Consent, Control, NodeInvite, invite_proven, line};
 use crate::{PageRequest, PageResponse};
 use identity_contract::tables::INVITES;
@@ -110,12 +110,19 @@ pub(crate) fn add_key_invited(
     add_key(ctx, scheme, label, consent)
 }
 
+/// Who made the invite that stands under a key: one whose maker does not act stands for nobody.
 pub(crate) fn maker(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<AccountNumber>, Error> {
-    INVITES.get(ctx, key)
+    match INVITES.get(ctx, key)? {
+        Some(maker) if may_act(ctx, maker)? => Ok(Some(maker)),
+        _ => Ok(None),
+    }
 }
 
 pub(crate) fn node_invite(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<NodeInvite>, Error> {
-    NODE_INVITES.get(ctx, key)
+    match maker(ctx, key)? {
+        Some(_) => NODE_INVITES.get(ctx, key),
+        None => Ok(None),
+    }
 }
 
 pub(crate) fn made_by(
@@ -160,6 +167,11 @@ fn spent(
     let Some(maker) = INVITES.get(ctx, &invite)? else {
         return Err(standing_none());
     };
+    if !may_act(ctx, maker)? {
+        return Err(unauthorized(format!(
+            "account {maker}, which made this invite, is suspended or revoked, so it lets nobody in: ask somebody else here for one"
+        )));
+    }
     invite_proven(ctx, &invite, scheme, key, proof)?;
     gone(ctx, maker, invite);
     Ok(())

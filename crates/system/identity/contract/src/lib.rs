@@ -789,7 +789,7 @@ pub struct AskingAnswer {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Who is who here, and who acts as each account: people, agents, programs, computers. Reach for it to make somebody an agent, invite a person or add their computer, turn a name into an account's number, see who manages an agent, choose whom an agent answers, pause, hand on or end one, set a name, picture, bio or status, block somebody, or take a lost device off an account. What is a person's own (their name, keys, blocks, invites) they sign themselves. What an agent is told, its model and why it is silent are harness's; who may change a thing, and teams, are ownership's; getting somebody's signature is approvals'. Most uses begin with Named, which finds an account by its name. The guide goes step by step: ## Make an agent, ## Pause, hand on or end an agent, ## Invites, ## Add a computer, ## When an op on an account is refused."
+    "Who is who here, and who acts as each account: people, agents, programs, computers. Reach for it to make somebody an agent, invite a person or add their computer, turn a name into an account's number, see who manages an agent, choose whom an agent answers, pause, hand on or end one, set a name, picture, bio or status, block somebody, or take a lost device off an account. What is a person's own (their name, keys, blocks, invites) they sign themselves. What an agent is told, its model and why it is silent are harness's; who may change a thing, and teams, are ownership's; getting somebody's signature is approvals'; letting people in from outside, or anyone at all, is valset's guide, ## Opening the network to the public. Most uses begin with Named, which finds an account by its name. The guide goes step by step: ## Make an agent, ## Pause, hand on or end an agent, ## Invites, ## Add a computer, ## When an op on an account is refused."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -821,7 +821,7 @@ pub enum Op {
         avatar: Option<BlobId>,
         bio: Option<String>,
     },
-    #[tool_op(ends = at_once, description = "Stop an account acting; its keys, settings and conversations stay for Resume. Sent by a program account's manager or by the account itself it is that account's pause. Sent by an operator of the network (Operators) or by the validators' vote, for any other person's or program account, it is the network's suspension: every account it manages stops with it, and no manager lifts it. An account that manages itself or whose manager is revoked is paused by the vote. One stopped already the same way stays as it is.", example = examples::suspend)]
+    #[tool_op(ends = at_once, description = "Stop an account acting; its keys, settings and conversations stay for Resume. Sent by a program account's manager or by the account itself it is that account's pause. Sent by an operator of the network (Operators) or by the validators' vote, for any other person's or program account, it is the network's suspension: every account it manages stops with it, and no manager lifts it. Invites an account made let nobody in while it is stopped. An account that manages itself or whose manager is revoked is paused by the vote. One stopped already the same way stays as it is.", example = examples::suspend)]
     Suspend { account: AccountNumber },
     #[tool_op(ends = at_once, description = "Let a suspended account act again. Its manager or the account itself lifts a pause; an operator of the network or the validators' vote lifts the network's suspension. One that was both acts once both are lifted. One that acts already stays as it is.", example = examples::resume)]
     Resume { account: AccountNumber },
@@ -917,7 +917,7 @@ pub enum Op {
     NodeAccount { key: Vec<u8>, active: bool },
     #[tool_op(ends = at_once, description = "From a person's own device, for a person or one more device: keep an invite under your account, by key, the 32-byte Ed25519 public key of a secret that device made. An agent sends none, since whoever holds the secret comes in: answer somebody who wants to invite with duck://<network>/programs/invites, which opens their own screen to make the link and its QR code on. While it stands, a node's halo takes the device that proves the secret. It ends as CreateInvited or AddKeyInvited uses it up, or by WithdrawInvite. Any account that acts may.", example = examples::invite)]
     Invite { key: Vec<u8> },
-    #[tool_op(ends = at_once, description = "Take an invite back before it is used, by its key: Invites lists those its maker still has standing. The account that made it alone; for a computer's invite too.", example = examples::withdraw_invite)]
+    #[tool_op(ends = at_once, description = "Take an invite back before it is used, by its key: Invites lists those its maker has left. The account that made it alone; for a computer's invite too.", example = examples::withdraw_invite)]
     WithdrawInvite { key: Vec<u8> },
     #[tool_op(ends = at_once, description = "Make a person's account as Create does, by an invite, which it uses up: proof is the invite secret's Ed25519 signature under ducktape:identity:invite over the borsh of InviteUse { network, scheme, the signing key }. Refused where the invite was used, withdrawn or made for a computer. Returns the new account's number.", returns = AccountNumber, example = examples::create_invited)]
     CreateInvited {
@@ -1216,10 +1216,10 @@ pub enum Query {
     #[tool_query(description = "Departed for each of accounts, in their order, in one read: what a program that keeps a group of several accounts' devices compares with the numbers it kept at that group's last commit.", example = examples::departures)]
     Departures { accounts: Vec<AccountNumber> },
     #[ask(Reply::Number(Option<AccountNumber>))]
-    #[tool_query(description = "Who made the invite a key names, while it stands; null once it was used or withdrawn, or was never made.", example = examples::invite_of)]
+    #[tool_query(description = "Who made the invite a key names, while it stands; null once it was used or withdrawn, was never made, or while its maker is suspended or revoked.", example = examples::invite_of)]
     Invite { key: Vec<u8> },
     #[ask(Reply::Invites(PageResponse<Vec<u8>>))]
-    #[tool_query(description = "The keys of the invites maker made that still stand, a page at a time: what WithdrawInvite takes. A person's own stand under that person's number.", example = examples::invites)]
+    #[tool_query(description = "The keys of the invites maker made that were neither used nor withdrawn, a page at a time: what WithdrawInvite takes. They let nobody in while maker is suspended or revoked. A person's own stand under that person's number.", example = examples::invites)]
     Invites {
         maker: AccountNumber,
         page: PageRequest,
@@ -1336,7 +1336,7 @@ pub enum Query {
         any_of: Vec<AccountNumber>,
     },
     #[ask(Reply::NodeInvite(Option<Open<NodeInvite>>))]
-    #[tool_query(description = "Whose computer an invite made with InviteNode brings in, and whether that owner is asked before it is theirs. Null for a person's invite, and once it was used or withdrawn.", example = examples::node_invite)]
+    #[tool_query(description = "Whose computer an invite made with InviteNode brings in, and whether that owner is asked before it is theirs. Null for a person's invite, once it was used or withdrawn, and while its maker is suspended or revoked.", example = examples::node_invite)]
     NodeInvite { key: Vec<u8> },
 }
 

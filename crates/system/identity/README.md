@@ -109,9 +109,9 @@ the link and its QR code. They find it without you too: press their own name, th
 Settings.
 
 One invite is for one person, on one device, once. It does not run out, so one that went unused is withdrawn on the same
-screen; `Invites` lists those an account has standing and `WithdrawInvite` ends one, signed by whoever made it. Whoever
-comes in makes an account of their own, in no team and in few rooms: seat them in the rooms (chat) and teams (ownership)
-they need.
+screen; `Invites` lists those of an account that were neither used nor withdrawn, and `WithdrawInvite` ends one, signed
+by whoever made it. An invite lets nobody in while its maker is suspended or revoked. Whoever comes in makes an account
+of their own, in no team and in few rooms: seat them in the rooms (chat) and teams (ownership) they need.
 
 Mina's second device is not an invite of a stranger: `## Add a device, or take a lost one off`.
 
@@ -129,8 +129,8 @@ A computer joins to run things for the network or for its owner; a person who on
   itself. In ops the wait is halo's `Asking`, yes is `Claim` and no is `Unlist`.
 
 Then halo's `NodesOf { owner }` lists it, and halo's guide says how it is given work. "This network names no
-coordinator" means no line would lead a computer here: halo's `ChangeCoordinators` names one, by the validators' vote.
-An unused line is withdrawn as any invite is.
+coordinator" means no line or invite would lead anybody here: valset's guide, `## Opening the network to the public`,
+says how one is named. An unused line is withdrawn as any invite is.
 
 ## Add a device, or take a lost one off
 
@@ -153,8 +153,9 @@ the other writes is left out of what they read. Nobody else notices, except that
 whoever signs it, so for a person it is theirs to sign, or to press on `duck://example-0a1b2c3d/identity/40`.
 
 `Suspend` on somebody you do not manage is the network's act: an operator sends it (the owners of the network;
-`Operators` lists them) or the validators' vote. The account stops with every agent under it, and an operator or the
-vote lifts it. For a message that breaks the network's rules, conversations' `Report` brings it to the operators.
+`Operators` lists them) or the validators' vote. The account stops with every agent under it, an invite it made lets
+nobody in meanwhile, and an operator or the vote lifts it. For a message that breaks the network's rules, conversations'
+`Report` brings it to the operators.
 
 ## When an op on an account is refused
 
@@ -199,6 +200,10 @@ refused: a key that could make itself an account would read everything. What a d
 device invited, which proves it over the node's key and its own (`node_seal::reach`). The node reads the invite through
 the carrier (`Read::Invite`) and takes the device while it stands. `CreateInvited` and `AddKeyInvited` remove it in the
 same op, with the secret's signature over the key that joins (`INVITE_NAMESPACE`, `InviteUse`), so it serves once.
+
+An invite is its maker's word, so it stands while its maker acts (`invites::maker`). While they are paused, suspended or
+revoked, `Invite`, `NodeInvite` and `Read::Invite` answer none and every use is refused; resumed, their invites stand
+again. Otherwise somebody the network put out would come back by an invite they made before, which they alone withdraw.
 
 `InviteNode` with no key draws the secret here (`src/line.rs`) and answers the whole line, in which `node_seal::reach`
 reads the secret, the network's name, its coordinators as halo keeps them and every seated validator, any of which lets

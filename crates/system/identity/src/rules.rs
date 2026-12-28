@@ -233,7 +233,7 @@ pub(crate) fn standing(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<S
     }))
 }
 
-fn may_act(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
+pub(crate) fn may_act(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
     account(ctx, number)?;
     Ok(standing(ctx, number)? == Some(Standing::Active))
 }
