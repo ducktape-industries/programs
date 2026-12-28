@@ -1,14 +1,14 @@
 //! Block facts interpreted as measured health, preserving gaps and unknown intervals.
-use std::collections::HashMap;
-
 use serde::{Deserialize, Serialize};
 use view::methods::Facts;
 use view::prelude::*;
 
-use crate::tip::Tip;
-
+mod blocks;
+mod history;
 pub(crate) mod processing;
-mod watch;
+
+pub(crate) use blocks::Blocks;
+pub(crate) use history::History;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Sample {
@@ -55,26 +55,6 @@ pub(crate) fn samples(facts: &[Facts]) -> Vec<Sample> {
 
 #[cfg(test)]
 mod tests;
-
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct History {
-    end: Option<u64>,
-    pub(crate) selected: Option<u64>,
-    pub(crate) data: Reread<Series>,
-    #[serde(skip)]
-    pub(crate) pointed: Option<u64>,
-    #[serde(skip)]
-    pub(crate) plots: HashMap<String, Bounds<Pixels>>,
-    #[serde(skip)]
-    pub(crate) came: design::Arrivals<u64>,
-    #[serde(skip)]
-    asked: Option<Range>,
-    #[serde(skip)]
-    tip: Option<Entity<Tip>>,
-    #[serde(skip)]
-    following: Option<Subscription>,
-}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Series {

@@ -119,9 +119,11 @@ fn acted(
     ladder: &Ladder,
 ) -> AnyElement {
     let acted = match landed(&page.acted) {
-        Ok(acted) => acted,
+        Ok(acted) if !page.days.is_to_come() => acted,
         Err(Some(refusal)) => return failed(&design::sentence(&refusal), cx, theme, ladder),
-        Err(None) => return waiting("explorer-activity-loading", words::READING_ACTIVITY, theme),
+        Ok(_) | Err(None) => {
+            return waiting("explorer-activity-loading", words::READING_ACTIVITY, theme);
+        }
     };
     let (none, more) = (acted.rows().is_empty(), acted.goes_on());
     if none {
@@ -213,7 +215,7 @@ pub(super) fn account(
         .flex()
         .flex_col()
         .flex_1()
-        .child(title(view, account, cx, theme))
+        .child(title(view, page, account, cx, theme))
         .child(
             div()
                 .flex()
@@ -226,7 +228,13 @@ pub(super) fn account(
         .into_any_element()
 }
 
-fn title(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> impl IntoElement {
+fn title(
+    view: &Explorer,
+    page: &OpenAccount,
+    account: &Account,
+    cx: Cx,
+    theme: &Theme,
+) -> impl IntoElement {
     let name = &account.card.name;
     let about = format!(
         "account {} · {} · {}",
@@ -247,7 +255,14 @@ fn title(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> impl Into
                 .flex()
                 .flex_col()
                 .gap(design::space::XXS)
-                .child(design::heading("explorer-title", name.clone(), 1, theme))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(design::space::SM)
+                        .child(design::heading("explorer-title", name.clone(), 1, theme))
+                        .children(blocked(page, &design::POINTER, theme)),
+                )
                 .child(
                     div()
                         .child(about)
@@ -256,13 +271,19 @@ fn title(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> impl Into
                 ),
         )
         .child(div().flex_1())
-        .children(view.dm_link(account).map(|link| open_dm(link, theme)))
+        .children(view.dm_link(page).map(|link| open_dm(link, theme)))
         .children(copy_button(
             view,
             &Route::Account(account.number),
             cx,
             theme,
         ))
+}
+
+pub(super) fn blocked(page: &OpenAccount, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
+    let (id, ink, under) = ("explorer-blocked", theme.muted, theme.surface_raised);
+    let badge = || design::badge(id, words::BLOCKED, ladder, ink, under);
+    page.is_blocked().then(badge)
 }
 
 fn open_dm(link: String, theme: &Theme) -> AnyElement {

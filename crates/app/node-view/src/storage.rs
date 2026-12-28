@@ -136,8 +136,14 @@ pub(crate) enum Shown {
 #[derive(PartialEq)]
 enum Drawn {
     Pane(Option<Box<Observed>>, Option<Error>),
-    Room(Option<u64>),
-    Meter(Option<u8>),
+    Room(Option<u64>, Option<Disk>),
+    Meter(Option<Disk>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Disk {
+    Coming,
+    InUse(u8),
 }
 
 impl Storage {
@@ -162,6 +168,13 @@ impl Storage {
     pub(crate) fn room(&self) -> Option<u64> {
         let disk = self.observed.ready()?.page.disk.as_ref()?;
         Some(disk.available_bytes)
+    }
+
+    pub(crate) fn disk(&self) -> Option<Disk> {
+        match self.observed.ready() {
+            Some(observed) => observed.percent_in_use().map(Disk::InUse),
+            None => self.observed.failed().is_none().then_some(Disk::Coming),
+        }
     }
 
     pub(crate) fn turn_to(&mut self, after: Option<String>, cx: &mut Context<Self>) {
@@ -203,8 +216,8 @@ impl Storage {
                 observed.cloned().map(Box::new),
                 self.observed.failed().cloned(),
             ),
-            Shown::Room => Drawn::Room(self.room()),
-            Shown::Meter => Drawn::Meter(observed.and_then(Observed::percent_in_use)),
+            Shown::Room => Drawn::Room(self.room(), self.disk()),
+            Shown::Meter => Drawn::Meter(self.disk()),
         }
     }
 }

@@ -2,12 +2,14 @@
 //! into it one after another, the rules it brings, and the version another network sent.
 use valset::protocol::{Activation, Away, Failed, Input, Platform, Source, Turns, Upgrade};
 use valset::{Begin, CoreUpdate, Later, Runs};
+use view::methods::ChainCore;
 use view::methods::catalog::CoreOffer;
 
 use super::computers::{
     DECISIONS, NEW_CORE, OLD_CORE, core, named as files, new_core, node_key, platforms, runs,
     source,
 };
+use super::parts::is_read_again;
 use super::releases::{on_release, told};
 use super::*;
 
@@ -512,8 +514,13 @@ fn a_newest_version_that_could_not_be_read_is_read_again_by_a_press() {
     reads(&cx, &["Not checked"]);
     assert!(says(&cx, why), "{:?}", cx.texts());
     has_none(&cx, &[ASK]);
-    computers::offers(&cx, &offers_the_newest());
+    cx.host().never::<ChainCore>();
     press(&mut cx, "apps-newest-retry");
+    assert!(is_read_again(&cx, "apps-newest"), "{:?}", cx.texts());
+    assert!(says(&cx, "Runs now"), "{:?}", cx.texts());
+    computers::offers(&cx, &offers_the_newest());
+    cx.host().answer_held::<ChainCore>();
+    cx.run_until_parked();
     has_none(&cx, &["apps-newest-retry"]);
     assert!(cx.find(ASK).is_some(), "{:?}", cx.texts());
 }

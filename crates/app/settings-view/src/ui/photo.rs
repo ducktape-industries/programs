@@ -14,6 +14,13 @@ use crate::words;
 
 const SHEET: &str = "settings/photo";
 
+/// The two presses, and why the last was refused. They stand apart: the sentence is wider than the
+/// presses, so a page gives it a line of its own and they stay where they were pressed.
+pub(crate) struct Presses {
+    pub(crate) buttons: Div,
+    pub(crate) refused: Option<Stateful<Div>>,
+}
+
 pub(crate) fn presses(
     view: &Settings,
     number: u64,
@@ -21,7 +28,7 @@ pub(crate) fn presses(
     cx: &mut Context<Settings>,
     ladder: &Ladder,
     theme: &Theme,
-) -> Option<Div> {
+) -> Option<Presses> {
     if !view.reads_files && !has_picture {
         return None;
     }
@@ -51,24 +58,16 @@ pub(crate) fn presses(
             .turns([words::REMOVE_PHOTO, words::REMOVING])
             .busy(view.photo_removing(number))
     });
-    let stopped = view
+    let refused = view
         .photo_stopped(number)
         .and_then(|form| refused("settings/photo/refused", form, ladder, theme));
-    Some(
-        div()
-            .flex()
-            .flex_col()
-            .gap(design::space::SM)
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(design::space::SM)
-                    .children(change)
-                    .children(remove),
-            )
-            .children(stopped),
-    )
+    let buttons = div()
+        .flex()
+        .flex_wrap()
+        .gap(design::space::SM)
+        .children(change)
+        .children(remove);
+    Some(Presses { buttons, refused })
 }
 
 fn refused(id: &str, form: &Form, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {

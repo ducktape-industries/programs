@@ -29,14 +29,14 @@ impl Path {
     pub(crate) fn remove_word(self) -> &'static str {
         match self {
             Path::Account => "Remove",
-            Path::Vote => "Propose remove",
+            Path::Vote => "Propose removal",
         }
     }
 
     pub(crate) fn cancel_word(self) -> &'static str {
         match self {
             Path::Account => "Cancel",
-            Path::Vote => "Propose cancel",
+            Path::Vote => "Propose cancellation",
         }
     }
 }
@@ -221,7 +221,7 @@ impl Form {
             (Edit::Upgrade { name, .. }, Path::Account) => format!("Upgrade {name}"),
             (Edit::Upgrade { name, .. }, Path::Vote) => format!("Propose upgrade · {name}"),
             (Edit::Remove { name, .. }, Path::Account) => format!("Remove {name}"),
-            (Edit::Remove { name, .. }, Path::Vote) => format!("Propose remove · {name}"),
+            (Edit::Remove { name, .. }, Path::Vote) => format!("Propose removal · {name}"),
             (Edit::Add, _) => "Add a program".into(),
         }
     }
@@ -355,6 +355,7 @@ impl Explorer {
                 ..Reader::default()
             };
             self.read_voices(cx);
+            self.tell_who_reads(cx);
             cx.notify();
         }
     }

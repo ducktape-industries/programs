@@ -167,7 +167,8 @@ pub(super) fn motions(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Option<Div> {
-    if !view.voting.votes() {
+    let is_offered = view.voting.votes() & !view.reads_whose_it_is(node);
+    if !is_offered {
         return None;
     }
     let is_the_only_one = node.validator && view.validators() == Some(1);

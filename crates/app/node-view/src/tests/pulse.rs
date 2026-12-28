@@ -1,5 +1,5 @@
-//! A block beats the heart by the network's name and grows the newest bar of the strip; an older
-//! window shows no strip.
+//! A block beats the heart by the network's name and grows the newest bar of the strip, whichever
+//! window the History shows.
 use super::*;
 
 fn grows(cx: &TestAppContext, height: u64) -> bool {
@@ -32,9 +32,18 @@ fn a_block_beats_the_heart_once_and_grows_the_newest_bar_alone() {
 }
 
 #[test]
-fn an_older_window_shows_no_strip() {
-    let (mut cx, _heads) = ready();
-    assert!(cx.find("nodes-strip").is_some());
+fn the_strip_stands_before_its_blocks_are_read_and_under_an_older_window() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    cx.host().never::<ChainFacts>();
+    respond(&mut cx);
+    cx.open::<Nodes>();
+    cx.run_until_parked();
+    assert!(cx.find("nodes-strip").is_some() && cx.find("block-4200").is_none());
+    cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
+    cx.host().answer_held::<ChainFacts>();
+    cx.run_until_parked();
+    assert!(cx.find("block-4200").is_some());
     click(&mut cx, "nodes-history-older");
-    assert!(cx.find("nodes-strip").is_none());
+    assert!(cx.find("block-4200").is_some());
 }

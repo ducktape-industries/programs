@@ -136,7 +136,7 @@ pub(super) fn operators() -> [identity::Profile; 2] {
 }
 
 #[test]
-fn a_row_says_who_operates_a_node_on_an_agent() {
+fn a_row_says_who_operates_a_node_or_that_it_is_on_no_account() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
     respond(&mut cx);
@@ -152,18 +152,24 @@ fn a_row_says_who_operates_a_node_on_an_agent() {
     };
     let mut profiles = operators().to_vec();
     profiles.push(parked);
-    let hers = vec![9; 32];
-    let keys = vec![(OTHER.to_vec(), 11), (UNLISTED.to_vec(), 12), (hers, 10)];
+    let keys = vec![
+        (OTHER.to_vec(), 11),
+        (UNLISTED.to_vec(), 12),
+        (RESIDENT.to_vec(), 10),
+    ];
     serve_identity(&cx, keys, profiles);
     cx.open::<Nodes>();
     cx.run_until_parked();
+    let said = [0, 1, 2, 3].map(|row| texts_of(&cx, &format!("nodes-operator-{row}")).join(""));
     assert_eq!(
-        texts_of(&cx, "nodes-operator-1"),
-        ["operated by ada (validator vps)"]
+        said,
+        [
+            "on no account",
+            "operated by ada (validator vps)",
+            "operated by ada (parked, suspended)",
+            "operated by ada",
+        ]
     );
-    for row in [0, 2, 3] {
-        assert!(cx.find(&format!("nodes-operator-{row}")).is_none(), "{row}");
-    }
     assert!(shows(&cx, "10.0.0.1:4000"));
     let asked = cx.host().requests::<Query<identity::Identity>>();
     let holders = |query: &&identity::Query| matches!(query, identity::Query::Resolve { .. });

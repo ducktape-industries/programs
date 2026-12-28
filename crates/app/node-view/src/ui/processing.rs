@@ -1,13 +1,13 @@
-//! Slow blocks' processing as stacked phases on the History's block axis, and the selected
+//! Slow blocks' processing as stacked phases on the History's block axis, and the picked
 //! block's timing, slowest transaction and slowest commit step beneath the charts.
 use view::design::{Ladder, Series, Span, Stacks};
 use view::methods::refusal::UNKNOWN_REQUEST;
 use view::methods::{SlowBlock, SlowBlocksPage};
 use view::prelude::*;
 
-use super::network::{ceiling, grid, millis, picking, scale};
+use super::network::{self, ceiling, grid, millis, picking, scale};
 use crate::health::{History, Series as Window, processing::phases};
-use crate::{Nodes, tell};
+use crate::{Nodes, words};
 
 pub(super) fn chart(
     health: &History,
@@ -43,7 +43,7 @@ pub(super) fn chart(
             .max(2. * cadence),
     );
     let picked = health
-        .selected
+        .picked
         .and_then(|height| page.blocks.iter().find(|block| block.height == height));
     let aside = match (picked, slowest) {
         (Some(block), _) => format!(
@@ -84,20 +84,8 @@ pub(super) fn chart(
     Some(picking(health, "processing", chart, cx))
 }
 
-fn unread(refusal: &Error, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> AnyElement {
-    let why = design::sentence(refusal);
-    let why = format!("Slow-block processing unavailable: {why}");
-    if refusal.code == UNKNOWN_REQUEST {
-        return design::quiet(why, theme).into_any_element();
-    }
-    let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| {
-        tell(&view.history, cx, History::retry);
-    });
-    design::refused("nodes-processing", why, ladder, theme, retry).into_any_element()
-}
-
 pub(super) fn details(
-    selected: Option<u64>,
+    health: &History,
     window: &Window,
     answers: &design::Answers,
     ladder: &Ladder,
@@ -106,7 +94,16 @@ pub(super) fn details(
 ) -> AnyElement {
     let page = match &window.processing {
         Ok(page) => page,
-        Err(refusal) => return unread(refusal, ladder, theme, cx),
+        Err(refusal) => {
+            let why = design::sentence(refusal);
+            let why = format!("Slow-block processing unavailable: {why}");
+            if refusal.code == UNKNOWN_REQUEST {
+                return design::quiet(why, theme).into_any_element();
+            }
+            let trying = health.drawn().get().is_tried();
+            let unread = network::unread("nodes-processing", why, trying, ladder, theme, cx);
+            return unread.into_any_element();
+        }
     };
     div()
         .id("nodes-processing")
@@ -118,7 +115,7 @@ pub(super) fn details(
             theme,
         ))
         .child(metadata(page, theme))
-        .child(inspector(selected, page, answers, ladder, theme, cx))
+        .child(inspector(health.picked, page, answers, ladder, theme, cx))
         .into_any_element()
 }
 
@@ -140,20 +137,18 @@ fn metadata(page: &SlowBlocksPage, theme: &Theme) -> AnyElement {
 }
 
 fn inspector(
-    selected: Option<u64>,
+    picked: Option<u64>,
     page: &SlowBlocksPage,
     answers: &design::Answers,
     ladder: &Ladder,
     theme: &Theme,
     cx: &Context<Nodes>,
 ) -> AnyElement {
-    let block = selected.and_then(|height| page.blocks.iter().find(|block| block.height == height));
-    let Some(block) = block else {
-        return design::quiet(
-            "No retained processing measurement for the selected block.",
-            theme,
-        )
-        .into_any_element();
+    let Some(picked) = picked else {
+        return design::quiet(words::PICK_A_BLOCK, theme).into_any_element();
+    };
+    let Some(block) = page.blocks.iter().find(|block| block.height == picked) else {
+        return design::quiet(words::NOT_MEASURED, theme).into_any_element();
     };
     let parts = phases(block);
     let legend = parts.as_ref().map(|parts| {

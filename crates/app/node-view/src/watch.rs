@@ -1,6 +1,6 @@
 //! What is read of the connected node: made when the view attaches, made anew when the app connects to
 //! another network, and read again at every head.
-use crate::health::History;
+use crate::health::{Blocks, History};
 use crate::peers::Peers;
 use crate::storage::Storage;
 use crate::stowed::Stowed;
@@ -15,6 +15,10 @@ impl Nodes {
             Some(restored) => restored,
             None => cx.new(|_| Tip::default()),
         };
+        let newest = match self.newest.take() {
+            Some(restored) => restored,
+            None => cx.new(|_| Blocks::default()),
+        };
         let history = match self.history.take() {
             Some(restored) => restored,
             None => cx.new(|_| History::default()),
@@ -25,9 +29,11 @@ impl Nodes {
             view.pane_moved(cx);
         }));
         tip.update(cx, Tip::read);
-        history.update(cx, |history, cx| history.follow(&tip, cx));
+        newest.update(cx, |newest, cx| newest.follow(&tip, cx));
+        history.update(cx, |history, cx| history.follow(&newest, &tip, cx));
         traffic.update(cx, Traffic::read);
         self.tip = Some(tip);
+        self.newest = Some(newest);
         self.history = Some(history);
         self.traffic = Some(traffic);
         self.peers = Some(cx.new(|_| Peers::default()));

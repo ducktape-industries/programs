@@ -17,7 +17,7 @@ fn pointing_along_a_chart_redraws_its_mark_and_keeps_its_lines() {
     let nodes = cx.open::<Nodes>();
     cx.run_until_parked();
     cx.simulate_bounds("history-interval-sensor", (300., 400.), (340., 118.));
-    point_at(&mut cx, &nodes, Some(4150));
+    point_at(&mut cx, &nodes, 4150);
     assert!(rendered(&cx));
     assert!(
         cx.memos_kept()
@@ -71,15 +71,23 @@ fn pointing_at_a_block_picks_it_on_every_chart() {
     respond(&mut cx);
     let nodes = cx.open::<Nodes>();
     cx.run_until_parked();
-    point_at(&mut cx, &nodes, Some(4150));
+    point_at(&mut cx, &nodes, 4150);
     assert!(detail(&cx).contains("Block 4,150 at"));
     assert!(shows(&cx, "at 4,150"));
-    point_at(&mut cx, &nodes, None);
+    cx.simulate_focus("history-interval-plot");
+    cx.simulate_key_down("history-interval-plot", "right");
+    assert!(detail(&cx).contains("Block 4,151 at"));
+    cx.simulate_key_down("history-interval-plot", "escape");
     assert!(
-        detail(&cx).contains("Block 4,150 at"),
-        "leaving keeps the block picked"
+        detail(&cx).contains("Block 4,151 at") && !shows(&cx, "peak "),
+        "leaving keeps the block picked, on the charts as in the row"
     );
-    assert!(shows(&cx, "peak "));
+    click(&mut cx, "nodes-history-live");
+    assert!(detail(&cx).contains("Block 4,200 at") && shows(&cx, "peak "));
+}
+
+fn is_disabled(cx: &TestAppContext, id: &str) -> bool {
+    cx.interactivity(id).aria.disabled == Some(true)
 }
 
 #[test]
@@ -87,16 +95,16 @@ fn a_history_window_stays_put_on_heads_and_can_return_to_the_latest_window() {
     let (mut cx, heads) = ready();
     assert!(shows(&cx, " now"));
     assert!(
-        cx.find("nodes-history-newer").is_none(),
+        is_disabled(&cx, "nodes-history-newer") && is_disabled(&cx, "nodes-history-live"),
         "nothing is newer than the latest"
     );
     click(&mut cx, "nodes-history-older");
+    assert!(!is_disabled(&cx, "nodes-history-newer") && !is_disabled(&cx, "nodes-history-live"));
     assert_eq!(
         cx.host().requests::<ChainFacts>().last().unwrap().before,
         Some(4101)
     );
     assert!(!shows(&cx, " now"), "an older window reads no value as now");
-    let reads = cx.host().requests::<ChainFacts>().len();
     cx.host().handle::<ChainStatus>(|()| {
         Ok(NodeStatus {
             height: 4300,
@@ -105,17 +113,38 @@ fn a_history_window_stays_put_on_heads_and_can_return_to_the_latest_window() {
     });
     heads.send(head());
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<ChainFacts>().len(), reads);
+    assert!(cx.has_text("Blocks 4,001–4,100"));
+    assert!(
+        cx.has_text("mean of blocks 4,201–4,300"),
+        "what stands under now is read on"
+    );
     click(&mut cx, "nodes-history-newer");
     assert_eq!(
         cx.host().requests::<ChainFacts>().last().unwrap().before,
         Some(4201)
     );
+    let reads = cx.host().requests::<ChainFacts>().len();
     click(&mut cx, "nodes-history-live");
-    assert_eq!(
-        cx.host().requests::<ChainFacts>().last().unwrap().before,
-        Some(4301)
-    );
+    assert!(cx.has_text("Blocks 4,201–4,300"));
+    assert_eq!(cx.host().requests::<ChainFacts>().len(), reads);
+}
+
+#[test]
+fn a_refused_older_window_says_so_and_the_latest_still_stands_behind_it() {
+    let (mut cx, _) = ready();
+    cx.host()
+        .refuse::<ChainFacts>("unavailable", "History is not retained.");
+    click(&mut cx, "nodes-history-older");
+    assert!(cx.has_text("Blocks 4,001–4,100"));
+    assert!(cx.has_text("History unavailable: History is not retained."));
+    assert!(cx.find("history-interval").is_none());
+    cx.host().never::<ChainFacts>();
+    click(&mut cx, "nodes-history-retry");
+    assert!(cx.has_text("History unavailable: History is not retained."));
+    let retry = cx.interactivity("nodes-history-retry");
+    assert!(retry.aria.busy && retry.on_click.is_none());
+    click(&mut cx, "nodes-history-live");
+    assert!(cx.has_text("Blocks 4,101–4,200"));
 }
 
 #[test]

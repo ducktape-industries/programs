@@ -12,6 +12,11 @@ fn is_refused(cx: &TestAppContext, part: &str) -> bool {
     cx.find(&format!("{part}-refused")).is_some()
 }
 
+pub(super) fn is_read_again(cx: &TestAppContext, part: &str) -> bool {
+    let retry = cx.interactivity(&format!("{part}-retry"));
+    is_refused(cx, part) && retry.aria.busy && retry.on_click.is_none()
+}
+
 #[test]
 fn what_others_sent_that_cannot_be_read_costs_only_itself_until_it_is_tried_again() {
     let (mut cx, chain) = on_chain(Network {
@@ -120,7 +125,7 @@ fn without_what_is_planned_the_apps_stay_listed_and_none_is_changed_from_here() 
 }
 
 #[test]
-fn a_part_tried_again_says_it_is_being_read_until_it_is_refused_once_more() {
+fn a_part_tried_again_keeps_its_words_until_it_is_read_or_refused_once_more() {
     let mut cx = network(Network {
         otherwise: |cx| {
             cx.host()
@@ -130,12 +135,7 @@ fn a_part_tried_again_says_it_is_being_read_until_it_is_refused_once_more() {
     });
     cx.host().never::<Asked<Valset>>();
     press(&mut cx, "apps-planned-retry");
-    assert!(
-        cx.find("apps-planned-reading").is_some(),
-        "{:?}",
-        cx.texts()
-    );
-    has_none(&cx, &["apps-planned-refused"]);
+    assert!(is_read_again(&cx, "apps-planned"), "{:?}", cx.texts());
     assert!(cx.find("app-identity").is_some(), "{:?}", cx.texts());
 
     cx.host()
@@ -143,7 +143,7 @@ fn a_part_tried_again_says_it_is_being_read_until_it_is_refused_once_more() {
     cx.host().answer_held::<Asked<Valset>>();
     cx.run_until_parked();
     assert!(is_refused(&cx, "apps-planned"), "{:?}", cx.texts());
-    has_none(&cx, &["apps-planned-reading"]);
+    assert!(!is_read_again(&cx, "apps-planned"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -203,16 +203,16 @@ fn what_an_app_does_on_a_node_is_read_again_where_it_could_not_be_read() {
         assert!(is_refused(&cx, part), "{part}: {:?}", cx.texts());
     }
     cx.host().never::<Asked<Halo>>();
-    press(&mut cx, "apps-node-retry");
-    assert!(cx.find("apps-node-reading").is_some(), "{:?}", cx.texts());
+    for part in ["apps-node", "apps-nodes"] {
+        press(&mut cx, &format!("{part}-retry"));
+        assert!(is_read_again(&cx, part), "{part}: {:?}", cx.texts());
+    }
 
     let does = Network::default().does;
     halo_answers(&cx, chain, vec![LIVE], does);
     cx.host().answer_held::<Asked<Halo>>();
     cx.run_until_parked();
-    has_none(&cx, &["apps-node-refused", "apps-node-reading"]);
-    press(&mut cx, "apps-nodes-retry");
-    has_none(&cx, &["apps-nodes-refused"]);
+    has_none(&cx, &["apps-node-refused", "apps-nodes-refused"]);
     assert!(cx.find("apps-allow").is_some(), "{:?}", cx.texts());
 }
 

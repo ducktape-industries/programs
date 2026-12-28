@@ -8,7 +8,7 @@ use view::{Canvas, Div, Stateful, StyleRefinement, relative};
 
 use super::network::millis;
 use crate::Nodes;
-use crate::health::{History, Sample};
+use crate::health::{Blocks, Sample};
 
 const HEART: f32 = 24.;
 const RING: f32 = 54.;
@@ -130,30 +130,37 @@ fn bar(point: &Sample, top: f64, is_newest: bool, grows: bool, theme: &Theme) ->
         })
 }
 
-fn newest(health: &History) -> Option<(&[Sample], u64)> {
-    let points = &health.data.ready().filter(|_| health.is_live())?.points;
-    let shown = &points[points.len().saturating_sub(STRIP)..];
-    let longest = shown.iter().filter_map(|point| point.interval_ms).max()?;
-    Some((shown, longest))
-}
-
-pub(super) fn strip(
-    view: &Nodes,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Nodes>,
-) -> Option<Memo> {
+pub(super) fn strip(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
     let (ladder, theme) = (*ladder, *theme);
-    newest(&view.history())?;
-    Some(cx.part("nodes-strip", move |view, _, cx| {
-        slid(&view.history(), &ladder, &theme, cx).unwrap_or_else(|| div().id("nodes-strip"))
-    }))
+    cx.part("nodes-strip", move |view, _, cx| {
+        let blocks = div()
+            .id("nodes-strip-blocks")
+            .flex()
+            .items_end()
+            .gap(space::HAIR)
+            .h(rem(STRIP_TALL))
+            .overflow_hidden()
+            .border_b_1()
+            .border_color(theme.border);
+        design::section(&theme)
+            .id("nodes-strip")
+            .child(design::row_caption("Block interval", &ladder, &theme))
+            .child(barred(blocks, &view.newest(), &theme, cx))
+    })
 }
 
-fn slid(health: &History, ladder: &Ladder, theme: &Theme, cx: &App) -> Option<Stateful<Div>> {
-    let (shown, longest) = newest(health)?;
-    let newest = shown.last()?;
-    let came = (health.came).turns(shown.iter().map(|point| point.height), cx);
+fn barred(strip: Stateful<Div>, blocks: &Blocks, theme: &Theme, cx: &App) -> Stateful<Div> {
+    let points = blocks
+        .series()
+        .map_or(&[][..], |window| window.points.as_slice());
+    let shown = &points[points.len().saturating_sub(STRIP)..];
+    let Some(newest) = shown.last() else {
+        return strip;
+    };
+    let longest = shown.iter().filter_map(|point| point.interval_ms).max();
+    let longest = longest.unwrap_or(1) as f64;
+    let heights = shown.iter().map(|point| point.height);
+    let came = blocks.came.turns(heights, cx);
     let label = format!(
         "The last {} blocks, the newest {}",
         shown.len(),
@@ -164,25 +171,7 @@ fn slid(health: &History, ladder: &Ladder, theme: &Theme, cx: &App) -> Option<St
     let bars = shown.iter().map(|point| {
         let is_newest = point.height == newest.height;
         let grows = is_newest && came.contains_key(&point.height);
-        bar(point, longest as f64, is_newest, grows, theme)
+        bar(point, longest, is_newest, grows, theme)
     });
-    Some(
-        design::section(theme)
-            .id("nodes-strip")
-            .child(design::row_caption("Block interval", ladder, theme))
-            .child(
-                div()
-                    .id("nodes-strip-blocks")
-                    .role(Role::Image)
-                    .aria_label(label)
-                    .flex()
-                    .items_end()
-                    .gap(space::HAIR)
-                    .h(rem(STRIP_TALL))
-                    .overflow_hidden()
-                    .border_b_1()
-                    .border_color(theme.border)
-                    .children(bars),
-            ),
-    )
+    strip.role(Role::Image).aria_label(label).children(bars)
 }

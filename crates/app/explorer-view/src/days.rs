@@ -25,6 +25,7 @@ pub(crate) struct Days {
     frames: BTreeMap<u64, u64>,
     midnight: u64,
     is_whole: bool,
+    is_answered: bool,
     pub(crate) today: design::Moves<u64, u64>,
 }
 
@@ -32,6 +33,12 @@ impl Days {
     pub(crate) fn drawn(&self) -> Option<&Self> {
         let is_drawn = self.is_whole && !self.frames.is_empty();
         is_drawn.then_some(self)
+    }
+
+    /// Whether the year is asked for the first time still: what stands under the squares waits with
+    /// them, since squares that came later would push it down.
+    pub(crate) fn is_to_come(&self) -> bool {
+        !self.is_answered
     }
 
     pub(crate) fn rest(&mut self) {
@@ -107,13 +114,14 @@ impl OpenAccount {
         self.days.reading = Some(cx.land(year, move |page, year, cx| {
             let days = &mut page.days;
             days.reading = None;
+            days.is_answered = true;
+            cx.notify();
             match year {
                 Ok(year) => {
                     days.take(known(year.items));
                     let told_meanwhile = days.newest.ready().cloned();
                     days.take(told_meanwhile.unwrap_or_default());
                     days.is_whole = true;
-                    cx.notify();
                 }
                 Err(refusal) => log_refused(&host, "an account's days", &refusal),
             }

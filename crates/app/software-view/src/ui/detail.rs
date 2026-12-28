@@ -61,7 +61,7 @@ fn on_a_node(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
         let part = Part {
             name: "apps-node",
             words: why.clone(),
-            is_read_again: false,
+            is_read_again: view.picked.is_tried(),
             reads_again: Software::reread_picked,
         };
         let line = is_running.then(|| unread::again(on, part, cx));

@@ -248,12 +248,12 @@ pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Software>) -> State
         .overflow_y_scroll()
         .child(find)
         .children(unread::parts(on, cx));
-    if let Loadable::Failed(refusal) = &*view.nodes {
+    if let Some(refusal) = view.nodes.unread() {
         let why = design::sentence(refusal);
         let part = Part {
             name: "apps-nodes",
             words: format!("What apps may do on a node could not be read: {why}"),
-            is_read_again: false,
+            is_read_again: view.nodes.is_tried(),
             reads_again: Software::reread_nodes,
         };
         side = side.child(unread::again(on, part, cx));

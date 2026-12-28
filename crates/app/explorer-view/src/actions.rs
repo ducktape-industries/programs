@@ -3,6 +3,7 @@
 use view::design::Pages;
 use view::prelude::*;
 
+use crate::account::OpenAccount;
 use crate::block::OpenBlock;
 use crate::chain::block_row;
 use crate::state::{Here, Linked, Note, Route, hash_of};
@@ -244,8 +245,9 @@ impl Explorer {
         address(&self.session_chain, route)
     }
 
-    pub(crate) fn dm_link(&self, account: &identity_contract::Account) -> Option<String> {
-        if !self.chat.runs() {
+    pub(crate) fn dm_link(&self, page: &OpenAccount) -> Option<String> {
+        let account = page.account()?;
+        if !self.chat.runs() || !page.may_be_written() {
             return None;
         }
         let me = self.reader.account?;

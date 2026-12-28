@@ -42,20 +42,9 @@ pub(super) fn block(
         let page = view.block_page(height).map(Entity::get);
         return match page.as_ref().map(|page| &page.read) {
             Some(Loadable::Ready(None) | Loadable::Reloading(None, _)) => {
-                let unlisted = view.chain.unlisted_below().filter(|from| height < *from);
-                let why = match unlisted {
-                    Some(from) => unindexed(from),
-                    None => words::NO_BLOCK_HERE.into(),
-                };
-                empty_state(
-                    "explorer-no-block",
-                    "blocks",
-                    words::no_block(height),
-                    why,
-                    ladder,
-                    theme,
-                )
-                .into_any_element()
+                let (title, why) = words::absent_block(height, view.chain.unlisted_below());
+                empty_state("explorer-no-block", "blocks", title, why, ladder, theme)
+                    .into_any_element()
             }
             Some(Loadable::Failed(refusal)) => {
                 failed(&design::sentence(refusal), cx, theme, ladder)

@@ -59,6 +59,11 @@ fn shown(touch: bool, stands: Stands) -> (TestAppContext, Rc<RefCell<Stands>>) {
     cx.host()
         .runs(&[chat::PROGRAM, conversations_contract::PROGRAM]);
     let stands = answers(&mut cx, stands);
+    reads_ada(&mut cx, touch);
+    (cx, stands)
+}
+
+fn reads_ada(cx: &mut TestAppContext, touch: bool) {
     cx.open::<Members>();
     cx.simulate_touch(touch);
     cx.host().stream::<HostSession>().send(Session {
@@ -68,7 +73,6 @@ fn shown(touch: bool, stands: Stands) -> (TestAppContext, Rc<RefCell<Stands>>) {
     });
     cx.host().stream::<HostRoute>().send("11".into());
     cx.run_until_parked();
-    (cx, stands)
 }
 
 fn press(cx: &mut TestAppContext, name: &str) {
@@ -145,6 +149,37 @@ fn an_account_is_reported_only_where_conversations_runs() {
     cx.run_until_parked();
     assert!(cx.find("members-block").is_some());
     assert!(cx.find("members-report").is_none());
+}
+
+#[test]
+fn what_the_reader_may_do_comes_at_once_and_beside_the_buttons_that_stand() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        respond(&mut cx);
+        cx.host()
+            .runs(&[chat::PROGRAM, conversations_contract::PROGRAM]);
+        cx.host()
+            .handle_or_hold::<Query<Identity>>(|query| match query {
+                identity::Query::Blocks { .. } => Some(Ok(Reply::Blocks(vec![false]))),
+                identity::Query::Operates { .. } => None,
+                _ => Some(knows(everyone())(query)),
+            });
+        reads_ada(&mut cx, touch);
+        assert!(cx.find("members-explorer").is_some());
+        for verb in ["members-report", "members-block"] {
+            assert!(cx.find(verb).is_none(), "{verb}, touch {touch}");
+        }
+        answers(&mut cx, Stands::default());
+        cx.host().answer_held::<Query<Identity>>();
+        cx.run_until_parked();
+        let mut order = ["Report", "Block", "Open DM", "Explorer"];
+        if touch {
+            order.rotate_left(2);
+        }
+        let texts = cx.texts();
+        let places = order.map(|label| texts.iter().position(|text| text == label).unwrap());
+        assert!(places.is_sorted(), "touch {touch}: {places:?}");
+    }
 }
 
 #[test]

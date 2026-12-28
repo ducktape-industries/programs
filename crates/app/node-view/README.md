@@ -18,26 +18,41 @@ The network first (its chain id, Connected or Not live, the block, the block tim
 and an epoch meter), then Validators and Residents with their counts. A
 member's row says its key, its state (In sync, N behind, Quiet, or Doesn't propose for a
 resident), this node, where it is reached, the newest block it signed as `chain.network` has it,
-the path to it as `chain.traffic` has it for every member, and who operates it; this node's row carries a Storage meter
-of its disk. On a phone the network's height, block time, epoch and validators in sync come first.
-Rows are buttons; beside its pane the one shown reads as toggled.
+the path to it as `chain.traffic` has it for every member, and who operates it or that its key is on
+no account; this node's row carries a Storage meter of its disk. On a phone the network's height,
+block time, epoch and validators in sync come first. Rows are buttons; beside its pane the one shown
+reads as toggled.
+
+No row moves as what it says is read. The rows come once the members, the status and the votes are each
+answered or refused. From then on every line of a row stands, empty until it is read, and so does the
+room of the disk's meter, which goes only where the disk can't be told. The same holds beside the list:
+a block of a pane comes once the ones above it are answered.
 
 ## The network
 
-Height (with the epoch and when the next starts), Block time (the mean of the window shown's
-measured intervals), Transactions per second over that window, and Validators in sync. History
+Height (with the epoch and when the next starts), Block time (the mean of the newest blocks'
+measured intervals), Transactions per second over them, and Validators in sync: all of now, whatever
+window History shows. History
 reads lightweight `chain.facts` pages for block intervals, transactions per block and per second.
 The window starts with the network's epoch length, includes a predecessor when available, and is
-navigable with Older, Newer and Latest. The page-size wire field is
-`u32`; a larger epoch is browsed in representable pages, not silently treated as retained history.
+navigable with Older, Newer and Latest, which stay where they are and are off where they lead nowhere. A
+press steps from the window asked for, so pressing one again and again goes on. The window drawn stands,
+named by its own blocks and with a bar running over it, until the one asked for is read; Latest needs no
+read. A window that was refused says so in the charts' place, also while Try again reads it. The
+page-size wire field is `u32`; a larger epoch is browsed in representable pages, not silently treated as
+retained history.
 The charts are the design charts Compute draws, on a block-height axis: a value now, the peak (or
 the value at the block pointed at), a 0/half/top grid, a dashed cadence line named under the plot,
-and a pointer that picks one block on every chart. The block picked and Previous/Next block give its
-full timestamp and measurements. Until the first range is read each chart stands as a faint frame in its place.
+and a pointer that picks one block on every chart. One pick (`History::picked`) marks the charts, fills
+the row under them with its full timestamp and measurements, which Previous and Next block step on
+from, and chooses the block whose processing is listed. It lasts as the pointer leaves the plot and
+goes with a press on Latest, with another window, or as the block leaves the window. With none picked
+the charts say their peaks and the row the window's last block. Until the first range is read each chart
+stands as a faint frame in its place.
 
 The heart by the network's name beats once for each block, its height rolls to the next, and a strip
-of the newest 26 intervals slides on by one (`ui/pulse.rs`). Nothing moves between blocks, and an
-older window has no strip.
+of the newest 26 intervals slides on by one (`ui/pulse.rs`), its frame standing before they are read and
+whatever window History shows. Nothing moves between blocks.
 
 An interval requires consecutive heights, matching ancestry and strictly increasing timestamps.
 Missing facts or an unknown interval are not zero throughput and are shaded on the charts; a
@@ -48,7 +63,7 @@ latest history window, while this node's pane is open its traffic, and while the
 storage what this node let go of. A window that follows the tip asks for the blocks it does not hold,
 since those it holds are final. Historical windows stay put.
 A live facts read finishes before a newer head is fetched, keeping the last completed range visible
-while updating. An explicit range change cancels that read rather than waiting for it. What each head
+while updating. Leaving an older window cancels its read rather than waiting for it. What each head
 reads again has no Refresh of its own: a press would change nothing.
 Stream failure or completion is explicit. There is no clock subscription or inferred silence
 threshold.
@@ -60,7 +75,8 @@ and the votes left of a press are not sent.
 
 The optional `chain.slow_blocks` method reads the connected node's existing slow-block
 observations, drawn as phase-stacked columns in the Processing chart. The picked block's timing,
-slowest transaction and slowest commit step are listed under the charts. Block age at delivery and
+slowest transaction and slowest commit step are listed under the charts, and with none picked one line
+asks for a pick. Block age at delivery and
 preceding commands are outside processing; proposer/history durations are already within recording
 and are not stacked again. Inconsistent phase sums are not drawn as valid stacks. Only slow blocks
 are remembered, locally and since the node started; missing records are neither zero processing
@@ -98,7 +114,7 @@ Each press of the block opens a page in its place or closes one, so what was pre
 and the keys follow (`keys_follow`): to the Back of a storage's page, to the first field of the form,
 to Cancel of a question, and back to what opened it. A question is said as its page opens. Its amounts
 move with every block, so what is drawn of them is never live. A field that keeps the form from being
-sent takes the keys, and why is said.
+sent takes the keys, and why is said under it.
 
 Add storage asks any program that offers itself to `blobs` (`Offers`) for its form
 (`storage_words`), so a kind someone publishes later shows here with no change to this view. One
@@ -123,7 +139,7 @@ A `host.route` of `here` opens this pane, as soon as the node's status has lande
 shows this node's own page (`Screen::Here`), which says why where the status is refused. `node/<a key in hex>`
 opens that computer's (vote-view's `ui::unasked` links there), and any other route leaves the pick as it is. The app's Settings opens Nodes so, as its This node section.
 
-Disk, Blob store, Program state and Growth, then Storage and Network. Storage reads
+Disk, Blob store, Program state and Growth, then the votes on it, Storage and Network. Storage reads
 `chain.storage`: the filesystem's total, free and available bytes and the workspace's allocated
 bytes (physical), the blob store's live, dead and large-blob bytes, and program state's logical keys
 and bytes per namespace, paged, with when and at which block they were counted. The view counts
@@ -151,8 +167,9 @@ member's page, this node's too. The only validator has neither, since valset ref
 none, and says so in their place. A press joins the vote already open for the same thing (valset `Waiting`)
 and names the block it was read at (vote-view `Waits`), so where others passed it meanwhile the page says
 so and nothing opens anew. One that would enact asks first, and its outcome shows on the page it was
-pressed on. No press is offered before the votes are read, and where valset refuses that read the page
-says why. A vote whose answer never came is in doubt until the last block that could carry it has passed,
+pressed on. No press is offered before the votes are read and it is known whether anybody is asked for
+this computer's, since what is said of that stands above the presses. Where valset refuses to read the
+votes the page says why. A vote whose answer never came is in doubt until the last block that could carry it has passed,
 and is then told as that block leaves it (`Host::ended`). A role vote, as a storage's are, shows the
 operation's own result, a refusal included even when the vote passed.
 
@@ -189,13 +206,15 @@ so an answer draws those parts and one that moves nothing they show draws none:
 | Read | Entity | Drawn by |
 | --- | --- | --- |
 | Status and the members' votes, each head | `Tip` | the list, the network's figures, a member's pane |
-| The blocks of the window, each head it follows the tip | `History` | the figures, the strip, the charts |
+| The newest blocks, each head | `Blocks`, `Nodes::newest` | the figures, the strip, the charts while they show them |
+| An older window of blocks, once | `Blocks`, one each window | the charts while they show it |
+| Which window is shown, what is picked in it | `History` | the charts |
 | Every member's path and payload, each head | `Peers` | the list, a member's pane, the table's Out and In |
 | The table's page, each head while its pane is open | `Traffic` | the table |
-| Disk and state, each head | `Storage` | this node's pane, a storage's page by the room left, and this node's row by the whole percent |
+| Disk and state, each head | `Storage` | this node's pane, a storage's page by the room left, and this node's row by the whole percent or that it is refused |
 | What this node let go of, each head while the network lists a storage | `Stowed` | the Storage block and its pages |
 | Members, names, the votes open and the storages, when their programs write | the root | every part |
 
 In the list a row is drawn again only when its own words move. An older window of blocks reads nothing
-at a head and rests. The page's header, which says
+at a head, and the charts that show it rest. The page's header, which says
 the block, is drawn with every frame.

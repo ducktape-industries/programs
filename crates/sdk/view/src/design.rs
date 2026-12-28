@@ -1610,9 +1610,10 @@ fn nothing_under(
 /// A read that failed, said where its wait stood: the failed mark, the
 /// sentence and the way to try again, on one line. It fades in as it
 /// comes, so a read tried again and refused the same way is seen to have
-/// been tried (`Reread` gives the place to the wait meanwhile). The screen is
-/// `{name}-refused`, its control `{name}-retry`; under a finger it is the
-/// Expo kit's danger `Notice` (`Notice.tsx:70-77`).
+/// been tried. While it is tried, a view whose refusal has other things
+/// under it draws [`refused_again`] in its place, and nothing there moves.
+/// The screen is `{name}-refused`, its control `{name}-retry`; under a finger
+/// it is the Expo kit's danger `Notice` (`Notice.tsx:70-77`).
 pub fn refused(
     name: &str,
     sentence: impl Into<SharedString>,
@@ -1620,6 +1621,42 @@ pub fn refused(
     theme: &Theme,
     retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    let again = try_again(name, ladder, theme)
+        .focusable()
+        .on_click(retry)
+        .consumes_click()
+        .child(TRY_AGAIN);
+    refusal(name, sentence.into(), again, ladder, theme)
+}
+
+/// What [`refused`] drew, while what was refused is read again because the
+/// reader asked: the sentence stands as it stood, and the circle turns where
+/// "Try again" was pressed. `Reread::unread` holds the refusal meanwhile.
+pub fn refused_again(
+    name: &str,
+    sentence: impl Into<SharedString>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let side = rem(::design::height::ICON);
+    let circle = div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(progress::turning("trying", side, theme.muted));
+    let again = try_again(name, ladder, theme)
+        .relative()
+        .aria_label(TRY_AGAIN)
+        .aria_busy(true)
+        .aria_disabled(true)
+        .child(div().invisible().child(TRY_AGAIN))
+        .child(circle);
+    refusal(name, sentence.into(), again, ladder, theme)
+}
+
+fn try_again(name: &str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let again = div()
         .id(ElementId::Name(format!("{name}-retry").into()))
         .flex_none()
@@ -1627,12 +1664,8 @@ pub fn refused(
         .items_center()
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.foreground)
-        .role(Role::Button)
-        .focusable()
-        .on_click(retry)
-        .consumes_click()
-        .child(TRY_AGAIN);
-    let again = match ladder.touch {
+        .role(Role::Button);
+    match ladder.touch {
         true => again
             .h(NOTICE_ACTION + NOTICE_SLOP * 2.)
             .pl(space::SM + NOTICE_SLOP)
@@ -1645,7 +1678,16 @@ pub fn refused(
                 .px(space::XS)
                 .hover(move |style| style.bg(hover))
         }
-    };
+    }
+}
+
+fn refusal(
+    name: &str,
+    sentence: SharedString,
+    again: Stateful<Div>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
     let line = div()
         .id(ElementId::Name(format!("{name}-refused").into()))
         .motion(fades_in())
@@ -1662,10 +1704,8 @@ pub fn refused(
             .py(space::MD)
             .px(space::BLOCK)
             .bg(theme.danger_soft)
-            .child(div().flex_1().min_w_0().child(sentence.into())),
-        false => line
-            .p(space::MD)
-            .child(div().min_w_0().child(sentence.into())),
+            .child(div().flex_1().min_w_0().child(sentence)),
+        false => line.p(space::MD).child(div().min_w_0().child(sentence)),
     }
     .child(again)
 }

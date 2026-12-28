@@ -324,6 +324,7 @@ fn the_transactions_page_counts_the_window_and_lists_it_newest_first() {
     let mut cx = on_phone();
     click(&mut cx, "explorer-tab-transactions");
     shows(&cx, "3 transactions in the last 13 blocks");
+    assert!(cx.find("explorer-transactions-count").is_some());
     let rows: Vec<&str> = ["explorer-tx-12-0", "explorer-tx-11-0", "explorer-tx-11-1"]
         .into_iter()
         .filter(|row| cx.find(row).is_some())
@@ -408,6 +409,21 @@ fn a_block_the_node_does_not_keep_says_so() {
     let cx = opened("block/99");
     shows(&cx, "No block 99");
     shows(&cx, "This node keeps no finalized block at this height.");
+}
+
+#[test]
+fn a_block_from_before_the_nodes_history_is_not_said_to_be_missing() {
+    let cx = opened_over("block/5", |cx| {
+        cx.host().handle::<ChainFacts>(|ask| {
+            let mut listed = rig::facts_page(&chain(12), &ask);
+            listed.blocks.retain(|block| block.height >= 8);
+            listed.listed_from = Some(8);
+            Ok(listed)
+        });
+        cx.host().handle::<ChainBlock>(|_| Ok(None));
+    });
+    shows(&cx, "History before block 8 is not indexed on this node.");
+    assert!(!cx.has_text("No block 5"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -546,6 +562,25 @@ fn a_dm_is_offered_with_an_account_that_stands_only_while_chat_runs() {
 }
 
 #[test]
+fn an_account_the_reader_blocks_says_so_and_is_offered_no_dm() {
+    for blocks in [false, true] {
+        let mut cx = opened_over("account/5", |cx| {
+            cx.host().handle::<Query<Identity>>(move |query| {
+                if matches!(query, identity::Query::Blocks { .. }) {
+                    return Ok(identity::Reply::Blocks(vec![blocks]));
+                }
+                let answer = identity_contract::mock::held(&[ada(), scout()], &query);
+                Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
+            });
+        });
+        on_named_chain(&cx, 3, ADA);
+        running(&mut cx, &[chat::PROGRAM]);
+        assert_eq!(cx.find("explorer-open-dm").is_none(), blocks);
+        assert_eq!(cx.find("explorer-blocked").is_some(), blocks);
+    }
+}
+
+#[test]
 fn an_account_with_no_activity_says_so() {
     let cx = opened("account/5");
     shows(&cx, "No activity recorded.");
@@ -648,7 +683,7 @@ fn a_transactions_line_names_its_program_without_the_programs_owner() {
             }
             blocks
         };
-        for (is_held, says) in [(true, format!("{name} ")), (false, name.to_owned())] {
+        for (is_held, says) in [(true, format!("{name} ")), (false, format!("Used {name}"))] {
             let cx = opened_over("account/3", |cx| {
                 serve(cx, sent);
                 index(cx, sent);
@@ -903,7 +938,7 @@ fn a_program_page_says_why_it_lists_no_capability() {
 fn a_reader_with_voices_proposes_a_cancel_of_the_votes_change_to_the_vote() {
     let mut cx = reader(Some(6), STRANGER, true, waiting());
     phone(&mut cx);
-    shows(&cx, "Propose cancel");
+    shows(&cx, "Propose cancellation");
     click(&mut cx, "explorer-cancel-120-forge");
     let cancel = programs::Op::Cancel {
         height: 120,

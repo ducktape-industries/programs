@@ -7,10 +7,10 @@ use view::{Div, Stateful};
 
 use super::parts::Elsewhere;
 use super::{parts, processing, pulse, storages};
-use crate::health::{History, Sample, Series as Window};
+use crate::health::{Blocks, History, Range, Sample, Series as Window};
 use crate::row::Status;
 use crate::words::{self, EpochPlace};
-use crate::{Nodes, tell};
+use crate::{Nodes, is_answered, tell};
 
 const SECOND: f64 = 1_000.;
 
@@ -25,30 +25,35 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
         return div().child(page);
     }
     let pane = div().id("nodes-network-pane").flex().flex_col();
-    let pane = match view.tip().status.ready().is_some() {
-        true => pane
-            .child(summary(ladder, theme, cx))
-            .children(pulse::strip(view, ladder, theme, cx))
-            .children(storages::block(view, ladder, theme, cx))
-            .child(history(ladder, theme, cx)),
-        false => pane.child(design::section(theme).child(design::waiting(
-            "nodes-network-loading",
-            words::READING_STATUS,
-            theme,
-        ))),
-    };
-    let settings = parts::opens(view, Elsewhere::NetworkSettings, ladder, theme);
-    div().child(
-        pane.child(
-            design::section(theme)
-                .child(design::quiet(words::WHOLE_NETWORK, theme).id("nodes-whole-network"))
-                .children(settings.map(|open| div().flex().child(open.small()))),
-        ),
-    )
+    if !is_answered(&view.tip().status) {
+        let coming = design::waiting("nodes-network-loading", words::READING_STATUS, theme);
+        return div().child(pane.child(design::section(theme).child(coming)));
+    }
+    let settings = settings(view, ladder, theme);
+    if view.tip().status.failed().is_some() {
+        return div().child(pane.child(settings));
+    }
+    let above = pane
+        .child(summary(ladder, theme, cx))
+        .child(pulse::strip(ladder, theme, cx))
+        .children(storages::block(view, ladder, theme, cx));
+    if !is_answered(&view.storages.kept) {
+        return div().child(above);
+    }
+    let above = above.child(history(ladder, theme, cx));
+    let stands = view.history().is_answered();
+    div().child(above.children(stands.then_some(settings)))
 }
 
-pub(super) fn block_time(history: &History, status: &NodeStatus) -> (String, String) {
-    let window = history.data.ready();
+fn settings(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Div {
+    let open = parts::opens(view, Elsewhere::NetworkSettings, ladder, theme);
+    design::section(theme)
+        .child(design::quiet(words::WHOLE_NETWORK, theme).id("nodes-whole-network"))
+        .children(open.map(|open| div().flex().child(open.small())))
+}
+
+pub(super) fn block_time(newest: &Blocks, status: &NodeStatus) -> (String, String) {
+    let window = newest.series();
     let intervals: Vec<u64> = window
         .map(|window| {
             window
@@ -63,11 +68,7 @@ pub(super) fn block_time(history: &History, status: &NodeStatus) -> (String, Str
             let mean = intervals.iter().sum::<u64>() as f64 / intervals.len() as f64;
             (
                 seconds(mean),
-                format!(
-                    "mean of blocks {}–{}",
-                    design::grouped(window.range.first),
-                    design::grouped(window.range.last)
-                ),
+                format!("mean of blocks {}", from_to(window.range)),
             )
         }
         _ => (
@@ -75,6 +76,11 @@ pub(super) fn block_time(history: &History, status: &NodeStatus) -> (String, Str
             words::CADENCE.to_owned(),
         ),
     }
+}
+
+fn from_to(range: Range) -> String {
+    let [first, last] = [range.first, range.last].map(design::grouped);
+    format!("{first}–{last}")
 }
 
 fn seconds(ms: f64) -> String {
@@ -105,7 +111,7 @@ fn summary(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
 }
 
 fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let (tip, health) = (view.tip(), view.history());
+    let (tip, newest) = (view.tip(), view.newest());
     let epoch = EpochPlace::of(status);
     let place = epoch
         .as_ref()
@@ -160,8 +166,7 @@ fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) 
         )),
         None => height,
     };
-    let (time, time_note) = block_time(&health, status);
-    let (rate, count) = throughput(&health);
+    let (time, time_note) = block_time(&newest, status);
     let validators = match synced(view) {
         Some((synced, of)) => {
             let nodes = view.nodes.ready().map_or(&[][..], |nodes| nodes.as_slice());
@@ -207,15 +212,7 @@ fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) 
         )
         .note(time_note)
         .into_any_element(),
-        design::figure(
-            "nodes-status-transactions",
-            words::TRANSACTIONS,
-            rate,
-            ladder,
-            theme,
-        )
-        .note(count)
-        .into_any_element(),
+        throughput(&newest, ladder, theme).into_any_element(),
         validators.into_any_element(),
     ];
     design::section(theme)
@@ -224,12 +221,17 @@ fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) 
         .child(design::figures(cells, ladder))
 }
 
-fn throughput(history: &History) -> (String, String) {
-    let Some(window) = history.data.ready() else {
-        return (
-            words::NO_VALUE.to_owned(),
-            words::READING_HISTORY.to_owned(),
-        );
+fn throughput(newest: &Blocks, ladder: &Ladder, theme: &Theme) -> design::Figure {
+    let figure = |rate: String| {
+        let id = "nodes-status-transactions";
+        design::figure(id, words::TRANSACTIONS, rate, ladder, theme)
+    };
+    let Some(window) = newest.series() else {
+        let unknown = figure(words::NO_VALUE.to_owned());
+        return match newest.is_to_come() {
+            true => unknown.note(words::READING_HISTORY),
+            false => unknown,
+        };
     };
     let measured: Vec<&Sample> = window
         .points
@@ -250,7 +252,8 @@ fn throughput(history: &History) -> (String, String) {
         0 => words::NO_VALUE.to_owned(),
         elapsed => format!("{:.1} / s", counted as f64 * SECOND / elapsed as f64),
     };
-    (rate, format!("{} in this window", design::grouped(total)))
+    let (total, blocks) = (design::grouped(total), from_to(window.range));
+    figure(rate).note(format!("{total} in blocks {blocks}"))
 }
 
 fn history(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
@@ -260,23 +263,31 @@ fn history(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
     })
 }
 
-type Step = (
-    &'static str,
-    &'static str,
-    fn(&mut History, &mut Context<History>),
-);
+struct Step {
+    id: &'static str,
+    label: &'static str,
+    leads_on: bool,
+    take: fn(&mut History, &mut Context<History>),
+}
 
-fn steps(health: &History) -> Vec<Step> {
-    let has_older = health.range().is_some_and(|range| range.first > 0);
-    let older: Step = ("nodes-history-older", "Older", History::older);
-    let newer: Step = ("nodes-history-newer", "Newer", History::newer);
-    let latest: Step = ("nodes-history-live", "Latest", History::latest);
-    let steps = [
-        has_older.then_some(older),
-        (!health.is_live()).then_some(newer),
-        Some(latest),
-    ];
-    steps.into_iter().flatten().collect()
+fn steps(health: &History) -> [Step; 3] {
+    let step = |id, label, leads_on, take| Step {
+        id,
+        label,
+        leads_on,
+        take,
+    };
+    let (is_left, is_moved) = (!health.is_live(), !health.is_at_the_latest());
+    [
+        step(
+            "nodes-history-older",
+            "Older",
+            health.has_older(),
+            History::older,
+        ),
+        step("nodes-history-newer", "Newer", is_left, History::newer),
+        step("nodes-history-live", "Latest", is_moved, History::latest),
+    ]
 }
 
 fn windowed(
@@ -286,35 +297,37 @@ fn windowed(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
-    let blocks = health.range().map_or(String::new(), |range| {
-        format!(
-            "Blocks {}–{}",
-            design::grouped(range.first),
-            design::grouped(range.last)
-        )
+    let (asked, drawn) = (health.asked_for().get(), health.drawn().get());
+    let shown = match (asked.refusal(), drawn.series()) {
+        (None, Some(window)) => Some(window.range),
+        _ => asked.range(),
+    };
+    let blocks = shown.map(|range| design::quiet(format!("Blocks {}", from_to(range)), theme));
+    let coming = health.is_coming().then(|| {
+        design::top_bar("nodes-history-reading", words::READING_HISTORY, theme)
+            .motion(design::shows_if_it_lasts())
     });
-    let steps = steps(health);
-    let last = steps.len() - 1;
-    let choices: Vec<(ElementId, SharedString)> = (steps.iter())
-        .map(|(id, label, _)| ((*id).into(), (*label).into()))
-        .collect();
-    let pick = cx.processor(move |view: &mut Nodes, index: usize, _window, cx| {
-        if let Some((_, _, step)) = steps.get(index) {
-            tell(&view.history, cx, step);
-        }
+    let steps = steps(health).map(|step| {
+        let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
+            tell(&view.history, cx, step.take)
+        });
+        design::button(step.id, step.label, ladder, theme, press)
+            .named(format!("{} blocks", step.label))
+            .small()
+            .enabled(step.leads_on)
     });
-    let live = health.is_live().then_some(last);
-    let steps_to_take = (last > 0).then(|| {
-        let (id, label) = ("nodes-history", "History window");
-        design::segmented(id, label, ladder, theme, live, choices, pick)
-    });
+    let steps = div()
+        .flex()
+        .flex_wrap()
+        .gap(design::space::XS)
+        .children(steps);
     let controls = div()
         .flex()
         .flex_wrap()
         .items_center()
         .gap(design::space::MD)
-        .child(design::quiet(blocks, theme))
-        .children(steps_to_take);
+        .children(blocks)
+        .child(steps);
     let block = design::section(theme)
         .id("nodes-health")
         .child(design::section_bar(
@@ -323,31 +336,42 @@ fn windowed(
                 design::row_title(words::HISTORY, ladder, theme),
             ),
             controls,
-        ));
-    match &*health.data {
-        Loadable::Ready(window) | Loadable::Reloading(window, _) => {
-            charts(health, answers, window, block, ladder, theme, cx)
-        }
-        Loadable::Failed(refusal) => {
-            let why = format!("History unavailable: {}", design::sentence(refusal));
-            let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| {
-                tell(&view.history, cx, History::retry);
-            });
-            block.child(design::refused("nodes-history", why, ladder, theme, retry))
-        }
-        _ => {
-            let coming = [INTERVAL, COUNT, THROUGHPUT].map(|(id, title)| {
-                let of = format!("history-{id}");
-                let coming =
-                    design::chart_to_come(of, title, words::READING_HISTORY, ladder, theme);
-                match (id, title) == INTERVAL {
-                    true => coming.limit(0., "Cadence").into_any_element(),
-                    false => coming.into_any_element(),
-                }
-            });
-            placed(block, coming.into(), cx)
-        }
+        ))
+        .children(coming);
+    if let Some(refusal) = asked.refusal() {
+        let why = format!("History unavailable: {}", design::sentence(refusal));
+        let trying = asked.is_tried();
+        return block.child(unread("nodes-history", why, trying, ladder, theme, cx));
     }
+    let Some(window) = drawn.series() else {
+        let coming = [INTERVAL, COUNT, THROUGHPUT].map(|(id, title)| {
+            let of = format!("history-{id}");
+            let coming = design::chart_to_come(of, title, words::READING_HISTORY, ladder, theme);
+            match (id, title) == INTERVAL {
+                true => coming.limit(0., "Cadence").into_any_element(),
+                false => coming.into_any_element(),
+            }
+        });
+        return placed(block, coming.into(), cx);
+    };
+    charts(health, answers, window, block, ladder, theme, cx)
+}
+
+pub(super) fn unread(
+    name: &str,
+    why: String,
+    is_tried: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
+    if is_tried {
+        return design::refused_again(name, why, ladder, theme);
+    }
+    let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| {
+        tell(&view.history, cx, History::retry);
+    });
+    design::refused(name, why, ladder, theme, retry)
 }
 
 fn charts(
@@ -366,7 +390,7 @@ fn charts(
     let span = Span {
         from: first.height.min(window.range.first),
         to: last.height.max(window.range.last) + 1,
-        picked: health.pointed,
+        picked: health.picked,
     };
     let missing: Vec<(u64, u64)> = absent(points, window.range.first, window.range.last);
     let unknown: Vec<(u64, u64)> = points
@@ -416,12 +440,7 @@ fn charts(
         .child(design::quiet(words::CHART_NOTE, theme))
         .child(selected(health, points, ladder, theme, cx))
         .child(processing::details(
-            health.selected,
-            window,
-            answers,
-            ladder,
-            theme,
-            cx,
+            health, window, answers, ladder, theme, cx,
         ))
 }
 
@@ -517,8 +536,8 @@ fn drawn(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> design::Chart {
-    let live = health.is_live();
-    let now = match (series.points.last(), live) {
+    let is_newest = health.drawn().get().follows_the_tip();
+    let now = match (series.points.last(), is_newest) {
         (Some((_, value)), true) => format!("{} now", words(*value)),
         (Some((height, value)), false) => {
             format!("{} at {}", words(*value), design::grouped(*height))
@@ -563,10 +582,11 @@ pub(super) fn picking(
             }),
         )
         .on_pick(
-            cx.listener(|view: &mut Nodes, picked: &Option<u64>, _, cx| {
-                tell(&view.history, cx, |history, cx| {
-                    history.point_at(*picked, cx)
-                })
+            cx.listener(|view: &mut Nodes, pointed: &Option<u64>, _, cx| {
+                // None is a pointer that left the plot, whose block the row below still tells.
+                if let Some(pointed) = *pointed {
+                    tell(&view.history, cx, |history, cx| history.pick(pointed, cx));
+                }
             }),
         )
 }
@@ -578,9 +598,9 @@ fn selected(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Div {
-    let index = points
-        .iter()
-        .position(|point| Some(point.height) == health.selected);
+    let newest = points.last().map(|point| point.height);
+    let told = health.picked.or(newest);
+    let index = points.iter().position(|point| Some(point.height) == told);
     let previous = index
         .and_then(|index| index.checked_sub(1))
         .map(|index| points[index].height);
@@ -589,7 +609,9 @@ fn selected(
         .map(|point| point.height);
     let choose = |height: Option<u64>, cx: &mut Context<Nodes>| {
         cx.listener(move |view: &mut Nodes, _, _, cx| {
-            tell(&view.history, cx, |history, cx| history.select(height, cx))
+            if let Some(height) = height {
+                tell(&view.history, cx, |history, cx| history.pick(height, cx));
+            }
         })
     };
     let detail = index.map_or_else(
@@ -636,18 +658,20 @@ fn selected(
             .small()
             .enabled(next.is_some()),
         );
+    let line = div().id("nodes-health-detail");
+    let line = match health.picked {
+        Some(_) => design::announced(line),
+        None => line,
+    };
     div()
         .flex()
         .flex_wrap()
         .items_center()
         .gap(design::space::SM)
         .child(
-            design::room(
-                design::announced(div().id("nodes-health-detail")),
-                design::rem(200.),
-            )
-            .text_type(ladder.secondary)
-            .child(detail),
+            design::room(line, design::rem(200.))
+                .text_type(ladder.secondary)
+                .child(detail),
         )
         .child(steps)
 }

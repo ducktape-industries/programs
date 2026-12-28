@@ -195,9 +195,8 @@ pub(super) fn render(
         if offered.ready().is_none() {
             let reading = words::READING_KINDS;
             let waiting = design::waiting("nodes-storage-kinds", reading, theme);
-            return section
-                .child(waiting)
-                .child(cancel_alone(ladder, theme, cx));
+            let cancel = cancel_alone(ladder, theme, cx).motion(design::shows_if_it_lasts());
+            return section.child(waiting).child(cancel);
         }
         if view.kinds().is_empty() {
             let none = words::NO_KIND.to_owned();
@@ -205,9 +204,7 @@ pub(super) fn render(
             let software = parts::opens(view, Elsewhere::Software, ladder, theme);
             let cancel = cancel(ladder, theme, cx).into_any_element();
             let verbs = software.map(IntoElement::into_any_element).into_iter();
-            return section
-                .child(none)
-                .child(super::verbs(verbs.chain([cancel])));
+            return section.child(none).child(row_of(verbs.chain([cancel])));
         }
     }
     let mut parts: Vec<AnyElement> = Vec::new();
@@ -218,7 +215,7 @@ pub(super) fn render(
     if adds {
         parts.extend(rule(view, ladder, theme, cx));
     }
-    let problem = draft.problem.clone().map(|problem| {
+    let problem = draft.wrong_with(None).map(|problem| {
         let problem = told(problem, theme.danger, ladder);
         design::alerted(problem.id("nodes-storage-problem"))
     });
@@ -243,9 +240,11 @@ pub(super) fn render(
 }
 
 fn whose(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Vec<AnyElement> {
-    let input = Input::new("nodes-storage-name", &view.storages.draft.name, words::NAME);
-    let input = input.required(true);
-    let name = design::field(input, ladder, theme).label(words::NAME);
+    let draft = &view.storages.draft;
+    let input = Input::new("nodes-storage-name", &draft.name, words::NAME).required(true);
+    let name = design::field(input, ladder, theme)
+        .label(words::NAME)
+        .when_some(draft.wrong_with_its_name(), design::Field::problem);
     let kind = view.draft_offered();
     let at = view.kinds().iter().position(|each| Some(each) == kind);
     let shown = kind.map_or_else(String::new, |kind| kind.form.title.clone());
@@ -294,6 +293,7 @@ fn fields(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
     let fields = asks.iter().zip(&view.storages.draft.fields);
     let shown = fields.map(|(field, typed)| {
         let id = SharedString::from(field_id(&field.name));
+        let wrong = view.storages.draft.wrong_with(Some(&id));
         let kept = field.secret && target.before(&field.name).is_some();
         let input = Input::new(id, typed, field.title.clone())
             .secure(field.secret)
@@ -302,7 +302,9 @@ fn fields(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
             true => words::KEPT_SECRET.to_owned(),
             false => field.hint.clone(),
         };
-        let shown = design::field(input, ladder, theme).label(field.title.clone());
+        let shown = design::field(input, ladder, theme)
+            .label(field.title.clone())
+            .when_some(wrong, design::Field::problem);
         match hint.is_empty() {
             true => shown.into_any_element(),
             false => shown.caption(hint).into_any_element(),
@@ -327,11 +329,23 @@ fn cancel(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> design::Bu
     super::button(id, label, Kind::Outline, press, ladder, theme)
 }
 
-fn cancel_alone(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
-    super::verbs([cancel(ladder, theme, cx).into_any_element()])
+/// The form's presses: one row under one id whatever stands over it, so the keys stay on Cancel as the
+/// kinds are read.
+fn row_of(presses: impl IntoIterator<Item = AnyElement>) -> Stateful<Div> {
+    super::verbs(presses).id("nodes-storage-presses")
 }
 
-fn foot(view: &Nodes, adds: bool, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+fn cancel_alone(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Stateful<Div> {
+    row_of([cancel(ladder, theme, cx).into_any_element()])
+}
+
+fn foot(
+    view: &Nodes,
+    adds: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
     let refused = view
         .draft_own()
         .is_none_or(|own| !own.node.refuses.is_empty());
@@ -352,5 +366,5 @@ fn foot(view: &Nodes, adds: bool, ladder: &Ladder, theme: &Theme, cx: &mut Conte
     .enabled(!(adds && refused))
     .busy(view.storages.draft.busy());
     let cancel = cancel(ladder, theme, cx).enabled(!view.storages.draft.voting);
-    super::verbs([send.into_any_element(), cancel.into_any_element()])
+    row_of([send.into_any_element(), cancel.into_any_element()])
 }

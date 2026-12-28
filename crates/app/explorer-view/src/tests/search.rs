@@ -112,7 +112,8 @@ fn a_node_that_lists_from_a_later_block_says_so() {
         cx.run_until_parked();
     };
     search(&mut cx, "12");
-    assert!(cx.has_text("No block 12") && cx.has_text(unindexed));
+    assert!(cx.has_text("Block 12") && cx.has_text(unindexed));
+    assert!(!cx.has_text("No block 12"), "the chain has it");
     search(&mut cx, &abi::hex(&[0xb2; 32]));
     assert!(
         cx.has_text(&format!(

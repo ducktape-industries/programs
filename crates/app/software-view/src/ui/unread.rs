@@ -1,11 +1,11 @@
 //! What of the page could not be read, each part with its own way to read it again: the rest of the
-//! page stands without it, and a part being read again says so in the refusal's place (README).
+//! page stands without it, and a part being read again keeps its words, so nothing under them moves (README).
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::On;
 use crate::shelf::Offering;
-use crate::{Software, has_nothing_yet};
+use crate::{Software, is_on_its_way};
 
 pub struct Part {
     pub name: &'static str,
@@ -16,7 +16,7 @@ pub struct Part {
 
 pub fn again(on: On, part: Part, cx: &mut Context<Software>) -> Stateful<Div> {
     if part.is_read_again {
-        return reading(part.name, on);
+        return design::refused_again(part.name, part.words, on.ladder, on.theme).flex_shrink_0();
     }
     let reads_again = part.reads_again;
     let retry =
@@ -37,13 +37,13 @@ pub fn parts(on: On, cx: &mut Context<Software>) -> Vec<Stateful<Div>> {
     let offered = offers.map(|refusal| Part {
         name: "apps-offered",
         words: unread("What this node offers could not be read", refusal),
-        is_read_again: has_nothing_yet(&view.catalog),
+        is_read_again: is_on_its_way(&view.catalog),
         reads_again: Software::reread_catalog,
     });
     let sent = shelf.sent_unread.as_ref().map(|refusal| Part {
         name: "apps-sent",
         words: unread("What other networks sent could not be read", refusal),
-        is_read_again: has_nothing_yet(&view.sent),
+        is_read_again: is_on_its_way(&view.sent),
         reads_again: Software::reread_sent,
     });
     let planned = shelf.pack.unread.as_ref().map(|refusal| Part {
@@ -52,13 +52,13 @@ pub fn parts(on: On, cx: &mut Context<Software>) -> Vec<Stateful<Div>> {
             "What is planned here could not be read, so no app can be added or updated",
             refusal,
         ),
-        is_read_again: has_nothing_yet(&view.plan),
+        is_read_again: is_on_its_way(&view.plan),
         reads_again: Software::reread_plan,
     });
     let followed = shelf.senders_unread.as_ref().map(|refusal| Part {
         name: "apps-followed",
         words: unread("Whose updates come here could not be read", refusal),
-        is_read_again: has_nothing_yet(&view.senders),
+        is_read_again: is_on_its_way(&view.senders),
         reads_again: Software::reread_senders,
     });
     let each = [offered, sent, planned, followed].into_iter().flatten();

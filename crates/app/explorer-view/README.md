@@ -45,7 +45,11 @@ shown draws nothing. A device is "not used lately" only once the account's activ
 read and names it nowhere: before that, and where the read was refused, nothing is said.
 
 The page of an account other than the reader's own has **Open DM**, on a desktop and a phone, while
-Chat runs and the account is not revoked (`dm_link`).
+Chat runs and the account is neither revoked nor blocked by the reader (`dm_link`). One they block has a
+Blocked badge by its name, as in Members, where the block is made and taken back.
+
+A year of the account's days is read once and stands as squares over what it did. The rows under them
+wait for that year too, or for its refusal (`Days::is_to_come`), so that nothing is pushed down.
 
 ## The transactions
 

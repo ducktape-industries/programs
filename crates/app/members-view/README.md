@@ -45,7 +45,9 @@ A profile reports the account to whoever runs the network, blocks or unblocks
 it, and lets whoever runs the network suspend or resume it, through
 `trust-view`'s dialogs. Report shows while conversations runs, Suspend only to an
 operator (identity's `Operates`); a blocked account offers no Open DM. The
-reader's own profile and a program's offer none of them.
+reader's own profile and a program's offer none of them. They come together, once
+identity has answered all that decides which of them are offered, and beside Open DM
+and Explorer, never between them, so nothing moves under a press.
 
 Each profile lists the policies its account owns, and Members opens two pages of
 the ownership program: a group's (its manager, its members and its policies) and

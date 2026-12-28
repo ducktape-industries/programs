@@ -9,7 +9,7 @@ use view::{Div, Rems, Toggled};
 use super::{network, parts};
 use crate::queries::Node;
 use crate::row::Status;
-use crate::storage::Observed;
+use crate::storage::Disk;
 use crate::tip::Tip;
 use crate::words::{self, EpochPlace};
 use crate::{Nodes, Pick, Unheard};
@@ -57,6 +57,10 @@ fn drawn(
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll();
+    let is_all_to_come = one_page & view.reads_the_members();
+    if is_all_to_come {
+        return pane.child(members_to_come(theme));
+    }
     if one_page {
         pane = pane.children(summary(view, ladder, theme));
     }
@@ -74,7 +78,7 @@ fn drawn(
 fn summary(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
     let tip = view.tip();
     let status = tip.status.ready()?;
-    let (time, _) = network::block_time(&view.history(), status);
+    let (time, _) = network::block_time(&view.newest(), status);
     let mut cells = vec![
         design::figure(
             "nodes-summary-height",
@@ -159,7 +163,7 @@ fn row(
         .child(status);
     let words = design::row_words(head)
         .min_w(px(0.))
-        .child(design::row_caption(caption, ladder, theme))
+        .child(caption_line(caption, ladder, theme))
         .children(under);
     let opens_a_page = picked.is_none();
     let pressed = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
@@ -184,6 +188,10 @@ fn row(
         Some(false) => row.aria_toggled(Toggled::False),
         None => row,
     }
+}
+
+fn caption_line(words: String, ladder: &Ladder, theme: &Theme) -> Div {
+    design::row_caption(words, ladder, theme).min_h(ladder.caption.line_h())
 }
 
 fn picked(view: &Nodes, one_page: bool, pick: &Pick) -> Option<bool> {
@@ -238,6 +246,7 @@ fn network_row(
             ladder,
             theme,
         ))
+        .into_any_element()
     });
     let says = format!("{}. {}", words::pulse(answering), caption.join(", "));
     row(
@@ -273,6 +282,12 @@ fn not_live(
     Some(design::refused("nodes-live", why, ladder, theme, retry))
 }
 
+fn members_to_come(theme: &Theme) -> Stateful<Div> {
+    design::waiting("nodes-loading", words::READING_MEMBERS, theme)
+        .px(design::space::BLOCK)
+        .py(design::space::SM)
+}
+
 fn members(
     view: &Nodes,
     one_page: bool,
@@ -280,6 +295,9 @@ fn members(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Vec<AnyElement> {
+    if view.reads_the_members() {
+        return vec![members_to_come(theme).into_any_element()];
+    }
     let nodes = match &*view.nodes {
         Loadable::Ready(nodes) | Loadable::Reloading(nodes, _) => nodes,
         Loadable::Failed(refusal) => {
@@ -289,14 +307,7 @@ fn members(
                     .into_any_element(),
             ];
         }
-        Loadable::Idle | Loadable::Loading(_) => {
-            return vec![
-                design::waiting("nodes-loading", words::READING_MEMBERS, theme)
-                    .px(design::space::BLOCK)
-                    .py(design::space::SM)
-                    .into_any_element(),
-            ];
-        }
+        Loadable::Idle | Loadable::Loading(_) => return Vec::new(),
     };
     if nodes.is_empty() {
         return vec![
@@ -356,8 +367,8 @@ struct Member {
     status: String,
     tone: Tone,
     caption: String,
-    operator: Option<String>,
-    disk_percent: Option<u8>,
+    operator: String,
+    disk: Option<Disk>,
     picked: Option<bool>,
 }
 
@@ -387,18 +398,15 @@ impl Member {
         if let Some(path) = view.peers().path(&node.key).filter(|_| !this) {
             caption.push(path);
         }
-        let disk_percent = this.then(|| {
-            let storage = view.storage();
-            storage.observed.ready().and_then(Observed::percent_in_use)
-        });
+        let disk = this.then(|| view.storage().disk()).flatten();
         Member {
             index,
             key: node.key.clone(),
             status,
             tone,
             caption: caption.join(" · "),
-            operator: view.operator(node),
-            disk_percent: disk_percent.flatten(),
+            operator: view.operator(node).unwrap_or_default(),
+            disk,
             picked: picked(view, one_page, &Pick::Member(node.key.clone())),
         }
     }
@@ -413,14 +421,17 @@ impl Member {
 
     fn drawn(self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Stateful<Div> {
         let index = self.index;
-        let disk = self.disk_percent;
+        let in_use = match self.disk {
+            Some(Disk::InUse(percent)) => format!("{} {percent}%", words::STORAGE),
+            Some(Disk::Coming) | None => String::new(),
+        };
         let says = [
-            Some(self.status.clone()),
+            self.status.clone(),
             self.operator.clone(),
-            Some(self.caption.replace(" · ", ", ")),
-            disk.map(|percent| format!("{} {percent}%", words::STORAGE)),
+            self.caption.replace(" · ", ", "),
+            in_use,
         ];
-        let says = says.into_iter().flatten().filter(|says| !says.is_empty());
+        let says = says.into_iter().filter(|says| !says.is_empty());
         let says = says.collect::<Vec<String>>().join(". ");
         let status = design::status(
             ElementId::named_usize("nodes-status-word", index),
@@ -428,12 +439,10 @@ impl Member {
             self.tone,
             theme,
         );
-        let operator = self.operator.map(|operator| {
-            design::row_caption(operator, ladder, theme)
-                .id(ElementId::Name(format!("nodes-operator-{index}").into()))
-                .into_any_element()
-        });
-        let disk = (self.disk_percent).map(|percent| storage_meter(percent, ladder, theme));
+        let operator = caption_line(self.operator, ladder, theme)
+            .id(ElementId::Name(format!("nodes-operator-{index}").into()))
+            .into_any_element();
+        let disk = self.disk.map(|disk| storage_meter(disk, ladder, theme));
         let short = design::short_hex(&abi::hex(&self.key));
         row(
             format!("nodes-row-{index}"),
@@ -444,7 +453,7 @@ impl Member {
                 .into_any_element(),
             status.into_any_element(),
             self.caption,
-            operator.into_iter().chain(disk).collect(),
+            [operator].into_iter().chain(disk).collect(),
             self.picked,
             Pick::Member(self.key),
             (short, says),
@@ -455,17 +464,25 @@ impl Member {
     }
 }
 
-fn storage_meter(percent: u8, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    meter(design::meter(
+fn storage_meter(disk: Disk, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let percent = match disk {
+        Disk::Coming => 0,
+        Disk::InUse(percent) => percent,
+    };
+    let meter = meter(design::meter(
         "nodes-row-storage",
         words::STORAGE,
         format!("{percent}%"),
         f32::from(percent) / 100.,
         ladder,
         theme,
-    ))
+    ));
+    match disk {
+        Disk::Coming => meter.invisible().into_any_element(),
+        Disk::InUse(_) => meter.into_any_element(),
+    }
 }
 
-fn meter(meter: design::Meter) -> AnyElement {
-    div().pt(design::space::XS).child(meter).into_any_element()
+fn meter(meter: design::Meter) -> Div {
+    div().pt(design::space::XS).child(meter)
 }

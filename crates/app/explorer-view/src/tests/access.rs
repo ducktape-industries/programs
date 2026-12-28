@@ -207,7 +207,7 @@ fn every_account_changes_a_program_that_fills_no_role_and_a_voter_proposes_a_rol
 #[test]
 fn a_reader_with_voices_and_no_account_proposes_the_same_change_to_the_vote() {
     let mut cx = reader(None, VALIDATOR, true, waiting());
-    assert!(cx.has_text("Propose upgrade") && cx.has_text("Propose remove"));
+    assert!(cx.has_text("Propose upgrade") && cx.has_text("Propose removal"));
     assert!(cx.find("explorer-upgrade-identity").is_some());
     assert!(cx.find("explorer-remove-identity").is_none());
     cx.simulate_click("explorer-upgrade-chat");
@@ -276,10 +276,10 @@ fn a_hook_is_upgraded_by_any_account_and_removed_only_by_vote() {
     assert!(cx.find("explorer-upgrade-chat").is_some());
     assert!(cx.find("explorer-remove-chat").is_none());
     let mut cx = reader_on(Some(3), ADA, true, waiting(), hooked(), 1000);
-    assert!(cx.has_text("Upgrade") && cx.has_text("Propose remove"));
+    assert!(cx.has_text("Upgrade") && cx.has_text("Propose removal"));
     cx.simulate_click("explorer-remove-chat");
     cx.run_until_parked();
-    assert!(cx.has_text("Propose remove · chat"), "{:?}", cx.texts());
+    assert!(cx.has_text("Propose removal · chat"), "{:?}", cx.texts());
     cx.simulate_click("explorer-form-submit");
     cx.run_until_parked();
     let op = abi::encode(&programs::Op::ScheduleOver {

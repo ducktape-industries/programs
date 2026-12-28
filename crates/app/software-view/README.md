@@ -469,7 +469,9 @@ A question that a program does not know yet costs nothing here: what it would ha
 (`vote_view::known`), since an update of that program is what the page is there to bring.
 
 What was read stays as it was where a later read of it is refused. One that was never read costs its own part
-of the page, which a line over the list, or the pane it belongs to, says with a Try again of its own. Without
+of the page, which a line over the list, or the pane it belongs to, says with a Try again of its own. The line
+stands as it is while the press on it reads, with a circle where it was pressed, and goes once the page is laid
+out with what was read: were it to go and come back, the list under it would jump twice. Without
 what is planned the list stands and nothing is added, updated, undone or taken back, since it may be
 scheduled already. Without what runs nothing tells an app that runs from one to add, so there is no list, and
 Try again reads the whole page.

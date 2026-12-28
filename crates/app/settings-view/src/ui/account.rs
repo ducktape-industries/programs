@@ -4,6 +4,7 @@
 use super::*;
 use crate::queries::{Account, Agent, HARNESS};
 use crate::state::{AgentPick, Answering, Choice};
+use crate::ui::photo::Presses;
 use identity_contract::{Ownership, Standing};
 use view::design::Ladder;
 use view::faces::Wearer;
@@ -159,9 +160,12 @@ fn who(
     name: &str,
     about: &str,
     wearer: Wearer,
-    presses: Option<Div>,
+    presses: Option<Presses>,
     theme: &Theme,
 ) -> Stateful<Div> {
+    let (buttons, refused) = presses.map_or((None, None), |presses| {
+        (Some(presses.buttons), presses.refused)
+    });
     div()
         .id("settings/who")
         .flex()
@@ -194,7 +198,8 @@ fn who(
                     theme,
                 )),
         )
-        .children(presses)
+        .children(buttons)
+        .children(refused.map(|refused| refused.w_full()))
 }
 
 fn create_account(

@@ -9,7 +9,7 @@ use view::{Div, Stateful};
 
 use crate::decode::grouped;
 use crate::ui::{hash, proposer_key, short_hash};
-use crate::words::{self, unindexed};
+use crate::words;
 use crate::{BlockRow, Cx, Explorer, Note, Route, TxList};
 
 use super::Look;
@@ -50,12 +50,7 @@ fn missing(view: &Explorer, height: u64, cx: Cx, k: &Look) -> AnyElement {
     let page = view.block_page(height).map(Entity::get);
     match page.as_ref().map(|page| &page.read) {
         Some(Loadable::Ready(None) | Loadable::Reloading(None, _)) => {
-            let unlisted = view.chain.unlisted_below().filter(|from| height < *from);
-            let why = match unlisted {
-                Some(from) => unindexed(from),
-                None => words::NO_BLOCK_HERE.into(),
-            };
-            let title = words::no_block(height);
+            let (title, why) = words::absent_block(height, view.chain.unlisted_below());
             empty("explorer-no-block", "blocks", title, why, k)
         }
         Some(Loadable::Failed(refusal)) => refused(&design::sentence(refusal), cx, k),

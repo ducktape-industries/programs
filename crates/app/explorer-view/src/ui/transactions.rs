@@ -36,16 +36,16 @@ pub(super) fn transactions(
         true => {
             let line = div()
                 .id("explorer-transactions-reading")
-                .child(caption(counted.clone(), theme));
+                .child(caption(counted, theme));
             design::reading(line, theme).into_any_element()
         }
         false => caption(counted, theme),
     };
-    let empty =
-        (matching == 0).then(|| quiet("explorer-no-txs", words::no_transactions_in(blocks), theme));
+    let empty = ((matching == 0) & refused.is_none())
+        .then(|| quiet("explorer-no-txs", words::no_transactions_in(blocks), theme));
     let older = match view.chain.unlisted_below().filter(|_| view.chain.complete) {
         Some(from) => Some(quiet("explorer-txs-unindexed", unindexed(from), theme)),
-        None => (!view.chain.complete)
+        None => (!view.chain.complete & !reading)
             .then(|| quiet("explorer-older-txs", words::OLDER_TRANSACTIONS, theme)),
     };
     div()

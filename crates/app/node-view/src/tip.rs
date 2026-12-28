@@ -6,7 +6,7 @@ use view::prelude::*;
 
 use crate::queries::Node;
 use crate::row::{self, Row};
-use crate::{Unheard, log_refused};
+use crate::{Unheard, is_answered, log_refused};
 
 type Served<T> = Option<T>;
 
@@ -65,6 +65,10 @@ impl Tip {
         );
     }
 
+    pub(crate) fn is_answered(&self) -> bool {
+        is_answered(&self.status) & is_answered(&self.network)
+    }
+
     pub(crate) fn answering(&self) -> bool {
         self.status.ready().is_some() && self.silent.is_none()
     }
@@ -91,7 +95,8 @@ impl Tip {
         if self.unserved() {
             return Some(Unheard::NoNetwork);
         }
-        let not_voting = self.network.ready().is_some() && self.heard().is_none();
+        let is_read = self.this().is_some() & self.network.ready().is_some();
+        let not_voting = is_read & self.heard().is_none();
         not_voting.then_some(Unheard::NotVoting)
     }
 

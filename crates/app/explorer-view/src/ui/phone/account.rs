@@ -9,7 +9,7 @@ use view::{Div, Rems, Stateful};
 use crate::account::{OpenAccount, place_of};
 use crate::decode::{grouped, plural};
 use crate::state::landed;
-use crate::ui::accounts::{key_id, last_used};
+use crate::ui::accounts::{blocked, key_id, last_used};
 use crate::ui::{ACTIVITY, days, newer};
 use crate::words;
 use crate::{Cx, Explorer, Route};
@@ -36,7 +36,7 @@ pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElem
     let copy = copy_link(view, &Route::Account(number), cx, k);
     let page = over("explorer-account", account.card.name.clone(), view, cx, k)
         .caption(format!("account {number}"));
-    let page = match view.dm_link(account) {
+    let page = match view.dm_link(opened) {
         Some(link) => page.trailing(open_dm(link, k)),
         None => page,
     };
@@ -46,7 +46,7 @@ pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElem
     };
     page.child(
         scroller("explorer-page")
-            .child(head(account, view.wearer(account), &kind, k))
+            .child(head(opened, account, view.wearer(account), &kind, k))
             .child(figures(opened, account, k))
             .children(devices(view, opened, account, cx, k))
             .children(programs_used(opened, cx, k))
@@ -83,7 +83,13 @@ fn missing(page: Option<&OpenAccount>, number: u64, cx: Cx, k: &Look) -> AnyElem
     )
 }
 
-fn head(account: &identity_contract::Account, wearer: Wearer, kind: &str, k: &Look) -> Div {
+fn head(
+    page: &OpenAccount,
+    account: &identity_contract::Account,
+    wearer: Wearer,
+    kind: &str,
+    k: &Look,
+) -> Div {
     let devices = plural(account.keys().len() as u64, "device", "devices");
     div()
         .flex()
@@ -99,6 +105,7 @@ fn head(account: &identity_contract::Account, wearer: Wearer, kind: &str, k: &Lo
                 .text_type(k.ladder.caption)
                 .text_color(k.theme.muted),
         )
+        .children(blocked(page, &k.ladder, &k.theme))
 }
 
 fn figures(page: &OpenAccount, account: &identity_contract::Account, k: &Look) -> Stateful<Div> {
@@ -239,6 +246,10 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
         Loadable::Failed(refusal) => Err(Some(refusal.clone())),
         Loadable::Idle | Loadable::Loading(_) => Err(None),
     });
+    let landed = match page.days.is_to_come() {
+        true => landed.and(Err(None)),
+        false => landed,
+    };
     let room = days::Room {
         side: DAY_SIDE,
         beside: (space::BLOCK * 2.).to_pixels(k.rem),

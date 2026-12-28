@@ -14,6 +14,7 @@ mod heard;
 mod network;
 mod parts;
 mod phone;
+mod places;
 mod processing;
 mod pulse;
 mod rows;
@@ -136,6 +137,7 @@ fn account_of(profile: &identity::Profile, keys: &[(Vec<u8>, u64)]) -> identity:
         })
         .collect();
     let control = match &profile.kind {
+        identity::Kind::User if held.is_empty() => identity::mock::user(profile.number),
         identity::Kind::User => identity::Control::User { keys: held },
         identity::Kind::Program {
             manager,
@@ -271,11 +273,9 @@ fn click(cx: &mut TestAppContext, id: &str) {
     cx.run_until_parked();
 }
 
-fn point_at(cx: &mut TestAppContext, nodes: &Entity<Nodes>, height: Option<u64>) {
+fn point_at(cx: &mut TestAppContext, nodes: &Entity<Nodes>, height: u64) {
     cx.update(nodes, |view, _, cx| {
-        tell(&view.history, cx, |history, cx| {
-            history.point_at(height, cx)
-        })
+        tell(&view.history, cx, |history, cx| history.pick(height, cx))
     });
     cx.run_until_parked();
 }
@@ -321,7 +321,7 @@ fn the_network_pane_reads_height_block_time_throughput_and_validators() {
         "mean of blocks 4,101–4,200",
         "Transactions",
         "2.0 / s",
-        "200 in this window",
+        "200 in blocks 4,101–4,200",
         "2 of 3 in sync",
         "1 quiet · 1 resident",
         "2 of 3 validators in sync · 1 resident · block 4,200",

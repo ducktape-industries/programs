@@ -35,6 +35,8 @@ serde_json.workspace = true
 futures.workspace = true
 
 [dev-dependencies]
+# the list laid out as the app lays it
+view = { path = "../../sdk/view", features = ["laid"] }
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 valset = { path = "../../system/valset" }

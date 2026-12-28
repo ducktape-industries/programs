@@ -12,25 +12,30 @@ use crate::queries::Node;
 use crate::storage::{Observed, Storage};
 use crate::traffic::{Cursor, Shown, Traffic};
 use crate::words::{self, bytes};
-use crate::{Nodes, tell};
+use crate::{Nodes, is_answered, tell};
 
-pub(super) fn render(node: Node, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+pub(super) fn render(
+    view: &Nodes,
+    node: Node,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
     let (ladder, theme) = (*ladder, *theme);
     let summary = cx.part("nodes-this", move |view, _, cx| {
         summary(view, &node, &ladder, &theme, cx)
     });
+    let pane = div().flex().flex_col().child(summary);
+    if !is_answered(&view.storage().observed) {
+        return pane;
+    }
     let storage = cx.part("nodes-storage", move |view, _, cx| {
         storage(&view.storage(), &ladder, &theme, cx)
     });
     let network = cx.part("nodes-traffic", move |view, _, cx| {
         network(view, &ladder, &theme, cx)
     });
-    div()
-        .flex()
-        .flex_col()
-        .child(summary)
-        .child(storage)
-        .child(network)
+    pane.child(storage).child(network)
 }
 
 fn summary(
@@ -48,11 +53,13 @@ fn summary(
             block.child(design::figures(figures(observed, ladder, theme), ladder))
         }
         Loadable::Failed(refusal) => block.child(unreported(refusal, ladder, theme, cx)),
-        _ => block.child(design::waiting(
-            "nodes-storage-loading",
-            words::READING_STORAGE,
-            theme,
-        )),
+        _ => {
+            return block.child(design::waiting(
+                "nodes-storage-loading",
+                words::READING_STORAGE,
+                theme,
+            ));
+        }
     };
     block
         .children(taking::block(view, node, ladder, theme, cx))

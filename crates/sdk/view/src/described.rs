@@ -70,6 +70,18 @@ pub fn called(target: &str) -> &str {
     }
 }
 
+/// A transaction of which only the program it went to is known, as something done and not a name.
+pub fn untold(target: &str) -> String {
+    let called = called(target);
+    match target {
+        bulk::PROGRAM => called.to_owned(),
+        _ => {
+            let name = design::program_name(called);
+            says!(format!("Used {name}"), format!("{name} 사용"))
+        }
+    }
+}
+
 pub fn sized(target: &str, size: u64) -> String {
     let size = says!(
         design::plural(size, "byte", "bytes"),
@@ -227,5 +239,7 @@ mod tests {
         assert_eq!(sized("chat", 806), "chat · 806 bytes");
         assert_eq!(called("$programs"), "kernel/programs");
         assert_eq!(called(bulk::PROGRAM), "Several changes at once");
+        assert_eq!(untold("ducktape-industries/chat"), "Used chat");
+        assert_eq!(untold(bulk::PROGRAM), called(bulk::PROGRAM));
     }
 }

@@ -16,7 +16,7 @@ use super::{On, danger, group, heading, unread, verb, vote, warning, went};
 use crate::linked;
 use crate::pack::{Asked, BEGIN_NEWER_RULES, Checked, Stands, TakeBack};
 use crate::undo::why_not;
-use crate::{Busy, Place, Software, has_nothing_yet, old_page, web_app};
+use crate::{Busy, Place, Software, is_on_its_way, old_page, web_app};
 
 const FITS_FIRST: &str = "The new code is checked against what runs here first. If more has to change than this app, you are asked once more.";
 const THE_OLD_PAGE: &str =
@@ -421,7 +421,7 @@ fn unplanned(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
             let part = Part {
                 name: "apps-plan",
                 words,
-                is_read_again: has_nothing_yet(&on.view.plan),
+                is_read_again: is_on_its_way(&on.view.plan),
                 reads_again: Software::reread_plan,
             };
             div().child(unread::again(on, part, cx))

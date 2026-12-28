@@ -345,7 +345,18 @@ fn days_of(times: impl Iterator<Item = u64>) -> Vec<abi::open::Open<activity::Da
 }
 
 pub(crate) fn index(cx: &TestAppContext, chain: impl Fn() -> Vec<Block> + 'static) {
-    cx.host().handle::<Query<Activity>>(move |query| {
+    index_holding(cx, chain, |_| false);
+}
+
+pub(crate) fn index_holding(
+    cx: &TestAppContext,
+    chain: impl Fn() -> Vec<Block> + 'static,
+    is_held: impl Fn(&activity::Query) -> bool + 'static,
+) {
+    cx.host().handle_or_hold::<Query<Activity>>(move |query| {
+        if is_held(&query) {
+            return None;
+        }
         let frames = chain().into_iter().rev().flat_map(|block| {
             let txs = block.txs.into_iter().enumerate().rev();
             txs.map(move |(position, tx)| {
@@ -363,7 +374,7 @@ pub(crate) fn index(cx: &TestAppContext, chain: impl Fn() -> Vec<Block> + 'stati
                 (holder(&tx.signer), frame)
             })
         });
-        Ok(match query {
+        Some(Ok(match query {
             activity::Query::Acted {
                 account,
                 page: asked,
@@ -402,7 +413,7 @@ pub(crate) fn index(cx: &TestAppContext, chain: impl Fn() -> Vec<Block> + 'stati
                 ))
             }
             other => panic!("unexpected activity query: {other:?}"),
-        })
+        }))
     });
 }
 
@@ -418,6 +429,9 @@ pub(crate) fn accounts(cx: &TestAppContext, accounts: Vec<identity::Account>) {
                 items,
                 next: (next < accounts.len()).then(|| vec![next as u8]),
             }));
+        }
+        if let identity::Query::Blocks { pairs } = &query {
+            return Ok(identity::Reply::Blocks(vec![false; pairs.len()]));
         }
         let answer = identity_contract::mock::held(&accounts, &query);
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))

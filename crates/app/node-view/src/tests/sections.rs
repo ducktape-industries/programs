@@ -116,7 +116,7 @@ fn a_page_of_peers_before_the_other_member(ask: traffic::Ask) -> Result<traffic:
 
 const GIB: u64 = 1 << 30;
 
-fn serve_storage(cx: &TestAppContext, refused_counts: u64, first_read: u64) {
+pub(super) fn serve_storage(cx: &TestAppContext, refused_counts: u64, first_read: u64) {
     let reads = Arc::new(AtomicU64::new(first_read));
     let refusals = Arc::new(AtomicU64::new(refused_counts));
     cx.host()

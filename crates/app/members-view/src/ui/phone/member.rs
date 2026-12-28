@@ -239,7 +239,6 @@ fn actions(view: &Members, row: &Row, explorer: String, ladder: &Ladder, theme: 
         .children(
             dm.map(|link| small_button("members-open-dm", words::OPEN_DM, link, ladder, theme)),
         )
-        .children(crate::trust::verbs(view, row, ladder, theme))
         .child(small_button(
             "members-explorer",
             words::EXPLORER,
@@ -247,6 +246,7 @@ fn actions(view: &Members, row: &Row, explorer: String, ladder: &Ladder, theme: 
             ladder,
             theme,
         ))
+        .children(crate::trust::verbs(view, row, ladder, theme))
 }
 
 fn devices(

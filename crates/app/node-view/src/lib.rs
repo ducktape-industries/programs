@@ -25,7 +25,7 @@ mod voting;
 mod watch;
 mod words;
 
-use health::History;
+use health::{Blocks, History};
 use peers::Peers;
 use queries::Node;
 use storage::{Shown, Storage};
@@ -40,6 +40,8 @@ use voting::Voting;
 pub struct Nodes {
     #[serde(default)]
     pub(crate) tip: Told<Tip>,
+    #[serde(default)]
+    pub(crate) newest: Told<Blocks>,
     #[serde(default)]
     pub(crate) history: Told<History>,
     pub(crate) nodes: Reread<Vec<Node>>,
@@ -145,6 +147,10 @@ pub(crate) fn unread<T: Clone>(slot: &Reread<T>) -> Reread<T> {
     Reread::from(shown.map_or(Loadable::Idle, Loadable::Ready))
 }
 
+pub(crate) fn is_answered<T>(slot: &Loadable<T>) -> bool {
+    slot.ready().is_some() | slot.failed().is_some()
+}
+
 type Told<T> = Option<Entity<T>>;
 
 const ATTACHED: &str = "what is read of the node is made as the view attaches";
@@ -164,6 +170,10 @@ fn read_of<T>(told: &Told<T>) -> Ref<'_, T> {
 impl Nodes {
     pub(crate) fn tip(&self) -> Ref<'_, Tip> {
         read_of(&self.tip)
+    }
+
+    pub(crate) fn newest(&self) -> Ref<'_, Blocks> {
+        read_of(&self.newest)
     }
 
     pub(crate) fn history(&self) -> Ref<'_, History> {
@@ -193,6 +203,10 @@ impl Nodes {
             |_, cx| queries::nodes(cx.host()),
             Self::read,
         );
+    }
+
+    pub(crate) fn reads_the_members(&self) -> bool {
+        !(is_answered(&self.nodes) & self.tip().is_answered())
     }
 
     pub(crate) fn pages(&self) -> Pages<Screen> {
@@ -305,22 +319,29 @@ impl Nodes {
 
     pub(crate) fn operator(&self, node: &Node) -> Option<String> {
         let names = self.accounts.names();
-        let agent = match names.holder(&node.key) {
-            Holder::Account(agent) => names.face(&Principal::Account(agent))?,
-            Holder::Nobody => return None,
+        let holder = match names.holder(&node.key) {
+            Holder::Account(holder) => holder,
+            Holder::Nobody => return Some(words::ON_NO_ACCOUNT.to_owned()),
             Holder::Coming => return self.accounts.refused().map(words::operator_unread),
         };
-        let Kind::Program {
-            manager,
-            standing: Standing::Active,
-            ..
-        } = agent.kind
-        else {
-            return None;
+        let face = names.face(&Principal::Account(holder))?;
+        let (operator, computer) = match face.kind {
+            Kind::User => (holder, None),
+            Kind::Program {
+                manager,
+                standing: Standing::Active,
+                ..
+            } => (manager, Some(face.name.clone())),
+            Kind::Program {
+                manager,
+                standing: Standing::Suspended,
+                ..
+            } => (manager, Some(words::suspended(&face.name))),
+            Kind::Program { .. } | Kind::System(_) | Kind::Foreign { .. } => return None,
         };
-        let manager = names.member(&Principal::Account(manager));
-        let named = !manager.is_empty();
-        named.then(|| format!("operated by {manager} ({})", agent.name))
+        let operator = names.member(&Principal::Account(operator));
+        let is_named = !operator.is_empty();
+        is_named.then(|| words::operated_by(&operator, computer))
     }
 }
 

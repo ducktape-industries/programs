@@ -10,11 +10,11 @@ use vote_view::who::Who;
 use super::super::unread::Part;
 use super::super::words::when;
 use super::super::{On, group, unread as unread_part};
+use crate::Software;
 use crate::core::Core;
 use crate::core::goes::Command;
 use crate::core::standing::{Stands, Unread};
 use crate::core::turning::{First, Turning};
-use crate::{Software, has_nothing_yet};
 
 const NEWEST: &str = "Every validator runs the newest version.";
 const TOO_OLD_TO_SAY: &str = "Whether this is the newest version could not be read: the app, or the node it is connected to, is from before it could tell. Update that first.";
@@ -143,7 +143,7 @@ pub fn unread(on: On, core: &Core, cx: &mut Context<Software>) -> Option<Div> {
     let part = Part {
         name: "apps-newest",
         words: format!("Whether this is the newest version could not be read: {why}"),
-        is_read_again: has_nothing_yet(&on.view.core),
+        is_read_again: on.view.core.is_tried(),
         reads_again: Software::read_core_anew,
     };
     Some(div().child(unread_part::again(on, part, cx)))

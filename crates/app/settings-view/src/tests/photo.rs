@@ -275,6 +275,9 @@ fn a_file_that_is_no_picture_opens_nothing_and_says_so() {
     picks(&mut cx, b"not a picture".to_vec(), "settings/photo/change");
     assert!(cx.find("settings/photo").is_none());
     assert!(cx.has_text("That file isn’t a picture this app can open."));
+    let line = cx.style("settings/photo/refused").size.width;
+    let whole = Some(view::relative(1.).into());
+    assert_eq!(line, whole, "a line of its own, so the press stays put");
 }
 
 #[test]

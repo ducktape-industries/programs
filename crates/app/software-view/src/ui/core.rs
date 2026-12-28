@@ -13,7 +13,7 @@ use crate::core::Core;
 use crate::core::goes::ByVote;
 use crate::core::releases::{Arrival, Files};
 use crate::core::standing::Computer;
-use crate::{Bringing, Busy, Place, Software, has_nothing_yet};
+use crate::{Bringing, Busy, Place, Software};
 
 mod computers;
 mod source;
@@ -43,10 +43,10 @@ fn computers<'a>(core: &'a Core, place: &Place) -> &'a [Computer] {
 
 pub fn state(on: On, place: &Place) -> (String, Tone) {
     let word = |word: &str| (word.to_owned(), Tone::Quiet);
-    match (&*on.view.core, on.view.core.ready()) {
-        (_, Some(core)) => core.state(computers(core, place)),
-        (Loadable::Failed(_), None) => word("Not read"),
-        (_, None) => word("Reading"),
+    match (on.view.core.ready(), on.view.core.unread()) {
+        (Some(core), _) => core.state(computers(core, place)),
+        (None, Some(_)) => word("Not read"),
+        (None, None) => word("Reading"),
     }
 }
 
@@ -176,18 +176,18 @@ fn pane(on: On, place: Place, by: Named, cx: &mut Context<Software>) -> Stateful
     let top = design::section(on.theme).child(head);
     let top = top.child(design::quiet(what, on.theme));
     let page = detail::scrolls("apps-core");
-    let core = match (on.view.core.ready(), &*on.view.core) {
+    let core = match (on.view.core.ready(), on.view.core.unread()) {
         (Some(core), _) => core,
-        (None, Loadable::Failed(refusal)) => {
+        (None, Some(refusal)) => {
             let part = Part {
                 name: "apps-core",
                 words: design::sentence(refusal),
-                is_read_again: has_nothing_yet(&on.view.core),
+                is_read_again: on.view.core.is_tried(),
                 reads_again: Software::reread_core,
             };
             return page.child(top).child(unread::again(on, part, cx));
         }
-        (None, _) => return page.child(top.child(unread::reading("apps-core", on))),
+        (None, None) => return page.child(top.child(unread::reading("apps-core", on))),
     };
     let says = turns::words(on, core).into_iter();
     let says = says.map(|words| design::quiet(words, on.theme));

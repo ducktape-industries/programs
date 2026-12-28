@@ -606,9 +606,10 @@ fn what_is_not_filled_in_or_named_twice_sends_nothing() {
     click(&mut cx, "nodes-storage-add");
     click(&mut cx, "nodes-storage-send");
     assert_eq!(
-        texts_of(&cx, "nodes-storage-problem"),
+        texts_of(&cx, "nodes-storage-field-address-problem"),
         ["Address is not filled in."]
     );
+    assert!(cx.find("nodes-storage-problem").is_none(), "said once");
     assert!(said(&cx).is_empty());
 
     let mut taken = listing(1, 10, 10);
@@ -621,7 +622,7 @@ fn what_is_not_filled_in_or_named_twice_sends_nothing() {
     let (mut cx, _) = shown(empty_place_of(taken));
     add(&mut cx);
     let problem = words::name_taken("r2");
-    assert_eq!(texts_of(&cx, "nodes-storage-problem"), [problem]);
+    assert_eq!(texts_of(&cx, "nodes-storage-name-problem"), [problem]);
     assert!(said(&cx).is_empty());
 }
 

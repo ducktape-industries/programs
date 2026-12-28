@@ -1,0 +1,172 @@
+//! Where what is read already stands while the rest is on its way, and as what was pressed is read.
+use super::sections::{serve_storage, traffic_page};
+use super::*;
+use crate::words::{self, NOT_VOTING};
+use blobs_contract::Contract as Blobs;
+use view::testing::laid::{Place, laid};
+
+const LIST: f32 = 300.;
+const PANE: f32 = 900.;
+
+fn tops(cx: &TestAppContext) -> [f32; 4] {
+    let list = laid(cx.node("nodes-list"), cx.styles(), LIST);
+    [0, 1, 2, 3].map(|row| {
+        let place = list.place(&format!("nodes-row-{row}"));
+        place.expect("a row of the list").top
+    })
+}
+
+fn in_the_pane(cx: &TestAppContext, key: &str) -> Place {
+    let pane = laid(cx.node("nodes-network-pane"), cx.styles(), PANE);
+    let place = pane.place(key);
+    place.unwrap_or_else(|| panic!("{key} in the network's pane"))
+}
+
+#[test]
+fn no_row_moves_as_the_operators_the_paths_and_the_disk_are_read() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    respond(&mut cx);
+    cx.host().never::<Query<identity::Identity>>();
+    cx.host().never::<ChainTraffic>();
+    cx.host().never::<ChainStorage>();
+    cx.open::<Nodes>();
+    cx.run_until_parked();
+    let placed = tops(&cx);
+    assert!(!shows(&cx, "operated by") & !shows(&cx, "direct") & !shows(&cx, "80%"));
+
+    let keys = vec![(OTHER.to_vec(), 11)];
+    serve_identity(&cx, keys, voting::operators().to_vec());
+    cx.host().answer_held::<Query<identity::Identity>>();
+    cx.run_until_parked();
+    let operated = shows(&cx, "operated by ada (validator vps)");
+    assert!(operated, "{:?}", cx.texts());
+    assert_eq!(tops(&cx), placed, "the operators");
+
+    cx.host().handle::<ChainTraffic>(traffic_page);
+    cx.host().answer_held::<ChainTraffic>();
+    cx.run_until_parked();
+    assert!(shows(&cx, "direct"));
+    assert_eq!(tops(&cx), placed, "the paths");
+
+    serve_storage(&cx, 0, 0);
+    cx.host().answer_held::<ChainStorage>();
+    cx.run_until_parked();
+    assert!(shows(&cx, "80%"));
+    assert_eq!(tops(&cx), placed, "the disk");
+}
+
+#[test]
+fn the_members_come_once_the_status_and_the_votes_are_answered() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        node(&mut cx);
+        respond(&mut cx);
+        cx.host().never::<ChainStatus>();
+        cx.host().never::<ChainNetwork>();
+        cx.open::<Nodes>();
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        cx.host().handle::<ChainNetwork>(|()| Ok(seen(4200)));
+        cx.host().answer_held::<ChainNetwork>();
+        cx.run_until_parked();
+        assert!(cx.find("nodes-row-0").is_none(), "{:?}", cx.texts());
+        assert!(cx.has_text(words::READING_MEMBERS));
+        assert!(!cx.has_text(NOT_VOTING), "nobody knows yet whose votes");
+        cx.host().handle::<ChainStatus>(|()| Ok(status()));
+        cx.host().answer_held::<ChainStatus>();
+        cx.run_until_parked();
+        assert!(cx.find("nodes-row-0").is_some(), "{:?}", cx.texts());
+        assert_eq!(cx.find("nodes-summary").is_some(), touch);
+    }
+}
+
+#[test]
+fn a_block_of_the_networks_pane_comes_once_the_one_above_it_is_answered() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    respond(&mut cx);
+    cx.host().never::<Query<Blobs>>();
+    cx.host().never::<ChainFacts>();
+    cx.open::<Nodes>();
+    cx.run_until_parked();
+    let storages = in_the_pane(&cx, "nodes-storages").top;
+    assert!(cx.find("nodes-health").is_none());
+
+    no_storages(&cx);
+    cx.host().answer_held::<Query<Blobs>>();
+    cx.run_until_parked();
+    let history = in_the_pane(&cx, "nodes-health").top;
+    assert_eq!(history, storages, "a network without storages has no block");
+    assert!(cx.find("nodes-whole-network").is_none());
+
+    cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
+    cx.host().answer_held::<ChainFacts>();
+    cx.run_until_parked();
+    assert!(cx.find("block-4200").is_some(), "the strip is drawn");
+    assert_eq!(in_the_pane(&cx, "nodes-health").top, history);
+    assert!(cx.find("nodes-whole-network").is_some());
+}
+
+#[test]
+fn a_status_that_is_refused_leaves_no_line_that_says_it_is_read() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    respond(&mut cx);
+    cx.host().refuse::<ChainStatus>("unavailable", "not yet");
+    cx.open::<Nodes>();
+    cx.run_until_parked();
+    assert!(!cx.has_text(words::READING_STATUS), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_votes_on_this_node_come_under_its_figures_and_not_before_them() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    cx.host().never::<ChainStorage>();
+    let (mut cx, _) = voting::sheet_over(cx, &THIS, 2, Vec::new());
+    click(&mut cx, "nodes-row-0");
+    for later in ["nodes-demote", "nodes-storage", "nodes-traffic"] {
+        assert!(cx.find(later).is_none(), "{later}");
+    }
+    serve_storage(&cx, 0, 0);
+    cx.host().answer_held::<ChainStorage>();
+    cx.run_until_parked();
+    for later in ["nodes-demote", "nodes-storage", "nodes-traffic"] {
+        assert!(cx.find(later).is_some(), "{later}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn the_votes_on_a_member_wait_to_hear_whose_it_is() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    cx.host().never::<Query<identity::Identity>>();
+    let (mut cx, _) = voting::sheet_over(cx, &THIS, 2, Vec::new());
+    click(&mut cx, "nodes-row-1");
+    assert!(cx.find("nodes-demote").is_none(), "{:?}", cx.texts());
+    serve_identity(&cx, Vec::new(), Vec::new());
+    cx.host().answer_held::<Query<identity::Identity>>();
+    cx.run_until_parked();
+    assert!(cx.has_text(words::NOBODY_ASKED) & cx.find("nodes-demote").is_some());
+}
+
+#[test]
+fn older_stands_where_it_was_pressed_and_the_window_left_is_shown_until_the_next_is_read() {
+    let (mut cx, _heads) = ready();
+    let older = in_the_pane(&cx, "nodes-history-older");
+    cx.host().never::<ChainFacts>();
+    for _ in 0..2 {
+        click(&mut cx, "nodes-history-older");
+        assert!(cx.has_text("Blocks 4,101–4,200"), "{:?}", cx.texts());
+        assert!(cx.find("nodes-health-detail").is_some() && cx.find("block-4200").is_some());
+        assert!(cx.find("nodes-history-reading").is_some());
+        assert_eq!(in_the_pane(&cx, "nodes-history-older"), older);
+    }
+    cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
+    cx.host().answer_held::<ChainFacts>();
+    cx.run_until_parked();
+    assert!(cx.has_text("Blocks 3,901–4,000"), "{:?}", cx.texts());
+    assert!(cx.find("nodes-history-reading").is_none());
+    assert_eq!(in_the_pane(&cx, "nodes-history-older"), older);
+}

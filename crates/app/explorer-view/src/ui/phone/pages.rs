@@ -185,9 +185,14 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
     let refusal = view
         .shown_failed(&of)
         .map(|sentence| refused(&sentence, cx, k));
-    let list = match matching {
-        0 => quiet("explorer-no-txs", words::no_transactions_in(held(view)), k),
-        _ => tx_window(
+    let list = match (matching, &refusal) {
+        (0, Some(_)) => None,
+        (0, None) => Some(quiet(
+            "explorer-no-txs",
+            words::no_transactions_in(held(view)),
+            k,
+        )),
+        _ => Some(tx_window(
             view,
             "explorer-transactions-list",
             of,
@@ -195,7 +200,16 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
             Who::Signer,
             cx,
             k,
-        ),
+        )),
+    };
+    let count = match reading {
+        true => {
+            let line = div()
+                .id("explorer-transactions-reading")
+                .child(aside(count, k));
+            design::reading(line, &k.theme).into_any_element()
+        }
+        false => aside(count, k),
     };
     div()
         .id("explorer-page")
@@ -203,22 +217,19 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
         .min_h_0()
         .flex()
         .flex_col()
-        .child(section(
-            "explorer-transactions-heading",
-            title,
-            Some(match reading {
-                true => {
-                    let line = div()
-                        .id("explorer-transactions-reading")
-                        .child(aside(count.clone(), k));
-                    design::reading(line, &k.theme).into_any_element()
-                }
-                false => aside(count, k),
-            }),
-            k,
-        ))
+        .child(section("explorer-transactions-heading", title, None, k))
+        .child(
+            div()
+                .id("explorer-transactions-count")
+                .flex_none()
+                .px(space::BLOCK)
+                .pb(space::XXS)
+                .text_type(k.ladder.caption)
+                .text_color(k.theme.muted)
+                .child(count),
+        )
         .children(refusal)
-        .child(list)
+        .children(list)
         .into_any_element()
 }
 

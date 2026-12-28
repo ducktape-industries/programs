@@ -15,6 +15,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use store::{PageRequest, PageResponse};
 
+mod tried;
+
 pub struct Tally;
 impl program::Program for Tally {
     const NAME: &'static str = "tally";

@@ -197,9 +197,21 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Loadable<T> {
     }
 }
 
+/// What a person has tried again. A read that starts is none, unless it is the one `try_anew` said comes
+/// next: so a slot emptied for something else shows nothing of what was tried before.
+#[derive(Default)]
+enum Try {
+    #[default]
+    None,
+    Next,
+    /// The read that is out, and the refusal it took the place of.
+    Out(Option<Error>),
+}
+
 pub struct Reread<T> {
     shown: Loadable<T>,
     refused: Option<Error>,
+    tried: Try,
     again: bool,
     out: Option<Task<()>>,
     asks: Option<Asks>,
@@ -212,6 +224,7 @@ impl<T> Default for Reread<T> {
         Self {
             shown: Loadable::Idle,
             refused: None,
+            tried: Try::None,
             again: false,
             out: None,
             asks: None,
@@ -226,6 +239,7 @@ impl<T> From<Loadable<T>> for Reread<T> {
         Self {
             shown,
             refused: None,
+            tried: Try::None,
             again: false,
             out: None,
             asks: None,
@@ -253,6 +267,41 @@ impl<T> Reread<T> {
         self.refused.as_ref()
     }
 
+    /// Why nothing was read so far: `failed()`, and the same refusal while a person has it tried
+    /// again.
+    pub fn unread(&self) -> Option<&Error> {
+        let tried = match &self.tried {
+            Try::Out(refusal) if self.is_out() => refusal.as_ref(),
+            _ => None,
+        };
+        self.shown.failed().or(tried)
+    }
+
+    /// Whether a person tries again what was refused, until the answer lands: `failed()`, or what a
+    /// value read holds of its own (`try_anew`).
+    pub fn is_tried(&self) -> bool {
+        match self.tried {
+            Try::None => false,
+            Try::Next => true,
+            Try::Out(_) => self.is_out(),
+        }
+    }
+
+    fn is_out(&self) -> bool {
+        match self.shown {
+            Loadable::Loading(_) | Loadable::Reloading(..) => true,
+            Loadable::Failed(_) => self.out.is_some(),
+            Loadable::Idle | Loadable::Ready(_) => false,
+        }
+    }
+
+    /// A person tries again what the value shown says could not be read. The view reads the slot
+    /// next.
+    pub fn try_anew(&mut self) {
+        self.tried = Try::Next;
+        self.ask_anew();
+    }
+
     pub fn rest(&mut self) {
         self.hearing = None;
         self.asks = None;
@@ -274,6 +323,7 @@ impl<T> Reread<T> {
     pub fn set_aside(&mut self) -> Self {
         self.out = None;
         self.again = false;
+        self.ends_its_try();
         let shown = match self.shown.take() {
             Loadable::Ready(shown) | Loadable::Reloading(shown, _) => Loadable::Ready(shown),
             Loadable::Failed(refusal) => Loadable::Failed(refusal),
@@ -294,24 +344,40 @@ impl<T> Reread<T> {
             Loadable::Idle | Loadable::Loading(_) | Loadable::Failed(_) => Loadable::Idle,
         };
     }
+
+    fn ends_its_try(&mut self) -> bool {
+        !matches!(std::mem::take(&mut self.tried), Try::None)
+    }
+
+    fn starts(&mut self) {
+        self.again = false;
+        self.hearing = None;
+        self.question = None;
+        self.tried = match std::mem::take(&mut self.tried) {
+            Try::Next => Try::Out(None),
+            Try::None | Try::Out(_) => Try::None,
+        };
+    }
 }
 
 impl<T: PartialEq> Reread<T> {
     fn shows_its_read(&mut self) -> bool {
-        let a_refusal_stood = self.refused.take().is_some();
-        let Loadable::Failed(_) = self.shown else {
-            return a_refusal_stood;
+        let is_seen = self.refused.take().is_some() || self.is_tried();
+        let Loadable::Failed(refusal) = &self.shown else {
+            return is_seen;
         };
         let Some(read) = self.out.take() else {
-            return a_refusal_stood;
+            return is_seen;
         };
+        self.tried = Try::Out(Some(refusal.clone()));
         self.shown = Loadable::Loading(read);
         true
     }
 
     fn landed_over(&mut self, failure_stands: bool, result: Result<T, Error>) -> bool {
+        let was_tried = self.ends_its_try();
         if !failure_stands {
-            return self.landed(result);
+            return self.landed(result) || was_tried;
         }
         let moved = match (&self.shown, &result) {
             (Loadable::Failed(shown), Err(refusal)) => shown != refusal,
@@ -321,7 +387,7 @@ impl<T: PartialEq> Reread<T> {
         if moved {
             self.shown = Loadable::from(result);
         }
-        moved
+        moved || was_tried
     }
 
     fn landed(&mut self, result: Result<T, Error>) -> bool {
@@ -361,6 +427,7 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Reread<T> {
         Ok(Self {
             shown: Loadable::deserialize(deserializer)?,
             refused: None,
+            tried: Try::None,
             again: false,
             out: None,
             asks: None,
@@ -490,14 +557,11 @@ impl<V: 'static> Context<'_, V> {
         S: PartialEq + 'static,
     {
         let slot = at(view);
-        let out = matches!(slot.shown, Loadable::Loading(_) | Loadable::Reloading(..));
-        if out || slot.out.is_some() {
+        if slot.is_out() || slot.out.is_some() {
             slot.again = true;
             return self.answer_who_asked(view, &at, &shows);
         }
-        slot.again = false;
-        slot.hearing = None;
-        slot.question = None;
+        slot.starts();
         let failed = matches!(slot.shown, Loadable::Failed(_));
         let asks = slot.asks.get_or_insert_with(|| Asks::new(self)).clone();
         let work = work(view, &asks.begin().reading());
@@ -509,8 +573,15 @@ impl<V: 'static> Context<'_, V> {
             let landed = Landed::of(&result);
             let _ = this.update(cx, |view, cx| {
                 if waits_for_a_node {
-                    land(view).superseded();
-                    return read_again(view, cx);
+                    let slot = land(view);
+                    slot.superseded();
+                    let tried = std::mem::take(&mut slot.tried);
+                    read_again(view, cx);
+                    let slot = land(view);
+                    if slot.is_out() {
+                        slot.tried = tried;
+                    }
+                    return;
                 }
                 settle(view, &*showing, cx, |view| {
                     let slot = land(view);

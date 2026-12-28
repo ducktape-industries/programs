@@ -30,6 +30,7 @@ pub(crate) const IN_SYNC: &str = "in sync";
 pub(crate) const NODE_KEY: &str = "node key";
 pub(crate) const ADDRESS: &str = "Address";
 pub(crate) const THIS_NODE: &str = "this node";
+pub(crate) const ON_NO_ACCOUNT: &str = "on no account";
 pub(crate) const HERE: &str = "This node";
 pub(crate) const DOESNT_PROPOSE: &str = "Doesn't propose";
 pub(crate) const SIGNED: &str = "Signed";
@@ -47,6 +48,8 @@ pub(crate) const NOTHING_RETAINED: &str =
     "No retained facts in this window. Nothing is measured as zero.";
 pub(crate) const CHART_NOTE: &str =
     "Shaded columns: no measurement. Pointing at a block picks it on every chart.";
+pub(crate) const PICK_A_BLOCK: &str = "Pick a block to see how this node processed it.";
+pub(crate) const NOT_MEASURED: &str = "This node remembers no processing of the block picked.";
 pub(crate) const NO_NETWORK: &str =
     "This node doesn't report its validators' votes. Update the node.";
 pub(crate) const NOT_VOTING: &str = "The node this app is connected to isn't voting right now, so it can't see the validators' votes.";
@@ -388,6 +391,17 @@ impl EpochPlace {
             design::plural(self.length - self.into, "block", "blocks")
         )
     }
+}
+
+pub(crate) fn operated_by(operator: &str, computer: Option<String>) -> String {
+    match computer {
+        Some(computer) => format!("operated by {operator} ({computer})"),
+        None => format!("operated by {operator}"),
+    }
+}
+
+pub(crate) fn suspended(computer: &str) -> String {
+    format!("{computer}, suspended")
 }
 
 pub(crate) fn operator_unread(refusal: &Error) -> String {

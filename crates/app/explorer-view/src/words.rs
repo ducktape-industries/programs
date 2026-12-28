@@ -54,9 +54,10 @@ pub(crate) fn built_from(source: &::programs_contract::Provenance) -> String {
 pub(crate) const ALL_BLOCKS: &str = "All blocks";
 pub(crate) const ALL_TRANSACTIONS: &str = "All transactions";
 
-pub(crate) const NO_BLOCK_HERE: &str = "This node keeps no finalized block at this height.";
+const NO_BLOCK_HERE: &str = "This node keeps no finalized block at this height.";
 pub(crate) const NO_BLOCK_TRANSACTIONS: &str = "No transactions in this block.";
 pub(crate) const NO_TRANSACTION: &str = "Transaction not found";
+pub(crate) const BLOCKED: &str = "Blocked";
 pub(crate) const NO_ACCOUNT_HERE: &str = "No account has this number.";
 pub(crate) const NO_ACTIVITY: &str = "No activity recorded.";
 /// The press under an account's newest activity that reads the page past it.
@@ -227,8 +228,15 @@ pub(crate) fn scheduled_words(pending: &Pending, network: &Network) -> String {
     )
 }
 
-pub(crate) fn no_block(height: u64) -> String {
-    format!("No block {}", grouped(height))
+/// What a page says of a block the node does not have, by where its history starts.
+pub(crate) fn absent_block(height: u64, unlisted_below: Option<u64>) -> (String, String) {
+    match unlisted_below.filter(|from| height < *from) {
+        Some(from) => (block(height), unindexed(from)),
+        None => (
+            format!("No block {}", grouped(height)),
+            NO_BLOCK_HERE.to_owned(),
+        ),
+    }
 }
 
 pub(crate) fn no_transaction_at(height: u64, position: u32) -> String {

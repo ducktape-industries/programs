@@ -158,7 +158,7 @@ fn unread_line(why: &str, on: On, cx: &mut Context<Software>) -> Div {
     let part = Part {
         name: "apps-adds",
         words: why.to_owned(),
-        is_read_again: false,
+        is_read_again: on.view.picked.is_tried(),
         reads_again: Software::reread_picked,
     };
     div().child(unread::again(on, part, cx))

@@ -680,12 +680,12 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
 }
 
 pub(super) fn frame_line(view: &Explorer, frame: &Frame, cx: Cx, k: &Look) -> Stateful<Div> {
-    let to = line_name(&frame.target);
+    let did = view::described::untold(&frame.target);
     let title = div()
         .text_type(k.ladder.body)
         .min_w_0()
         .truncate()
-        .child(to.to_owned());
+        .child(did.clone());
     let place = caption(words::block(frame.height), k);
     let ran = Ran {
         place: place_of(frame),
@@ -694,7 +694,7 @@ pub(super) fn frame_line(view: &Explorer, frame: &Frame, cx: Cx, k: &Look) -> St
         signer: &frame.signer,
         time: frame.time,
     };
-    ran_line(view, &ran, to, title_and_caption(title, place), cx, k)
+    ran_line(view, &ran, &did, title_and_caption(title, place), cx, k)
 }
 
 fn ran_line(

@@ -1,7 +1,7 @@
 //! The list with `chain.network`: each validator's newest vote, what a node that is not voting
 //! shows, a refusal after an answer, a node that does not serve it, and a silent node.
 use super::*;
-use crate::words::{NO_NETWORK, NOT_VOTING};
+use crate::words::{NO_NETWORK, NOT_VOTING, ON_NO_ACCOUNT};
 
 fn unsupported(cx: &TestAppContext) {
     cx.host()
@@ -38,15 +38,27 @@ fn each_row_says_its_state_where_it_is_and_what_it_signed() {
         [
             "abcd",
             "In sync",
-            "this node · 10.0.0.1:4000 · signed 4,200"
+            "this node · 10.0.0.1:4000 · signed 4,200",
+            ON_NO_ACCOUNT
         ]
     );
     assert_eq!(
         row(&cx, 1),
-        ["9c1e", "In sync", "10.0.0.2:4000 · signed 4,199"]
+        [
+            "9c1e",
+            "In sync",
+            "10.0.0.2:4000 · signed 4,199",
+            ON_NO_ACCOUNT
+        ]
     );
-    assert_eq!(row(&cx, 2), ["5f0a", "Quiet", "last signed 3,871"]);
-    assert_eq!(row(&cx, 3), ["0102", "Doesn't propose", "10.0.0.9:4000"]);
+    assert_eq!(
+        row(&cx, 2),
+        ["5f0a", "Quiet", "last signed 3,871", ON_NO_ACCOUNT]
+    );
+    assert_eq!(
+        row(&cx, 3),
+        ["0102", "Doesn't propose", "10.0.0.9:4000", ON_NO_ACCOUNT]
+    );
     assert!(!cx.has_text(NOT_VOTING));
     heads.send(head());
     cx.run_until_parked();

@@ -136,3 +136,27 @@ fn a_year_that_could_not_be_read_is_asked_again_with_the_rest_of_the_page() {
     cx.run_until_parked();
     assert_eq!(today(&cx).as_deref(), Some("1"));
 }
+
+#[test]
+fn the_rows_wait_for_the_year_so_its_squares_push_nothing_down() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        node(&mut cx, Rc::new(RefCell::new(12)));
+        let is_the_year = |query: &activity::Query| matches!(query, activity::Query::Days { page, .. } if page.limit() > 2);
+        index_holding(&cx, || vec![acted(T0)], is_the_year);
+        let routes = cx.host().stream::<HostRoute>();
+        cx.open::<Explorer>();
+        cx.run_until_parked();
+        if touch {
+            super::phone::phone(&mut cx);
+        }
+        routes.send("account/3".into());
+        cx.run_until_parked();
+        assert!(cx.find("explorer-activity-loading").is_some());
+        index(&cx, || vec![acted(T0)]);
+        cx.host().answer_held::<Query<Activity>>();
+        cx.run_until_parked();
+        assert_eq!(today(&cx).as_deref(), Some("1"), "touch {touch}");
+        assert!(cx.find("explorer-activity-loading").is_none());
+    }
+}

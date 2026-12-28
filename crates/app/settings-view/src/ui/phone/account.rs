@@ -19,6 +19,7 @@ use super::parts::{column, name_input, name_line, named, note, problem_of, quiet
 use crate::Settings;
 use crate::queries::Seat;
 use crate::state::Section;
+use crate::ui::photo::Presses;
 use crate::words;
 
 const PAGE: &str = "settings/page";
@@ -253,7 +254,7 @@ fn who(
     name: &str,
     about: String,
     wearer: Wearer,
-    presses: Option<Div>,
+    presses: Option<Presses>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -270,7 +271,14 @@ fn who(
             ladder,
             theme,
         ))
-        .children(presses)
+        .children(presses.map(|presses| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(design::space::SM)
+                .child(presses.buttons)
+                .children(presses.refused)
+        }))
 }
 
 fn keys_head(count: usize, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {

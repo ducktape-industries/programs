@@ -41,7 +41,7 @@ pub(crate) struct Draft {
     pub(crate) copies: Option<u32>,
     /// The listed storage whose place is changed, none for a storage to add.
     pub(crate) changes: Option<String>,
-    pub(crate) problem: Option<String>,
+    pub(crate) problem: Option<Wrong>,
     pub(crate) wrong: Option<String>,
     waits: bool,
     pub(crate) sending: Option<Task<()>>,
@@ -62,9 +62,9 @@ struct Undo {
 }
 
 /// What keeps a draft from being sent, and the field it is about.
-struct Wrong {
-    field: Option<String>,
-    why: String,
+pub(crate) struct Wrong {
+    pub(crate) field: Option<String>,
+    pub(crate) why: String,
 }
 
 /// Where the draft leads as it is filled in now.
@@ -312,7 +312,21 @@ impl Draft {
     fn fails(&mut self, problem: String) {
         self.sending = None;
         self.voting = false;
-        self.problem = Some(problem);
+        self.problem = Some(Wrong {
+            field: None,
+            why: problem,
+        });
+    }
+
+    /// What is wrong with one field, or with the whole draft where `field` is none.
+    pub(crate) fn wrong_with(&self, field: Option<&str>) -> Option<String> {
+        let wrong = self.problem.as_ref();
+        let wrong = wrong.filter(|wrong| wrong.field.as_deref() == field)?;
+        Some(wrong.why.clone())
+    }
+
+    pub(crate) fn wrong_with_its_name(&self) -> Option<String> {
+        self.wrong_with(Some(NAME))
     }
 }
 
@@ -559,8 +573,8 @@ impl Nodes {
         let making = match self.making() {
             Ok(making) => making,
             Err(wrong) => {
-                self.storages.draft.problem = Some(wrong.why);
-                self.storages.draft.wrong = wrong.field;
+                self.storages.draft.wrong = wrong.field.clone();
+                self.storages.draft.problem = Some(wrong);
                 return cx.notify();
             }
         };

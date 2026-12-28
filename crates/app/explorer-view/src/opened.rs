@@ -74,13 +74,16 @@ impl Explorer {
                 Some(list) => list.update(cx, AccountList::ask),
                 None => self.account_list = Some(cx.new(AccountList::open)),
             },
-            Route::Account(number) => match self.account_page(number) {
-                Some(page) => page.update(cx, OpenAccount::ask),
-                None => {
-                    let page = cx.new(|cx| OpenAccount::open(number, cx));
-                    self.open_account = Some(page);
+            Route::Account(number) => {
+                match self.account_page(number) {
+                    Some(page) => page.update(cx, OpenAccount::ask),
+                    None => {
+                        let page = cx.new(|cx| OpenAccount::open(number, cx));
+                        self.open_account = Some(page);
+                    }
                 }
-            },
+                self.tell_who_reads(cx);
+            }
             Route::Tx { height, position } => {
                 let place = TxPlace { height, position };
                 match self.tx_page(place) {
@@ -108,6 +111,15 @@ impl Explorer {
             self.pull(cx);
         }
         cx.notify();
+    }
+
+    pub(crate) fn tell_who_reads(&self, cx: &mut Context<Self>) {
+        let Route::Account(number) = self.pages.top() else {
+            return;
+        };
+        if let Some(page) = self.account_page(*number) {
+            page.update(cx, |page, cx| page.read_by(self.reader.account, cx));
+        }
     }
 
     fn ask_built(&mut self, cx: &mut Context<Self>) {

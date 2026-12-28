@@ -186,7 +186,7 @@ fn pane(
         Pick::Network => return network::render(view, ladder, theme, cx).into_any_element(),
         Pick::Member(key) => key,
     };
-    if view.nodes.is_loading() {
+    if view.reads_the_members() {
         return design::section(theme)
             .child(design::waiting(
                 "nodes-pane-loading",
@@ -201,7 +201,7 @@ fn pane(
         .cloned();
     match member {
         Some(member) if view.tip().is_this(&member) => {
-            node::render(member, ladder, theme, cx).into_any_element()
+            node::render(view, member, ladder, theme, cx).into_any_element()
         }
         Some(member) => peer::render(member, ladder, theme, cx).into_any_element(),
         None => design::section(theme)

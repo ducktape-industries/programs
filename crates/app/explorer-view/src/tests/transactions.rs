@@ -387,6 +387,37 @@ fn a_programs_list_still_read_shows_one_row_being_read_and_not_a_screenful() {
 }
 
 #[test]
+fn a_list_still_read_says_neither_that_it_is_empty_nor_where_older_ones_are() {
+    for touch in [false, true] {
+        let tip = WINDOW as u64 + 100;
+        let mut blocks = chain(tip);
+        let sent = tx(0, ADA, "chat", renamed("design", "now and then"));
+        blocks[tip as usize].txs = vec![sent];
+        let mut cx = TestAppContext::new();
+        node(&mut cx, Rc::new(RefCell::new(tip)));
+        let held = blocks.clone();
+        serve(&cx, move || held.clone());
+        cx.host().never::<ChainTxs>();
+        let routes = cx.host().stream::<HostRoute>();
+        cx.open::<Explorer>();
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        routes.send("txs/chat".into());
+        cx.run_until_parked();
+        for early in ["explorer-no-txs", "explorer-older-txs"] {
+            assert!(cx.find(early).is_none(), "{early}: {:?}", cx.texts());
+        }
+        serve(&cx, move || blocks.clone());
+        cx.host().answer_held::<ChainTxs>();
+        cx.run_until_parked();
+        let row = format!("explorer-tx-{tip}-0");
+        assert!(cx.find(&row).is_some(), "{:?}", cx.texts());
+        let older = cx.find("explorer-older-txs").is_some();
+        assert_eq!(older, !touch, "a phone has no such line: {:?}", cx.texts());
+    }
+}
+
+#[test]
 fn a_device_that_signed_while_the_list_stands_is_said_to_have_been_used() {
     let (mut cx, blocks) = long_activity(5, |_| "chat");
     accounts(&cx, vec![ada_with_a_phone()]);

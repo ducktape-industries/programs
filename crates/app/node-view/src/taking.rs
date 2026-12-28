@@ -130,6 +130,12 @@ impl Nodes {
         matches!(names.holder(&node.key), Holder::Nobody)
     }
 
+    pub(crate) fn reads_whose_it_is(&self, node: &Node) -> bool {
+        let names = self.accounts.names();
+        let is_coming = matches!(names.holder(&node.key), Holder::Coming);
+        is_coming & self.accounts.refused().is_none()
+    }
+
     pub(crate) fn taking(&self, computer: &[u8]) -> Option<&Taking> {
         let taking = self.taking.as_ref();
         taking.filter(|taking| taking.computer == computer)

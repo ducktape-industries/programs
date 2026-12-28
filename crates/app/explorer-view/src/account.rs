@@ -17,6 +17,8 @@ const NEWEST: usize = queries::PAGE as usize;
 pub(crate) struct OpenAccount {
     pub(crate) number: u64,
     pub(crate) whole: Reread<Option<Account>>,
+    reader: Option<u64>,
+    blocked: Reread<bool>,
     used: Reread<Vec<Used>>,
     pub(crate) acted: Paged<Frame, OpenAccount>,
     pub(crate) days: Days,
@@ -47,6 +49,8 @@ impl OpenAccount {
         let mut page = Self {
             number,
             whole: Reread::default(),
+            reader: None,
+            blocked: Reread::default(),
             used: Reread::default(),
             acted: frames(number, cx),
             days: Days::default(),
@@ -98,8 +102,41 @@ impl OpenAccount {
         cx.notify();
     }
 
+    /// Whether the reader blocks this account, asked anew for another reader.
+    pub(crate) fn read_by(&mut self, reader: Option<u64>, cx: &mut Context<Self>) {
+        let reader = reader.filter(|reader| *reader != self.number);
+        if self.reader != reader {
+            self.reader = reader;
+            self.blocked = Reread::default();
+            cx.notify();
+        }
+        let Some(reader) = reader else {
+            return;
+        };
+        cx.stand(
+            self,
+            |page| &mut page.blocked,
+            identity_contract::ask::Blocks {
+                pairs: vec![(reader, self.number)],
+            },
+            |held| held == [true],
+            |_, _| {},
+        );
+    }
+
+    pub(crate) fn is_blocked(&self) -> bool {
+        self.blocked.ready() == Some(&true)
+    }
+
+    /// Whether the reader is offered to write to this account: not before it is known that they
+    /// don't block it, unless that was refused.
+    pub(crate) fn may_be_written(&self) -> bool {
+        self.blocked.ready() == Some(&false) || self.blocked.failed().is_some()
+    }
+
     pub(crate) fn rest(&mut self) {
         self.whole.rest();
+        self.blocked.rest();
         self.used.rest();
         self.acted.rest();
         self.days.rest();

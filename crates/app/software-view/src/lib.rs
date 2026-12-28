@@ -62,8 +62,10 @@ fn is_out<T>(read: &Loadable<T>) -> bool {
     matches!(read, Loadable::Loading(_) | Loadable::Reloading(..))
 }
 
-fn has_nothing_yet<T>(read: &Loadable<T>) -> bool {
-    matches!(read, Loadable::Loading(_))
+/// Whether a part the shelf was laid out without is being read again, or has been and the shelf is
+/// yet to be laid out with it.
+fn is_on_its_way<T>(read: &Loadable<T>) -> bool {
+    read.failed().is_none()
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -107,7 +109,8 @@ pub struct Software {
     whose: view::Whose,
     #[serde(skip)]
     reader: Reader,
-    #[serde(skip)]
+    /// What the page's links are minted on, kept so that they are drawn from the first.
+    #[serde(default)]
     chain: String,
     #[serde(skip)]
     answers: design::Answers,
@@ -189,7 +192,7 @@ impl Software {
     }
 
     fn read_core_anew(&mut self, cx: &mut Context<Self>) {
-        self.core = Reread::default();
+        self.core.try_anew();
         self.reread_core(cx);
     }
 
@@ -378,7 +381,7 @@ impl Software {
     }
 
     fn reread_picked(&mut self, cx: &mut Context<Self>) {
-        self.picked = Reread::default();
+        self.picked.try_anew();
         self.read_picked(cx);
     }
 
@@ -441,7 +444,10 @@ impl Software {
             cx.notify();
         }
         let reader = Reader::of(&session);
-        self.chain = session.chain_id;
+        if self.chain != session.chain_id {
+            self.chain = session.chain_id;
+            cx.notify();
+        }
         if somebody_else || reader != self.reader {
             self.reader = reader;
             self.checked = None;

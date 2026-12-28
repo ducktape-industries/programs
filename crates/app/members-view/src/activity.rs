@@ -64,7 +64,7 @@ async fn signed(host: &Host, frame: Frame) -> Signed {
     let title = match said {
         Said::Described(title) => title,
         Said::Sized(size) => described::sized(&frame.target, size),
-        Said::Nothing => described::called(&frame.target).to_owned(),
+        Said::Nothing => described::untold(&frame.target),
     };
     Signed {
         title,

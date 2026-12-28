@@ -25,6 +25,16 @@ struct Between {
     standing: Reread<Option<Standing>>,
 }
 
+impl Between {
+    // Whether all that decides which acts are offered has been read, or refused.
+    fn is_read(&self) -> bool {
+        fn is_in<T>(read: &Loadable<T>) -> bool {
+            !matches!(read, Loadable::Idle | Loadable::Loading(_))
+        }
+        is_in(&self.blocked) && is_in(&self.operates) && is_in(&self.standing)
+    }
+}
+
 impl Members {
     pub(crate) fn hold_trust(&mut self, cx: &mut Context<Self>) {
         self.moderation.trust = Some(cx.new(|_| Trust::default()));
@@ -105,8 +115,11 @@ impl Members {
     }
 }
 
+/// What the reader may do about them, all at once when all of it is known. They come after the
+/// buttons that stand from the start, so the head puts them where they move none of those.
 pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
-    let Some(who) = view.acted_on(row) else {
+    let is_read = view.moderation.between.is_read();
+    let Some(who) = view.acted_on(row).filter(|_| is_read) else {
         return Vec::new();
     };
     let account = who.account;

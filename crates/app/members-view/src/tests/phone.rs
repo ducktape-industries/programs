@@ -445,14 +445,14 @@ fn a_phone_titles_activity_by_what_each_transaction_did() {
 }
 
 #[test]
-fn a_frame_whose_transaction_the_chain_lacks_names_its_program() {
+fn a_frame_whose_transaction_the_chain_lacks_says_which_program_was_used() {
     let mut cx = phone();
     cx.host().handle::<ChainTx>(|_| Ok(None));
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
     for at in 0..2 {
         let row = format!("{:?}", cx.node(&format!("members-signed-{at}")));
-        assert!(row.contains("\"chat\""), "{row}");
+        assert!(row.contains("\"Used chat\""), "{row}");
     }
 }
 

@@ -30,16 +30,26 @@ fn measured(ask: SlowBlocksAsk) -> Result<SlowBlocksPage, Error> {
     })
 }
 
-fn read_the_latest_again(cx: &mut TestAppContext) {
-    click(cx, "nodes-history-older");
-    click(cx, "nodes-history-live");
+fn measuring() -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    cx.host().handle::<ChainSlowBlocks>(measured);
+    respond(&mut cx);
+    cx.open::<Nodes>();
+    cx.run_until_parked();
+    cx
+}
+
+fn pick_the_newest(cx: &mut TestAppContext) {
+    click(cx, "nodes-point-previous");
+    click(cx, "nodes-point-next");
 }
 
 #[test]
 fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
-    let (mut cx, _) = ready();
-    cx.host().handle::<ChainSlowBlocks>(measured);
-    read_the_latest_again(&mut cx);
+    let mut cx = measuring();
+    assert!(cx.has_text("Pick a block to see how this node processed it."));
+    pick_the_newest(&mut cx);
     let detail = texts_of(&cx, "nodes-processing-detail").join(" ");
     assert!(detail.contains("Block 4,200 · processing 2000 ms"));
     assert!(detail.contains("Committing: 1000 ms"));
@@ -57,7 +67,7 @@ fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
     click(&mut cx, "nodes-slowest-transaction");
     assert_eq!(cx.host().requests::<ClipboardWrite>(), ["abcdef"]);
     click(&mut cx, "nodes-point-previous");
-    assert!(cx.has_text("No retained processing measurement for the selected block."));
+    assert!(cx.has_text("This node remembers no processing of the block picked."));
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
@@ -98,10 +108,16 @@ fn processing_that_was_refused_is_read_again_by_a_press() {
     );
     cx.host()
         .refuse::<ChainSlowBlocks>("unavailable", "The node could not be reached.");
-    read_the_latest_again(&mut cx);
-    cx.host().handle::<ChainSlowBlocks>(measured);
+    click(&mut cx, "nodes-history-older");
+    cx.host().never::<ChainSlowBlocks>();
     click(&mut cx, "nodes-processing-retry");
-    assert!(cx.find("nodes-processing-detail").is_some());
+    assert!(shows(&cx, "The node could not be reached."));
+    assert!(cx.find("history-interval").is_some(), "the charts stay");
+    cx.host().handle::<ChainSlowBlocks>(measured);
+    cx.host().answer_held::<ChainSlowBlocks>();
+    cx.run_until_parked();
+    assert!(cx.find("history-processing").is_some());
+    assert!(cx.find("nodes-processing-retry").is_none());
 }
 
 #[test]
@@ -132,7 +148,7 @@ fn delayed_processing_finishes_each_live_read_instead_of_being_cancelled_by_head
             design::grouped(last - 99),
             design::grouped(last)
         )));
-        point_at(&mut cx, &nodes, Some(last));
+        point_at(&mut cx, &nodes, last);
         assert!(
             texts_of(&cx, "nodes-health-detail")
                 .join(" ")
@@ -148,13 +164,14 @@ fn delayed_processing_finishes_each_live_read_instead_of_being_cancelled_by_head
 
 #[test]
 fn changing_range_discards_the_old_processing_request() {
-    let (mut cx, _) = ready();
+    let mut cx = measuring();
     cx.host().never::<ChainSlowBlocks>();
     click(&mut cx, "nodes-history-older");
     cx.host().handle::<ChainSlowBlocks>(measured);
     click(&mut cx, "nodes-history-live");
     cx.host().answer_held::<ChainSlowBlocks>();
     cx.run_until_parked();
+    pick_the_newest(&mut cx);
     assert!(
         texts_of(&cx, "nodes-processing-detail")
             .join(" ")

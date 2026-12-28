@@ -812,10 +812,10 @@ fn recent_activity_says_what_each_transaction_did_and_opens_it() {
     );
     assert_eq!(
         label("members-tx-1").as_deref(),
-        Some("Open forge, Rejected, block 11 · 2 in Explorer"),
+        Some("Open Used forge, Rejected, block 11 · 2 in Explorer"),
         "the chain keeps that transaction no longer"
     );
-    assert!(cx.has_text("forge") && cx.has_text("block 11 · 2"));
+    assert!(cx.has_text("Used forge") && cx.has_text("block 11 · 2"));
     assert_eq!(
         cx.host().requests::<ChainBlocks>().len(),
         1,

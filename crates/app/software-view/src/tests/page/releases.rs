@@ -562,6 +562,17 @@ fn a_network_that_follows_none_is_offered_nothing_new_by_its_nodes_pack() {
 }
 
 #[test]
+fn a_page_come_back_to_has_its_links_before_the_session_is_heard() {
+    let mut cx = network(on_release(Releases {
+        follows: Vec::new(),
+        ..Releases::default()
+    }));
+    let left = cx.snapshot().unwrap();
+    cx.restore::<Software>(&left).unwrap();
+    assert!(cx.find("apps-follow").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn what_a_network_sent_is_offered_no_more_once_it_is_unfollowed() {
     let (mut cx, chain) = on_chain(on_release(two_came()));
     reads(&cx, &["2 new versions"]);

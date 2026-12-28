@@ -719,6 +719,7 @@ fn head(
         .flex()
         .flex_wrap()
         .gap(space::XS)
+        .children(crate::trust::verbs(view, face, ladder, theme))
         .when_some(dm, |buttons, link| {
             buttons.child(outline_button(
                 "members-open-dm",
@@ -728,7 +729,6 @@ fn head(
                 theme,
             ))
         })
-        .children(crate::trust::verbs(view, face, ladder, theme))
         .child(outline_button(
             "members-explorer",
             words::EXPLORER,
