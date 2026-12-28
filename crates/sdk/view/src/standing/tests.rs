@@ -15,6 +15,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use store::{PageRequest, PageResponse};
 
+mod away;
 mod tried;
 
 pub struct Tally;

@@ -217,8 +217,8 @@ pub async fn part_in(
         Some((_, section)) => section,
         None => {
             let section = part_of(&alone, code, query).await;
-            if section.is_err() {
-                host.heard_what_may_change();
+            if let Err(unread) = &section {
+                may_be_read_later(host, unread);
             }
             let section = section?;
             store::set(&alone, &key, Some(&(code, section.clone())));
@@ -270,9 +270,8 @@ async fn whole(host: &Host, program: &str, code: BlobId) -> Schema {
         })
         .clone();
     let schema = reading.clone().await;
-    let asks_again = matches!(schema, Err(Unread::Refused(_) | Unread::NoCode));
-    if asks_again {
-        host.heard_what_may_change();
+    if let Err(unread @ (Unread::Refused(_) | Unread::NoCode)) = &schema {
+        may_be_read_later(host, unread);
         let mut held = schemas.0.borrow_mut();
         let still_this_read = held.get(&code).is_some_and(|held| held.ptr_eq(&reading));
         if still_this_read {
@@ -280,6 +279,13 @@ async fn whole(host: &Host, program: &str, code: BlobId) -> Schema {
         }
     }
     schema
+}
+
+fn may_be_read_later(host: &Host, unread: &Unread) {
+    host.heard_what_may_change();
+    if let Unread::Refused(refusal) = unread {
+        host.went_unanswered(refusal);
+    }
 }
 
 fn section_ask(code: BlobId) -> SectionAsk {

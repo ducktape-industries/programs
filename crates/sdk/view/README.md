@@ -1512,8 +1512,11 @@ An answer whose bytes differ only by the block it was read at says what it said 
 - The clock moves no answer: a program that says what is due by now wrote nothing when it came due.
   Ask it for the times and compare them with the head's (`ChainHeads`), or, at the head where a time
   the view holds has passed, `slot.ask_anew()` and read again.
-- Only questions to programs stand. What a read asks of the host itself (`blob.get`, `store.get`) is
-  asked again when an answer beside it moves, or when the read is made anew.
+- Only questions to programs stand. What a read asks of the host itself (`blob.get`, `chain.ask`) is
+  asked again when an answer beside it moves, or when the read is made anew. Where it got to no node
+  (`host::unreached`), the read is made anew by itself as `AskAgain::due` says so, whether it failed or
+  its value says what is missing: so a pane opened before the node is up loads once it answers. That
+  too needs `Capability::Chain`; a view without it reads again only as above.
 - What is written and then read back is read of `cx.host()`, never of `reading.host()`: a standing
   question asked twice in one run is answered once, so the second would hold what the write replaced.
 

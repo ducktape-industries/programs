@@ -123,8 +123,7 @@ impl<V: View> Driver<V> {
         app.inner
             .root
             .set(Some((entity.id, encode_snapshot_for_notify_check::<V>)));
-        let hears_the_app = V::CAPABILITIES.contains(&crate::methods::Capability::Host);
-        app.inner.host.hears_the_app(hears_the_app);
+        app.inner.host.declares(V::CAPABILITIES);
         app.inner.least_width.set(V::MIN_WINDOW_WIDTH);
         app.inner.declares.set(Some(V::SHORTCUTS));
         app.inner.pack.set(V::PACK);

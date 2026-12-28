@@ -3,7 +3,8 @@
 //! (`Held::shown`, moved by `Landed` alone) go with the view's state (`Memory`): a read that begins
 //! before a node has answered the instance started from it is answered as last heard, however many
 //! asks deep, and one that begins later hears the node alone. What the host itself says that lasts
-//! goes with them ([`of_the_host`]).
+//! goes with them ([`of_the_host`]). What a read asks of the host itself stands nowhere: where it got to
+//! no node, the read runs again as [`AskAgain`] says one may answer (`Asks::went_unanswered`).
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
@@ -14,8 +15,8 @@ use std::task::{Poll, Waker};
 use futures::StreamExt;
 
 use crate::context::AppState;
-use crate::feed::Feed;
-use crate::host::{Error, Host, malformed, unheard};
+use crate::feed::{AskAgain, Feed};
+use crate::host::{Error, Host, malformed, unheard, unreached};
 use crate::methods::{self, Call, MethodKind, NamedChanges, NamedQuery, PROGRAM_WATCH, Pushed};
 use crate::standing::Whence;
 use crate::{App, Task};
@@ -260,6 +261,8 @@ struct Held {
     shown: BTreeMap<Asked, Said>,
     from_memory: bool,
     waiting: Option<Waker>,
+    got_to_no_node: bool,
+    goes_on: Option<Task<()>>,
 }
 
 impl Held {
@@ -322,6 +325,8 @@ impl Asks {
             shown: BTreeMap::new(),
             from_memory: false,
             waiting: None,
+            got_to_no_node: false,
+            goes_on: None,
         }));
         memory.holds(&held);
         Asks {
@@ -376,6 +381,21 @@ impl Asks {
         }
     }
 
+    pub(crate) fn went_unanswered(&self, refusal: &Error) {
+        let mut held = self.held.borrow_mut();
+        let is_told_of_blocks = held.host.has(methods::Capability::Chain);
+        if !(unreached(refusal) & is_told_of_blocks) {
+            return;
+        }
+        held.got_to_no_node = true;
+        let Some(app) = held.app.upgrade().filter(|_| held.goes_on.is_none()) else {
+            return;
+        };
+        let again = AskAgain::new(held.host.standing_nothing());
+        let going_on = goes_on(Rc::downgrade(&self.held), again);
+        held.goes_on = Some(App::from_state(app).spawn(async move |_| going_on.await));
+    }
+
     pub(crate) fn host(&self) -> Host {
         self.held.borrow().host.standing(self.clone())
     }
@@ -397,6 +417,7 @@ impl Asks {
         let mut held = self.held.borrow_mut();
         held.run += 1;
         held.from_memory = false;
+        held.got_to_no_node = false;
         let asked_for = held.seen == held.moves;
         held.seen = held.moves;
         drop(held);
@@ -448,8 +469,13 @@ impl Asks {
             }
             Landed::Beside | Landed::Refused => {}
         }
+        let went_on = match held.got_to_no_node {
+            true => None,
+            false => held.goes_on.take(),
+        };
         drop(held);
         drop(let_go);
+        drop(went_on);
     }
 
     pub(crate) fn waits_for_a_node(&self) -> bool {
@@ -469,8 +495,10 @@ impl Asks {
         let mut held = self.held.borrow_mut();
         held.shown.clear();
         let asked = std::mem::take(&mut held.asked);
+        let went_on = held.goes_on.take();
         drop(held);
         drop(asked);
+        drop(went_on);
     }
 
     pub(crate) fn has_moved(&self) -> bool {
@@ -742,6 +770,19 @@ enum Over {
     Stale,
     /// This host or node stands no question.
     Unsupported,
+}
+
+async fn goes_on(asks: Weak<RefCell<Held>>, mut again: AskAgain) {
+    while again.due().await {
+        let Some(asks) = asks.upgrade() else {
+            return;
+        };
+        let mut held = asks.borrow_mut();
+        if std::mem::take(&mut held.got_to_no_node) {
+            held.moves += 1;
+            held.wake_its_reader();
+        }
+    }
 }
 
 async fn heard(asks: Weak<RefCell<Held>>, host: Host, asked: Asked) {

@@ -15,11 +15,15 @@ use serde::{Deserialize, Serialize};
 
 use serde_json::{Value, json};
 
-use super::{KEPT_PART, KEPT_SCHEMA, Unanswered, ask, ask_listing, only, part_in, read, read_at};
+use super::{
+    KEPT_PART, KEPT_SCHEMA, Unanswered, ask, ask_listing, only, part_in, read, read_at, read_for,
+};
 use crate::labels::tests::{Answered, Asked, Op, Plain, Titled, schema_of};
-use crate::methods::{BlobSection, Capability, NamedQuery, Query as Ask, Sectioned};
+use crate::methods::{
+    BlobSection, Capability, ChainHeads, Head, NamedQuery, Query as Ask, Sectioned, refusal,
+};
 use crate::testing::TestAppContext;
-use crate::{Context, Entity, IntoElement, Render, Task, View, Window};
+use crate::{Context, Entity, IntoElement, Render, Reread, Task, View, Window};
 
 const READERS: usize = 13;
 
@@ -250,6 +254,78 @@ fn a_query_every_program_is_asked_is_read_once_of_each_code_and_kept_without_the
         3,
         "a refused read is made again, one answered is kept"
     );
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Met {
+    #[serde(skip)]
+    ways: [Reread<bool>; 3],
+}
+
+impl Met {
+    fn read_by(&mut self, way: usize, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            move |view| &mut view.ways[way],
+            move |_, reading| {
+                let host = reading.host();
+                async move {
+                    let code = abi::BlobId::Sha256([2; 32]);
+                    let query = labels::QUERY;
+                    Ok(match way {
+                        0 => read(&host, "plain").await.is_ok(),
+                        1 => read_for(&host, "plain", query).await.is_ok(),
+                        _ => part_in(&host, "plain", code, query).await.is_ok(),
+                    })
+                }
+            },
+            move |view, cx| view.read_by(way, cx),
+        );
+    }
+}
+
+impl View for Met {
+    const NAME: &'static str = "Met";
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Program,
+        Capability::Store,
+        Capability::Blob,
+        Capability::Chain,
+    ];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        for way in 0..self.ways.len() {
+            self.read_by(way, cx);
+        }
+    }
+}
+
+impl Render for Met {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::div()
+    }
+}
+
+#[test]
+fn an_interface_no_node_was_reached_for_is_read_by_itself_once_one_may_answer() {
+    let head = |height| Head {
+        height,
+        ..Head::default()
+    };
+    let ways =
+        |view: &Entity<Met>| view.read(|met| [0, 1, 2].map(|way| met.ways[way].ready().copied()));
+    let mut cx = TestAppContext::new();
+    host_with_plain(&mut cx);
+    cx.host().refuse::<BlobSection>(refusal::RPC_CLIENT, "away");
+    let heads = cx.host().stream::<ChainHeads>();
+    heads.hold(head(7));
+    let view = cx.open::<Met>();
+    cx.run_until_parked();
+    assert_eq!(ways(&view), [Some(false); 3]);
+    cx.host().handle::<BlobSection>(|_| Ok(plain_section()));
+    heads.send(head(8));
+    cx.run_until_parked();
+    assert_eq!(ways(&view), [Some(true); 3]);
+    assert!(!heads.subscribed(), "nothing is waited for any more");
 }
 
 #[test]

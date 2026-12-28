@@ -83,6 +83,25 @@ fn what_came_goes_to_the_vote_while_what_the_node_offers_cannot_be_read() {
 }
 
 #[test]
+fn what_the_node_offers_is_read_by_itself_once_the_node_is_up() {
+    let mut cx = network(Network {
+        otherwise: |cx| {
+            cx.host()
+                .refuse::<Tells<tells::Catalog>>(refusal::RPC_CLIENT, "no node was reached");
+        },
+        ..on_release(two_came())
+    });
+    assert!(is_refused(&cx, "apps-offered"), "{:?}", cx.texts());
+    catalog(&cx, NEEDS_NEWER, NEEDS_NEWER, Vec::new());
+    for at in [HEIGHT + 1, HEIGHT + 2] {
+        hears_of(&mut cx, at);
+    }
+    has_none(&cx, &["apps-offered-refused"]);
+    let chat = cx.find("app-ducktape-industries/chat");
+    assert!(chat.is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn what_came_goes_to_the_vote_from_a_node_that_offers_no_app() {
     let mut cx = network(Network {
         otherwise: |cx| {

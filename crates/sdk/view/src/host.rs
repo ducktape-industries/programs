@@ -187,7 +187,7 @@ struct Registry {
     unknown: std::collections::BTreeSet<MethodKind>,
     misread: std::collections::BTreeSet<MethodKind>,
     stands_no_question: bool,
-    hears_the_app: bool,
+    declares: &'static [methods::Capability],
     felt: u64,
     press: Option<Press>,
     drawing: Rc<Drawing>,
@@ -292,6 +292,12 @@ impl Host {
             asks.hears_what_may_change();
         }
     }
+    pub(crate) fn went_unanswered(&self, refusal: &Error) {
+        if let Some(asks) = &self.asks {
+            asks.went_unanswered(refusal);
+        }
+    }
+
     pub(crate) fn known(&self, asked: &Asked) -> Option<Vec<u8>> {
         self.asks.as_ref()?.known(asked)
     }
@@ -349,7 +355,7 @@ impl Host {
     }
     /// A haptic the kit says for a view, where the view hears the app at all.
     pub(crate) fn feel_for_the_view(&self, haptic: Haptic) {
-        if self.registry.borrow().hears_the_app {
+        if self.has(methods::Capability::Host) {
             self.haptic(haptic);
         }
     }
@@ -483,6 +489,9 @@ impl Host {
             let lasts = answer.as_ref().is_ok_and(D::lasts);
             if !(is_a_question | lasts) {
                 host.heard_what_may_change();
+                if let Err(refusal) = &answer {
+                    host.went_unanswered(refusal);
+                }
             }
             if let Some((asked, said)) = kept.filter(|_| lasts) {
                 host.learns(asked, said);
@@ -879,14 +888,18 @@ impl Host {
         self.registry.borrow_mut().stands_no_question = true;
     }
 
-    pub(crate) fn hears_the_app(&self, hears: bool) {
-        self.registry.borrow_mut().hears_the_app = hears;
+    pub(crate) fn declares(&self, capabilities: &'static [methods::Capability]) {
+        self.registry.borrow_mut().declares = capabilities;
+    }
+
+    pub(crate) fn has(&self, capability: methods::Capability) -> bool {
+        self.registry.borrow().declares.contains(&capability)
     }
 
     pub(crate) fn sessions(
         &self,
     ) -> Option<impl Stream<Item = Result<methods::Session, Error>> + 'static + use<>> {
-        let hears = self.registry.borrow().hears_the_app;
+        let hears = self.has(methods::Capability::Host);
         let host = self.standing_nothing();
         hears.then(|| host.subscribe::<methods::HostSession>(()))
     }
