@@ -1393,6 +1393,7 @@ fn tables_past_the_page(
 /// are part of. Started from nothing it would start from its insets, and a line that has no cell in a
 /// column has none there.
 fn as_wide<E: Styled>(drawn: E, width: Width) -> E {
+    let drawn = drawn.min_w_0();
     match width {
         Width::Kept(width) => drawn.flex_none().w(view::Rems(width)),
         Width::Shared { least } => {
@@ -1533,6 +1534,8 @@ fn table_bar(table: u64, Slid { slide, room }: Slid, cx: Cx, k: &Kit) -> AnyElem
         .into_any_element()
 }
 
+/// It clips only where its table slides. What clips shows where its box ends, so the app draws it anew
+/// wherever that is another pixel, and with it all that it clips.
 fn table_line(
     view: &Pages,
     row: &Row,
@@ -1545,7 +1548,8 @@ fn table_line(
     let theme = k.theme;
     let last = line + 1 >= row.lines.len();
     let slide = slid.slide;
-    let has_a_bar = last & !k.ladder.touch & (slide.slides() != Slides::Nowhere);
+    let ways = slide.slides();
+    let has_a_bar = last & !k.ladder.touch & (ways != Slides::Nowhere);
     let bar = has_a_bar.then(|| table_bar(id, slid, cx, k));
     let line_h = k.ladder.body.line.unwrap_or(k.ladder.body.size).0;
     let slides = Rc::clone(&table);
@@ -1608,7 +1612,6 @@ fn table_line(
             as_wide(div().id(words_box(cell)), *width)
                 .on_hover(hovered)
                 .on_focus_within(came)
-                .overflow_hidden()
                 .px(space::SM)
                 .py(space::XS)
                 .child(area)
@@ -1642,12 +1645,12 @@ fn table_line(
             format!("pages-table-{id}-{line_id}").into(),
         ))
         .w_full()
+        .min_w_0()
         .flex()
-        .overflow_hidden()
-        .map(|line| match slide.slides() {
+        .map(|line| match ways {
             Slides::Nowhere => line,
-            Slides::OneWay(way) => line.on_scroll_wheel(panned).pans(way),
-            Slides::EitherWay => line.on_scroll_wheel(panned),
+            Slides::OneWay(way) => line.overflow_hidden().on_scroll_wheel(panned).pans(way),
+            Slides::EitherWay => line.overflow_hidden().on_scroll_wheel(panned),
         })
         .when(bar.is_some(), |line| line.flex_col().items_start())
         .child(grid)
@@ -2661,8 +2664,12 @@ mod row_tests {
             for (line, column) in (0..3).flat_map(|line| [(line, 0), (line, 1), (line, 2)]) {
                 let style = cx.style(&format!("{}-box", cell_of(3, line, column)));
                 let at = format!("width {width}, line {line}, column {column}");
-                let clipped = Some(view::wire::gpui::Overflow::Hidden);
-                assert_eq!(style.overflow.x, clipped, "{at}");
+                assert_eq!(
+                    view::testing::drawn_px(style.min_size.width),
+                    Some(0.),
+                    "{at}"
+                );
+                assert_eq!(style.overflow.x, None, "{at}");
                 let mut shared = super::as_wide(div(), Width::Shared { least });
                 assert_eq!(width_of(style), width_of(shared.style()), "{at}");
             }
@@ -2897,7 +2904,7 @@ mod row_tests {
     }
 
     #[test]
-    fn a_table_takes_a_sideways_swipe_only_the_ways_it_still_slides() {
+    fn a_table_takes_a_sideways_swipe_only_the_ways_it_still_slides_and_clips_only_then() {
         use view::wire::Pans;
         let mut cx = TestAppContext::new();
         let host = cx.host();
@@ -2934,6 +2941,13 @@ mod row_tests {
                 (line.on_scroll_wheel.is_some(), line.pans)
             })
         };
+        let clips = |cx: &TestAppContext, columns: usize| {
+            [0, 1].map(|line| {
+                let line = line_of(columns, line);
+                let style = cx.style(&format!("pages-table-6-{line}"));
+                style.overflow.x.is_some()
+            })
+        };
         for columns in [2, 3] {
             drawn(&mut cx, columns);
             assert_eq!(
@@ -2941,8 +2955,10 @@ mod row_tests {
                 [(false, None); 2],
                 "{columns} columns fit"
             );
+            assert_eq!(clips(&cx, columns), [false; 2], "{columns} columns fit");
         }
         drawn(&mut cx, 60);
+        assert_eq!(clips(&cx, 60), [true; 2]);
         assert_eq!(
             takes(&cx, 60),
             [(true, Some(Pans::Left)); 2],
