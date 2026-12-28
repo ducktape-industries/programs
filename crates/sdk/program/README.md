@@ -33,7 +33,7 @@ whose target sees that account as its sender and no program as its origin), `ctx
 and its cancel), `defer` and `resolve` (how a called program answers later), `Error` and
 its constructors and `decoded` and `MockHost`, the native host the same contexts run
 over in a test, and `MockChain`, which seats several programs over their own `MockHost`s
-and runs a submission as one frame, its messages and replies as the kernel runs them,
+and runs a submission as one frame, its messages and replies as the kernel runs them, a `$bulk` too,
 and the scheduler role's due entries at the end of each block `at` moves past.
 `src/kernel.rs` is the one place the kernel's names (`Refusal`, `ProgramId`, `ItemRef`,
 `Scan`, …) become the SDK's (`Error`, `ProgramId`, `MessageId`, `Range`, …), byte for

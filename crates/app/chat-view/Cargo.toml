@@ -33,8 +33,8 @@ crosspond-contract = { path = "../../system/crosspond/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }
 program = { path = "../../sdk/program", features = ["serde"] }
 abi.workspace = true
-# sealed DMs: device keys, wraps and bodies
-seal = { path = "../../lib/seal" }
+# chat's sealed rooms with no screen: what one stands at, its posts opened and a post sent
+chat-sealed = { path = "../../sdk/chat-sealed" }
 # sealed rooms on MLS: this device's member, on openmls as vendored, its randomness from host.random
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 # the account's device group and the archive its devices keep, so a new device opens earlier posts

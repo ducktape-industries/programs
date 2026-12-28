@@ -6,6 +6,9 @@ use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
+#[cfg(test)]
+mod tests;
+
 pub const FOLDER_KEY: &str = "files folder key";
 const NAME_KEY: &[u8] = b"files name key";
 const DIR_NAME: &[u8] = b"files directory name";

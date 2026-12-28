@@ -1,6 +1,7 @@
 use super::*;
 use mls_member::{Heard, Member, Past};
 
+mod guide;
 mod handover;
 
 fn group_of(chain: &[u8], place: &str) -> Vec<u8> {

@@ -11,6 +11,8 @@ mod in_view;
 pub mod index;
 #[cfg(any(feature = "personal", test))]
 pub mod personal;
+#[cfg(feature = "personal")]
+mod protection;
 pub mod settings;
 #[cfg(all(test, feature = "view", feature = "personal"))]
 mod tests;
@@ -20,6 +22,8 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
+#[cfg(feature = "personal")]
+use borsh::{BorshDeserialize, BorshSerialize};
 use error::Error;
 use files_contract::{EntryRow, NodeRow, Op, SealedState, SealedTo, ask};
 use mls_groups::{generation_of, place_at, placed};
@@ -30,15 +34,49 @@ use crypt::Folder;
 pub use crypt::{NONCE, SEGMENT, Secret};
 #[cfg(feature = "view")]
 pub use in_view::{Source, keep_sealed, kept_sealed};
+#[cfg(feature = "personal")]
+pub use protection::{Below, Personal, Protection, Reader, Ready, Stands, Unwritten, up_to_date};
 pub use writing::{
     Plain, WriteHost, beside, close, commit, lost, next_free, seal, sealed_by, waiting,
 };
 
 pub const PAGE: u32 = 200;
 pub const NAME: &str = "sealed-name";
+/// What a commit below a seal says where its writer says nothing: its message is public.
+pub const SEALED_MESSAGE: &str = "A sealed change";
 
 pub trait FilesHost: Device + 'static {
     fn submit_files(&self, op: Op) -> impl Future<Output = Result<Vec<u8>, Error>>;
+}
+
+/// A device that keeps what opens its folders by name, closed to everyone but itself.
+pub trait SecretHost: FilesHost {
+    fn secret_at(&self, name: &str) -> impl Future<Output = Result<Option<Vec<u8>>, Error>>;
+    fn keep_secret(
+        &self,
+        name: &str,
+        value: Option<Vec<u8>>,
+    ) -> impl Future<Output = Result<(), Error>>;
+}
+
+#[cfg(feature = "personal")]
+pub(crate) async fn secret<H: SecretHost, T: BorshDeserialize>(
+    host: &H,
+    name: &str,
+) -> Result<Option<T>, Error> {
+    let kept = host.secret_at(name).await?;
+    let read = kept.map(|bytes| borsh::from_slice(&bytes).map_err(fault));
+    read.transpose()
+}
+
+#[cfg(feature = "personal")]
+pub(crate) async fn set_secret<H: SecretHost, T: BorshSerialize>(
+    host: &H,
+    name: &str,
+    value: Option<&T>,
+) -> Result<(), Error> {
+    let bytes = value.map(borsh::to_vec).transpose().map_err(fault)?;
+    host.keep_secret(name, bytes).await
 }
 
 pub struct Folders<H>(PhantomData<H>);
@@ -163,6 +201,20 @@ pub fn inside(folder: &str, path: &str) -> bool {
     let root = folder.trim_end_matches('/');
     path.strip_prefix(root)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// The names under `folder` that lead to `path`; none for the folder itself.
+pub fn below(folder: &str, path: &str) -> Option<Vec<String>> {
+    let rest = path.strip_prefix(folder.trim_end_matches('/'))?;
+    let names = rest.split('/').filter(|name| !name.is_empty());
+    inside(folder, path).then(|| names.map(str::to_owned).collect())
+}
+
+/// Where under `folder` a path lies, and its last name; None for the folder itself.
+pub fn split(folder: &str, path: &str) -> Option<(Vec<String>, String)> {
+    let mut below = below(folder, path)?;
+    let name = below.pop()?;
+    Some((below, name))
 }
 
 /// The sealed folder a path lies in, and who opens it.

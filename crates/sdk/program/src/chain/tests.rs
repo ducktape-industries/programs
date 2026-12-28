@@ -414,6 +414,40 @@ fn undo_covers_every_hosts_state_blobs_output_events_and_emissions() {
 }
 
 #[test]
+fn a_bulk_is_kept_whole_or_not_at_all() {
+    let chain = chain();
+    let bulk = |steps: Vec<(&str, Vec<Step>)>| {
+        let step = |(target, script): (&str, Vec<Step>)| abi::bulk::Step {
+            target: target.to_owned(),
+            payload: abi::encode(&script),
+            fills: Vec::new(),
+        };
+        let steps = steps.into_iter().map(step).collect();
+        chain.submit(ada(), abi::bulk::PROGRAM, &abi::bulk::Bulk { steps })
+    };
+    let all = || [left(&chain, "a"), left(&chain, "b")];
+    let before = all();
+    let refusal = bulk(vec![
+        ("a", vec![put("k", "undone")]),
+        ("b", vec![put("k", "undone"), Step::Refuse]),
+    ]);
+    let refusal = refusal.unwrap_err();
+    assert_eq!(refusal.code, code::WRONG_STATE);
+    assert!(refusal.message.starts_with("step 1: "), "{refusal}");
+    assert_eq!(all(), before);
+
+    let kept = bulk(vec![
+        ("a", vec![Step::Output(b"one".to_vec())]),
+        ("b", vec![put("k", "v")]),
+    ]);
+    let outputs: Vec<Vec<u8>> = abi::decode(&kept.unwrap()).unwrap();
+    assert_eq!(outputs, [b"one".to_vec(), Vec::new()]);
+    let ran = logged(&chain, "b");
+    assert_eq!(ran.len(), 1);
+    assert_eq!(ran[0].origin, ada());
+}
+
+#[test]
 fn messages_nest_no_deeper_than_max_depth() {
     let chain = chain();
     chain

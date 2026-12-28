@@ -490,8 +490,8 @@ fn a_frames_own_report_to_the_centre_is_not_echoed_by_chat() {
     assert!(cx.host().requests::<view::methods::TellShown>().is_empty());
 }
 
-fn unjoined(chat: &Chat, channel: &str) -> crate::sealing::RoomSeal {
-    crate::sealing::RoomSeal {
+fn unjoined(chat: &Chat, channel: &str) -> chat_sealed::RoomSeal<crate::member::InApp> {
+    chat_sealed::RoomSeal {
         slot: chat.seals.slot.clone(),
         channel: channel.into(),
         me: 7,
@@ -558,7 +558,7 @@ fn held(ask: u64, room: &str) -> crate::frame::Waits {
     crate::frame::Waits {
         asks: vec![ask],
         post,
-        awaits: crate::sealing::Awaits::TheirDevice,
+        awaits: chat_sealed::Awaits::TheirDevice,
     }
 }
 
@@ -629,7 +629,8 @@ fn what_one_reader_opened_of_a_sealed_room_does_not_stand_for_the_next() {
 
 #[test]
 fn a_room_that_reads_as_sealed_is_entered_once_whichever_way_it_was_opened() {
-    use crate::sealing::{Direct, Read};
+    use crate::sealing::Read;
+    use chat_sealed::Direct;
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| {
         chat.seals.device = crate::sealing::Entering::Waiting;

@@ -914,7 +914,10 @@ impl MockChain {
             sender,
             ..self.env(program)
         };
-        self.run_alone(env, Call::Execute(payload.as_ref()))
+        match env.program == abi::bulk::PROGRAM {
+            true => self.submission(|| self.bulk(&env, payload.as_ref())),
+            false => self.run_alone(env, Call::Execute(payload.as_ref())),
+        }
     }
 
     pub fn kernel(&self, program: impl Into<ProgramId>, ask: asks::Ask) -> Result<Vec<u8>, Error> {
@@ -1827,6 +1830,7 @@ impl Seat {
     }
 }
 
+mod bulk;
 mod preparations;
 pub use preparations::OpenPreparation;
 

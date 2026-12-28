@@ -3,6 +3,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
+use chat_sealed::Awaits;
 use conversations_contract::Address;
 use conversations_contract::frame::{
     self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct, Given,
@@ -16,7 +17,6 @@ use view::{Div, Stateful};
 
 use crate::delivered::{Outcome, Screen, Waiting};
 use crate::posting::Sent;
-use crate::sealing::Awaits;
 use crate::{Chat, words};
 
 pub(crate) const STOP: &str = "post.stop";
@@ -40,7 +40,7 @@ pub(crate) struct Waits {
 
 impl Waits {
     fn line(&self) -> Accessory {
-        let why = self.awaits.said();
+        let why = words::awaits(&self.awaits);
         Accessory {
             message: self.post.message_id.clone(),
             slot: Slot::Under,
@@ -501,7 +501,7 @@ impl Chat {
         };
         let host = cx.host();
         let (asked, whose) = (seqs.clone(), self.whose.clone());
-        let read = async move { crate::sealing::shown(&host, &seal, &seqs).await };
+        let read = async move { chat_sealed::shown(&host, &seal, &seqs).await };
         cx.land(read, move |chat, read, cx| {
             if chat.whose != whose {
                 return chat.open_asked(ask, id, asked, cx);
@@ -529,7 +529,7 @@ impl Chat {
         };
         let (host, slot) = (cx.host(), self.seals.slot.clone());
         let (channel, asked, whose) = (id.clone(), seqs.clone(), self.whose.clone());
-        let read = async move { crate::sealing::kept(&host, &slot, &channel, me, &asked).await };
+        let read = async move { chat_sealed::kept(&host, &slot, &channel, me, &asked).await };
         cx.land(read, move |chat, kept, cx| {
             if chat.whose != whose {
                 return chat.open_asked(ask, id, seqs, cx);
@@ -629,7 +629,7 @@ impl Chat {
         let read_at = self.seal_reads(&channel);
         let may_wait = route.may_wait();
         self.frames.going.insert(post.message_id.clone(), asks);
-        let op = conversations_contract::Op::Post {
+        let sending = conversations_sealed::Post {
             at: post.at.clone(),
             message_id: post.message_id.clone(),
             blocks: post.blocks.clone(),
@@ -637,7 +637,8 @@ impl Chat {
         };
         let host = cx.host();
         let whose = self.whose.clone();
-        let sent = async move { Ok::<_, Error>(crate::posting::deliver(&host, &route, op).await) };
+        let sent =
+            async move { Ok::<_, Error>(crate::posting::deliver(&host, &route, sending).await) };
         cx.land(sent, move |chat, delivered, cx| {
             if chat.whose != whose {
                 return;

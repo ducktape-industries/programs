@@ -18,13 +18,17 @@ runs with 64, so a product of two counts is taken in `u64`: no test sees it
 wrap. The host (runtime, state, blobs, node, consensus,
 the daemon and the CLI) lives in core; tests link it at the revision
 `Cargo.toml` pins, and `abi` comes from the same revision.
-What is not wasm lives elsewhere, except three crates. `crates/sdk/pack` packs
+What is not wasm lives elsewhere, except four crates. `crates/sdk/pack` packs
 one program from the files its crate wrote, and a founding from packed
 programs, and links no program, so a program built in another repository packs
 with it as one built here does (`tools/pack.sh`). `crates/sdk/founding` links
 every program here, writes what each one's code carries, and says which of them
 a founding seats and offers. `crates/sdk/program-parts` links the one program its
 feature names and writes what that one's code carries, for a deploy.
+`crates/sdk/ducktape-sealed` is a command of a person's own computer: it opens
+their encrypted rooms and folders by the libraries the views open them by, so it
+stands beside those, and core's release ships it beside `ducktape`, which links
+no crate of this repository.
 
 The kernel calls the boot programs by role, never by id. Each program
 states the roles it fills in its code (`Program::FILLS`, and a protocol role by

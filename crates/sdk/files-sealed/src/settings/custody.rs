@@ -7,19 +7,24 @@ use std::collections::BTreeMap;
 use error::{Error, code};
 use files_contract::delivery::{Admission, FolderKey, Grant, Kem, State};
 use files_contract::{Op, ask};
-use mls_view::mls_keys::Store as _;
 use rand_chacha::ChaCha20Rng;
 use rand_core::SeedableRng;
 use sha2::{Digest, Sha256};
-use view::prelude::*;
 
+use super::Row;
 use super::envelope::Keys;
-use super::{Row, Seat};
 use crate::contents::{Link, Walked};
 use crate::crypt::{self, Folder, Secret};
 use crate::delivery::{ReceivingKey, deliver};
 use crate::personal::Key;
-use crate::{FilesHost, fault};
+use crate::{SecretHost, fault, secret, set_secret};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seat {
+    pub chain: String,
+    pub account: u64,
+    pub signer: Vec<u8>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
@@ -29,7 +34,7 @@ pub struct Device {
 }
 
 impl Device {
-    pub async fn of(host: &Host, seat: Seat) -> Result<Self, Error> {
+    pub async fn of<H: SecretHost>(host: &H, seat: Seat) -> Result<Self, Error> {
         let generation = host
             .query(identity_contract::ask::Generation {
                 key: seat.signer.clone(),
@@ -52,7 +57,7 @@ pub(super) const CANNOT_SHARE: &str = "files_cannot_share";
 
 /// What Files answers a pass. Everything asked here is well formed, so a question Files refuses as
 /// invalid is one the Files that runs does not know.
-pub(super) async fn files<A>(host: &Host, asked: A) -> Result<A::Reply, Error>
+pub(super) async fn files<H: SecretHost, A>(host: &H, asked: A) -> Result<A::Reply, Error>
 where
     A: program::Ask + 'static,
 {
@@ -65,10 +70,7 @@ where
 
 const RECEIVES: Kem = Kem::MlKem768;
 
-pub(super) async fn turn(
-    host: &Host,
-    program: &str,
-) -> Result<Option<<Host as mls_view::mls_keys::Store>::Turn>, Error> {
+pub(super) async fn turn<H: SecretHost>(host: &H, program: &str) -> Result<Option<H::Turn>, Error> {
     Ok(match host.shares_turns().await {
         true => Some(host.turn(&format!("files-settings/{program}")).await?),
         false => None,
@@ -114,19 +116,28 @@ impl Slot {
         format!("{}:{kind}", self.0)
     }
 
-    async fn read(&self, host: &Host, kind: &str) -> Result<Option<Vec<u8>>, Error> {
-        view::store::secret_get::<Vec<u8>>(host, &self.name(kind)).await
+    async fn read<H: SecretHost>(&self, host: &H, kind: &str) -> Result<Option<Vec<u8>>, Error> {
+        secret(host, &self.name(kind)).await
     }
 
-    async fn keep(&self, host: &Host, kind: &str, value: Option<&Vec<u8>>) -> Result<(), Error> {
-        view::store::secret_set(host, &self.name(kind), value).await
+    async fn keep<H: SecretHost>(
+        &self,
+        host: &H,
+        kind: &str,
+        value: Option<&Vec<u8>>,
+    ) -> Result<(), Error> {
+        set_secret(host, &self.name(kind), value).await
     }
 
     fn label(verifier: &[u8]) -> String {
         crypt::hex(&Sha256::digest(verifier))
     }
 
-    async fn holds(&self, host: &Host, verifier: &[u8]) -> Result<Option<Secret>, Error> {
+    async fn holds<H: SecretHost>(
+        &self,
+        host: &H,
+        verifier: &[u8],
+    ) -> Result<Option<Secret>, Error> {
         let Some(bytes) = self.read(host, &Self::label(verifier)).await? else {
             return Ok(None);
         };
@@ -136,32 +147,45 @@ impl Slot {
         Ok(Some(secret))
     }
 
-    async fn asked(&self, host: &Host) -> Result<Option<ReceivingKey>, Error> {
+    async fn asked<H: SecretHost>(&self, host: &H) -> Result<Option<ReceivingKey>, Error> {
         let kept = self.read(host, "request").await?;
         kept.map(|bytes| ReceivingKey::restore(RECEIVES, &bytes))
             .transpose()
     }
 
-    async fn adopt(&self, host: &Host, verifier: &[u8], secret: &Secret) -> Result<(), Error> {
+    async fn adopt<H: SecretHost>(
+        &self,
+        host: &H,
+        verifier: &[u8],
+        secret: &Secret,
+    ) -> Result<(), Error> {
         self.keep(host, &Self::label(verifier), Some(&secret.to_vec()))
             .await
     }
 }
 
-pub async fn seal_rows(
-    host: &Host,
+pub async fn seal_rows<H: SecretHost>(
+    host: &H,
     keys: &Keys,
     names_and_contents: Vec<(Vec<u8>, Vec<u8>)>,
 ) -> Result<Vec<Row>, Error> {
     keys.seal_rows(host.random32().await?, names_and_contents)
 }
 
-async fn kept(host: &Host, device: &Device, state: &State) -> Result<Option<Secret>, Error> {
+async fn kept<H: SecretHost>(
+    host: &H,
+    device: &Device,
+    state: &State,
+) -> Result<Option<Secret>, Error> {
     let slot = Slot::new(device, &state.folder, state.personal.epoch)?;
     slot.holds(host, &state.personal.verifier).await
 }
 
-async fn kept_or_asked(host: &Host, device: &Device, state: &State) -> Result<Answer, Error> {
+async fn kept_or_asked<H: SecretHost>(
+    host: &H,
+    device: &Device,
+    state: &State,
+) -> Result<Answer, Error> {
     let mut page = files_contract::PageRequest::default();
     let mut asked_of = false;
     loop {
@@ -193,11 +217,11 @@ async fn kept_or_asked(host: &Host, device: &Device, state: &State) -> Result<An
     }
 }
 
-async fn random(host: &Host) -> Result<ChaCha20Rng, Error> {
+async fn random<H: SecretHost>(host: &H) -> Result<ChaCha20Rng, Error> {
     Ok(ChaCha20Rng::from_seed(host.random32().await?))
 }
 
-async fn free(host: &Host, device: &Device, program: &str) -> Result<String, Error> {
+async fn free<H: SecretHost>(host: &H, device: &Device, program: &str) -> Result<String, Error> {
     let accounts = vec![device.account];
     let homes = files(host, ask::Homes { accounts }).await?;
     let Some(home) = homes.into_iter().next().flatten() else {
@@ -210,7 +234,11 @@ async fn free(host: &Host, device: &Device, program: &str) -> Result<String, Err
     crate::next_free(host, &first).await
 }
 
-async fn first_key(host: &Host, device: &Device, path: &str) -> Result<FolderKey, Error> {
+async fn first_key<H: SecretHost>(
+    host: &H,
+    device: &Device,
+    path: &str,
+) -> Result<FolderKey, Error> {
     let folder = Folder {
         network: &device.network,
         path,
@@ -223,7 +251,7 @@ async fn first_key(host: &Host, device: &Device, path: &str) -> Result<FolderKey
     Ok(first)
 }
 
-async fn found(host: &Host, device: &Device, program: &str) -> Result<(), Error> {
+async fn found<H: SecretHost>(host: &H, device: &Device, program: &str) -> Result<(), Error> {
     let path = free(host, device, program).await?;
     let key = first_key(host, device, &path).await?;
     let op = Op::SealProgramPersonal {
@@ -234,8 +262,8 @@ async fn found(host: &Host, device: &Device, program: &str) -> Result<(), Error>
     host.submit_files(op).await.map(|_| ())
 }
 
-pub async fn beside(
-    host: &Host,
+pub async fn beside<H: SecretHost>(
+    host: &H,
     device: &Device,
     program: &str,
     state: State,
@@ -251,8 +279,8 @@ pub async fn beside(
     host.submit_files(op).await.map(|_| ())
 }
 
-async fn adopt_delivered(
-    host: &Host,
+async fn adopt_delivered<H: SecretHost>(
+    host: &H,
     device: &Device,
     state: &State,
     slot: &Slot,
@@ -287,7 +315,7 @@ async fn adopt_delivered(
     Ok(Some(secret))
 }
 
-async fn request(host: &Host, device: &Device, state: &State) -> Result<Answer, Error> {
+async fn request<H: SecretHost>(host: &H, device: &Device, state: &State) -> Result<Answer, Error> {
     let path = state.folder.clone();
     let epoch = state.personal.epoch;
     let slot = Slot::new(device, &path, epoch)?;
@@ -331,8 +359,8 @@ async fn request(host: &Host, device: &Device, state: &State) -> Result<Answer, 
     Ok(Answer::Pending)
 }
 
-async fn hand_over(
-    host: &Host,
+async fn hand_over<H: SecretHost>(
+    host: &H,
     device: &Device,
     state: &State,
     secret: &Secret,
@@ -374,8 +402,8 @@ async fn hand_over(
     }
 }
 
-async fn preceding(
-    host: &Host,
+async fn preceding<H: SecretHost>(
+    host: &H,
     device: &Device,
     state: State,
     secret: Secret,
@@ -425,7 +453,11 @@ async fn preceding(
     })
 }
 
-pub async fn folder(host: &Host, device: &Device, program: &str) -> Result<Option<State>, Error> {
+pub async fn folder<H: SecretHost>(
+    host: &H,
+    device: &Device,
+    program: &str,
+) -> Result<Option<State>, Error> {
     let asked = ask::ProgramPersonalOf {
         account: device.account,
         program: program.to_owned(),
@@ -433,12 +465,12 @@ pub async fn folder(host: &Host, device: &Device, program: &str) -> Result<Optio
     files(host, asked).await
 }
 
-pub async fn close(host: &Host, state: State) -> Result<(), Error> {
+pub async fn close<H: SecretHost>(host: &H, state: State) -> Result<(), Error> {
     crate::close(host, &state.folder, state.personal.verifier).await
 }
 
-pub async fn held(
-    host: &Host,
+pub async fn held<H: SecretHost>(
+    host: &H,
     device: &Device,
     program: &str,
     state: State,
@@ -458,8 +490,8 @@ pub async fn held(
     }
 }
 
-pub async fn hold(
-    host: &Host,
+pub async fn hold<H: SecretHost>(
+    host: &H,
     device: &Device,
     program: &str,
     before: Option<&Keys>,
@@ -474,8 +506,8 @@ pub async fn hold(
     }
 }
 
-pub async fn hold_folder(
-    host: &Host,
+pub async fn hold_folder<H: SecretHost>(
+    host: &H,
     device: &Device,
     state: State,
     before: Option<&Keys>,

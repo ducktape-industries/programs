@@ -1,11 +1,12 @@
 //! What a room's header says of its seal: that this device has not joined it, why this device could
 //! not enter its account, that an agent's room is never sealed, and nothing over a person's room read
 //! or unsealed; what chat says once its settings started again; and who reads a room.
+use chat_sealed::{Direct, RoomSeal};
 use conversations_sealed::Client as _;
 
 use super::dms::{desk, dm_id, hand, three_dms};
 use super::*;
-use crate::sealing::{Direct, Entering, Read, RoomSeal};
+use crate::sealing::{Entering, Read};
 use crate::words;
 
 fn stands(cx: &mut TestAppContext, view: &Entity<Chat>, device: Entering, joined: bool) {

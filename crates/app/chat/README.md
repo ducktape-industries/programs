@@ -52,7 +52,7 @@ principals seated with `SetMembership`. `SetPostPolicy { channel_id, post_policy
 `CreateChannel`, for whoever may rename the room, never a direct room. Going members-only ends the
 holds of everyone it shuts out, in the same op, as an unseat does, and has conversations follow every
 account seated there. A sealed room stays members-only, archived or not: conversations refuses to open
-it and the op goes with that ([docs/sealed-rooms.md](../../../docs/sealed-rooms.md)).
+it and the op goes with that (conversations' guide, A sealed room's protocol).
 `Query::Seated { principal, channel_ids }` answers which of `channel_ids` the principal holds a
 seat in, in the order asked, so a reader that lists its rooms learns its seats in one read. A
 room's owner posts there seated or not, so whether someone may post is `ChannelRow::admits` with
@@ -352,8 +352,8 @@ one, whichever networks the two are of, and conversations refuses a plain write 
 side. A room with an agent stays plain. An account of another network counts as a person unless its card
 says otherwise (`conversations_contract::foreign::is_a_person`).
 
-Such a room's posts are MLS messages, and [sealed-rooms.md](../../../docs/sealed-rooms.md), "A person of
-another network", says how its two groups work. chat's part (`src/sealing.rs`) is to carry them: `Op::News`,
+Such a room's posts are MLS messages, and conversations' guide, "A person of another network", says how
+its two groups work. chat's part (`src/sealing.rs`) is to carry them: `Op::News`,
 which only conversations sends, goes as the protocol's `news`, and a post conversations keeps sealed goes as
 `sealed` with its MLS message, read back with `MlsSealed`. Both are taken only from the program filling
 `crosspond/messaging` there. An ask for keys goes whatever is known of the other network, as any write

@@ -567,12 +567,9 @@ impl Conversation {
     }
 
     pub(crate) fn editable(&self, pane: Pane, seq: u64) -> bool {
-        self.shown(pane).rows().any(|row| {
-            row.seq == seq
-                && !row.deleted
-                && row.notice().is_none()
-                && !crate::sealed::sealed_row(row)
-        })
+        self.shown(pane)
+            .rows()
+            .any(|row| row.seq == seq && !row.deleted && row.notice().is_none() && !row.is_sealed())
     }
 
     pub(crate) fn may_delete(&self, pane: Pane, seq: u64) -> bool {

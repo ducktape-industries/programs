@@ -854,7 +854,7 @@ pub(crate) fn names_in(typed: &str) -> Vec<String> {
 fn message(form: &Form, said: String) -> String {
     let typed = form.message.text().trim().to_owned();
     match (typed.is_empty(), form.below.is_some()) {
-        (true, true) => words::SEALED_MESSAGE.to_owned(),
+        (true, true) => files_sealed::SEALED_MESSAGE.to_owned(),
         (true, false) => said,
         (false, _) => typed,
     }

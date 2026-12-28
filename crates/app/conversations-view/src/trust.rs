@@ -1,6 +1,7 @@
 //! Reporting a message and blocking who wrote it, through `trust_view`: what a message's menu may
 //! offer of them, and the one part that asks and sends.
 use chat_contract::Principal;
+use conversations_contract::MsgRow;
 use trust_view::{About, Asking, Message, Someone, Trust};
 use view::design::Ladder;
 use view::prelude::*;
@@ -20,7 +21,7 @@ impl Conversation {
     pub(crate) fn reported(&self, pane: Pane, seq: u64) -> Option<Message> {
         let me = self.my_account()?;
         let resource = crate::place::resource(&self.room_id());
-        let sealed = (self.shown(pane).row(seq)).map(crate::sealed::sealed_row)?;
+        let sealed = (self.shown(pane).row(seq)).map(MsgRow::is_sealed)?;
         let messages = self.messages(pane);
         let message = messages.iter().find(|message| message.seq == seq)?;
         let by = match message.from {

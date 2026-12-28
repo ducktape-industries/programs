@@ -3,12 +3,15 @@
 //! it keeps on the device outside its snapshot lies sealed under the device's own key.
 use error::Error;
 use files_contract::{BlobId, SealedState};
-use view::methods::{BlobBody, FileRead, NewBlob, PutBlobs, ReadFile, Submit, Submitted};
+use view::methods::{
+    BlobBody, FileRead, NewBlob, PutBlobs, ReadFile, StoreSecretGet, StoreSecretSet, Submit,
+    Submitted,
+};
 use view::prelude::*;
 
 use mls_view::mls_keys;
 
-use crate::{FilesHost, NAMES, Plain, WriteHost, state};
+use crate::{FilesHost, NAMES, Plain, SecretHost, WriteHost, state};
 
 impl FilesHost for Host {
     async fn submit_files(&self, op: files_contract::Op) -> Result<Vec<u8>, Error> {
@@ -17,6 +20,16 @@ impl FilesHost for Host {
             Submitted::Refused { refusal, .. } => Err(refusal),
             Submitted::InDoubt { .. } => Err(Error::new("in_doubt", "no answer came back")),
         }
+    }
+}
+
+impl SecretHost for Host {
+    async fn secret_at(&self, name: &str) -> Result<Option<Vec<u8>>, Error> {
+        self.ask::<StoreSecretGet>(name.to_owned()).await
+    }
+
+    async fn keep_secret(&self, name: &str, value: Option<Vec<u8>>) -> Result<(), Error> {
+        self.ask::<StoreSecretSet>((name.to_owned(), value)).await
     }
 }
 

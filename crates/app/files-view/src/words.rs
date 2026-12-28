@@ -492,7 +492,6 @@ pub const SEALED_LOST: &str = "No reader's device can open this folder any more"
 pub const SEALED_LOST_CAPTION: &str = "The devices that held its key are gone. Start a new folder for the same people and these files stay here, locked, in case one of those devices comes back.";
 pub const SEALED_DELETE: &str = "Delete this folder";
 pub const SEALED_DONE: &str = "Sealed the folder";
-pub const SEALED_MESSAGE: &str = "A sealed change";
 pub const SEALED_FOLDER_ENTRY: &str = "Folder";
 pub const SEALED_ITSELF: &str = "Write below a sealed folder, not the folder itself";
 pub const SEALED_STAYS: &str = "What is sealed stays in its folder: give a path below it";

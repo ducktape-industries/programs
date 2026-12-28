@@ -123,9 +123,8 @@ async fn search(
     folder: String,
     (asked, after): (String, Option<Vec<String>>),
 ) -> Result<Searched, Error> {
-    let sealed = Protection::at(&host, Some(device.me), &folder, &folder)
+    let sealed = Protection::of(&host, device.me, &folder)
         .await?
-        .filter(|seal| seal.folder() == folder)
         .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))?;
     let ready = sealed.prepare(&host, Some(&device)).await?;
     if let Ready::Group(state, _, held) = &ready
@@ -141,8 +140,9 @@ async fn search(
             refused: None,
         });
     }
+    let hits = ready.search(&host, &asked).await?;
     Ok(Searched {
-        hits: ready.search(&host, &asked).await?,
+        hits: hits.map_err(|_| refused(words::SEALED_WAITING))?,
         on_node: false,
         next: None,
         refused: None,

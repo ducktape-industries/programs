@@ -2,6 +2,7 @@
 //! more than one place shows, in either tree. The model keeps the
 //! sentences only it says (`names.rs`, `room.rs`, `actions.rs`, `search.rs`).
 use chat_contract::ChannelRow;
+use chat_sealed::Awaits;
 use conversations_sealed::{Afar, PeerKeys};
 use view::design::{grouped, plural};
 use view::{Words, particle, says};
@@ -663,6 +664,15 @@ pub(crate) const DEVICE_NOT_LIVE: Words = Words::new(
     "This device's key isn't on the network yet. Your message waits here and goes sealed once it is.",
     "이 기기의 키가 아직 네트워크에 등록되지 않았습니다. 메시지는 여기에서 대기하다가 키가 등록되면 봉인되어 전송됩니다.",
 );
+
+pub(crate) fn awaits(awaits: &Awaits) -> String {
+    match awaits {
+        Awaits::ThisDevice => DEVICE_NOT_LIVE.to_owned(),
+        Awaits::TheirDevice => PEER_CANT_SEAL.to_owned(),
+        Awaits::TheirNetwork(afar) => waits_for(afar),
+    }
+}
+
 pub(crate) const SEAL_PENDING: Words = Words::new(
     "🔓 Not sealed yet: this conversation seals by itself once you both have opened chat on a device that can seal. Nothing is sent until then.",
     "🔓 아직 봉인되지 않았습니다. 두 사람 모두 봉인을 지원하는 기기에서 채팅을 열면 대화가 자동으로 봉인됩니다. 그때까지 아무것도 보내지 않습니다.",

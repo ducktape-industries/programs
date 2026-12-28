@@ -1,0 +1,87 @@
+//! The person this device acts for: their account by the wallet key, and the key's place among the
+//! account's devices, which each program keeps one device in for each key.
+use error::Error;
+use files_sealed::Reader;
+use identity_contract::{Kind, ask};
+use mls_view::{Device as _, Held, Program, enrolled};
+
+use crate::hand::{ByHand, Hand, asked};
+use crate::net::Net;
+use crate::shelf::Shelf;
+use crate::stop::Stop;
+
+pub struct Person<N: Net> {
+    pub hand: Hand<N>,
+    pub account: u64,
+    pub rooms: chat_sealed::Slot<ByHand<N>>,
+    pub folders: Reader<Hand<N>>,
+    /// Whether the person wants this device in the place another of the same key holds.
+    pub takes_over: Box<dyn Fn() -> bool>,
+}
+
+impl<N: Net> Person<N> {
+    /// `shelf` opens what this device keeps for the account the key is on: a key can leave one account
+    /// and join another, whose uploads and device groups are counted from their own start.
+    pub async fn of(
+        net: N,
+        key: Vec<u8>,
+        shelf: impl FnOnce(u64) -> Result<Shelf, Error>,
+        takes_over: Box<dyn Fn() -> bool>,
+    ) -> Result<Self, Stop> {
+        let account = asked(&net, ask::OfKey { key: key.clone() }).await?;
+        let account = account.ok_or(Stop::OnNoAccount)?;
+        match kind_of(&net, account).await?.ok_or(Stop::Newer)? {
+            Kind::User => {}
+            _ => return Err(Stop::NotAPerson(account)),
+        }
+        let hand = Hand {
+            net,
+            shelf: shelf(account)?,
+            key: key.clone(),
+        };
+        let folders = Reader {
+            personal: Default::default(),
+            chain: hand.shelf.chain().to_owned(),
+            slot: Default::default(),
+            me: account,
+            signer: key,
+        };
+        Ok(Self {
+            hand,
+            account,
+            rooms: Default::default(),
+            folders,
+            takes_over,
+        })
+    }
+
+    /// Stops before this device would put another app's keys out: one key has one device in each
+    /// program, and what another app on it holds would open nothing new any more.
+    pub async fn takes_its_place<G>(&self, held: &Held<G>) -> Result<(), Stop>
+    where
+        G: Program<Host = Hand<N>>,
+    {
+        let (hand, key) = (&self.hand, &self.hand.key);
+        if enrolled(hand, held, key).await? {
+            return Ok(());
+        }
+        let asked = ask::DeviceEntry {
+            key: key.clone(),
+            program: G::PROGRAM.into(),
+        };
+        let device = hand.query(asked).await?;
+        let is_anothers = device.is_some_and(|device| !device.entries.is_empty());
+        match is_anothers && !(self.takes_over)() {
+            true => Err(Stop::PlaceHeld),
+            false => Ok(()),
+        }
+    }
+}
+
+pub async fn kind_of(net: &impl Net, account: u64) -> Result<Option<Kind>, Stop> {
+    let accounts = vec![account];
+    let faces = asked(net, ask::Faces { accounts }).await?;
+    let face = faces.into_iter().flatten().next();
+    let face = face.ok_or(Stop::NoSuchAccount(account))?;
+    Ok(face.read().map(|face| face.kind))
+}

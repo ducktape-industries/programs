@@ -5,8 +5,10 @@
 //! beside it, and `SealForm` (`Sealed`), the sheet that seals a folder.
 use std::sync::Arc;
 
-use files_contract::{BlobId, Change, EntryRow, Layout, NodeRow, SealedState};
+use files_contract::{BlobId, Change, EntryRow, Layout, NodeRow};
+pub use files_sealed::Stands;
 use files_sealed::settings::{Abreast, Shared, Start};
+use files_sealed::{Below, Unwritten, below, split, up_to_date};
 use ownership_contract::{Party, PolicyId};
 use policy_view::Holdings;
 use view::design::{Ladder, space};
@@ -16,25 +18,12 @@ use view::prelude::*;
 use view::{Div, Ended, Stateful, Whose};
 
 use crate::out::Sent;
-use crate::sealed::{self, Named, Protection, Slot, Source, Writing};
+use crate::sealed::{self, Named, Protection, Source};
 use crate::searching::Searching;
 use crate::standing::{self, Held, Names, Went};
-use crate::state::{Drawn, Note, PREVIEW, ROOT, Route, name_of, parent_of, segments_of};
+use crate::state::{Drawn, Note, PREVIEW, ROOT, Route, name_of, parent_of};
 use crate::write::Write;
 use crate::{Cx, Files, words};
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Stands {
-    Open,
-    Unpublished,
-    Waiting,
-    Adding(u64),
-    Behind,
-    FolderKey,
-    Settings,
-    Anothers,
-    Lost { key: Vec<u8>, reads: bool },
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seal {
@@ -71,14 +60,7 @@ pub(crate) enum Press {
     Close(Vec<u8>),
 }
 
-#[derive(Clone)]
-pub(crate) struct Device {
-    pub(crate) personal: sealed::Personal,
-    pub(crate) chain: String,
-    pub(crate) slot: Slot,
-    pub(crate) me: u64,
-    pub(crate) signer: Vec<u8>,
-}
+pub(crate) type Device = files_sealed::Reader<Host>;
 
 /// How a press ended, for the page it was made on.
 pub(crate) struct Pressed {
@@ -255,39 +237,6 @@ impl SealForm {
     }
 }
 
-fn below(folder: &str, path: &str) -> Vec<String> {
-    let skip = segments_of(folder).len();
-    segments_of(path).into_iter().skip(skip).collect()
-}
-
-pub(crate) fn split(folder: &str, path: &str) -> Option<(Vec<String>, String)> {
-    if !path.starts_with(&format!("{folder}/")) {
-        return None;
-    }
-    let mut below = below(folder, path);
-    let name = below.pop()?;
-    Some((below, name))
-}
-
-fn stands(sealed: &SealedState) -> Stands {
-    match (&sealed.behind, sealed.group.seated.len() as u64) {
-        (None, _) => Stands::Open,
-        (Some(_), 0) => Stands::Behind,
-        (Some(_), seated) => Stands::Adding(seated),
-    }
-}
-
-async fn waiting(host: &Host, sealed: &SealedState) -> Result<Stands, Error> {
-    let (plan, targets) = sealed::waiting(host, sealed).await?;
-    Ok(
-        match (plan.accounts(&targets) as u64, plan.removes.is_empty()) {
-            (0, true) => Stands::Open,
-            (0, false) => Stands::Behind,
-            (adds, _) => Stands::Adding(adds),
-        },
-    )
-}
-
 fn shown(path: &str, named: &Named) -> EntryRow {
     let node = match &named.entry.node {
         NodeRow::File { file, size, exec } => NodeRow::File {
@@ -335,18 +284,12 @@ pub(crate) async fn folder(
             });
         }
     };
-    let below = below(sealed.folder(), path);
+    let below = below(sealed.folder(), path).unwrap_or_default();
     let base = crate::queries::base(host, &writing.path(&below)?).await?;
     let named = writing.list(host, &below).await?;
     let mut entries: Vec<EntryRow> = named.iter().map(|named| shown(path, named)).collect();
     entries.sort_by_key(|entry| !matches!(entry.node, NodeRow::Dir { .. }));
-    let stands = match sealed {
-        Protection::Personal(_) | Protection::Earlier(..) | Protection::Account(..) => Stands::Open,
-        Protection::Group(state) => match stands(state) {
-            Stands::Open => waiting(host, state).await?,
-            marked => marked,
-        },
-    };
+    let stands = sealed.stands(host).await?;
     Ok(Listed {
         base,
         entries,
@@ -367,14 +310,14 @@ pub(crate) async fn entry(
     path: &str,
 ) -> Result<At, Error> {
     let shut = || At::Shut(sealed.folder().to_owned());
-    let Some((below, name)) = split(sealed.folder(), path) else {
+    if split(sealed.folder(), path).is_none() {
         return Ok(shut());
-    };
+    }
     let ready = sealed.prepare(host, device).await?;
     let Ok(writing) = ready.open(host).await? else {
         return Ok(shut());
     };
-    Ok(match one(host, &writing, (below, name)).await? {
+    Ok(match writing.entry(host, path).await? {
         Some(found) => At::Entry(shown(parent_of(path), &found)),
         None => At::Nothing,
     })
@@ -399,7 +342,7 @@ pub(crate) async fn file(
     };
     let stored = format!("{}/{}", writing.path(&below)?, writing.id(&name)?);
     let base = crate::queries::base(host, &stored).await?;
-    let Some(found) = one(host, &writing, (below, name)).await? else {
+    let Some(found) = writing.entry(host, path).await? else {
         return Ok(None);
     };
     let entry = shown(parent_of(path), &found);
@@ -421,49 +364,6 @@ pub(crate) async fn file(
         _ => (Vec::new(), true, None),
     };
     Ok(Some((base, entry, bytes, whole, drawn)))
-}
-
-async fn one(
-    host: &Host,
-    writing: &Writing<'_>,
-    asked: (Vec<String>, String),
-) -> Result<Option<Named>, Error> {
-    let found = writing.find(host, &[asked]).await?;
-    Ok(found.into_iter().next().flatten())
-}
-
-async fn find(
-    host: &Host,
-    writing: &Writing<'_>,
-    folder: &str,
-    path: &str,
-) -> Result<(Vec<String>, Named), Error> {
-    let (below, name) =
-        split(folder, path).ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
-    let found = one(host, writing, (below.clone(), name)).await?;
-    found
-        .map(|named| (below, named))
-        .ok_or_else(|| Error::new("not_found", format!("{path} is not there any more")))
-}
-
-async fn protected(host: &Host, device: &Device, folder: &str) -> Result<Protection, Error> {
-    Protection::at(host, Some(device.me), folder, folder)
-        .await?
-        .filter(|seal| seal.folder() == folder)
-        .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))
-}
-
-/// The folder's protection once its readers are who its policy says: nothing new is written until
-/// then, and what the person wrote goes with this press.
-async fn up_to_date(host: &Host, device: &Device, folder: &str) -> Result<Protection, Error> {
-    let sealed = protected(host, device, folder).await?;
-    let is_behind = matches!(&sealed, Protection::Group(state) if state.behind.is_some());
-    if !is_behind {
-        return Ok(sealed);
-    }
-    let held = sealed::ready(host, &device.slot, device.me).await?;
-    sealed::commit(host, &held, folder).await?;
-    protected(host, device, folder).await
 }
 
 pub(crate) async fn write(
@@ -492,18 +392,24 @@ async fn pressed_below(
     changes: Vec<(Change, Option<Source>)>,
 ) -> Result<Went, Error> {
     let device = device.ok_or_else(|| Error::new("wrong_state", words::SEALED_SET_UP))?;
-    let sealed = up_to_date(host, &device, folder).await?;
+    let sealed = up_to_date(host, &device, folder)
+        .await?
+        .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))?;
     let ready = sealed.prepare(host, Some(&device)).await?;
-    let writing = ready.writing(host).await?;
+    let writing = ready
+        .open(host)
+        .await?
+        .map_err(|_| Error::new("wrong_state", words::SEALED_WAITING))?;
     let public = match sealed {
         Protection::Group(_) => message.as_str(),
         Protection::Personal(_) | Protection::Earlier(..) | Protection::Account(..) => {
-            words::SEALED_MESSAGE
+            files_sealed::SEALED_MESSAGE
         }
     };
     let clear: Vec<Change> = changes.iter().map(|(change, _)| change.clone()).collect();
     let send = async |base| {
-        let sealed_changes = sealed_below(host, &writing, folder, changes).await?;
+        let sealed_changes = writing.sealed(host, clear_below(changes)?).await;
+        let sealed_changes = sealed_changes.map_err(unwritten)?;
         let op = writing.op(base, public, sealed_changes);
         let answer = host.ask::<Submit<files_contract::Contract>>(op).await;
         Ok::<_, Error>(host.ended(files_contract::PROGRAM, answer).await)
@@ -515,43 +421,28 @@ async fn pressed_below(
     Ok(standing::pressed(host, &names, &write, &clear, base, send).await)
 }
 
-async fn sealed_below(
-    host: &Host,
-    writing: &Writing<'_>,
-    folder: &str,
-    changes: Vec<(Change, Option<Source>)>,
-) -> Result<Vec<Change>, Error> {
-    let mut sealed_changes = Vec::new();
-    for (change, source) in changes {
-        match change {
-            Change::Put { path, .. } => {
-                let (below, name) = split(folder, &path)
-                    .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
-                let source = source.ok_or_else(|| Error::new("invalid", words::SEALED_NO_BYTES))?;
-                sealed_changes.push(writing.put(host, &below, &name, &source).await?);
-            }
-            Change::Mkdir { path } => {
-                let (below, name) = split(folder, &path)
-                    .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
-                sealed_changes.extend(writing.mkdir(host, &below, &name).await?);
-            }
-            Change::Remove { path } => {
-                let (below, named) = find(host, writing, folder, &path).await?;
-                let dir = matches!(named.entry.node, NodeRow::Dir { .. });
-                sealed_changes.extend(writing.remove(&below, &named.name, dir)?);
-            }
-            Change::Move { from, to } => {
-                let (_, named) = find(host, writing, folder, &from).await?;
-                let (below, name) = split(folder, &to)
-                    .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
-                sealed_changes.extend(writing.moved(host, &named, &below, &name).await?);
-            }
-            Change::Symlink { .. } | Change::SetOwnership { .. } => {
-                return Err(Error::new("invalid", words::SEALED_NO_LINKS));
-            }
+fn clear_below(changes: Vec<(Change, Option<Source>)>) -> Result<Vec<Below<Source>>, Error> {
+    let below = |(change, source): (Change, Option<Source>)| match change {
+        Change::Put { path, .. } => {
+            let plain = source.ok_or_else(|| Error::new("invalid", words::SEALED_NO_BYTES))?;
+            Ok(Below::Put { path, plain })
         }
+        Change::Mkdir { path } => Ok(Below::Mkdir { path }),
+        Change::Remove { path } => Ok(Below::Remove { path }),
+        Change::Move { from, to } => Ok(Below::Move { from, to }),
+        Change::Symlink { .. } | Change::SetOwnership { .. } => {
+            Err(Error::new("invalid", words::SEALED_NO_LINKS))
+        }
+    };
+    changes.into_iter().map(below).collect()
+}
+
+fn unwritten(why: Unwritten) -> Error {
+    match why {
+        Unwritten::NotBelow => Error::new("invalid", words::SEALED_ITSELF),
+        Unwritten::Gone(path) => Error::new("not_found", format!("{path} is not there any more")),
+        Unwritten::Refused(refusal) => refusal,
     }
-    Ok(sealed_changes)
 }
 
 impl Files {

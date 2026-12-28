@@ -6,8 +6,10 @@ license.workspace = true
 publish = false
 
 # A sealed folder read on any device: its group, keys, names, bytes and search index, for
-# files-view on a person's device and the files node device a company's halo places, and the
-# settings a program's view shares across its account's devices (`view` and `personal`).
+# files-view on a person's device and the files node device a company's halo places. `personal` adds
+# what a person's device holds: the keys of the account's own folders and which seal a path is under;
+# `view` makes a view's host a device, and with both a program's view shares its settings across the
+# account's devices.
 [features]
 personal = ["dep:mldsa", "dep:rand_chacha"]
 view = ["dep:view", "mls-view/view"]
@@ -24,6 +26,7 @@ mls-member = { path = "../../lib/mls-member" }
 mls-groups = { path = "../../lib/mls-groups" }
 seal = { path = "../../lib/seal" }
 borsh.workspace = true
+futures.workspace = true
 chacha20poly1305.workspace = true
 hkdf.workspace = true
 ml-kem.workspace = true

@@ -7,7 +7,7 @@ pub use crate::hybrid::RANDOM;
 use crate::{KEY, Refused, hybrid, text};
 
 pub const SCHEME: &str = "hpke-x-wing-06";
-const SECRET_LABEL: &[u8] = b"ducktape-seal/recovery/v1/x-wing";
+pub(crate) const SECRET_LABEL: &[u8] = b"ducktape-seal/recovery/v1/x-wing";
 const LABEL: &str = "ducktape-seal/recovery/v1";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

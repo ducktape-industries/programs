@@ -1,0 +1,56 @@
+[package]
+name = "ducktape-sealed"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A person's encrypted rooms and folders from a terminal, with no app: one more device of their
+# account, on the workspace's wallet key, which reads and writes by the libraries the views use
+# (chat-sealed, files-sealed). core's release ships it beside `ducktape`.
+[dependencies]
+abi.workspace = true
+blob.workspace = true
+borsh.workspace = true
+chain-frame.workspace = true
+chat-contract = { path = "../../app/chat/contract" }
+chat-sealed = { path = "../chat-sealed" }
+chrono.workspace = true
+clap.workspace = true
+conversations-contract = { path = "../../app/conversations/contract" }
+conversations-sealed = { path = "../conversations-sealed" }
+dialoguer.workspace = true
+ducklink.workspace = true
+ducktape-home.workspace = true
+error = { path = "../error" }
+files-contract = { path = "../../app/files/contract" }
+files-sealed = { path = "../files-sealed", features = ["personal"] }
+futures.workspace = true
+getrandom.workspace = true
+hkdf.workspace = true
+identity-contract = { path = "../../system/identity/contract" }
+keyscheme.workspace = true
+keystore.workspace = true
+mls-keys = { path = "../mls-keys" }
+mls-member = { path = "../../lib/mls-member" }
+mls-view = { path = "../mls-view" }
+node-client.workspace = true
+node-home.workspace = true
+node-wire.workspace = true
+program = { path = "../program" }
+sha2.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+access = { path = "../../system/access" }
+awaits = { path = "../../system/awaits" }
+chat = { path = "../../app/chat" }
+conversations = { path = "../../app/conversations" }
+files = { path = "../../app/files" }
+halo = { path = "../../system/halo" }
+identity = { path = "../../system/identity" }
+ownership = { path = "../../system/ownership" }
+programs-contract = { path = "../../system/programs/contract" }
+scheduler = { path = "../../system/scheduler" }

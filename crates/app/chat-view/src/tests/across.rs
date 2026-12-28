@@ -191,7 +191,7 @@ fn waits(cx: &mut TestAppContext, view: &Entity<Chat>, ask: u64) {
         let waits = Waits {
             asks: vec![ask],
             post: hello(),
-            awaits: crate::sealing::Awaits::TheirDevice,
+            awaits: chat_sealed::Awaits::TheirDevice,
         };
         let posts = chat.frames.posts.entry(ROOM.into()).or_default();
         posts.push(waits);

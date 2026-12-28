@@ -16,6 +16,18 @@ fn hex<const N: usize>(text: &str) -> [u8; N] {
     <[u8; N]>::try_from(bytes(text)).unwrap()
 }
 
+fn shown(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[test]
+fn conversations_guide_names_the_labels_of_a_room_sealed_before_mls() {
+    let guide = include_str!("../../../app/conversations/README.md");
+    for label in [crate::WRAP_LABEL, crate::BODY_LABEL] {
+        assert!(guide.contains(&format!("text \"{label}\"")), "{label}");
+    }
+}
+
 #[test]
 fn rfc_9180_a_2_1_base_mode_of_the_suite() {
     let ikm_e = hex::<32>("909a9b35d3dc4713a5e72a4da274b55d3d3821a37e5d099e74a647db583a904b");
@@ -231,9 +243,10 @@ mod recovery {
     use hpke_rs::libcrux::HpkeLibcrux;
     use hpke_rs::{Hpke, HpkePublicKey, Mode};
 
-    use crate::recovery::{At, Opening, RANDOM, seal};
+    use crate::recovery::{At, Opening, RANDOM, SCHEME, SECRET_LABEL, seal};
     use crate::{KEY, Refused};
 
+    const GUIDE: &str = include_str!("../../../system/identity/README.md");
     const WORDS: [u8; KEY] = [7; KEY];
     const HERE: At = At {
         network: b"net",
@@ -296,12 +309,29 @@ mod recovery {
     fn the_words_hold_the_same_sealing_key_for_good() {
         use sha2::Digest as _;
         let key = Opening::of_words(&WORDS).sealing_key();
-        let digest: String = (sha2::Sha256::digest(&key).iter())
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let digest = super::shown(&sha2::Sha256::digest(&key));
         assert_eq!(
             digest,
             "4c10216f8c57546cd20afaa8ed8be4f483809fd2b1161e74b694688380cd0719"
         );
+        assert!(GUIDE.contains(&digest), "identity's guide says another key");
+    }
+
+    #[test]
+    fn identitys_guide_says_what_a_seal_is_bound_to() {
+        let at = At {
+            network: b"pond",
+            account: 1,
+            program: "ducktape-industries/chat",
+            generation: 0,
+            epoch: 4,
+        };
+        let label = std::str::from_utf8(SECRET_LABEL).unwrap();
+        for said in [super::shown(&at.info()), SCHEME.into(), label.into()] {
+            assert!(
+                GUIDE.contains(&said),
+                "identity's guide does not say {said}"
+            );
+        }
     }
 }

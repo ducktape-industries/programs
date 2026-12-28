@@ -1166,6 +1166,17 @@ impl MsgRow {
         }
     }
 
+    /// Whether an encrypted conversation keeps this row's words sealed.
+    pub fn is_sealed(&self) -> bool {
+        let only_the_seal = match self.blocks.as_slice() {
+            [Block::Paragraph(spans)] => {
+                matches!(spans.as_slice(), [span] if span.text == SEALED)
+            }
+            _ => false,
+        };
+        only_the_seal && !self.deleted
+    }
+
     pub fn notice(&self) -> Option<&Notice> {
         match self.blocks.as_slice() {
             [Block::Notice(notice), ..] => Some(notice),

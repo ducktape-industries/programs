@@ -8,15 +8,19 @@ use error::Error;
 use files_contract::WriteMode;
 use files_contract::delivery::Admission;
 
-#[cfg(all(feature = "view", feature = "personal"))]
+#[cfg(feature = "personal")]
 pub mod custody;
 pub mod envelope;
 #[cfg(all(feature = "view", feature = "personal"))]
 mod follow;
 #[cfg(all(feature = "view", feature = "personal"))]
-pub use follow::{
-    Abreast, Earlier, Edits, Refusal, Seat, Shared, Sharing, Start, before, hold_earlier,
-};
+pub use follow::{Abreast, Edits, Refusal, Shared, Sharing, Start};
+#[cfg(feature = "personal")]
+mod user_files;
+#[cfg(feature = "personal")]
+pub use custody::Seat;
+#[cfg(feature = "personal")]
+pub use user_files::{Earlier, before, hold_earlier, open_user_files};
 #[cfg(any(feature = "personal", test))]
 mod rows;
 #[cfg(any(feature = "personal", test))]

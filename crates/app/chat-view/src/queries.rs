@@ -2,7 +2,7 @@
 //! `PageResponse`; `next` is the cursor of the page after it.
 use crate::ChannelInfo;
 use crate::delivered::Outcome;
-use chat_contract::{LinkId, MemberRow, PageRequest, Principal, ask};
+use chat_contract::{LinkId, PageRequest, Principal, ask};
 use conversations_contract::MsgRow;
 use std::collections::{BTreeMap, BTreeSet};
 use view::accounts::Names;
@@ -130,17 +130,6 @@ pub(crate) async fn deliveries(
         (message, Outcome { delivery, over })
     });
     Ok(outcomes.collect())
-}
-
-pub(crate) async fn members(host: Host, channel_id: String) -> Result<Vec<MemberRow>, Error> {
-    if !crate::place::is_room(&channel_id) {
-        return Ok(Vec::new());
-    }
-    host.query_all(|page| ask::Members {
-        channel_id: channel_id.clone(),
-        page,
-    })
-    .await
 }
 
 pub(crate) async fn search_hits(

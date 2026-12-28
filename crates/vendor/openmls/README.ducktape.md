@@ -11,7 +11,7 @@ Published sources retained. The published crate has no `test_vectors/`, and no l
 The published crate refuses wasm32-unknown-unknown without its `js` feature (wasm-bindgen and
 `web_time`), and a view host speaks view-wire, not JavaScript. The delta lets it build there, where
 nothing tells the time, and lets no step depend on it: a KeyPackage and a leaf stand until something
-ends them, never until a date (`docs/sealed-rooms.md`, KeyPackages):
+ends them, never until a date (conversations' README, KeyPackages):
 
 - `src/lib.rs`: the wasm32 `compile_error!` is gone, and the crate is named to its own tests
   (`extern crate self as openmls`), which the published manifest leaves unnamed.

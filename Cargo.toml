@@ -132,6 +132,17 @@ getrandom = "0.4.3"
 tempfile = "3"
 base64 = "0.22"
 futures = "0.3"
+zeroize = "1"
+# ducktape-sealed, a command of a person's own computer: what it reads the terminal with, and core's
+# workspace, wallet and client of a node
+clap = { version = "4.6", features = ["derive"] }
+dialoguer = { version = "0.12", default-features = false, features = ["password"] }
+tokio = { version = "1", features = ["rt", "net", "time"] }
+chain-frame = { git = "duck://duckpond-725bcad1/forge/core", rev = "93f11ed5b7a0e0c8200ba7a11b1a204d1e05b860" }
+ducktape-home = { git = "duck://duckpond-725bcad1/forge/core", rev = "93f11ed5b7a0e0c8200ba7a11b1a204d1e05b860" }
+keystore = { git = "duck://duckpond-725bcad1/forge/core", rev = "93f11ed5b7a0e0c8200ba7a11b1a204d1e05b860" }
+node-client = { git = "duck://duckpond-725bcad1/forge/core", rev = "93f11ed5b7a0e0c8200ba7a11b1a204d1e05b860" }
+node-home = { git = "duck://duckpond-725bcad1/forge/core", rev = "93f11ed5b7a0e0c8200ba7a11b1a204d1e05b860" }
 # The markdown crate's parser (its `parse` feature): CommonMark + GFM, no HTML
 # writer and no CLI.
 pulldown-cmark = { version = "0.13", default-features = false }
@@ -338,6 +349,14 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.adler2]
 opt-level = 3
+
+# What this repository ships to run on a person's own computer (ducktape-sealed), which core's release builds:
+# for speed, since nothing fetches it more than once.
+[profile.command]
+inherits = "release"
+opt-level = 3
+lto = "thin"
+codegen-units = 16
 
 # `WASM_PROFILE=fast` (`make dev`, a view's `<name>-live` example): the release
 # profile without what makes a release slow to build, one fat-LTO link of

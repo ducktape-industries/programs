@@ -343,6 +343,29 @@ anything sealed after the commit that follows:
   left what they opened before it holds a leaf, and identity cannot tell it from one that was not.
   The cost is one more commit of the group when such a key leaves.
 
+### What is sealed to one, byte by byte
+
+`text` and `bytes` are a u32 length and then the bytes, and every integer is little-endian.
+
+- **The words** are BIP-39's English list. 24 of them are the secret's 32 bytes themselves; 12 hold 16 random
+  bytes, and the secret is 32 bytes of HKDF-SHA256 of those with no salt and the info
+  `ducktape-keystore/12-words/v1`. The secret is the seed of the signing key that stands on the account.
+- **The sealing key** is X-Wing's (X25519 and ML-KEM-768 together, `draft-connolly-cfrg-xwing-kem-06`), 1,216 bytes:
+  its private key is 32 bytes of HKDF-SHA256 of the secret with no salt and the info
+  `ducktape-seal/recovery/v1/x-wing`.
+- **A seal** of the scheme `hpke-x-wing-06` is HPKE's (RFC 9180) base mode with X-Wing (KEM 0x647a), HKDF-SHA256 and
+  ChaCha20-Poly1305: the 1,120-byte encapsulation, then the ciphertext of the 32-byte archive key. There is
+  no associated data, and the info is `text "ducktape-seal/recovery/v1", bytes net, text program, u64 account,
+  u64 generation, u64 epoch`, `net` being the network's name without its salt: `pond` of `pond-1a2b3c4d`.
+
+A client can check itself here. A secret of 32 bytes of `07` has a sealing key whose SHA-256 is
+`4c10216f8c57546cd20afaa8ed8be4f483809fd2b1161e74b694688380cd0719`. For account 1 of the network `pond`, its program
+`ducktape-industries/chat`, generation 0 and epoch 4, the info in hex is
+
+```
+190000006475636b746170652d7365616c2f7265636f766572792f763104000000706f6e64180000006475636b746170652d696e64757374726965732f63686174010000000000000000000000000000000400000000000000
+```
+
 ## Accounts of linked networks
 
 A person or agent of a network linked through crosspond acts here as the account identity

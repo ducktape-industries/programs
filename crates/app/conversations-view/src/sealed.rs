@@ -58,15 +58,6 @@ impl Opened {
     }
 }
 
-pub(crate) fn sealed_row(row: &MsgRow) -> bool {
-    let holds_only_the_seal = matches!(
-        row.blocks.as_slice(),
-        [Block::Paragraph(spans)]
-            if matches!(spans.as_slice(), [span] if span.text == conversations_contract::SEALED)
-    );
-    !row.deleted && holds_only_the_seal
-}
-
 // What a fold of one pane needs to tell which messages wear a lock.
 #[derive(Clone, PartialEq)]
 pub(crate) struct Locks {
@@ -78,7 +69,7 @@ pub(crate) struct Locks {
 impl Locks {
     pub(crate) fn seals(&self, row: &MsgRow) -> bool {
         let is_on_its_way = row.seq == 0;
-        sealed_row(row) || (is_on_its_way && self.is_sealed_here)
+        row.is_sealed() || (is_on_its_way && self.is_sealed_here)
     }
 
     pub(crate) fn stands_by(&self, row: &MsgRow) -> bool {
@@ -179,7 +170,8 @@ impl Conversation {
     }
 
     pub(crate) fn opened_row(&self, row: &MsgRow) -> MsgRow {
-        let answer = sealed_row(row)
+        let answer = row
+            .is_sealed()
             .then(|| self.opened.answer(&self.room_id(), row.seq))
             .flatten();
         let blocks = match answer {
@@ -218,7 +210,7 @@ impl Conversation {
     // A sealed row its embedder has not answered: no pane lists it until its words are here, or
     // until it is known not to open.
     pub(crate) fn opening(&self, row: &MsgRow) -> bool {
-        self.may_open() && sealed_row(row) && self.opened.answer(&self.room_id(), row.seq).is_none()
+        self.may_open() && row.is_sealed() && self.opened.answer(&self.room_id(), row.seq).is_none()
     }
 
     pub(crate) fn opening_older(&self) -> bool {
@@ -258,7 +250,7 @@ impl Conversation {
         let place = self.room_id();
         let sealed: BTreeSet<u64> = (self.on_screen().iter())
             .flat_map(|shown| shown.held())
-            .filter(|row| sealed_row(row))
+            .filter(|row| row.is_sealed())
             .map(|row| row.seq)
             .collect();
         if sealed.is_empty() {

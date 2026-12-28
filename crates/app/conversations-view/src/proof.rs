@@ -1,6 +1,6 @@
 //! What the network holds of one sealed message, read while its card is open: the bytes posted for
 //! it, and the public keys of who is in its conversation.
-use conversations_contract::{Resource, ask};
+use conversations_contract::{MsgRow, Resource, ask};
 use view::prelude::*;
 
 use crate::{Conversation, Mode, Pane};
@@ -19,7 +19,7 @@ pub(crate) struct Held {
 
 impl Conversation {
     pub(crate) fn is_sealed(&self, pane: Pane, seq: u64) -> bool {
-        (self.shown(pane).row(seq)).is_some_and(crate::sealed::sealed_row)
+        (self.shown(pane).row(seq)).is_some_and(MsgRow::is_sealed)
     }
 
     pub(crate) fn settle_proof(&mut self, cx: &mut Context<Self>) {

@@ -15,10 +15,10 @@ use view::methods::{BlobBody, NewBlob, PutBlobs};
 use view::prelude::*;
 use view::{AskAgain, Standing, Task, View};
 
-use super::custody::{self, Custody, Device, PassedOver, files};
+use super::custody::{self, Custody, Device, PassedOver, Seat, files};
 use super::envelope::{self, Keys};
+use super::user_files::open_user_files;
 use super::{Arrived, Batch, Declared, Field, Joining, Value, Values, Write};
-use crate::contents::{self, Contents};
 use crate::{FilesHost, PAGE, fault};
 
 const KEPT: &str = "files-settings/values";
@@ -40,13 +40,6 @@ fn kept(host: &Host) -> impl Future<Output = Result<Values, Error>> + 'static + 
 fn keep(host: &Host, values: &Values) {
     view::store::set(host, KEPT, Some(values));
     view::store::set(host, JOINING, Some(values.joining()));
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Seat {
-    pub chain: String,
-    pub account: u64,
-    pub signer: Vec<u8>,
 }
 
 impl Seat {
@@ -150,12 +143,6 @@ struct Turn {
     start: Option<Start>,
     keys: Option<Rc<Keys>>,
     from: Option<Place>,
-}
-
-pub enum Earlier {
-    Held,
-    Asked,
-    Lost,
 }
 
 impl Followed {
@@ -793,37 +780,6 @@ impl Shared {
     }
 }
 
-pub async fn before(host: &Host, account: u64) -> Result<Vec<State>, Error> {
-    let mut page = PageRequest::default();
-    let mut folders = Vec::new();
-    loop {
-        let asked = ask::PersonalBefore {
-            account,
-            program: super::FILES.to_owned(),
-            page: page.clone(),
-        };
-        let answered = host.query(asked).await?;
-        folders.extend(answered.items.iter().filter_map(|state| state.read()));
-        match answered.next {
-            Some(after) => page.after = Some(after),
-            None => return Ok(folders),
-        }
-    }
-}
-
-pub async fn hold_earlier(host: &Host, seat: Seat, state: State) -> Result<Earlier, Error> {
-    let _turn = custody::turn(host, super::FILES).await?;
-    let device = Device::of(host, seat).await?;
-    match custody::hold_folder(host, &device, state, None).await? {
-        Custody::Held(keys, _) => {
-            open_user_files(host, &keys).await?;
-            Ok(Earlier::Held)
-        }
-        Custody::Founded | Custody::Rotated(_) | Custody::Asked(_) => Ok(Earlier::Asked),
-        Custody::Lost(_) => Ok(Earlier::Lost),
-    }
-}
-
 async fn pass(
     host: Host,
     program: &'static str,
@@ -983,17 +939,6 @@ impl Unread {
             why,
         });
     }
-}
-
-async fn open_user_files(host: &Host, keys: &Keys) -> Result<(), Error> {
-    let slot = contents::slot(&keys.state);
-    let kept = view::store::secret_get::<Contents>(host, &slot).await?;
-    if kept.is_some_and(|kept| kept.opens(&keys.state)) {
-        return Ok(());
-    }
-    let current = keys.key(keys.state.personal.epoch)?;
-    let opened = Contents::for_folder(&keys.folder(), &keys.state, current)?;
-    view::store::secret_set(host, &slot, Some(&opened)).await
 }
 
 async fn applied(host: &Host, path: &str, device: &Admission) -> Result<u64, Error> {

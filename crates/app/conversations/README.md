@@ -845,7 +845,7 @@ one message, and there is none once it stands, in a sealed conversation, or wher
 room is left out where it was said to the recipient alone, whose name for the place is whoever wrote.
 A sealed conversation's notice has no line of the message, which no one here can read: it says why it came, and
 carries the message as this program holds it (`MLS_BODIES`) under the name of its form (`SealedPost::FORM`), which
-the recipient's device opens (`docs/sealed-rooms.md`, Notices).
+the recipient's device opens (A sealed room's protocol, Notices, below).
 
 conversations tells the role each reaction as an object of its own, kind `reaction`
 (`attributed::REACTION`), one for each message, emoji and reacting account (`reaction_id`, whose
@@ -875,7 +875,7 @@ never takes a chain from the path, so a path can't point at another network.
 
 ## Sealed rooms
 
-A direct room between two people, or a members-only room of people, can be sealed, so what its readers write is ciphertext on chain and in every block. Its posts are MLS (RFC 9420) application messages to the room's group, one leaf per reader's device: conversations is the Delivery Service and checks the framing and the leaf table with `mls-check` (`crates/lib/mls-check`); each device does the crypto. Participation still shows: who posts, when, how much, reactions and thread shape. The protocol, end to end: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
+A direct room between two people, or a members-only room of people, can be sealed, so what its readers write is ciphertext on chain and in every block. Its posts are MLS (RFC 9420) application messages to the room's group, one leaf per reader's device: conversations is the Delivery Service and checks the framing and the leaf table with `mls-check` (`crates/lib/mls-check`); each device does the crypto. Participation still shows: who posts, when, how much, reactions and thread shape. What a client does, step by step and byte by byte, is the next section, A sealed room's protocol.
 
 **Devices.** A device is a person's signing key in identity, and conversations reads there the entry it holds for the resource's program (chat, for a room; identity `PublishDeviceEntry`, `Device`, `Devices`): the X25519 agreement key and the Ed25519 MLS signature key that device's view of that program put there in a frame the device's key signed. Removing the key in identity, or retiring the entry, ends the device in every room: identity raises the account's `Departed` count in the removing op, and a room where that account holds a leaf reads as Behind from that block until its next commit (Commits, below). An entry counts only on a person's device (identity `kind: Person`). `PublishKeyPackages { program, key_packages, last_resort }` publishes the device's KeyPackages (suite 1, its entry's MLS key, `mls_groups::credential(chain id, account)`), kept under that key; `KeyPackages { program, devices }` answers one under each device's current key an add may take. 
 
@@ -885,7 +885,7 @@ A direct room between two people, or a members-only room of people, can be seale
 
 **Starting again.** `RestartGroup { resource, generation }` ends a conversation's group and founds the next one in the same op, from a live device of a person who reads it: for a group no device can follow any more. `generation` names the one it starts, the current one's plus one, so of two devices that send it at once one starts it. Generation 0 keeps the group id of the place; generation n's place is `<n>//<place>` (`mls_groups::place_at`), so its commits, Welcomes and archive rows never meet an earlier one's. `Group` answers the current group; `GroupAt { resource, generation }`, `CommitsAt`, `WelcomeAt` and `ArchivedAt` answer a named one, an ended one as it ended, and `ArchiveAt { resource, room, … }` archives for generation `room`. `Restarts { resource, from, limit }` answers each generation begun with the seq of the newest message before it (`RESTARTS`, written by the restart). It takes nobody's reading away: the next commit must add every other reader who can be added.
 
-**Device groups and history.** An account's device group for `program`'s sealed conversations, its account MLS key and the secrets its devices share are identity's (identity `FoundDeviceGroup`, `CommitDeviceGroup`, `SetAccountMlsKey`, `ShareSecret`); conversations asks identity for an account leaf's standing (`AccountLeaves`) and keeps none of it. The device groups it kept before (`devices/<program>/<account>/<generation>`) are frozen rows in `src/legacy.rs`: an account none of whose devices has founded its group in identity keeps its account leaf standing on the kept key only while identity counts no departure for it. `Archive { resource, epoch, generation, devices_epoch, sealed }` keeps a room group's state on entering `epoch`, sealed under the current device group's archive key of `devices_epoch`, from a device that holds a leaf of the room and of its account's current device group; the first row for (room, account, epoch) stays. `Archived` answers an account's rows of a room from an epoch to the room's readers; `DeviceGroup`, `DeviceCommits`, `DeviceWelcome` and `ArchiveChain` answer the kept rows, for a device that moves its account to identity and for archive rows sealed under those generations. The protocol: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
+**Device groups and history.** An account's device group for `program`'s sealed conversations, its account MLS key and the secrets its devices share are identity's (identity `FoundDeviceGroup`, `CommitDeviceGroup`, `SetAccountMlsKey`, `ShareSecret`); conversations asks identity for an account leaf's standing (`AccountLeaves`) and keeps none of it. The device groups it kept before (`devices/<program>/<account>/<generation>`) are frozen rows in `src/legacy.rs`: an account none of whose devices has founded its group in identity keeps its account leaf standing on the kept key only while identity counts no departure for it. `Archive { resource, epoch, generation, devices_epoch, sealed }` keeps a room group's state on entering `epoch`, sealed under the current device group's archive key of `devices_epoch`, from a device that holds a leaf of the room and of its account's current device group; the first row for (room, account, epoch) stays. `Archived` answers an account's rows of a room from an epoch to the room's readers; `DeviceGroup`, `DeviceCommits`, `DeviceWelcome` and `ArchiveChain` answer the kept rows, for a device that moves its account to identity and for archive rows sealed under those generations.
 
 **Account leaves.** An account may hold one leaf in a room for all its devices, its account leaf, at the device `account/<program>/<account>`. The Ed25519 key that leaf signs under is the account's MLS key identity keeps for the program. `PublishAccountKeyPackages { program, key_packages, last_resort, upload }` publishes a batch of the account leaf's KeyPackages (that key, `credential(chain id, account)`) from such a device, with `upload`, the batch's openmls KeyPackageUpload sealed under the device group's archive key of its current epoch, for the account's other devices to open Welcomes to the batch. The batch replaces every package the account leaf offered; `AccountPool { program, account }` names the device group's generation and epoch it was made under, so a device publishes again when its group has moved on, and `LeafKeys { program, accounts }` answers, for each account in order, the MLS key its account leaf stands on (identity's live one, else the one kept here while identity counts no departure for it, else null), the key a device seats each account's leaf under when it plans a commit. `PoolUploads { program, account, from, limit }` answers the uploads with the generation and epoch that seal each (`AccountUploads` answers the ones kept before identity owned the group); `KeyPackages` answers the packages under the account device like any device's. A commit for an account leaf is framed by any device holding a leaf of the account's device group, and so is its post, `PostAccountMls { at, message_id, message, in_timeline, generation_id }`: the devices share the leaf's sender ratchet, so the first post at a generation id of an epoch stays and another device hears it before it posts again (`PostMls` stays a device leaf's). A commit must add a leafless reader's account leaf once it has KeyPackages, in place of its devices. `AccountKey { program, account }` answers the key kept before identity owned it.
 
@@ -893,7 +893,7 @@ A direct room between two people, or a members-only room of people, can be seale
 
 **Commits.** `Commit { resource, commit, welcome }` takes a PublicMessage commit at the current epoch from the signing device's own leaf, under its current MLS key, with adds (KeyPackages published here, used up; a device whose old leaf the same commit removes may be added again) and removes by value. After it every leaf is a reader's live device and every joinable device of an account seated since the last commit is a leaf; a commit that adds carries its Welcome. A room goes Behind when its readers move, when a key or a device entry of an account holding a leaf stops acting for it (the group keeps identity's `Departed` count of each such account at its commit and reads them again, in one `Departures` read, at each post and `Group` answer), when identity keeps another account key than an account leaf's, or when a device whose Welcome doesn't open sends `Rejoin { resource }` for a leaf of its own (which the next commit must remove, and may add again; a leaf an account holds takes none); a commit clears that. `Group { resource }` answers the group (epoch, leaves with the epoch each was added at, Behind, seated), `Commits { resource, from, limit }` its commits, `Welcome { resource, epoch }` a commit's Welcome.
 
-**A person of another network.** A direct conversation with one has two groups (`src/across.rs`): the one its posts here go to, ordered here, and the copy of theirs, which follows that network's commits in their order and is answered by `GroupThere`, `CommitsThere`, `WelcomeThere` and `ArchivedThere` (`ArchiveThere` keeps its epochs). `Across { resource }` answers the two people, the link, the id the next group takes, how the ask for the other's KeyPackage stands and whether the other network refused this group; `AskKeys { resource }` asks for that KeyPackage and lends this person's, and one asked for before it exists is lent as a device publishes it (`AnswerAsks`). What has to reach the other network goes to the resource's program as `NewsTold`; what arrives comes from it alone, as `TakeNews`, and what the other network refused as `NewsRefused`. A group whose news was refused takes no post or commit until `RestartGroup`. The whole of it: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md), "A person of another network".
+**A person of another network.** A direct conversation with one has two groups (`src/across.rs`): the one its posts here go to, ordered here, and the copy of theirs, which follows that network's commits in their order and is answered by `GroupThere`, `CommitsThere`, `WelcomeThere` and `ArchivedThere` (`ArchiveThere` keeps its epochs). `Across { resource }` answers the two people, the link, the id the next group takes, how the ask for the other's KeyPackage stands and whether the other network refused this group; `AskKeys { resource }` asks for that KeyPackage and lends this person's, and one asked for before it exists is lent as a device publishes it (`AnswerAsks`). What has to reach the other network goes to the resource's program as `NewsTold`; what arrives comes from it alone, as `TakeNews`, and what the other network refused as `NewsRefused`. A group whose news was refused takes no post or commit until `RestartGroup`. The whole of it: A person of another network, in the next section.
 
 **What a sealed room takes.** Its own posts (`PostMls`), `SealGroup`, `Commit` and `Rejoin`, and the ops that carry no text: reactions, `Delete`, `Take`/`Release`/`Break`, `Listen`, `SetNotices`, `Watch` and `ChooseForMany`. `React` there takes only a fully-qualified emoji from Unicode's `emoji-test.txt` (`src/emoji.rs`). Every op of conversations that carries text (`Post`, `PostText`, `Edit`, `EditOver`, `Notify`) is refused `wrong_state`, and so is `ShowWebPage`, since a page named in the clear would say what a sealed message links. A `Relay`, by which chat lands a linked network's write, is taken by what it carries: a sealed post, a delete or a reaction is, a post, a notice or an edit is refused the same way. A direct conversation its program keeps to sealed posts (`RegisterSealing`) holds to all of this before its first group. Only the messages are sealed: a room's seats, name, description, rules, post policy and link are chat's and public, and chat changes any of them there, save that the room stays members-only. `sealed::in_conversation` classes every op in one exhaustive match, so an op added later has to be classed on purpose.
 
@@ -902,6 +902,573 @@ A direct room between two people, or a members-only room of people, can be seale
 **Reading.** A sealed post is listed once a block carries it: its readers keep its words, its MLS message key and how far they have read by its seq, which only a block fixes. So whatever a reader keeps or compares that place with is as the last block has it: the rows listed, a root's `reply_count` and `last_reply_seq`, `Heads`, `Newest`, `SpokenAt`, `Parts`, `PartHeads`, `Unread`, `Speakers`, `Started` and `MlsSealed`. `MessageById` answers the post from the node's prediction, so its sender hears it is there at once (`src/carried.rs`). Every existing read shows a sealed post as one paragraph, `conversations::SEALED` ("🔒 Sealed message"), so an older reader sees that line. Its notice carries no line of it: it says who wrote and why it reached the one it is for. `MlsSealed { resource, after, limit }` answers the MLS posts past a seq, in seq order, each with its author, message id and epoch; the program whose resource it is reads them as the state stands, since it carries a post to another network in the frame that wrote it. A room sealed before MLS keeps its wraps and ciphertext: `Sealed { resource, seqs }`, `Wraps { resource, devices }` and `Sealing { resources }` answer them, and a device holding its X25519 key opens them as before. `TextSearch` and `TagSearch` leave sealed rooms out, history from before the seal included. Deleting a sealed post drops its ciphertext.
 
 What came before the seal stays plaintext in every block anyone kept.
+
+## A sealed room's protocol
+
+This is all a client needs to read and write a sealed room, whoever wrote it: every step is a frame or
+a query of a program, and what stays on the device is the keys. The app's views and the command
+`ducktape-sealed` (`crates/sdk/ducktape-sealed`) are such clients, over the same libraries
+(`crates/lib/mls-member`, `crates/sdk/mls-view`, `crates/sdk/conversations-sealed`,
+`crates/sdk/chat-sealed`), and neither has a way in that another lacks.
+
+conversations is the Delivery Service: it keeps the group's commits, Welcomes, KeyPackages and posts,
+and checks their framing and the leaf table. chat, whose room it is, says who reads it and what its
+group is called. identity is the Authentication Service: it holds each device's key-signed entry.
+Every device does its own crypto; the clients named here do it with openmls 0.9.2
+(`crates/vendor/openmls`).
+
+An address of email has a sealed conversation too, whose readers email names and whose posts carry the
+address's keys alone (email's guide, A mailbox's key); what stands below of a room holds for it.
+
+### What it guarantees
+
+- Only a device that is a leaf of the group at a post's epoch opens it. conversations, the validators
+  and anyone holding a block see ciphertext.
+- A device joins at the epoch whose commit added it and reads from there on. Posts from before it
+  joined open on it only through its own account's archive (Your devices and history, below);
+  no other account's device opens them.
+- No date shuts a device out: an offer to join ends when its device's key changes or leaves, never
+  because time passed.
+- A conversation none of whose devices can go on is started again and written in at once (Starting
+  again, below). What came before opens on a device that already had it, on the others of its account
+  once that one lets them into its device group, and by the account's recovery words.
+- Whoever holds an account's recovery words opens every post its devices could open while the words
+  stood on the account (The recovery words, below), and nothing sealed after they were taken off.
+- A device removed by a commit opens nothing posted after that commit. A device whose key
+  identity no longer holds, or whose chat entry went, is removed before the room takes another
+  post.
+- A room with an agent among its readers is never sealed: an agent runs on the network.
+- A sealed room stays its members': it is never opened to everyone, archived or not. conversations
+  refuses the change and chat's own goes with it, so a room for everyone is a new one.
+- A direct room of two people takes nothing in the clear, on one network or between two. What is
+  written before it can be sealed waits on the writer's device.
+
+### Devices: identity's device record
+
+A person's signing key (a device: `identity::Get` holds it) carries a record with one entry per
+program that keeps device keys on it: `PublishDeviceEntry { kind, program, agreement_key,
+mls_signature_key, signature }`. The frame that carries it is signed by the device's key, and that
+is the signature the entry needs: `signature` is empty. A `signature` that is not empty, as older
+clients send, must be the key's under
+`ducktape/view-sign/v1` over `device_entry_statement(program, chain id, account, key,
+agreement_key, mls_signature_key)`. Publishing again replaces the entry, under the program's current id
+or one it was renamed from (identity's `Device::entry_for`); `DeviceEntry` and `DeviceEntries` read
+the one entry that serves a program across renames. `RetireDeviceEntry` drops one; `remove_key` and
+`revoke` drop the whole record. Each drop raises the account's `Departed` count in identity in the
+same op, which conversations reads at every post (The group, below). `Devices { account, page }` lists an
+account's records; `Device { key }` reads one.
+
+A room's devices are entries for its program, chat. chat's entry holds the device's X25519 agreement
+key (the key old wraps were sealed to, kept so pre-MLS history still opens) and its Ed25519 MLS signature key. conversations counts an entry only on a
+person's device (`kind: Person`, held by a User account): KeyPackages, commits and every check
+below read that one rule (mls-groups' `Admits::People`; files passes `PeopleAndNodes` for its
+company folders, which also seats a `Node`-kind device).
+
+### KeyPackages
+
+`PublishKeyPackages { program, key_packages, last_resort }` publishes one-time KeyPackages, and a
+last-resort one that replaces the device's last, for the device whose key signs the frame. Each
+is of cipher suite 1, its leaf signs with the device's chat MLS key, and its basic credential is
+`mls_groups::credential(chain id, account)`. An add takes a one-time one up; it takes the last-resort
+one only once none is left. KeyPackages are kept under the MLS key they were made for, and
+`KeyPackages { program, devices }` answers, for each device, one under its current key, so a device that
+replaces its entry is never added with a stale one. A client keeps 8 one-time ones and a last-resort
+one offered, and publishes 8 more when conversations offers it only its last resort.
+
+Suite 1 (X25519) stays for every sealed room and direct room until draft-ietf-mls-pq-ciphersuites is
+final: a room keeps the suite it was opened with, so one opened on the draft would keep a number that
+changes. The hybrid suite then comes under the number it gives, in `mls_member::SUITE` and the check of
+`mls_groups` that refuses any other, and in the same release of every client that holds the rooms' keys.
+
+A package stands until its device's MLS key changes or its device leaves, and nobody refuses one for
+its age: not the program, not the committer, not the device that joins by it. The program insists
+that a commit add every reader who can be added, so were a device to refuse an old package the
+program still counts, no commit could satisfy both and the room would take no post again.
+
+### The group
+
+Each op and query here takes the room's `resource` (chat, `room`, its id). `Group { resource }` answers
+the room's group: its id, its epoch, its leaves (device key, account, MLS key, and `added`, the epoch
+whose commit added the leaf, whose Welcome it joins by), whether it is Behind, and the accounts seated
+since its last commit. The id is the one chat names as conversations asks it (`Discussable`):
+`chat_contract::group_id(chain id, room)`, and in a direct room with a person of another network the
+same over this network's id, since two networks may hold one chain name.
+
+- `SealGroup { resource }` seals a room, for good, or gives a room sealed before MLS its group.
+  The device that signs it, a reader's with a live chat entry, becomes leaf 0 at epoch 0. The
+  other readers count as seated, so the room is Behind until a commit adds their devices.
+- `Commit { resource, commit, welcome }` moves the group to its next epoch. `commit` is an RFC
+  9420 PublicMessage at the current epoch from the signing device's own leaf, its path leaf (if
+  any) under that device's current chat MLS key, its proposals by value, adds and removes only.
+  A leaf belongs to its account's MLS key: a device that changed its signing key and publishes the
+  same MLS key under the new one commits from the leaf it held and takes it over in that commit.
+  Another device's commit takes such a leaf out and adds the device again.
+  Each add is a KeyPackage a reader's device published here; a device whose old leaf the same
+  commit removes may be added again in it. After it every leaf is a reader's live device that
+  hasn't asked to rejoin (`Rejoin`, below), and every device of an account seated since the last commit that holds
+  KeyPackages is a leaf. A commit that adds carries the Welcome. It clears Behind.
+- A room goes Behind when its readers move (chat's `SetMembership`, joining or leaving a
+  members-only room). A direct room's readers are its two peers, a members-only room's the
+  accounts seated in it, so an owner who left reads it no more; chat says so to conversations by
+  `Follow` for each seat, and again for all of them as an open room goes members-only. It also
+  reads as Behind from the block a key or a device entry of an account holding a leaf stops acting
+  for it. conversations keeps identity's `Departed` count of every such account at each commit and reads
+  the counts again, in one `Departures` read, at each post and each `Group` answer: a count that
+  moved holds the room until its next commit, which checks every staying leaf live against
+  identity.
+- `PostMls { at, message_id, message, in_timeline }` posts a
+  PrivateMessage at the current epoch, from a device that holds a leaf of the group. It is
+  refused "commit first" while the room is Behind, so nothing is sealed to a group that still
+  holds a gone device.
+
+### Starting again
+
+A group whose every leaf's device is gone, or that a commit no device can follow has broken, is
+started again: `RestartGroup { resource, generation }`, from a live device of a person who reads the
+conversation. In one op the group ends and the next one is founded with that device as leaf 0, the
+other readers counting as seated, so the next commit must add each of them who can be added and
+nobody loses their reading. That device commits and posts by its own leaf and adds its account's
+leaf beside it, so it needs no other device of its account, let in to their device group or not. `generation` names the one being started, so of two devices that start
+it at once one does and the other is refused, reads the new group and is added to it. Whether a
+generation began is the chain's to say: a device cut off before it heard reads the group again, and
+if it has not begun sends the op again for the MLS group it had founded, which is the right one
+whichever of the two ops lands.
+
+- The first group is generation 0, under the id its program gives. Generation n's place is
+  `<n>//<place>` (`mls_groups::place_at`), so its group id, commits, Welcomes and archive rows never
+  meet an earlier generation's, whose epochs also count from 0. A place never holds `//`.
+- `Group` answers the current one, so a reader that knows no generations stays right. An ended one
+  is kept as it ended: `GroupAt`, `CommitsAt`, `WelcomeAt` and `ArchivedAt` name the generation they
+  read. A device reads the ended ones it was in first, then enters the current one.
+- `ArchiveAt` keeps a row for the generation it names, since a device may still owe the last epochs
+  of one that ended.
+- `Restarts { resource, from, limit }` answers each generation begun with the seq of the newest
+  message before it, for a client to show where a new one began.
+- A device whose room has no live leaf left (`Standing::lost`: no device of any leaf's account
+  publishes that leaf's MLS key, and no account holds it as its key) starts it by itself, once for a
+  group in each run. An account key replaced by a device that entered with the others asleep
+  counts as gone, though a sleeping one may still hold it: starting again takes nothing from that
+  device, and what it held opens on the others once it wakes. Where some leaf is live the program
+  cannot tell a broken group from a device that is asleep, so a room only being read waits. A
+  person's message does not: a device that sends in a room it has not joined reads the group once
+  more and, if it stands where it stood, starts it again and posts there.
+
+identity's device groups had this shape first, with their own generation in the key, and pass
+generation 0 here. files starts another folder beside a lost one instead, or deletes it at a press (`SealFolderBeside`,
+`CloseSealed`, `crates/app/files/README.md`), since each of its files is sealed under its path and
+the group's key, which another group does not have.
+
+`mls-check` (`crates/lib/mls-check`) is how conversations reads the bytes: a KeyPackage's suite, leaf key
+and credential; a commit's group, epoch, committer, path leaf, adds and removes; an application
+message's group and epoch. It decrypts nothing.
+
+### Reading
+
+A sealed post is listed once a block carries it, in every read but `MessageById`, which answers it from
+the node's prediction as it answers a plain one (`src/carried.rs` in conversations). Its readers keep
+its words, the message key they used and how far they have read by its seq, and a predicted seq can
+change when the block lands. Its sender asks for it by its id, so the post counts as sent without
+waiting for the block. Every answer a reader keeps its place by moves with the block too: what is
+unread, the newest message, and a root's newest reply and how many it has. Only the notice comes with
+the prediction. A press on one may open the conversation a moment before the message is listed, and a
+press on a sidebar row that holds one reads it once the conversation lists it.
+
+`MlsSealed { resource, after, limit }` answers the room's MLS posts past seq `after`, in seq
+order with thread replies among them, each with its author, message id and epoch. `Commits {
+resource, from, limit }` answers the commits from an epoch on, and `Welcome { resource, epoch
+}` the Welcome a commit carried. A device catches up by applying commits in epoch order,
+interleaved with the posts by seq, so each post opens at its epoch. Every other read shows a
+sealed post as `conversations::SEALED` ("🔒 Sealed message"); `TextSearch` and `TagSearch` leave sealed
+rooms out, and a sealed post's notice says who wrote it and why it reached its reader, with no line
+of it.
+
+The plaintext of a post is `SealedPost { message_id, blocks }` (conversations' contract), so a post's
+text is bound to its id: the one its author's network keeps it under. A post of another network is a copy
+here, under chat's id for it (`chat_contract::copy_id`), and is opened as the id it was copied from
+(conversations-sealed's `written_as`). The author the network names for it must be the account the
+MLS sender's credential names, or the post is not theirs. A device keeps what it opened, sealed under
+a key of its own, since MLS lets each message key be used once. Each post opens by itself: one that
+does not open closes no other.
+
+### Rooms sealed before MLS
+
+A room sealed with the earlier scheme (`Seal`, `Rekey`, `Wrap`, per-epoch keys wrapped to each
+device's X25519 key) keeps its wraps and its ciphertext. `Sealed { resource, seqs }`, `Wraps {
+resource, devices }` and `Sealing { resources }` still answer them, and a device holding its
+X25519 key opens them as before. Those ops are gone: the room takes no new post until a device
+gives it a group with `SealGroup`, and from then on it is an MLS room.
+
+### Your devices and history
+
+An account's devices for a program form one more MLS group, its device group. identity owns it
+(`crates/system/identity/README.md`, Device groups), with that account as its only reader:
+`FoundDeviceGroup { program, generation, chain }` starts a generation from a device of the
+account, which becomes leaf 0; any live device of the account may start the next one, in the
+current one or out of it. `CommitDeviceGroup { program, commit, welcome, chain }`
+commits to it and carries `chain`, the archive key of the epoch it leaves sealed under the
+archive key of the epoch it makes (`DeviceGroupChain`), so a device that joins at any epoch walks
+the chain back to every earlier archive key. identity also keeps the account's MLS key for the
+program (`SetAccountMlsKey`) and the secrets its devices share by name (`ShareSecret`), and a key
+or a device entry that leaves marks the group behind if it held a leaf of the current generation,
+and retires the account key in the removing op if it held one of any generation from the key's to
+the current one. conversations asks identity (`AccountLeaves`, `Departures`) and keeps none of it.
+
+The device groups conversations kept before identity owned them (`devices/<program>/<account>/<generation>`)
+stay as frozen rows (`crates/app/conversations/src/legacy.rs`). `DeviceGroup`, `DeviceCommits`,
+`DeviceWelcome`, `ArchiveChain`, `AccountKey` and `AccountUploads` still answer them, for a device
+that moves its account and for archive rows sealed under those generations. A device moves its
+account by founding, in identity, the generation after the one kept here, with the kept
+generation's last archive key, if it holds it, sealed under the new first one as `chain`, so every
+archive row's (generation, epoch) stays unambiguous, and by setting a new account key there. The
+account's seats then move to that key (Moving an account's seats, below), and the commit that moves
+the last one lets the account's kept key and uploads go. An account none of whose devices has done
+so keeps its account leaf standing on the kept key while identity counts no departure for it; its
+first departure ends that, and the next commit of each room removes the leaf until a device moves
+the account.
+
+When a device enters an epoch of a room, it keeps the room group's state from before it opens any
+post of that epoch. The state is written to the client's own store, sealed under a key of this device,
+before the member that entered the epoch is saved: a client closed at
+any moment has either not entered the epoch or has the state to send. It is sent beside the reads,
+never holding a read for it, as `ArchiveAt { resource, room, epoch, generation, devices_epoch,
+sealed }`, `room` being the generation of the room's group the epoch is of, sealed under the current
+device group's archive key of `devices_epoch`. The device lets the state go in two cases alone: the
+chain took it, or the chain refuses it and the account holds no leaf in that group, which it then
+never will take. The writer holds a leaf of the room and of its account's
+current device group; the first row for (room, account, epoch) stays and a later one is taken
+without writing, since every device of the account enters the same epochs. `Archived` answers an
+account's rows of a room from an epoch to the room's readers. Another device of the account opens
+that epoch's posts from the row, its own account's posts included (openmls's virtual-clients-draft
+feature decrypts a post from the snapshot's own leaf), and processes the commit that leaves it.
+
+The archive key of the device group's epoch d is that epoch's exporter, and what is sealed under it is
+under Every form, below.
+
+### Notices
+
+A notice of a sealed post says who wrote and why it came, for the program that words it cannot read the
+post. Beside that it carries the post's MLS message and the name of the form it holds
+(`notifications_contract::Sealed`; conversations' is `SealedPost::FORM`), which the network shows the
+same readers in `MlsSealed`. The device opens it:
+
+- A device lends a reader of a room (mls-keys' `Lend`, `Member::reader`) once it has read the room on to
+  its group's current epoch, once an epoch in each run. The reader opens every post that comes
+  after in that epoch, one the client itself heard first included, for a push may be worded after the
+  client read its post. A device that takes no reader still reads its rooms, and is asked again as it next reads
+  one. It lends rooms alone, never a device group.
+- `crates/sdk/sealed-notice` answers the words of a sealed notice from a lent reader. It takes them only
+  if the message opens to a post by the notice's author with the notice's message id, as a row is opened.
+- What cannot be opened reads in the network's words: a room not opened since the device kept readers, one
+  whose group moved on while its client was closed, a form the build does not know, or a post of another
+  network, whose notice gives its author and its id only as they are here.
+
+Where a device keeps its readers, and when the system lets them be read, is its client's. One that words a
+notice on a locked phone keeps them readable while it is locked, so whoever takes them from such a phone
+reads what those rooms said since the readers were lent, in that epoch, and can write nothing.
+
+### Account leaves
+
+An account may hold one leaf in a room for all its devices instead of one per device. The leaf is
+the device `account/<program>/<account>`, and its Ed25519 signature key is the account's MLS key
+for the program, which identity keeps with the device group.
+
+- identity's `SetAccountMlsKey { program, generation, epoch, mls_signature_key, sealed }` sets
+  that key, from a device holding a live leaf of the device group at its current epoch, while the
+  group is not behind. `sealed` is the signing key sealed under the device group's archive key of
+  that epoch, so every device of the group, and one that joins later through the archive chain,
+  signs the account leaf. A new key replaces the old one.
+- `PublishAccountKeyPackages` publishes a batch of the account leaf's KeyPackages from such a
+  device, with its KeyPackageUpload sealed under the device group's archive key of the current
+  epoch. The batch replaces every package the account leaf offered and is kept with the group's
+  generation and epoch (`AccountPool`), so a device publishes again when its group has moved on
+  and no package made for an earlier state of the group is handed out. `PoolUploads` answers the
+  uploads in order with the generation and epoch that seal each, so every other device of the
+  account retains each package's seed and opens a Welcome to it.
+- A commit of the account leaf is framed by any device holding a leaf of the account's device
+  group (`mls_groups::acts_for`); a commit must add a leafless reader's account leaf once it has
+  KeyPackages.
+- The devices share the account leaf's sender ratchet, so its posts go as `PostAccountMls` with
+  the generation id openmls gives each one (`create_unconfirmed_message`). The first post at a
+  generation id of an epoch stays; a device refused there hears the other's post, which moves its
+  ratchet on, and posts again. It confirms its own post only once the chain took it.
+- `Rejoin` is taken only from a device holding a leaf of its own. A leaf an account holds takes
+  none: a device that cannot derive an epoch opens it from the archive row another device of the
+  account wrote, so one device's trouble never unseats its account.
+- Removing a device that could open the account key, one holding a leaf of the generation the key was
+  set at or a later one, retires it (identity, in the removing op). The account
+  leaf is then no live device: a commit removes it, or adds it again by KeyPackages under a new
+  key, and no post lands in a room that holds it. A device of the group sets the new key only once
+  the group has committed the removed device out, and rotates the account leaf in place: a commit
+  of the account leaf whose path carries the new key (openmls `build_with_new_signer`), under the
+  device group's new emulation epoch, which the removed device never held.
+- The key signs only MLS content, never a chain frame: each device's own signing key frames.
+
+### Handing the account to a new device
+
+An approved device sends and reads what comes next by itself, with every other device of the account
+asleep. Only what was sealed before it came can wait for a device that holds it, since a secret
+reaches a device only from one that has it.
+
+- Every device offers its KeyPackages in identity whenever its client runs, in the group or out of it,
+  so whichever device commits next can add it.
+- A device outside its account's group is added by a device of the group whose client runs. At its
+  person's press it does not wait for that: it starts the next generation itself, sets the account's
+  key there, and adds the devices that offered themselves. It acts at a press alone, and only once it
+  has read the group again and is still not in it, so two devices awake at once never start
+  generations against each other. What counts as a press is the client's to say: in the app it is opening
+  a room that reads as sealed or sending in one, and with `ducktape-sealed` it is sending a message,
+  sealing a room or typing the recovery words, never only reading. A new generation carries over what
+  its founder holds, so where another device of the account is awake, letting that one add the new one
+  opens the old messages at once, and a press opens them as the others come by.
+- The rooms it holds the state of it goes on in at once, moving the account's seat (below). In a room
+  it does not hold, any member's next commit seats the account's new key, and its own person's first
+  message starts the room again.
+- A client that lost or replaced its keys is such a device under a signing key the account already has:
+  its entry names keys it no longer holds, so it publishes the ones it does. A client that runs on by
+  itself does that once in a run with nobody pressing, so two clients on one signing key never take
+  the entry from each other by themselves; one that runs at a command asks its person first.
+- A device that held an earlier generation shares that generation's last archive key with the others
+  once it is in the new group (`ShareSecret` under `share_name(<device group place>)`, the plaintext
+  a founding carries: generation, epoch, key), so they open what was archived before they came.
+
+### The recovery words
+
+A person who has lost every device has no device to be handed the account by. Their recovery words
+stand in for one: 12 words that hold 16 random bytes, from which a 32-byte secret is derived, or on
+an older paper 24 words that are that secret's own bytes. The secret is a signing key of the account
+and derives, under a label of its own, an X-Wing key (X25519 and ML-KEM-768 together, since what is
+sealed to it stays on a public chain). Whoever makes the words publishes the public half, in a frame
+the words' own key signs (identity's `PublishRecoveryKey`).
+
+- Once a device is in its account's group and before it archives anything, it leaves the group's archive
+  key of that epoch to every recovery key that holds none (`RecoveryKeysToSeal`, `SealToRecoveryKey`;
+  HPKE base mode, its info naming the network, the account, the program, the generation and the epoch).
+  So nothing is archived under an epoch the
+  words cannot reach, and a seal one device missed the next one leaves. Words made while no client of
+  the account runs are covered the next time one does, and a device lost before then leaves nothing for
+  them.
+- As the words are typed on a new device, its client adds the device's key to the account by the words'
+  consent where it isn't on it yet, reads the rows left for the words' key (`RecoverySeals`) and opens
+  them. It keeps neither the words nor their secret.
+- The new device takes an opened archive key as one of a group it held: its press starts the next
+  generation, which carries the newest over, and it shares the others with the account's later devices as
+  any device that held them does. The lost devices still count as live until the person removes them,
+  which is why it takes the press.
+- Taking the recovery key off the account counts as a device leaving: the next commit moves the group
+  to an epoch the words never held, the account's key is replaced and every seat moves to it. So does
+  a recovery key that publishes another sealing key.
+- A device the words let in holds what they opened before it holds a leaf. So while words stand on
+  the account, any key taken off it moves the group on, whether or not it held a leaf.
+- A recovery key that takes no seal (its sealing key is not one of the scheme it names, or the scheme
+  is unknown here) is logged and passed over, and the account's others are sealed to.
+
+### Moving an account's seats
+
+An account leaf in a room stands on one account key, and no post lands in a room whose leaf stands
+on another key than the current one. So a device that sets a key also moves every seat.
+
+- A device of the group sets a new key when identity holds none, when a departure retired the last
+  one, and when the one there cannot be opened from this device's chain. Before it replaces a key it
+  can open, it shares that key's secret with the account's devices (`ShareSecret` under
+  `share_name(key)`), so any of them can finish the moves.
+- conversations keeps which rooms each account sits in by its account leaf, and the key each leaf
+  stands on (`crates/app/conversations/src/seats.rs`), in the op that changes the leaf. `OldSeats { program,
+  after, limit }` answers the asking account's seats that stand on another key than its current one,
+  a page at a time, and answers no one else.
+- A device walks `OldSeats` each time its client starts and each time the group moves. For each seat it
+  takes the key it stands on from this device's store, the shared secrets or the row kept before
+  identity, and commits the room, which rotates the leaf in place. A
+  seat whose key it cannot open it leaves, for another device of the account or for the peer: every
+  member's next commit in the room adds the account's current leaf and removes the old one.
+- An upgrade fills that record for the groups committed before it was kept, a page a run.
+
+### A person of another network
+
+A direct room with a person of another network is sealed like one between two people here, and each
+writes and reads from any device they approved, with all of the other's asleep. MLS needs one order of
+commits, and two networks have none in common, so the room has two groups, each ordered by the
+network whose person posts to it. Neither person waits for the other network to order anything.
+
+- **Ours** is the room's group here, as above. **The copy** is theirs: its commits arrive in their
+  order and conversations keeps them under the key `there/<root key>`, answered by `GroupThere`,
+  `CommitsThere`, `WelcomeThere` and `ArchivedThere` (`conversations/src/across.rs`). A post is of its
+  author's group. A device reads both, each on its own, and archives the epochs of both for its
+  account (`ArchiveThere`).
+- **The other person sits in our group by their account leaf alone**, whose key their account's card
+  carries (identity's `Crossing.keys`, named by the protocol a program fills, since program ids
+  differ between networks). A device removed there retires that key, and identity has the changed card
+  brought to every linked network. Our group reads as Behind from the block the card lands, so the
+  next post waits for a commit that takes the old leaf out.
+- **The key to invite by** is asked of the other network's program, not of a device: `AskKeys` lends
+  this person's reusable account KeyPackage and asks for the other's. A person who has none yet is
+  answered for as a device of theirs publishes one (`AnswerAsks`). Only the reusable package
+  crosses, so `account_packages` publishes one in each batch beside the one-time ones, and a device keeps
+  its keys past the first Welcome (`join_added`), where openmls would let them go. The other network
+  goes on inviting by the one it was lent after this account published others, so a device approved
+  since must open it with every older one asleep: the device that makes a reusable package first leaves
+  its keys for the account's devices (identity `ShareSecret`, named by the SHA-256 of the package), and a
+  device whose Welcome does not open, and which no archive recovers, holds the keys left for the package
+  the commit adds its account by (`hold_added`, mls-keys `hold_package`) and joins by the Welcome again.
+- **What crosses** is news of a group (`News`: `Asked`, `Lent`, `Committed`, the commit at epoch 0
+  starting the copy) and each post's MLS message. chat carries them as the `news` and `sealed`
+  messages of `crosspond/messaging`, and takes them only from the program filling that role there,
+  since a packet an account sends by itself is not in its network's order.
+- **The copy's keeper judges order alone**: the group, its epoch and that the bytes read. Who may sit
+  in it is judged by the network that orders it, and by the devices that open it. A post sealed just before its
+  reader's device was removed is kept, since its ciphertext is public already and refusing it would only
+  lose it.
+- **A group whose news the other network refused** takes no more: `PostMls` and `Commit` are refused
+  there naming `RestartGroup`, and the device that posts next starts the next generation, which the
+  copy follows whatever state it is in.
+- **While it cannot cross** a post waits with its writer, with the reason. The app keeps it and sends it
+  by itself while Chat is open (chat-view's README, Posting); a client that does not run on says why and
+  sends nothing. Nobody asks first what the other network runs: the ask for a key goes, and a network
+  that cannot take it refuses it, as it refuses any message it does not know. chat holds back one ask alone, from a network
+  that takes no changed cards, since it would never hear of a removed device, and a network asked by such a
+  one refuses it. An ask refused before the other network had told that it takes them stands as
+  `KeysAsked::Untaken`, and is made again by itself once chat's `SealsAcross` says it has. One refused
+  after that is `Refused`, with why, and the post is refused with it, since that may never end; sending
+  it again asks once more. Over a closed link the post is refused too.
+- **An account of another network is a person** unless its card says it is an agent or a program. A
+  network too old to say so leaves it a person, and the post waits.
+- A room of several people linked to another network is not sealed.
+
+### What a client does
+
+A client is whatever holds one of a person's signing keys and sends frames with it. It needs an MLS
+library (RFC 9420) with virtual clients, random bytes, and a place of its own where its state lies
+sealed between runs. That state is one account's on one network: a signing key can leave an account and
+join another, whose uploads and device groups are counted from their own start, so a client keeps each
+apart. No two processes may use one such state at once: an MLS state used twice seals two
+messages with one key. `keep_account`, `room_plan` and `post` in `crates/sdk/conversations-sealed` are
+these steps in code.
+
+1. **Be a device.** Make an X25519 and an Ed25519 key pair, keep both, and publish the public halves as
+   the signing key's entry for the program (identity `PublishDeviceEntry`). A signing key has one entry a
+   program, so where another client on the same key already published one, publishing takes its place
+   and shuts it out of every room: ask the person first, or join the account with a signing key of this
+   client's own (identity's guide, A device that asks to join).
+2. **Offer KeyPackages**, for the rooms here (`PublishKeyPackages`) and for the account's device group in
+   identity (`PublishDeviceKeyPackages`), in the group or out of it.
+3. **Enter the account's device group** (identity `DeviceGroup`). A device whose leaf is there joins by
+   the Welcome of the commit that added it and applies every commit since. One whose leaf is not there,
+   or that cannot follow a commit and recovers it from nothing, starts the next generation: at once where
+   no other device of the group is live, else at its person's press (Handing the account to a new device,
+   above). A question that got no answer is never a reason to start one. The founder seals the archive key
+   of the newest earlier generation it holds under the new group's first key, the chain's link at epoch 0.
+   One that follows the group adds the account's devices that offered themselves and takes out those
+   whose key left.
+4. **Sit as the account.** Register the device group's epoch as an emulation epoch, and leave its state
+   for the account's other devices under the SHA-256 of the epoch's id (`ShareSecret`), so each of them
+   opens what is bound to it. Leave the archive key to every recovery key that holds none. Set the account's
+   MLS key (`SetAccountMlsKey`) where there is none live, but only while every leaf of the device group
+   lists the virtual-client component; a device whose own leaf does not commits a self-update that does.
+   Take in the other devices' KeyPackage uploads (`PoolUploads`), and publish the account's KeyPackages
+   again whenever `AccountPool` names another generation or epoch of the group than the current one, or
+   `LastResort` answers that the account offers no reusable one. Then move the seats that stand on an
+   earlier key (Moving an account's seats, above).
+5. **Read a room.** Ask `Group`, and `GroupAt` for the generations before it. Join by the Welcome of the
+   epoch the leaf was added at, then apply `Commits` from there in epoch order, opening the posts of each
+   epoch (`MlsSealed`) before the commit that leaves it, and archive each epoch as it is entered. What
+   lies before the device joined opens from the account's rows (`Archived`), and what lies before MLS from
+   `Sealed` and `Wraps`. A device that cannot open a Welcome or hear a commit adopts the newest state its
+   account archived at or below the room's epoch, and reads on from it.
+6. **Post.** Read the room on. Commit first where it is Behind, where a reader who can be added holds no
+   leaf, or where the account's leaf stands on an earlier key; `LeafKeys` names the key the room checks
+   each account's leaf against. An account's own leaf comes in by a commit of the device's leaf, which
+   MLS does not let remove itself, and the device's leaf goes in a commit of the account's. A Welcome binds
+   no emulation epoch, so a device that joined by one commits once for the account's leaf before it posts.
+   Then post: `PostAccountMls` from an account's leaf, with the generation id MLS gave the message, or
+   `PostMls` from a device's. The message counts as used once the network took it. Refused because another
+   device of the account posted at that generation, read the room on, which moves the ratchet, and post
+   again under the same message id. Where no answer came at all, the post may stand: ask `MessageById`
+   for its id before you say that it did not go or send the words under another. A room nobody has sealed yet is sealed first (`SealGroup`), and one
+   whose other person cannot be added yet takes no post: say so, and never send it in the clear.
+7. **Keep before you send.** Write the state whole before the op it belongs to goes out, a commit still
+   pending in it. A client cut off there asks `Commits` for that epoch: where the commit is its own it
+   merges it, and else it drops it and applies the one that stands. An archive row is likewise kept until
+   the network has it.
+
+### Every form
+
+Integers are little-endian. `text` and `bytes` are a u32 length and then the bytes, and a list is a u32
+count and then its items (borsh). `net` is the network's name, the part of its chain id before the salt:
+`pond` of `pond-1a2b3c4d`. *Sealed under a key as a label* is a random 24-byte nonce, then
+XChaCha20-Poly1305 of the plaintext under the 32-byte key, the label's UTF-8 its associated data.
+
+MLS as every client here speaks it:
+
+- The cipher suite is 1, `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`. Commits are PublicMessages with
+  their proposals by value, posts PrivateMessages with no padding and no authenticated data, and a Welcome
+  carries the ratchet tree in its GroupInfo. All three travel as an `MLSMessage`, a KeyPackage bare.
+- A credential is basic, and its identity is `bytes net, u64 account`. A device's leaf signs with the MLS
+  key of its entry, an account's with the account's MLS key.
+- A group's id is `bytes net, text place`. A room's place is its channel's id, and another conversation's is
+  its resource key, `<program> <kind> <id>`; a device group's is `devices/<program>/<account>/<generation>`.
+  Generation n of a room, n above 0, has the place `<n>//<place>`. `Group` answers the id a room's group has.
+- A leaf's capabilities list the extensions `last_resort` (10) and `app_data_dictionary` (6). It carries an
+  `app_data_dictionary` whose `app_components` entry lists component `0x667a`, openmls's virtual clients:
+  one MLS client that several devices act as, each deriving its keys from their own group's epoch.
+- In a leaf table and in `KeyPackages`, an account's leaf is the device `account/<program>/<account>`.
+
+A post's plaintext is `text message_id` and then its blocks, in the bytes the op `Post` carries them in
+(`SealedPost`; a notice calls the form `conversations/sealed-post/1`). It opens as a post only if the id is
+the message's and the sender's credential is its author's.
+
+The archive key of a device group's epoch is `MLS-Exporter("conversations archive", "", 32)` there. What a
+device leaves on chain is sealed under one, as these labels, where `<devices>` is the device group's place
+and `<epoch>` that group's epoch, save in an archive row's, whose last two are the account and the room's
+epoch:
+
+| Label | Where it stands | Plaintext |
+|---|---|---|
+| `archive chain <devices> <epoch>` | `DeviceGroupChain`, from epoch 1 | the archive key of the epoch before, 32 bytes |
+| `archive chain <devices> 0` | `DeviceGroupChain` at epoch 0 | an earlier generation carried over: `u64 generation, u64 epoch`, its archive key |
+| `archive <room> <account> <epoch>` | `Archived` | a room group's state as that epoch was entered, versioned |
+| `account key <devices> <epoch>` | `DeviceGroup`'s account key | the account's MLS signing key, versioned |
+| `account upload <devices> <epoch>` | `PoolUploads` | the batch's `KeyPackageUpload`, in TLS presentation |
+| `shared secret <devices> <epoch> <name in hex>` | `SharedSecret` | what the name says, versioned |
+
+- *Versioned* bytes lead with `ff 6d 6c 73` (`\xffmls`), then the version, 1. Bytes that lead otherwise are the
+  oldest form, which is version 1 without the lead. Of a version it does not know a client says that a
+  newer one is needed. The state, the signing key and the KeyPackages in them are the ones openmls 0.9.2
+  keeps, in its own JSON, so a client on another library reads what is posted from the epoch it joins at, and
+  opens the account's archive once it reads those. `crates/lib/mls-member/src/kept` holds one of each form
+  ever written.
+- An archive row's state is `bytes group_id` and a list of `bytes key, bytes value`, openmls's storage rows
+  of that group. `<room>` is the resource key, `there/` before it for the copy of another network's group,
+  and `<n>//` before all that from generation 1 on. It names its program by the id it had as the row was
+  sealed, so a reader tries every id the program has had.
+- A shared secret's name is the SHA-256 of what it is of: an emulation epoch's id for its state, a reusable
+  KeyPackage for its private keys, an account's earlier MLS key for its signing key, and an earlier device
+  group's place for that generation's last archive key, as it is carried over.
+
+A room sealed before MLS keeps a key an epoch, wrapped to each device's agreement key by HPKE (RFC 9180, base
+mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305): the 32-byte encapsulation, then the
+ciphertext, the info `text "ducktape-seal/wrap/v1", text channel, u64 epoch` and no associated data. A post is
+XChaCha20-Poly1305 under that key and the nonce beside it, its associated data
+`text "ducktape-seal/body/v1", text channel, text message_id, u64 epoch, u64 author`; its plaintext is the
+blocks alone.
+
+How a recovery key is sealed to is identity's guide, Recovery keys.
+
+### A worked example
+
+A client can check itself against these bytes, all in hex. On the network `pond`, account 1 and account 2
+have the direct room `dm-1-2`.
+
+- The room's group id: `04000000706f6e6406000000646d2d312d32`
+- Account 1's credential: `04000000706f6e640100000000000000`
+- The plaintext of its post `m1`, one paragraph that reads "See you at 9":
+  `020000006d310100000000010000000c00000053656520796f75206174203900000000`
+
+Its first device group stands at epoch 4, whose archive key is 32 bytes of `08`; that of epoch 3 was 32 bytes
+of `07`. With 24 bytes of `09` as the nonce, the chain's link at epoch 4, whose label is
+`archive chain devices/ducktape-industries/chat/1/0 4`, is
+
+```
+090909090909090909090909090909090909090909090909cc6162c97e5e785993790a8dfe26c25ed3b1d8a0e395c746f155d0ba414093a7acfa9e95bfea383e1ed5bccda914e8b5
+```
 
 ## Offchain typing permissions
 

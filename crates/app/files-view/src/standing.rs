@@ -2,11 +2,11 @@
 //! writes over nothing; one that deletes or replaces goes over what the person saw, and where files
 //! say that moved, says who changed it and goes on from what stands now.
 use files_contract::{BlobId, Change, Content, EntryRow, NodeRow, PageRequest};
+use files_sealed::split;
 use view::Ended;
 use view::prelude::*;
 
 use crate::sealed::Writing;
-use crate::sealing::split;
 use crate::state::parent_of;
 use crate::upload::Upload;
 use crate::words;

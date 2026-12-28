@@ -389,7 +389,7 @@ and deliveries. Re-adding the same signing key does not inherit its grant. Any r
 account that still has the current folder key replaces it with `RotateFolderKey`, signed with both
 the old and the new folder key; that proof is the right to it, so a device whose signing key changed
 replaces the key it kept, and writes as the new epoch's founder. `Chain` carries separate sealed predecessors for ordinary files and for
-the root. The Files view opens user files with the ordinary-file key it derives from the key it
+the root. A client opens user files with the ordinary-file key it derives from the key it
 holds for its own folder (`files`). Old copies cannot be recalled.
 
 A program's settings folder keeps this grant-by-grant key (ML-KEM-768, task 1397) while a device
@@ -423,7 +423,8 @@ into every envelope and into a group's id: at another path the old one would ope
 - *A group folder's.* Whom its write policy admits starts it, from a reader's device: files makes
   and guards `to`, seals it under the same read, recover and audit policies and layout, and
   `FolderBeside { path }` answers it, one at a time, while it is sealed as it was started. `to` is
-  its maker's, on their default policy; Files view links it to the old one's writers in the same frame.
+  its maker's, on their default policy, until whoever writes the old one is let in there too: the Files view
+  links it to the old one's writers in the same frame (ownership `Relink`).
 - *A personal folder's.* `PersonalOf` or `ProgramPersonalOf` answers the new one from then on, and
   `PersonalBefore { account, program, page }` those kept before it, by account, so a client knows
   a path as its own without asking files about it. A folder that was started in another's place is set
@@ -451,6 +452,112 @@ folder (`files`) holds a person's files, so only their press starts another besi
 and so for a group folder. A
 lost device whose key still acts for the account counts as holding the folder key until its person
 removes it in Account.
+
+## A sealed folder, byte by byte
+
+What a client needs to read and write either kind of sealed folder, beside the ops above. The Files view, the
+company's node and the command `ducktape-sealed` (`crates/sdk/ducktape-sealed`) are such clients over one
+library, `crates/sdk/files-sealed`; a client written without it keeps these forms.
+
+`net` is the network's name, the part of its chain id before the salt: `pond` of `pond-1a2b3c4d`. `path` is the
+sealed folder's own path. Integers are little-endian. *Parts* are each a u64 length and then its bytes, one after another.
+*Sealed under a key as some parts* is a random 24-byte nonce, then XChaCha20-Poly1305 of the plaintext
+under the 32-byte key with the parts as associated data. *The MAC of some parts* is HMAC-SHA256 of them.
+
+### Its keys
+
+A group's folder has the MLS group a sealed room has (conversations' guide, A sealed room's protocol: What a client
+does and Every form say how a device joins, commits and keeps its state), with these of its own:
+
+- The group's id is `bytes net, text "ducktape-industries/files", text path`, and from generation 1 on the
+  path in it is `<n>//<path>` (`FolderStart` answers the generation a new seal takes). Devices publish their
+  entry and KeyPackages for `ducktape-industries/files`, and each sits by its own leaf.
+- The folder's key of an epoch is that epoch's `MLS-Exporter("files folder key", "", 32)`.
+- `chain` in `CommitFolder` is the key of the epoch it leaves, sealed under the key of the epoch it makes as
+  `"chain", net, path, u64 the epoch it leaves`. `Chain` answers it at the epoch it made.
+
+An account's own folder has a random 32-byte root key an epoch instead, handed from device to device:
+
+- Its files are sealed under the contents key, the MAC under the root key of
+  `"files personal contents", net, path`. Wherever a file is concerned below, that is the folder's key.
+- `verifier` is the ML-DSA-65 public key whose 32-byte seed is HKDF-SHA256 of the root key with the salt
+  `files/personal/rekey` and the info the parts `net, path`. Each proof is its signature (FIPS 204, no context)
+  over the byte 20, the 20 bytes `files/personal/rekey` and a statement in borsh: as a folder is made,
+  `bytes net, text path, u64 account, device, bytes verifier`; as its key is replaced,
+  `bytes net, text path, the Personal that stands, device, bytes verifier, bytes chain`, signed by the old key
+  (`proof`) and the new one (`next_proof`). `device` is the signing key that acts and how often it was
+  registered (identity's `Generation`): `bytes signer, u64 generation`.
+- `chain` in `RotateFolderKey` is `bytes folder, bytes contents`: the old root key sealed under the new one, and
+  the old contents key under the new one, both as `"chain", net, path, u64 the epoch left`.
+- A device without the key makes an ML-KEM-768 key pair for one use and asks with `RequestFolderKey`. The
+  holder's answer is `encapsulation` and `wrapped`, the root key sealed under HKDF-SHA256 of the shared secret with
+  no salt. That HKDF's info and the seal's associated data are both
+  `text "files/folder-key", bytes net, the Request` as `FolderRequest` answers it, in borsh.
+
+### Its names and files
+
+- The name key is the MAC under the folder's key of epoch 0 of `"files name key", net, path`. A name's id, the
+  name files sees, is the MAC under it of the name alone, in hex: the same in every folder below the seal, so a
+  file is asked for by its path of ids.
+- A file's meta holds `sealed-epoch`, the epoch in decimal; `sealed-wrap`, in hex, the byte 1 and then the file's
+  own random 32-byte key, sealed under the folder's key of that epoch as
+  `"wrap", net, path, u64 epoch, the id in hex`; and `sealed-name`, in hex, the name sealed under the name key
+  as `"name", net, path, the id in hex`. In an account's own folder `sealed-name` is sealed under the name key made
+  the same way from the key of the file's own epoch, never epoch 0's. A name that does not give back its id is
+  not shown.
+- A folder below the seal is a directory under its name's id. Its name stands beside it in an empty file, with
+  the same three in its meta, whose id is the MAC under the name key of `"files directory name", the directory's
+  id in hex`. A client makes, moves and removes the two in one commit.
+- A file's bytes are cut in pieces of 1,048,560, each sealed into a chunk of 1 MiB under the file's own key with
+  no nonce written: the nonce is the piece's number from 0 as a u64, then 16 zero bytes, and the associated data
+  `"files sealed 1", u64 number, one byte: 1 for the last piece and 0 before it`. An empty file has no chunk. The
+  size files keeps is the sealed one, 16 bytes a piece more than the file's.
+- The message of a `SealedCommit` is not sealed. Everyone reads it.
+
+### Rows and settings kept by a folder's key
+
+A program's settings folder keeps each value as a file (`PublishPersonal`), what a file holds being that program's
+to say. A program that keeps many small things for one account's devices in a record of its own seals each by its
+settings folder's root key: a row's id is the MAC under it of `"files program row", net, path, the thing's name`,
+and its bytes are sealed under it as `"files program row", net, path, u64 epoch, the id's 32 bytes`.
+
+### Asking the company's node to search
+
+A reader's device asks over the lane in borsh: `text folder, 32 bytes to, query, bytes key, bytes signature`, where
+`to` is the agreement key in the node device's entry. The query and the answer are each
+`bytes wrapped, 24 bytes nonce, bytes body`, to the other's agreement key. `wrapped` is a random key and `body` what is
+said under it, both as a room sealed before MLS has them (conversations' guide, Every form). There the way,
+`files-search/query/v1` or `files-search/hits/v1`, is the wrap's channel and the body's message id, the asker's account
+is the wrap's epoch and the body's author, the folder is the body's channel and its epoch is 0.
+
+- The query says `text words, option list of text after, u32 limit`, `after` being a hit's names, to go on from it.
+- `signature` is by `key`, a signing key of the asker's account, under `ducktape/view-sign/v1` over
+  `text "ducktape-industries/files", text "files-search/v1", bytes message`, the message being
+  `bytes node, text folder, 32 bytes to, query`.
+- The answer is the byte 0 and the sealed hits, or 1 and `text why`. The hits say a list of
+  `list of text names, bool is a folder, bool its text was searched, option text the line found`, and then
+  `option list of text`, what to ask on after.
+
+### A worked example
+
+A client can check itself against these bytes, all in hex. On the network `pond` the folder `/shared/finance` has 32
+bytes of `01` for its key at epoch 0 and of `02` at epoch 1. Its file `budget.csv` holds the text `rent,900`, under a key
+of 32 bytes of `03`, written at epoch 1. The nonces are 24 bytes of `04` for the name, `05` for the wrap and `06` for
+the chain.
+
+- The name key: `e93a1c76ee6cc2b3a95599bbab29804ec39398ae8050c7f75759490cedc1230f`
+- The file's id: `2ff08e045300722aa2de74e876c5e674585b2267b90c9801b92db2e82ea878ad`
+- `sealed-name`: `04040404040404040404040404040404040404040404040429baf9f7244dfaa1a153182e19685dd645e76e58bd360689ff50`
+- `sealed-wrap`: `01050505050505050505050505050505050505050505050505b987059dd84a34bcf37e37188b148aed5cc57f85403e62dd9e9cc37c1e3f470f84bc8da562afef9236e96b170753a015`
+- Its one chunk: `5b6cf99444364c128862d3bef412115b88403e234258cd96`
+- The chain's link to epoch 0: `060606060606060606060606060606060606060606060606c4d994fab8bf6d2a68fc8611644d3dc0fe553762acbd223228462ce9b50c544af8f5b1d37421628beee41da0f38174e7`
+- A folder `2027` there: the id `97a9958330f5fdc5839240302b642ce642a73b75c0366f69d4fe363d59e4bca4`, and that of the
+  file with its name `bce98613ede313c265f2d0d70a5001e9f63b9972ed0fb63df7399c48e3cbe25b`
+
+Were the folder an account's own and its root key 32 bytes of `01`:
+
+- Its contents key: `1f58264f1d549450a99b383b05e7b7bc4012e1388116c9aa9718aa38356c95dc`
+- The id of a row for the thing `theme`: `df159afc199dac46294abb03f51f326fde1e0e537f131468be20826672e0e53b`
 
 ## Link previews
 

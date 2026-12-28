@@ -1,16 +1,21 @@
-//! This device's MLS member of chat's sealed rooms, which the view and the notifier share: chat's
-//! `conversations_sealed::Client`, who reads a room, and how its ops are sent and seen to land.
+//! This device's MLS member of chat's sealed rooms, as chat-sealed's `Holder`: the app host keeps it,
+//! and the view signs, sends and sees its ops land.
+use chat_sealed::Holder;
 use conversations_contract::Op;
-use conversations_sealed::{Crossing, Readers, Sent, Words};
+use conversations_sealed::{Sent, Words};
 use mls_view::mls_keys;
 use view::prelude::*;
 
 use crate::words;
 
-pub(crate) struct Rooms;
+/// The app host holds this device's member and sends its ops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct InApp;
 
-impl conversations_sealed::Client for Rooms {
-    const PROGRAM: &'static str = chat_contract::PROGRAM;
+pub(crate) type Rooms = chat_sealed::Rooms<InApp>;
+pub(crate) type Slot = chat_sealed::Slot<InApp>;
+
+impl Holder for InApp {
     type Host = Host;
     type Kept = mls_keys::Hosted;
     type Keys<'a> = mls_keys::Asked<mls_keys::Hosted>;
@@ -32,82 +37,6 @@ impl conversations_sealed::Client for Rooms {
         mls_keys::Asked(kept.clone())
     }
 
-    fn room_group_id(chain: &[u8], place: &str) -> Vec<u8> {
-        chat_contract::group_id(chain, place)
-    }
-
-    fn resource(place: &str) -> conversations_contract::Resource {
-        crate::place::resource(place)
-    }
-
-    fn place(resource: &conversations_contract::Resource) -> String {
-        crate::place::of_root_key(&resource.key())
-    }
-
-    async fn readers(host: &Host, channel: &str) -> Result<Readers, Error> {
-        if let Some((a, b)) = chat_contract::dm_peers(channel) {
-            return Ok(Readers {
-                accounts: Some(vec![a, b]),
-                direct: true,
-                archived: false,
-            });
-        }
-        if Rooms::between_networks(channel) {
-            let resource = Rooms::resource(channel);
-            let across = host
-                .query(conversations_contract::ask::Across { resource })
-                .await?;
-            let across = across.and_then(|across| across.read());
-            return Ok(Readers {
-                accounts: across.map(|across| vec![across.ours, across.theirs]),
-                direct: true,
-                archived: false,
-            });
-        }
-        let asked = chat_contract::ask::Channel {
-            channel_id: channel.to_owned(),
-        };
-        let Some(info) = host.query(asked).await? else {
-            return Ok(Readers::default());
-        };
-        let archived = info.channel.archived;
-        let unsealed = Readers {
-            accounts: None,
-            direct: false,
-            archived,
-        };
-        if !info.channel.members_only() {
-            return Ok(unsealed);
-        }
-        let seated = crate::queries::members(host.clone(), channel.to_owned()).await?;
-        let accounts = seated.iter().filter_map(|row| row.principal.account());
-        Ok(Readers {
-            accounts: Some(accounts.collect()),
-            direct: false,
-            archived,
-        })
-    }
-
-    fn between_networks(channel: &str) -> bool {
-        chat_contract::foreign_dm_peers(channel).is_some()
-    }
-
-    fn id_there(message_id: &str) -> Option<&str> {
-        chat_contract::copied_from(message_id).map(|(_, there)| there)
-    }
-
-    async fn crossing(host: &Host, channel: &str) -> Result<Crossing, Error> {
-        let asked = chat_contract::ask::SealsAcross {
-            channel_id: channel.to_owned(),
-        };
-        let told = host.query(asked).await?;
-        Ok(match told.and_then(|told| told.read()) {
-            Some(chat_contract::SealsAcross::Ready) => Crossing::Ready,
-            Some(chat_contract::SealsAcross::Untold) | None => Crossing::Untold,
-            Some(chat_contract::SealsAcross::Closed) => Crossing::Closed,
-        })
-    }
-
     async fn submit(host: &Host, op: Op) -> Sent {
         let no_answer = says!("no answer came back", "응답이 없습니다");
         conversations_sealed::submit(host, op, &words::NO_BLOCK, no_answer).await
@@ -121,9 +50,6 @@ impl conversations_sealed::Client for Rooms {
         conversations_sealed::landed(host, op, shown).await
     }
 }
-
-pub(crate) type Mls = conversations_sealed::Sealed<Rooms>;
-pub(crate) type Slot = mls_view::Slot<Mls>;
 
 #[cfg(test)]
 mod tests {

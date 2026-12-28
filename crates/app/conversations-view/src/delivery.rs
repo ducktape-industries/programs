@@ -661,7 +661,7 @@ impl Conversation {
             seen && post.here && post.target.channel() == room.id
         };
         let sealed: BTreeMap<String, u64> = (room.held().rows())
-            .filter(|row| room.indexed.contains(&row.message_id) && crate::sealed::sealed_row(row))
+            .filter(|row| room.indexed.contains(&row.message_id) && row.is_sealed())
             .map(|row| (row.message_id.clone(), row.seq))
             .collect();
         let mut landed = Vec::new();
