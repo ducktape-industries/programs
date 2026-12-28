@@ -1,4 +1,4 @@
-//! Change photo and Remove photo beside the reader's face, and the crop sheet:
+//! What the reader changes beside their own face, and the crop sheet:
 //! the picked picture in a round frame the reader drags, a zoom slider, Cancel
 //! and Save. Both designs draw these, each at its own ladder.
 use view::accesskit::{Action, ActionData};
@@ -14,7 +14,7 @@ use crate::words;
 
 const SHEET: &str = "settings/photo";
 
-/// The two presses, and why the last was refused. They stand apart: the sentence is wider than the
+/// The presses, and why the last on the photo was refused. They stand apart: the sentence is wider than the
 /// presses, so a page gives it a line of its own and they stay where they were pressed.
 pub(crate) struct Presses {
     pub(crate) buttons: Div,
@@ -28,10 +28,7 @@ pub(crate) fn presses(
     cx: &mut Context<Settings>,
     ladder: &Ladder,
     theme: &Theme,
-) -> Option<Presses> {
-    if !view.reads_files && !has_picture {
-        return None;
-    }
+) -> Presses {
     let reading = view.photo_opening(number);
     let change = view.reads_files.then(|| {
         let pressed =
@@ -66,9 +63,10 @@ pub(crate) fn presses(
         .flex()
         .flex_wrap()
         .gap(design::space::SM)
+        .child(super::name::change(number, cx, ladder, theme))
         .children(change)
         .children(remove);
-    Some(Presses { buttons, refused })
+    Presses { buttons, refused }
 }
 
 fn refused(id: &str, form: &Form, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
@@ -87,7 +85,7 @@ pub(crate) fn sheet(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
-    let photo = view.photo.as_ref()?;
+    let photo = view.photo_shown()?;
     let size = photo.size();
     let crop = photo.crop;
     let saving = view.change_photo.busy();

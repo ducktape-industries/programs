@@ -58,6 +58,10 @@ pub(crate) const RENAME: FormWords = FormWords {
     verb: crate::sentences::save,
     busy: crate::sentences::renaming,
 };
+pub(crate) const RENAME_ACCOUNT: FormWords = FormWords {
+    empty: crate::sentences::enter_account_name,
+    ..RENAME
+};
 
 pub(crate) fn person_field(agent: &str) -> String {
     say!(add_someone_agent_answers, agent)

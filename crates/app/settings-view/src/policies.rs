@@ -229,8 +229,11 @@ impl Settings {
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
-        if self.photo.is_some() {
+        if self.photo_shown().is_some() {
             return self.cancel_photo(cx);
+        }
+        if let Some((number, _)) = self.name_shown() {
+            return self.cancel_rename(number, cx);
         }
         if self.key_sheet.is_some() {
             return self.close_key_sheet(cx);

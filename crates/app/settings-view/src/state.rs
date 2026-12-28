@@ -28,7 +28,8 @@ pub struct Settings {
     pub(crate) agent_key: Form,
     #[serde(default)]
     pub(crate) key_for: Option<(u64, bool)>,
-    pub(crate) rename_agent: BTreeMap<u64, Form>,
+    #[serde(rename = "rename_agent")]
+    pub(crate) renames: BTreeMap<u64, Form>,
     #[serde(default)]
     pub(crate) remove_key: BTreeMap<Vec<u8>, Form>,
     #[serde(default)]
@@ -185,7 +186,7 @@ impl Settings {
         ];
         forms
             .into_iter()
-            .chain(self.rename_agent.values())
+            .chain(self.renames.values())
             .chain(self.remove_key.values())
             .any(Form::busy)
             || self.answering.values().any(Answering::busy)
@@ -199,6 +200,25 @@ impl Settings {
     pub(crate) fn choice(&self, agent: &Agent) -> Choice {
         let answering = self.answering.get(&agent.number);
         Choice::shown(self.whom(agent), answering.is_some_and(|it| it.listing))
+    }
+
+    pub(crate) fn photo_shown(&self) -> Option<&Photo> {
+        let number = self.photo_of?;
+        self.photo.as_ref().filter(|_| self.shows_card_of(number))
+    }
+
+    pub(crate) fn name_shown(&self) -> Option<(u64, &Form)> {
+        let number = self.session.account?;
+        let form = self.renames.get(&number)?;
+        self.shows_card_of(number).then_some((number, form))
+    }
+
+    fn shows_card_of(&self, number: u64) -> bool {
+        let stands_in = match self.session.account == Some(number) {
+            true => Section::Account,
+            false => Section::Agents,
+        };
+        self.shown() == stands_in
     }
 
     pub(crate) fn shown(&self) -> Section {

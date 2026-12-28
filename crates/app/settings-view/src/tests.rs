@@ -13,6 +13,7 @@ mod heard;
 mod invites;
 mod keys;
 mod meeting;
+mod name;
 mod phone;
 mod photo;
 mod policies;

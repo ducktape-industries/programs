@@ -12,6 +12,7 @@ use view::design::{Ladder, Orientation};
 
 mod account;
 pub(crate) mod keys;
+pub(crate) mod name;
 pub(crate) mod phone;
 pub(crate) mod photo;
 mod policies;
@@ -36,6 +37,7 @@ pub(crate) fn render(view: &Settings, ladder: &Ladder, cx: &mut Context<Settings
         Section::Invites => invites(view, cx, &theme, ladder),
     };
     let sheet = photo::sheet(view, cx, ladder, &theme)
+        .or_else(|| name::sheet(view, cx, ladder, &theme))
         .or_else(|| keys::sheet(view, cx, ladder, &theme))
         .or_else(|| policies::sheet(view, cx, ladder, &theme));
     let is_on_top = design::one_page(design::widths::COLUMN, cx);

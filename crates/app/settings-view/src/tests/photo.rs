@@ -324,6 +324,21 @@ fn cancel_closes_the_sheet_and_puts_nothing() {
 }
 
 #[test]
+fn the_crop_sheet_stands_only_over_the_section_whose_picture_it_changes() {
+    let mut cx = fixture("ready", false);
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    card(&mut cx, None);
+    picks(&mut cx, png(600, 400), "settings/photo/change");
+    assert!(cx.find("settings/photo").is_some());
+    routes.send("agents".into());
+    cx.run_until_parked();
+    assert!(cx.find("settings/photo").is_none(), "{:?}", cx.texts());
+    routes.send("account".into());
+    cx.run_until_parked();
+    assert!(cx.find("settings/photo").is_some(), "as it was cut");
+}
+
+#[test]
 fn a_host_that_reads_no_picked_file_offers_no_change_photo() {
     let cx = fixture("no-file-read", false);
     assert!(cx.has_text("Maya"));

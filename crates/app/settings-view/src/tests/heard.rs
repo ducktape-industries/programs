@@ -8,7 +8,7 @@ fn presses(cx: &mut TestAppContext, key: &str) {
     cx.run_until_parked();
 }
 
-fn holds_the_keys(cx: &TestAppContext, key: &str) -> bool {
+pub(super) fn holds_the_keys(cx: &TestAppContext, key: &str) -> bool {
     cx.focused().and_then(wire::Node::identity) == cx.node(key).identity()
 }
 

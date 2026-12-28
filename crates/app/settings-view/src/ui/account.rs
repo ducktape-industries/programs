@@ -70,7 +70,7 @@ pub(super) fn account(
                 super::photo::presses(view, account.number, has_picture, cx, ladder, theme);
             column("settings/account/data")
                 .gap_0()
-                .child(who(&account.name, &about, wearer, presses, theme))
+                .child(who(&account.name, &about, wearer, Some(presses), theme))
                 .child(keys_head(view, account.keys.len(), theme))
                 .children(keys)
                 .children(add_device_help(view, theme))
@@ -434,12 +434,12 @@ fn agent(
         Standing::Suspended => (theme.warning, theme.warning_soft),
         Standing::Revoked => (theme.muted, theme.surface_raised),
     };
-    let renaming = view.rename_agent.get(&number);
+    let renaming = view.renames.get(&number);
     let editing = renaming.is_some() && !revoked;
     let name: AnyElement = match renaming.filter(|_| !revoked) {
         Some(form) => {
-            let submitted = cx
-                .listener(move |v: &mut Settings, _: &(), _, cx| v.submit_rename_agent(number, cx));
+            let submitted =
+                cx.listener(move |v: &mut Settings, _: &(), _, cx| v.submit_rename(number, cx));
             let input = field(
                 &format!("settings/agents/{number}/name"),
                 &words::rename_field(&agent.name),
@@ -740,7 +740,7 @@ fn actions(
     let open = renaming.is_some();
     let renamed = cx.listener(
         move |v: &mut Settings, _: &ClickEvent, window, cx| match open {
-            true => v.submit_rename_agent(number, cx),
+            true => v.submit_rename(number, cx),
             false => {
                 v.begin_rename(number, cx);
                 window.focus(format!("settings/agents/{number}/name"));
@@ -748,7 +748,7 @@ fn actions(
         },
     );
     let cancel = cx.listener(move |v: &mut Settings, _: &ClickEvent, window, cx| {
-        v.cancel_rename_agent(number, cx);
+        v.cancel_rename(number, cx);
         window.focus(format!("settings/agents/{number}/rename"));
     });
     let change = view.reads_files.then(|| {

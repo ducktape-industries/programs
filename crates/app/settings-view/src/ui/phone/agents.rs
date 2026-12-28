@@ -6,9 +6,9 @@
 //! Reads the account's agents (`view.account`), the open sheet
 //! (`view.sheet`) and each form: create, add key, rename, standing, whom it
 //! answers. Writes the open sheet (`open_sheet`, `close_sheet`,
-//! `open_answers`, `open_rename`, `cancel_rename_agent`) and each op
+//! `open_answers`, `open_rename`, `cancel_rename`) and each op
 //! through its submit (`submit_create_agent`, `submit_agent_key`,
-//! `submit_rename_agent`, `set_standing`, `pick_ownership`,
+//! `submit_rename`, `set_standing`, `pick_ownership`,
 //! `submit_listed_person`, `remove_listed_person`).
 use identity_contract::{Ownership, Party, Standing};
 use view::design::{Kind as ButtonKind, Ladder};
@@ -425,7 +425,7 @@ fn rename(
     theme: &Theme,
 ) -> Option<AnyElement> {
     let number = agent.number;
-    let form = view.rename_agent.get(&number)?;
+    let form = view.renames.get(&number)?;
     let label = words::rename_field(&agent.name);
     let problem = problem_of(form, words::RENAME.empty.said());
     let input = name_input(
@@ -434,10 +434,10 @@ fn rename(
         label.clone(),
         words::RENAME.prompt.said(),
     );
-    let save = cx
-        .listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.submit_rename_agent(number, cx));
-    let cancel = cx
-        .listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.cancel_rename_agent(number, cx));
+    let save =
+        cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.submit_rename(number, cx));
+    let cancel =
+        cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.cancel_rename(number, cx));
     let form = column(format!("settings/agents/{number}/rename/form"))
         .gap(design::space::LG)
         .p(design::space::BLOCK)

@@ -167,14 +167,14 @@ fn seat_pane(
                 &account.name,
                 words::about(account.number, &account.kind),
                 view.accounts.faces().of(account.number),
-                crate::ui::photo::presses(
+                Some(crate::ui::photo::presses(
                     view,
                     account.number,
                     account.avatar.is_some(),
                     cx,
                     ladder,
                     theme,
-                ),
+                )),
                 ladder,
                 theme,
             ))

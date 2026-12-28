@@ -163,6 +163,14 @@
     "Cancel",
     "취소"
   ],
+  "change_name": [
+    "Change name",
+    "이름 바꾸기"
+  ],
+  "change_name_ellipsis": [
+    "Change name…",
+    "이름 바꾸기…"
+  ],
   "change_photo": [
     "Change photo",
     "사진 바꾸기"

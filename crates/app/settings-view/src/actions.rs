@@ -107,7 +107,7 @@ impl Settings {
         };
         match self.sheet.take() {
             Some(Sheet::Actions(number) | Sheet::Rename(number) | Sheet::Answers(number)) => {
-                self.rename_agent
+                self.renames
                     .retain(|agent, form| *agent != number || form.busy());
                 if let Some(answering) = self.answering.get_mut(&number) {
                     answering.listing = false;
@@ -239,14 +239,14 @@ impl Settings {
     }
 
     pub(crate) fn begin_rename(&mut self, number: u64, cx: &mut Context<Self>) {
-        let name = self.agent_name(number).unwrap_or_default();
-        let renames = self.rename_agent.entry(number);
+        let name = self.name_of(number).unwrap_or_default();
+        let renames = self.renames.entry(number);
         renames.or_insert_with(|| Form::holding(name));
         cx.notify();
     }
 
-    pub(crate) fn submit_rename_agent(&mut self, number: u64, cx: &mut Context<Self>) {
-        let form = self.rename_agent.entry(number).or_default();
+    pub(crate) fn submit_rename(&mut self, number: u64, cx: &mut Context<Self>) {
+        let form = self.renames.entry(number).or_default();
         let name = form.text.text().trim().to_string();
         if name.is_empty() {
             form.stops(Problem::Empty);
@@ -254,7 +254,7 @@ impl Settings {
             return;
         }
         if name == form.opened {
-            return self.cancel_rename_agent(number, cx);
+            return self.cancel_rename(number, cx);
         }
         let landed = words::renamed(&name);
         let op = Op::SetName {
@@ -263,26 +263,33 @@ impl Settings {
         };
         self.send(
             op,
-            move |v| v.rename_agent.entry(number).or_default(),
+            move |v| v.renames.entry(number).or_default(),
             self.sheet,
             landed,
             move |view, _| {
-                view.rename_agent.remove(&number);
+                view.renames.remove(&number);
             },
             cx,
         );
     }
 
-    pub(crate) fn cancel_rename_agent(&mut self, number: u64, cx: &mut Context<Self>) {
-        (self.rename_agent).retain(|agent, form| *agent != number || form.busy());
+    pub(crate) fn cancel_rename(&mut self, number: u64, cx: &mut Context<Self>) {
+        (self.renames).retain(|agent, form| *agent != number || form.busy());
         if self.sheet == Some(Sheet::Rename(number)) {
             self.sheet = Some(Sheet::Actions(number));
         }
         cx.notify();
     }
 
-    fn agent_name(&self, number: u64) -> Option<String> {
-        self.agent(number).map(|agent| agent.name.clone())
+    fn name_of(&self, number: u64) -> Option<String> {
+        let agents = self.agent(number).map(|agent| &agent.name);
+        let own = match self.account.ready() {
+            Some(Some(queries::Seat::Account(account))) => {
+                (account.number == number).then_some(&account.name)
+            }
+            _ => None,
+        };
+        own.or(agents).cloned()
     }
 
     pub(crate) fn agent(&self, number: u64) -> Option<&queries::Agent> {

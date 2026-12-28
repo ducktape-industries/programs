@@ -23,6 +23,7 @@ mod parts;
 pub(crate) fn render(view: &Settings, ladder: &Ladder, cx: &mut Context<Settings>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let sheet = crate::ui::photo::sheet(view, cx, ladder, &theme)
+        .or_else(|| crate::ui::name::sheet(view, cx, ladder, &theme))
         .or_else(|| crate::ui::keys::sheet(view, cx, ladder, &theme))
         .or_else(|| agents::sheet(view, cx, ladder, &theme))
         .or_else(|| crate::ui::policies::sheet(view, cx, ladder, &theme));
