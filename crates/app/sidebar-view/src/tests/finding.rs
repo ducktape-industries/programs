@@ -282,6 +282,46 @@ fn the_apps_own_pages_and_a_place_in_an_app_are_found_with_the_rest() {
 }
 
 #[test]
+fn much_a_network_holds_buries_no_page_of_the_apps_own() {
+    let mut cx = looking();
+    let page = |key: &str, name: &str, beside: &str| HostPage {
+        key: key.into(),
+        name: name.into(),
+        beside: beside.into(),
+    };
+    cx.host().stream::<WatchHostPages>().send(HostPages {
+        pages: vec![
+            page("recovery", "Make recovery words", ""),
+            page("appearance", "Appearance", "Theme, dark mode"),
+        ],
+    });
+    let named = |item: &str, name: &str| found("guild/notes", item, name, "", FoundBy::Name);
+    let much = |name: &str| {
+        (1..=4)
+            .map(|nth| named(&format!("{name}-{nth}"), &format!("{name} {nth}")))
+            .collect::<Vec<_>>()
+    };
+    let notes = [much("recovery"), much("in the dark")].concat();
+    answers(
+        &cx.host(),
+        vec![
+            ("guild/notes", vec![notes]),
+            ("guild/rooms", vec![Vec::new()]),
+        ],
+    );
+    cx.run_until_parked();
+    for (text, page) in [
+        ("recovery", "found-page-recovery"),
+        ("dark", "found-page-appearance"),
+    ] {
+        types(&mut cx, text);
+        let rows = rows_in(&cx, "found-names");
+        assert_eq!(rows.len(), 5, "{text}: {rows:?}");
+        assert_eq!(rows[0], page, "{text}: {rows:?}");
+    }
+}
+
+#[test]
 fn an_app_that_names_no_pages_of_its_own_is_asked_for_none_and_is_not_called_older() {
     let Workspace { mut cx, .. } = phone();
     let listed = (methods::ALL.iter()).filter(|kind| **kind != WatchHostPages::KIND);

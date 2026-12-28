@@ -3226,6 +3226,7 @@ pub struct Choices {
 pub struct SpotlightFound {
     /// Without the spaces at its ends. Empty, nothing is typed and the rows are all there are.
     pub text: String,
+    /// The networks this device knows, and last the app itself.
     pub sources: Vec<SpotlightSource>,
 }
 /// The host's own pages `host.pages` names, in the order it shows them.

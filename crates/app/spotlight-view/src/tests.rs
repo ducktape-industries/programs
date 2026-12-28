@@ -41,7 +41,8 @@ fn source(sections: Vec<SpotlightSection>) -> SpotlightSource {
     }
 }
 
-/// The view, and what tells it what the app found for a text.
+/// The view, and what tells it what the app found for a text in the networks it knows, and that no
+/// row of its own fits.
 fn opened() -> (
     TestAppContext,
     impl Fn(&mut TestAppContext, &str, Vec<SpotlightSource>),
@@ -51,20 +52,51 @@ fn opened() -> (
     cx.open::<Spotlight>();
     cx.run_until_parked();
     assert!(lines(&cx).is_empty(), "nothing is said before the app says");
-    let tell = move |cx: &mut TestAppContext, text: &str, sources| {
-        found.send(SpotlightFound {
-            text: text.into(),
-            sources,
-        });
+    let tell = move |cx: &mut TestAppContext, text: &str, networks: Vec<SpotlightSource>| {
+        found.send(beside_the_apps_own(text, networks, Vec::new()));
         cx.run_until_parked();
     };
     (cx, tell)
 }
 
-fn shown(text: &str, sources: Vec<SpotlightSource>) -> TestAppContext {
+fn beside_the_apps_own(
+    text: &str,
+    networks: Vec<SpotlightSource>,
+    own: Vec<SpotlightRow>,
+) -> SpotlightFound {
+    let own = source(vec![under("", own)]);
+    SpotlightFound {
+        text: text.into(),
+        sources: networks.into_iter().chain([own]).collect(),
+    }
+}
+
+fn shown(text: &str, networks: Vec<SpotlightSource>) -> TestAppContext {
     let (mut cx, tell) = opened();
-    tell(&mut cx, text, sources);
+    tell(&mut cx, text, networks);
     cx
+}
+
+/// The rows shown for a text two networks hold much of, as each row is called, beside the app's own.
+fn beside_much(text: &str, called: [&str; 2], own: Vec<SpotlightRow>) -> Vec<String> {
+    let of = |first: u64, title: &str| {
+        let rows = (first..first + 4).map(|nth| row(nth, title, Ran::default()));
+        source(vec![under("", rows.collect())])
+    };
+    let networks = vec![of(1, called[0]), of(5, called[1])];
+    let mut cx = TestAppContext::new();
+    let found = cx.host().stream::<WatchSpotlightFound>();
+    cx.open::<Spotlight>();
+    found.send(beside_the_apps_own(text, networks, own));
+    cx.run_until_parked();
+    lines(&cx)
+}
+
+fn page(number: u64, title: &str, caption: &str) -> SpotlightRow {
+    SpotlightRow {
+        meta: caption.into(),
+        ..row(number, title, Ran::default())
+    }
 }
 
 fn lines(cx: &TestAppContext) -> Vec<String> {
@@ -93,8 +125,8 @@ fn nothing_typed_shows_what_they_ran_last_first_and_then_the_rest_as_listed() {
         "",
         vec![row(1, "Chat", last(1)), app(2, "Pages"), app(3, "Tasks")],
     )]);
-    let own = source(vec![under("", vec![row(4, "Help", last(0))])]);
-    let cx = shown("", vec![dognet, own]);
+    let acme = source(vec![under("", vec![row(4, "Help", last(0))])]);
+    let cx = shown("", vec![dognet, acme]);
     assert_eq!(lines(&cx), ["Recent", "4", "1", "All", "2", "3"]);
 }
 
@@ -147,6 +179,53 @@ fn what_is_typed_puts_an_app_of_the_network_in_front_first_then_fit_then_use() {
     )]);
     let cx = shown("plan", vec![other, front]);
     assert_eq!(lines(&cx), ["1", "5", "4", "3", "2", "6"]);
+}
+
+#[test]
+fn much_the_networks_hold_buries_no_page_of_the_apps_own() {
+    let own = || {
+        vec![
+            page(90, "Updates", "new versions of the app"),
+            page(91, "Make recovery words", "acme"),
+            page(92, "Appearance", "theme, dark mode, language, text size"),
+        ]
+    };
+    let mut found = beside_much("updates", ["updates.rs", "Updates of June"], own());
+    found.truncate(3);
+    assert_eq!(found, ["1", "90", "2"]);
+    let mut found = beside_much("recovery", ["Recovery drill", "recovery.md"], own());
+    found.truncate(3);
+    assert_eq!(found, ["1", "91", "2"]);
+    let mut found = beside_much("language", ["Pick a language", "One language"], own());
+    found.truncate(3);
+    assert_eq!(found, ["1", "92", "2"]);
+}
+
+#[test]
+fn a_network_leads_what_only_a_caption_of_the_apps_own_says() {
+    let own = || vec![page(90, "Show only this window", "this desk")];
+    assert_eq!(
+        beside_much("desk", ["Desk plan", "My desk"], own())[..5],
+        ["1", "2", "3", "4", "5"]
+    );
+    assert_eq!(
+        beside_much("desk", ["Our desk", "My desk"], own())[..3],
+        ["1", "90", "2"]
+    );
+}
+
+#[test]
+fn a_page_of_the_apps_own_they_ran_leads_as_any_row_they_ran() {
+    let ran = Ran {
+        used: 2,
+        last_used: Some(0),
+    };
+    let own = vec![
+        row(90, "Updates", ran),
+        row(91, "Updates now", Ran::default()),
+    ];
+    let found = beside_much("updates", ["updates.rs", "Updates of June"], own);
+    assert_eq!(found[..4], ["90", "1", "91", "2"]);
 }
 
 #[test]

@@ -777,7 +777,8 @@ app's dock.
   finds anything by its name. Until something is typed it holds every app, whatever group it is in and
   whatever stands on top. Then one list has the apps, the places inside them (`View::PLACES`), the app's
   own pages (`host.pages`) and what the network's programs hold, found as the notifier finds it for a
-  computer's Search, the best fit first; what says the text follows by program. Back or opening what was
+  computer's Search, the best fit first, a page of the app's own fitting by any word of its name or of what
+  else it is called (`Fit::of_the_apps_own`); what says the text follows by program. Back or opening what was
   found leaves it.
 - A place pulled down from its start by a finger opens that same page (`phone/pull.rs`). The page goes after
   the finger and the field comes out over the place's name; once it stands whole the phone taps, the field is

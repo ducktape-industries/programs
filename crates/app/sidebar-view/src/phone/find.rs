@@ -228,10 +228,9 @@ impl Sidebar {
             .flat_map(|row| self.places_found(row))
             .filter_map(|row| Some((fits(&row)?, row)));
         let pages = (find.pages.iter()).filter_map(|page| {
-            let row = page_found(page);
-            let is_beside = Fit::of(&typed, &page.beside, "").is_some_and(|fit| fit >= Fit::Word);
-            let fit = fits(&row).or(is_beside.then_some(Fit::Caption))?;
-            Some((fit, row))
+            let fit = Fit::of_the_apps_own(&typed, &page.name, &page.beside);
+            let fit = fit.filter(|fit| *fit > Fit::Caption)?;
+            Some((fit, page_found(page)))
         });
         let mut links = BTreeSet::new();
         let listed = (self

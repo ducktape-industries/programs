@@ -31,6 +31,20 @@ impl Fit {
         .into_iter()
         .find_map(|(fits, fit)| fits.then_some(fit))
     }
+
+    /// Of one of the app's own pages or commands. Its name begins with what is done there (Make
+    /// recovery words), so any word of it fits as well as the first; its caption is what else a
+    /// person may call it, so a word of that fits as well as one of a title.
+    pub fn of_the_apps_own(folded: &str, title: &str, caption: &str) -> Option<Self> {
+        let has_a_word = |said| Self::of(folded, said, "") >= Some(Self::Word);
+        if has_a_word(title) {
+            return Some(Self::Start);
+        }
+        if has_a_word(caption) {
+            return Some(Self::Word);
+        }
+        Self::of(folded, title, caption)
+    }
 }
 
 fn in_order(text: &str, folded: &str) -> bool {
@@ -55,6 +69,18 @@ mod tests {
         assert_eq!(fit("zebra"), None);
         assert_eq!(fit("ton"), None, "the letters are there, out of order");
         assert!(Fit::Start > Fit::Word && Fit::Word > Fit::Letters && Fit::Letters > Fit::Caption);
+    }
+
+    #[test]
+    fn any_word_of_the_apps_own_fits_as_its_first_and_what_else_it_is_called_as_a_word() {
+        let fit =
+            |typed: &str| Fit::of_the_apps_own(&fold(typed), "Make recovery words", "sign in");
+        assert_eq!(fit("make"), Some(Fit::Start));
+        assert_eq!(fit("Recov"), Some(Fit::Start));
+        assert_eq!(fit("sign"), Some(Fit::Word));
+        assert_eq!(fit("mk wrd"), Some(Fit::Letters));
+        assert_eq!(fit("sgn"), Some(Fit::Caption));
+        assert_eq!(fit("zebra"), None);
     }
 
     #[test]
