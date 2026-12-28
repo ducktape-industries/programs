@@ -368,6 +368,7 @@ fn marks(span: Span, taken: f32, said_at: impl Fn(u64) -> String) -> Vec<(f32, S
         let words = said_at(by);
         let at = first_said(span.from, by, &words, &said_at) - span.from;
         let at = at as f32 / length.max(1) as f32;
+        let at = at.max(taken / 2.);
         let has_room = marks.last().is_none_or(|(before, _)| at - before >= taken);
         if has_room {
             marks.push((at, words));
@@ -576,7 +577,7 @@ impl IntoElement for Chart {
         let top = if top > 0. { top } else { 1. };
         let label = |text: SharedString| {
             div()
-                .absolute()
+                .flex_none()
                 .whitespace_nowrap()
                 .text_type(ladder.tiny)
                 .text_color(theme.muted)
@@ -606,6 +607,7 @@ impl IntoElement for Chart {
         let values = self.grid.iter().map(|(value, text)| {
             let fraction = (*value / top).clamp(0., 1.) as f32;
             label(text.clone())
+                .absolute()
                 .right_0()
                 .top(relative(1. - fraction))
                 .mt(CENTERED)
@@ -776,8 +778,15 @@ impl IntoElement for Chart {
             }
             _ => Vec::new(),
         };
-        let ticks = marks.into_iter();
-        let ticks = ticks.map(|(at, words)| label(words.into()).left(relative(at)));
+        let ticks = marks.into_iter().map(|(at, words)| {
+            div()
+                .absolute()
+                .left(relative(at))
+                .w_0()
+                .flex()
+                .justify_center()
+                .child(label(words.into()))
+        });
         let ticks: Vec<Div> = ticks.collect();
         div()
             .id(self.id.clone())
@@ -1000,13 +1009,43 @@ mod tests {
             to: 2_000,
             ..span
         };
-        let said = [(0., "0:00".to_owned()), (0.5, "0:01".to_owned())];
+        let said = [(0.05, "0:00".to_owned()), (0.5, "0:01".to_owned())];
         assert_eq!(marks(begins, 0.1, whole_seconds), said);
         assert_eq!(
             marks(span, 0.25, whole_seconds).len(),
             2,
             "no two over each other"
         );
+    }
+
+    #[cfg(feature = "laid")]
+    #[test]
+    fn the_words_of_a_tick_have_their_moment_over_their_middle() {
+        let theme = Theme::light();
+        let span = Span {
+            from: 0,
+            to: 50_000,
+            picked: None,
+        };
+        let (drawn, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+            let series = Series::default();
+            let ladder = &crate::design::POINTER;
+            chart("rate", "Rate", series, span, ladder, &theme)
+                .ticks(|time| (time / 1_000).to_string())
+                .plotted(Some(two_hundred_wide()), px(16.))
+        });
+        let laid = crate::testing::laid::laid(&drawn, &styles, 400.);
+        let plot = laid.place("rate-plot").expect("a plot");
+        let ticks = laid.said().into_iter();
+        let ticks = ticks.filter_map(|said| Some((said.says.parse::<f32>().ok()?, said.drawn)));
+        let ticks: Vec<_> = ticks.collect();
+        let seconds: Vec<f32> = ticks.iter().map(|(second, _)| *second).collect();
+        assert_eq!(seconds, [12., 25., 37.]);
+        for (second, words) in ticks {
+            let middle = (words.left + words.right) / 2.;
+            let moment = plot.left + plot.width() * second / 50.;
+            assert!((middle - moment).abs() < 1., "{second}: {middle}, {moment}");
+        }
     }
 
     #[cfg(feature = "laid")]
