@@ -386,6 +386,20 @@ fn an_answer_begun_again_elsewhere_takes_the_place_of_the_one_that_broke_off() {
 }
 
 #[test]
+fn an_answer_its_node_says_nothing_of_grows_with_what_the_chain_holds() {
+    let writer = Writer::at(None, "Two");
+    writer.reply.set(Some(REPLY));
+    let (mut cx, _view, _) = opened_with(writer.answers());
+    let followed = cx.host().stream::<FollowLane>();
+    followed.send(LaneHeard::Opened);
+    followed.send(LaneHeard::Finished);
+    cx.run_until_parked();
+    assert!(says(&cx, "Two"), "{:?}", cx.texts());
+    writer.writes(&mut cx, Some("Two words"));
+    assert!(says(&cx, "Two words"), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_host_that_follows_no_lane_draws_what_the_chain_holds() {
     let writer = Writer::at(None, "Two words");
     let answers = writer.answers();

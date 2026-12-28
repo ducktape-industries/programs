@@ -46,7 +46,9 @@ an ask without the header has every event land as it comes and lets nobody hear 
   it comes. `whole`: those up to the end of each call of a tool, neighbouring deltas joined, since that is what
   harness acts on. The last `reply` then lands with the answer's end, and says again all that never landed; of an
   answer that ends in no reply, what is left lands there. One that breaks off lands first what it holds, once,
-  so the blocks keep what was said however it ended; what the asker makes of words with no call is its own. A call
+  so the blocks keep what was said however it ended; what the asker makes of words with no call is its own. A node
+  that can't say the words to those `hears` names, as one whose halo has no feeds can't, lands them as `pieces`
+  does, so whoever watches sees an answer form wherever it is asked, and no node has to be updated first. A call
   its asker withdrew is read to its end all the same and lands so: model drops it, and the blocks keep it. Only
   what a node held as it died, or was restarted, is on no chain.
 - `hears`: who may hear the words as they form, beside the chain. `everyone`: every account here. `accounts`: those

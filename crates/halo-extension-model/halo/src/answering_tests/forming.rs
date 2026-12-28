@@ -1,5 +1,6 @@
 //! A turn whose asker acts only on whole calls: what lands before its end, what lands with it, and
-//! what is said on the attempt's feed meanwhile, over a node that has feeds and one that has none.
+//! what is said on the attempt's feed meanwhile, over a node that has feeds and one that has none,
+//! where the words land as they come instead.
 use model_wire::forming::{Forming, Hears, Lands, Lines, joined};
 use model_wire::{Block, Event as Spoken};
 
@@ -260,17 +261,65 @@ fn an_answer_is_said_on_the_feed_of_its_attempt_a_word_as_it_comes() {
     assert_eq!(texts, ["Hello"]);
 }
 
+fn each_said(batches: &[Vec<Spoken>]) -> Vec<Vec<&str>> {
+    let mut each = Vec::new();
+    for batch in batches {
+        let said: Vec<&str> = batch.iter().filter_map(text).collect();
+        if !said.is_empty() {
+            each.push(said);
+        }
+    }
+    each
+}
+
 #[test]
-fn a_node_without_feeds_answers_the_same_and_is_asked_once() {
+fn a_node_without_feeds_is_asked_to_say_once_and_lands_each_word_as_it_comes() {
     let mut says = words();
     says.push(completed(&[message("Hello")]));
     let mut node = asked_so(&says);
     node.has_feeds = false;
     node.runs(&assigned()).unwrap();
-    let (_, _, end) = landed(&node);
-    assert!(is_the_reply(&end));
+    let (batches, _, end) = landed(&node);
+    assert_eq!(each_said(&batches), [["Hel"], ["lo"]]);
+    let Ended::With(last) = end else {
+        panic!("the answer was cut");
+    };
+    let newest = last.last().or_else(|| batches.last()?.last());
+    assert!(matches!(newest, Some(Spoken::Reply(_))));
     let tries = node.asked.iter().filter(|asked| *asked == halo::LANE);
     assert_eq!(tries.count(), 1);
+}
+
+#[test]
+fn a_node_without_feeds_lands_what_it_held_before_it_was_refused() {
+    let mut says = words();
+    says.push(completed(&[message("Hello")]));
+    let mut node = asked_so(&says);
+    node.has_feeds = false;
+    let said = node.says.as_mut().unwrap();
+    let at_once: Vec<u8> = said.drain(..2).flatten().collect();
+    said.push_front(at_once);
+    node.runs(&assigned()).unwrap();
+    let (batches, _, _) = landed(&node);
+    assert!(matches!(
+        batches[0].as_slice(),
+        [Spoken::Block { .. }, Spoken::Delta { .. }]
+    ));
+    assert_eq!(each_said(&batches), [["Hel"], ["lo"]]);
+}
+
+#[test]
+fn a_node_without_feeds_still_holds_an_answer_its_ask_lets_nobody_hear() {
+    let mut says = words();
+    says.push(completed(&[message("Hello")]));
+    let nobody = Forming {
+        hears: Hears::Nobody,
+        ..forming()
+    };
+    let mut node = asked_as(&says, &nobody);
+    node.has_feeds = false;
+    node.runs(&assigned()).unwrap();
+    assert_eq!(node.landed.len(), 1);
 }
 
 #[test]

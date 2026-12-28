@@ -1,6 +1,6 @@
 //! An answer's words said as they form, on this node's feed of the attempt: a line for each event,
-//! what came in one read joined into the next say. A say answers at once whoever hears it, and one
-//! this node refuses ends the speaking alone: the answer goes on, and lands as it would have.
+//! what came in one read joined into the next say. A say answers at once whoever hears it. Whether
+//! this node has feeds is its halo's to tell, by the first say it takes or refuses.
 use std::collections::VecDeque;
 
 use abi::role::halo::LaneAsk;

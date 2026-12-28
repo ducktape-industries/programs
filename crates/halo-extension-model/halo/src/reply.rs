@@ -3,7 +3,8 @@
 //! which the chain puts in order, the last of them in one op with the end; a failure ends at the
 //! events that landed. An asker that wants only what it acts on has the rest held here until then,
 //! or until the end, and what is held as an answer breaks off lands before its end, so what was
-//! said stays on the chain.
+//! said stays on the chain. Words are held only while they are heard as they form: a node that
+//! refuses to say them, as one whose halo has no feeds does, lands them as they come.
 use std::collections::{BTreeSet, VecDeque};
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
@@ -109,9 +110,8 @@ impl Replying {
         }
     }
 
-    fn holds_no_more(&mut self) {
-        let last = self.holding.take().map(Holding::last).unwrap_or_default();
-        for event in &last {
+    fn holds_no_more(&mut self, left: impl FnOnce(Holding) -> VecDeque<model_wire::Event>) {
+        for event in self.holding.take().map(left).iter().flatten() {
             self.event(&sse(event));
         }
     }
@@ -183,8 +183,12 @@ impl Replying {
     }
 
     async fn say(&mut self, ctx: &Ctx) {
-        if let Some(mut speaking) = self.speaking.take() {
-            self.speaking = speaking.said(ctx).await.ok().map(|()| speaking);
+        let Some(speaking) = &mut self.speaking else {
+            return;
+        };
+        if speaking.said(ctx).await.is_err() {
+            self.speaking = None;
+            self.holds_no_more(|holding| holding.events);
         }
     }
 
@@ -247,7 +251,7 @@ impl Replying {
     }
 
     pub(crate) async fn respond(&mut self, ctx: &Ctx, response: Response) -> Result<(), Error> {
-        self.holds_no_more();
+        self.holds_no_more(Holding::last);
         if !self.streamed {
             let answer = Answer::Output(abi::encode(&self.whole(response)));
             let whole = self.report(Report::Answer(answer, self.evidence.clone()));
@@ -300,12 +304,7 @@ impl Replying {
     }
 
     async fn held_landed(&mut self, ctx: &Ctx) {
-        let Some(holding) = self.holding.take() else {
-            return;
-        };
-        for event in &holding.events {
-            self.event(&sse(event));
-        }
+        self.holds_no_more(|holding| holding.events);
         while let Some((events, through)) = self.batch() {
             if hosted::land(ctx, &events).await.is_err() {
                 return;

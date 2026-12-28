@@ -1542,8 +1542,9 @@ wire, into the thread's partial reply (`Query::Partial`). A turn asked of model 
 whole (`model_wire::forming`, a header of the ask): what came up to the end of each whole tool call, for
 that call to run, and the last reply in one op with the end, a delivery like the others, so a reply that
 ends while harness's code changes is in the partial when its conversation is picked up. No block is
-spent on words that only move on a screen; those are heard beside the chain (next section). A view that
-holds the draft asks `PartialSince { thread, after, page }` for the
+spent on words that only move on a screen; those are heard beside the chain (next section). Where the node that
+answers can't say them there, its halo being older, they land as they come and a view draws them from the
+chain. A view that holds the draft asks `PartialSince { thread, after, page }` for the
 head and the pieces written after the `PieceAt { reply, seq }` it holds, and grows its draft
 with them (`grown_partial`). The reply number rises with each new draft, a new turn, a
 recorded external one or a restart, and never repeats, so a piece of an older draft is never
@@ -1573,8 +1574,8 @@ folds what lands and answers each post being written, under the id its message w
 knows a tool's name, and none shows a thought or a tool's input as words. Every tool's Anthropic definition
 sets `eager_input_streaming`, so a post's words come as the model writes them. A feed is kept nowhere
 and harness never reads it: the reply harness keeps is the one that lands, and a reader who hears
-nothing sees the answer when it is posted. With a feed comes the number of the reply it is of,
-the one `PartialSince` answers, which tells the reply the chain is at from the one before.
+nothing sees the answer when it is posted, or as it lands where its node has no feeds. With a feed comes
+the number of the reply it is of, the one `PartialSince` answers, which tells the reply the chain is at from the one before.
 
 Harness writes who hears it as it asks the model (`heard_live.rs`), and tells it as it tells every other
 word of that work ("Who reads what an agent does"): to everyone, or to those who read each private place
@@ -2241,8 +2242,8 @@ conversations it names, in the order named and at work or not, for a reader that
 `WaitsOnProvider { conversations }` answers which of those it names wait for an account of their provider, each with
 that provider: the ask failed and is asked again with nothing landed of its reply yet, or model holds it and has
 named it to no node, which model is asked, never supposed. One with some of its reply landed, or that asks its
-model nothing, is left out. A reply in words alone lands as it ends, so a screen that hears one form (`LiveFeeds`)
-knows before the chain does that an account answers it, and says no wait of it.
+model nothing, is left out. A reply in words alone lands as it ends where its node says it, so a screen that hears
+one form (`LiveFeeds`) knows before the chain does that an account answers it, and says no wait of it.
 Why no account of the provider answers, and who ends that, is model's `Standstill`, so whoever shows an agent at
 work reads the two together and tells the person what they wait for. The question itself goes on by itself: model
 gives the ask it holds to an account as that account can take it, and one that failed is asked again within a minute
@@ -2381,8 +2382,9 @@ a view of the resource asks once rather than once a part; `activity-part/` keeps
 working conversations under their resource as `activity-place/` keeps them under a part.
 
 `Drafts { held }` answers the posts that stand in no message yet: of a conversation kept outside harness
-as its recorder writes it, and of harness's own from the block its call is whole in until it is posted
-(what comes before that is heard live, `LiveReply`). A view that draws one
+as its recorder writes it, and of harness's own from when it lands until it is posted: from the block its
+call is whole in, what comes before that being heard live (`LiveReply`), or from its first words where its
+node can't say them. A view that draws one
 names, for each conversation, the message and how many bytes of its text it
 holds, and is answered the text after them, from byte `from`, 0 when the post is another one or nothing
 is held. Each draft carries the place it answers, which is the place `Marks` shows it at, and the id

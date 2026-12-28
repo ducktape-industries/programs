@@ -26,6 +26,8 @@ pub struct Forming {
 pub enum Lands {
     /// The ones the asker acts on: what came up to the end of each call of a tool, neighbouring
     /// deltas joined. The last reply comes with the answer's end, and stands for all before it.
+    /// Still an asker reads pieces too: they come where the answerer can't say the words to those
+    /// `hears` names, or doesn't know this word.
     Whole,
     #[default]
     #[serde(other)]
