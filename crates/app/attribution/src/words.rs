@@ -5,9 +5,12 @@ use ::program::{Error, ExecCtx, ProgramId, QueryCtx};
 use abi::open::{Later, Open};
 use notifications_contract::tables::ENDS;
 
-use crate::rules::notice;
+use crate::rules::{notice, notice_of, strengths_after};
 use crate::state::{LIVE_NOTICES, WORDS, Worder, newest_first};
-use crate::{Change, Drawn, Said, Told, Worded, Words, WordsAsk};
+use crate::{
+    AccountNumber, Change, Drawn, Notice, PageRequest, Said, Strength, Told, ToldPage, Worded,
+    Words, WordsAsk,
+};
 
 pub(crate) fn ask_at(ctx: &ExecCtx, ask: WordsAsk, draws: bool) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
@@ -38,11 +41,26 @@ fn worder(ctx: &QueryCtx, reported: &ProgramId) -> Result<Option<Worder>, Error>
     Ok(None)
 }
 
-type Given = (Option<Open<Words>>, Option<(ProgramId, Open<Said>)>);
+/// What a program says of a change now.
+#[derive(Default)]
+struct Given {
+    words: Option<Open<Words>>,
+    said: Option<(ProgramId, Open<Said>)>,
+    thread: Later<Option<u64>>,
+}
+
+impl Given {
+    fn in_words(words: Option<Words>) -> Given {
+        Given {
+            words: words.map(Open::from),
+            ..Given::default()
+        }
+    }
+}
 
 fn given(ctx: &QueryCtx, change: &Change) -> Result<Given, Error> {
     let asked = asked(ctx, change)?;
-    Ok(asked.unwrap_or_else(|| (Some(Open::from(Words::plain(change))), None)))
+    Ok(asked.unwrap_or_else(|| Given::in_words(Some(Words::plain(change)))))
 }
 
 fn asked(ctx: &QueryCtx, change: &Change) -> Result<Option<Given>, Error> {
@@ -58,7 +76,7 @@ fn asked(ctx: &QueryCtx, change: &Change) -> Result<Option<Given>, Error> {
         true => drawn(program, answered),
         false => {
             let words: Option<Words> = abi::decode(answered).ok()?;
-            Some((words.map(Open::from), None))
+            Some(Given::in_words(words))
         }
     }))
 }
@@ -66,10 +84,18 @@ fn asked(ctx: &QueryCtx, change: &Change) -> Result<Option<Given>, Error> {
 fn drawn(program: ProgramId, answered: &[u8]) -> Option<Given> {
     let answered: Option<Open<Drawn>> = abi::decode(answered).ok()?;
     let Some(drawn) = answered else {
-        return Some((None, None));
+        return Some(Given::default());
     };
-    let Drawn { words, said } = drawn.read()?;
-    Some((Some(words), said.map(|said| (program, said))))
+    let Drawn {
+        words,
+        said,
+        thread,
+    } = drawn.read()?;
+    Some(Given {
+        words: Some(words),
+        said: said.map(|said| (program, said)),
+        thread,
+    })
 }
 
 fn stands(ctx: &QueryCtx, change: &Change) -> bool {
@@ -80,7 +106,7 @@ pub(crate) fn worded(ctx: &QueryCtx, seq: u64) -> Result<Option<Worded>, Error> 
     let Some(notice) = notice(ctx, seq)? else {
         return Ok(None);
     };
-    let (words, _) = given(ctx, &notice.change)?;
+    let Given { words, .. } = given(ctx, &notice.change)?;
     Ok(Some(Worded {
         stands: stands(ctx, &notice.change),
         ends: ENDS.get(ctx, &seq)?,
@@ -93,12 +119,57 @@ pub(crate) fn told(ctx: &QueryCtx, seq: u64) -> Result<Option<Open<Told>>, Error
     let Some(notice) = notice(ctx, seq)? else {
         return Ok(None);
     };
-    let (words, said) = given(ctx, &notice.change)?;
-    Ok(Some(Open::from(Told {
+    let given = given(ctx, &notice.change)?;
+    Ok(Some(finished(ctx, notice, given)?))
+}
+
+fn finished(ctx: &QueryCtx, notice: Notice, given: Given) -> Result<Open<Told>, Error> {
+    let Given {
+        words,
+        said,
+        thread,
+    } = given;
+    Ok(Open::from(Told {
         stands: stands(ctx, &notice.change),
-        ends: ENDS.get(ctx, &seq)?,
+        ends: ENDS.get(ctx, &notice.change.seq)?,
         words,
         said: Later(said),
+        thread,
         notice: Open::from(notice),
-    })))
+    }))
+}
+
+/// How many of an account's notices one page goes through; a quiet one costs it that row alone.
+pub(crate) const WALKED: u64 = 512;
+
+pub(crate) fn told_since(
+    ctx: &QueryCtx,
+    recipient: AccountNumber,
+    after: u64,
+    limit: Option<u64>,
+) -> Result<ToldPage, Error> {
+    let walked = strengths_after(ctx, recipient, after, &PageRequest::first(WALKED))?;
+    let limit = PageRequest { after: None, limit }.limit() as usize;
+    let mut page = ToldPage {
+        height: walked.height,
+        items: Vec::new(),
+        through: after,
+        more: walked.next.is_some(),
+    };
+    for ((_, seq), strength) in walked.items {
+        if page.items.len() == limit {
+            page.more = true;
+            break;
+        }
+        if strength != Strength::Quiet {
+            let notice = notice_of(ctx, seq, strength)?;
+            let given = match stands(ctx, &notice.change) {
+                true => given(ctx, &notice.change)?,
+                false => Given::default(),
+            };
+            page.items.push(finished(ctx, notice, given)?);
+        }
+        page.through = seq;
+    }
+    Ok(page)
 }

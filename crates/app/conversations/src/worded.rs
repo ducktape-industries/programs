@@ -20,23 +20,26 @@ pub(crate) struct Told {
 }
 
 pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
-    Ok(made(ctx, change)?.map(|(words, _)| words))
+    Ok(made(ctx, change)?.map(|(words, ..)| words))
 }
 
 pub(crate) fn drawn(ctx: &QueryCtx, change: &Change) -> Result<Option<Open<Drawn>>, Error> {
-    let made = made(ctx, change)?.map(|(words, said)| Drawn {
+    let made = made(ctx, change)?.map(|(words, said, thread)| Drawn {
         words: Open::from(words),
         said: said.map(Open::from),
+        thread: Later(thread),
     });
     Ok(made.map(Open::from))
 }
 
-fn made(ctx: &QueryCtx, change: &Change) -> Result<Option<(Words, Option<Said>)>, Error> {
+type Made = (Words, Option<Said>, Option<u64>);
+
+fn made(ctx: &QueryCtx, change: &Change) -> Result<Option<Made>, Error> {
     for_the_seat(ctx)?;
     let object = &change.source.object;
     match object.kind() {
         MESSAGE => {}
-        REPORT => return Ok(reported(ctx, object.id())?.map(|words| (words, None))),
+        REPORT => return Ok(reported(ctx, object.id())?.map(|words| (words, None, None))),
         _ => return Ok(None),
     }
     let Some(row) = crate::queries::by_id(ctx, &object.id().to_owned())? else {
@@ -87,7 +90,7 @@ fn made(ctx: &QueryCtx, change: &Change) -> Result<Option<(Words, Option<Said>)>
         }),
         None => None,
     };
-    Ok(Some((words, said)))
+    Ok(Some((words, said, row.thread)))
 }
 
 pub(crate) fn sealed(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<Sealed>, Error> {

@@ -229,7 +229,6 @@ impl crate::Sidebar {
     }
 
     fn read_notices_after(&mut self, point: Option<u64>, cx: &mut Context<Self>) {
-        self.notices.let_go_of_the_page();
         self.desk.rows.noticed = point;
         match point {
             Some(point) => cx.store().set(NOTICED, &point),

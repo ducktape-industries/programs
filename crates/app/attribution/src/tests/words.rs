@@ -5,6 +5,7 @@ use abi::open::{Later, Open};
 const WORDER: &str = "worder";
 const RENAMED: &str = "worder-now";
 const SAID: Item<String> = Item::new("said");
+const THREAD: u64 = 12;
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Act {
@@ -64,6 +65,7 @@ impl Program for Worder {
                 Open::from(Drawn {
                     said: Some(Open::from(made_of(words.title.clone()))),
                     words: Open::from(words),
+                    thread: Later(Some(THREAD)),
                 })
             }))),
             Asked::Nothing => Err(::program::invalid("only words")),
@@ -261,4 +263,91 @@ fn a_reader_built_before_a_new_kind_of_notice_still_reads_its_words() {
     assert_eq!(read.notice.read(), None);
     assert!(read.stands);
     assert_eq!(read.words.unwrap().read().unwrap().title, "first");
+}
+
+fn draws(chain: &MockChain, id: &str, revision: u64, strength: Option<Strength>) {
+    let relations = strength.map(|strength| noted(1, Some(strength)));
+    let told = telling(id, revision, Actor::System, relations.into_iter().collect());
+    act(chain, &Act::Draw(Box::new(told)));
+}
+
+/// The notices after `after`, how far the page went through them and whether there are more.
+fn since(chain: &MockChain, after: u64, limit: Option<u64>) -> (Vec<Told>, u64, bool) {
+    let asked = Query::ToldSince {
+        recipient: 1,
+        after,
+        limit,
+    };
+    let Reply::ToldSince(page) = asked_by(chain, signed(ADA), asked).unwrap() else {
+        panic!("ToldSince answers a page");
+    };
+    let told = page.items.into_iter().map(|told| told.read().unwrap());
+    (told.collect(), page.through, page.more)
+}
+
+fn seqs(told: &[Told]) -> Vec<u64> {
+    let seq = |told: &Told| told.notice.read().unwrap().change.seq;
+    told.iter().map(seq).collect()
+}
+
+#[test]
+fn what_an_account_was_told_is_read_finished_in_one_ask() {
+    let chain = worders();
+    act(&chain, &Act::Say("first".into()));
+    draws(&chain, "taken-back", 1, Some(Strength::Alert));
+    draws(&chain, "quiet", 1, Some(Strength::Quiet));
+    draws(&chain, "stands", 1, Some(Strength::Ring));
+    draws(&chain, "taken-back", 2, None);
+    draws(&chain, "quiet-too", 1, Some(Strength::Quiet));
+    let (told, through, more) = since(&chain, 0, None);
+    assert_eq!(seqs(&told), [1, 3, 4], "a quiet one is told nowhere");
+    assert_eq!((through, more), (5, false));
+    let asked = asked_by(&chain, signed(ADA), Query::Told { seq: 3 });
+    let Reply::Told(Some(alone)) = asked.unwrap() else {
+        panic!("Told answers the notice");
+    };
+    assert_eq!(told[1], alone.read().unwrap(), "as it is answered alone");
+    assert_eq!(told[1].thread.0, Some(THREAD));
+    for ended in [&told[0], &told[2]] {
+        assert!(!ended.stands);
+        assert_eq!((&ended.words, &ended.said.0), (&None, &None));
+    }
+    assert_eq!(told[2].ends, Some(1));
+    let nobody = Query::ToldSince {
+        recipient: 1,
+        after: 0,
+        limit: None,
+    };
+    let refused = asked_by(&chain, signed(b"nobody"), nobody);
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn a_page_of_what_was_told_ends_at_its_limit_and_the_next_goes_on_from_there() {
+    let chain = worders();
+    for (id, strength) in [
+        ("a", Strength::Alert),
+        ("b", Strength::Quiet),
+        ("c", Strength::Alert),
+    ] {
+        draws(&chain, id, 1, Some(strength));
+    }
+    let page = |after| {
+        let (told, through, more) = since(&chain, after, Some(1));
+        (seqs(&told), through, more)
+    };
+    assert_eq!(page(0), (vec![1], 1, true));
+    assert_eq!(page(1), (vec![3], 3, false));
+    assert_eq!(page(3), (vec![], 3, false));
+}
+
+#[test]
+fn a_page_of_quiet_notices_alone_says_how_far_it_went() {
+    let chain = worders();
+    let walked = crate::words::WALKED;
+    for n in 0..=walked {
+        draws(&chain, &n.to_string(), 1, Some(Strength::Quiet));
+    }
+    assert_eq!(since(&chain, 0, None), (Vec::new(), walked, true));
+    assert_eq!(since(&chain, walked, None), (Vec::new(), walked + 1, false));
 }

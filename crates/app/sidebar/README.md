@@ -30,32 +30,32 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 - `slot.unread` (level 65): the items the notification centre holds unread notices about on this
   network, each with its program, its title, how many are unread and when the newest was posted.
   The sidebar's notifier reads the reader's notices in the notifications record (on a first run `Head`
-  and then what stands by it, `LiveNotices`, so it reads none of the account's past; `Notices` after
-  the last it read) and files each under the place its object sits at, by the item that place's label names. A
+  and then what stands by it, `LiveNotices`, each finished by `Told`, so it reads none of the account's
+  past; `ToldSince` after the last it read, a page of them finished in one ask) and files each under the place its object sits at, by the item that place's label names. A
   notice is filed only where its strength tells the person (`model::tells`, the rule Desk's rows
   follow too): `ring` and `alert` always; `present` while it is followed as it happens, passed
   over when caught up on; `quiet` never, so no notification row,
   banner or push shows a quiet notice. It is the one notifier that raises what a program reports,
-  whatever program that is, in the words the role answers (`Told`): a `ring` is handed on as a
+  whatever program that is, in the words the role answers: a `ring` is handed on as a
   call, with the link that leaves it, and what `waits` on the reader alone as one that needs their
   attention. A ring that still stands is raised however late this device reads it and whatever
-  another device received, since someone waits now. Caught up on after the last change it
-  read, a filed notice is new, a banner, only while it still stands
-  (attribution's `Standing` over each page's numbers) and is past the change through which the
-  account's devices received their notices (`Received`). One already received on another device
+  another device received, since someone waits now. Any other notice made while this device was away is
+  new, a banner, only past the change through which the account's devices received their notices
+  (`Received`). One already received on another device
   raises no banner and stays unread, since that a device showed it says nothing of whether the
-  person looked; one taken back meanwhile is filed read (`NoticeNews`). The notifier hands each to the
+  person looked; one taken back meanwhile comes without words and is never filed. A notice is
+  followed as it happens when the answer that brings it is of the block that made it, so one made while
+  the ask after another notice is on its way is read as one missed. The notifier hands each to the
   host finished (`notify.filed`): its words, the link it opens, the program and item it is filed under
   and the thread it is a reply in, under a tag of the object it is about, by which one taken back
   comes down (`notify.unfiled`). A host before level 118 takes
   `notify.told` and finds the link itself, and one before that `notify.change`, which files a received
   one read. This device's own `Received` never passes what
   its notifier already showed (Desk tells it from there, below), so the gate is decided
-  only by what other devices showed, never by how this device's views race. A notice its program will not word for the reader (it refuses
-  the reader the place or the message) is passed and the reader's place moves past it; one the
-  host or node did not answer, or that its program says is behind (`stale`, `not_yet`), keeps
-  the place for the next move. What it missed is worded a page at a time, every notice of a page asked
-  for at once, and each page is handed on before the next is asked for. The strength alone decides: a
+  only by what other devices showed, never by how this device's views race. A notice its program has no
+  words for is passed and the reader's place moves past it; a page the host or node did not answer keeps
+  the place. A page that told something is let go for the one after it, so nothing it held is worded a
+  second time; one of quiet notices alone stands until there is more. The strength alone decides: a
   reply in a thread the reader took part in, or a message of a room they listen to, is `quiet` in the record
   and raises nothing, its row's dot being the involved place's (below), until the reader asks to be
   alerted of such notices (attribution's `AlertMeOf`), and then it is an `alert` there and is told as
@@ -262,18 +262,19 @@ A notice raises a row only where the person was told of it (one filed under the 
 holds aside, below), as the notifications role
 (attribution) says, never where Desk judges some activity worth a row.
 Only the copy that files notices (`slot.windows`, below) reads them: attribution's
-`Notices` to the session's account after Desk's point, a page at a time, as a standing question
-that the next block with a new notice answers again. A notice raises a row when it adds a
+`ToldSince` to the session's account after Desk's point, a page of them finished at a time, as a
+standing question that the next block with a new notice answers again. A notice raises a row when it adds a
 relation at `ring` or `alert`, or at `present` while Desk follows as it happens, not on the pages
 it catches up on after it loads; a `quiet` one, a withdrawal or a transfer raises none. On a page
-it catches up on, only notices that still stand raise a row (attribution's `Standing`), so one
+it catches up on, only notices that still stand have words and raise a row, so one
 taken back while Desk was away raises none. Its item
 is the one its words file it under (`filed`, as the role answers them), as the sidebar's notifier
 files it too, read through the renames and folded by its program's items as any row is; one filed
 under nothing raises no row. A notice about an item already a row adds nothing, and after
-each page Desk moves its point to the page's last notice, so a row the person removed stays gone
-until a later notice. A notice the host or node did not answer keeps the point where it was for
-the next page, as the notifier keeps its place; one its program will not word is passed. With no
+each page that told something or has more behind it Desk moves its point to the last notice the page
+went through, so a row the person removed stays gone
+until a later notice. A page the host or node did not answer keeps the point where it was, as the
+notifier keeps its place; a notice its program has no words for is passed. With no
 point yet, Desk reads attribution's `Head` and starts after it, so a first launch takes in only
 what comes from then on.
 

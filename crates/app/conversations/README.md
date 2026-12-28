@@ -849,6 +849,7 @@ the post a typed answer goes out as, whole but for its text: beside the message 
 thread anywhere else threads are taken. That post's id is `answer-<the notice's number>`, so an answer sent twice is
 one message, and there is none once it stands, in a sealed conversation, or where the recipient may not post. The
 room is left out where it was said to the recipient alone, whose name for the place is whoever wrote.
+A reply's notice names its thread, by its root's seq, so a reader that read the thread knows the notice read.
 A sealed conversation's notice has no line of the message, which no one here can read: it says why it came, and
 carries the message as this program holds it (`MLS_BODIES`) under the name of its form (`SealedPost::FORM`), which
 the recipient's device opens (A sealed room's protocol, Notices, below).

@@ -507,7 +507,7 @@ pub(crate) fn registered(ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {
         .collect())
 }
 
-fn notice_of(ctx: &QueryCtx, seq: u64, strength: Strength) -> Result<Notice, Error> {
+pub(crate) fn notice_of(ctx: &QueryCtx, seq: u64, strength: Strength) -> Result<Notice, Error> {
     Ok(Notice {
         change: change(ctx, seq)?,
         strength,
@@ -520,12 +520,23 @@ pub(crate) fn notices(
     after: u64,
     page: &PageRequest,
 ) -> Result<PageResponse<Notice>, Error> {
+    strengths_after(ctx, recipient, after, page)?
+        .try_map(|((_, seq), strength)| notice_of(ctx, seq, strength))
+}
+
+type StrengthsPage = PageResponse<((AccountNumber, u64), Strength)>;
+
+/// The numbers of an account's notices after `after`, each with its strength, to who may read them.
+pub(crate) fn strengths_after(
+    ctx: &QueryCtx,
+    recipient: AccountNumber,
+    after: u64,
+    page: &PageRequest,
+) -> Result<StrengthsPage, Error> {
     Reader::asking(ctx)?.reads(recipient)?;
     let start = NOTICES.key(&(recipient, after));
     let resumed = from(page, NOTICES.key(&recipient), start);
-    NOTICES
-        .range_of(ctx, &recipient, &resumed)?
-        .try_map(|((_, seq), strength)| notice_of(ctx, seq, strength))
+    NOTICES.range_of(ctx, &recipient, &resumed)
 }
 
 pub(crate) fn live_notices(

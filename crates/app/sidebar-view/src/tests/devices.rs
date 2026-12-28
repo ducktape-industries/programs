@@ -218,18 +218,8 @@ pub(super) fn answer(notices: &[Notice], query: attribution::Query) -> attributi
     let newest = notices.last().map_or(0, |notice| notice.change.seq);
     match query {
         Query::Head => Reply::Head(newest),
-        Query::Notices { after, .. } => Reply::Notices(PageResponse {
-            height: 1,
-            items: (notices.iter())
-                .filter(|notice| notice.change.seq > after)
-                .cloned()
-                .collect(),
-            next: None,
-        }),
-        Query::Standing { seqs, .. } => Reply::Standing(seqs),
-        Query::Told { seq } => {
-            let told = notices.iter().find(|notice| notice.change.seq == seq);
-            in_words(told.cloned().expect("a notice Desk read"), true)
+        Query::ToldSince { after, .. } => {
+            told_since(notices, after, |notice| in_words(notice, true))
         }
         Query::Received { .. } => Reply::Received(None),
         Query::Asks { .. } => Reply::Asks(Vec::new()),

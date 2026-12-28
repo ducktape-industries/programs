@@ -1673,6 +1673,16 @@
       }
     ],
     [
+      "Later<Option<u64>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
       "Leaf",
       {
         "struct": {
@@ -2588,6 +2598,10 @@
               [
                 "said",
                 "Option<Open<NoticeSaid>>"
+              ],
+              [
+                "thread",
+                "Later<Option<u64>>"
               ]
             ]
           }

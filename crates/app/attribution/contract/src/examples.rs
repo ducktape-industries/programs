@@ -184,6 +184,14 @@ pub(crate) fn told() -> Query {
     Query::Told { seq: 1 }
 }
 
+pub(crate) fn told_since() -> Query {
+    Query::ToldSince {
+        recipient: 17,
+        after: 41,
+        limit: None,
+    }
+}
+
 pub(crate) fn alert_me_of() -> Op {
     Op::AlertMeOf {
         program: "ducktape-industries/conversations".into(),

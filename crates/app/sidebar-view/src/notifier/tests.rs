@@ -1,12 +1,13 @@
-//! Sidebar's notifier against a fake host: attribution's changes and their words as scripted
-//! answers, and a device store that outlives its runs.
+//! Sidebar's notifier against a fake host: attribution's notices as scripted answers, finished as it
+//! answers them, and a device store that outlives its runs.
 use super::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use abi::open::Open;
-use attribution::{Actor, Attribution, Cause, Object, Reason, Source, Told};
-use conversations::Conversations;
+use std::collections::BTreeSet;
+
+use abi::open::{Later, Open};
+use attribution::{Actor, Attribution, Cause, Change, Object, PageResponse, Reason, Source};
 use view::methods::{
     HostSession, Hosted, NoticeOfChange, Query as Ask, Session, StoreGet, StoreSet,
 };
@@ -63,6 +64,7 @@ fn block_mention(seq: u64) -> Change {
 }
 
 const PAGES: &str = "ducktape-industries/pages";
+const RECEIVED: &str = "received";
 
 fn assigned(seq: u64) -> Change {
     Change {
@@ -113,7 +115,6 @@ struct World {
     received: Rc<Cell<Option<u64>>>,
     taken_back: Rc<RefCell<BTreeSet<u64>>>,
     made_after_head: Rc<RefCell<BTreeSet<u64>>>,
-    words_held: Rc<Cell<bool>>,
     threads: Rc<RefCell<BTreeMap<String, u64>>>,
 }
 
@@ -153,66 +154,31 @@ impl World {
                     next: None,
                 }))
             }
-            attribution::Query::Notices { .. } if world.down.get() => Err(away()),
-            attribution::Query::Notices { after, .. } => {
-                let changes = world.changes.borrow();
-                let newer = changes.range(after + 1..);
-                let newer = newer.map(|(_, change)| world.told(change.clone()));
-                Ok(attribution::Reply::Notices(PageResponse {
-                    height: world.height.get(),
-                    items: newer.collect(),
-                    next: None,
-                }))
+            attribution::Query::ToldSince { .. } if world.down.get() => Err(away()),
+            attribution::Query::ToldSince { after, limit, .. } => Ok(
+                attribution::Reply::ToldSince(world.told_since(after, limit)),
+            ),
+            attribution::Query::Received { .. }
+                if world.refused.borrow().contains_key(RECEIVED) =>
+            {
+                Err(away())
             }
             attribution::Query::Received { .. } => {
                 Ok(attribution::Reply::Received(world.received.get()))
             }
-            attribution::Query::Standing { seqs, .. } => {
-                let (changes, live) = (world.changes.borrow(), world.live.borrow());
-                let taken_back = world.taken_back.borrow();
-                let added = |seq: &u64| {
-                    let change = changes.get(seq);
-                    change.is_some_and(|change| matches!(change.kind, Kind::Added))
-                };
-                let listed = |seq: &u64| live.iter().any(|change| change.seq == *seq);
-                let stands = |seq: &u64| (added(seq) || listed(seq)) && !taken_back.contains(seq);
-                let standing = seqs.into_iter().filter(stands);
-                Ok(attribution::Reply::Standing(standing.collect()))
-            }
             attribution::Query::Told { seq } => {
-                let changes = world.changes.borrow();
                 let live = world.live.borrow();
-                let live = || live.iter().find(|change| change.seq == seq);
-                let change = changes.get(&seq).or_else(live).cloned();
-                let change = change.expect("a change the notifier read");
+                let change = live.iter().find(|change| change.seq == seq).cloned();
+                let change = change.expect("a notice of a first run");
                 if let Some(code) = world.refused.borrow().get(change.source.object.id()) {
                     return Err(view::host::Error::new(*code, "kept to its readers"));
                 }
-                let told = Told::from(attribution::Worded {
-                    words: Some(words(&change)),
-                    stands: true,
-                    ends: None,
-                    notice: world.told(change),
-                });
-                Ok(attribution::Reply::Told(Some(Open::from(told))))
+                let told = world.finished(world.told(change));
+                Ok(attribution::Reply::Told(Some(told)))
             }
             other => panic!("the notifier asked attribution {other:?}"),
         };
-        let words_held = self.words_held.clone();
-        host.handle_or_hold::<Ask<Attribution>>(move |query| {
-            let held = words_held.get() && matches!(query, attribution::Query::Told { .. });
-            (!held).then(|| answered(query))
-        });
-        let threads = self.threads.clone();
-        host.handle::<Ask<Conversations>>(move |query| match query {
-            conversations::Query::MessageById { message_id } => {
-                let mut row = conversations::MsgRow::by(conversations::Principal::Account(8));
-                row.thread = threads.borrow().get(&message_id).copied();
-                row.message_id = message_id;
-                Ok(conversations::Reply::Message(Some(row)))
-            }
-            other => panic!("the notifier asked conversations {other:?}"),
-        });
+        host.handle::<Ask<Attribution>>(answered);
         notifier
     }
 
@@ -231,6 +197,44 @@ impl World {
         let strength = self.strengths.borrow().get(&change.seq).copied();
         let strength = strength.unwrap_or(Strength::Alert);
         Notice { change, strength }
+    }
+
+    fn finished(&self, notice: Notice) -> Open<Told> {
+        let change = &notice.change;
+        let is_back = self.taken_back.borrow().contains(&change.seq);
+        let stands = matches!(change.kind, Kind::Added) & !is_back;
+        let thread = (self.threads.borrow().get(change.source.object.id())).copied();
+        let told = Told::from(attribution::Worded {
+            words: stands.then(|| words(change)),
+            stands,
+            ends: None,
+            notice,
+        });
+        Open::from(Told {
+            thread: Later(thread),
+            ..told
+        })
+    }
+
+    fn told_since(&self, after: u64, limit: Option<u64>) -> ToldPage {
+        let changes = self.changes.borrow();
+        let newer = changes.range(after + 1..);
+        let newer: Vec<Notice> = newer.map(|(_, change)| self.told(change.clone())).collect();
+        let limit = PageRequest { after: None, limit }.limit() as usize;
+        let told = newer.iter().filter(|told| told.strength != Strength::Quiet);
+        let mut told: Vec<Notice> = told.take(limit + 1).cloned().collect();
+        let more = told.len() > limit;
+        told.truncate(limit);
+        let last = match more {
+            true => told.last(),
+            false => newer.last(),
+        };
+        ToldPage {
+            height: self.height.get(),
+            through: last.map_or(after, |told| told.change.seq),
+            items: told.into_iter().map(|told| self.finished(told)).collect(),
+            more,
+        }
     }
 }
 
@@ -449,7 +453,7 @@ fn a_ring_that_still_stands_rings_whatever_another_device_received() {
     back.heard(rung(6));
     back.taken_back.borrow_mut().insert(5);
     back.received.set(Some(9));
-    assert_eq!(raised(&started(&back)), [(5, Past), (6, New)]);
+    assert_eq!(raised(&started(&back)), [(6, New)]);
 }
 
 #[test]
@@ -564,8 +568,8 @@ fn a_catch_up_raises_only_the_notices_that_still_stand() {
     let cx = started(&world);
     assert_eq!(
         raised(&cx),
-        [(6, Past), (7, New)],
-        "a notice taken back while the device was away is filed read, then comes down"
+        [(7, New)],
+        "a notice taken back while the device was away has nothing to say"
     );
     assert_eq!(taken_down(&cx), ["message/m8"]);
 }
@@ -685,22 +689,25 @@ fn a_device_cut_off_while_it_ran_catches_up_as_one_that_starts() {
     cx.run_until_parked();
     assert_eq!(
         raised(&cx),
-        [(4, Past), (6, Received), (7, Past), (9, New)],
+        [(4, Past), (6, Received), (9, New)],
         "only what still stands and no device received is new, and nobody was here to be called"
     );
 }
 
-#[test]
-fn a_change_its_program_will_not_word_for_the_reader_is_passed_and_the_next_raised() {
+fn first_run_refused(code: &'static str) -> World {
     let world = World::default();
+    let mentions = [5, 6].map(|seq| mention(seq, Actor::Account(8), Kind::Added));
     world.live.borrow_mut().push(assigned(4));
-    let mut cx = started(&world);
-    (world.refused.borrow_mut()).insert("m5".into(), ::error::code::UNAUTHORIZED);
-    world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
-    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
-    let posted = cx.host().requests::<NotifyFiled>();
-    let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
-    assert_eq!(seqs, [4, 6]);
+    world.live.borrow_mut().extend(mentions);
+    (world.refused.borrow_mut()).insert("m5".into(), code);
+    world
+}
+
+#[test]
+fn a_first_run_passes_a_notice_the_role_refuses_and_files_the_others() {
+    let world = first_run_refused(::error::code::UNAUTHORIZED);
+    let cx = started(&world);
+    assert_eq!(handed_seqs(&cx), [4, 6]);
     assert_eq!(
         world.kept.borrow().get(&since_key(READER)),
         Some(&borsh::to_vec(&6u64).unwrap())
@@ -708,78 +715,69 @@ fn a_change_its_program_will_not_word_for_the_reader_is_passed_and_the_next_rais
 }
 
 #[test]
-fn a_change_the_node_did_not_answer_for_keeps_its_place_until_it_does() {
-    let world = World::default();
-    world.live.borrow_mut().push(assigned(4));
+fn a_first_run_the_node_did_not_answer_whole_files_nothing_until_it_does() {
+    let world = first_run_refused(refusal::NODE_FAILED);
     let mut cx = started(&world);
-    (world.refused.borrow_mut()).insert("m5".into(), refusal::NODE_FAILED);
-    world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
-    assert_eq!(handed_seqs(&cx), [4]);
-    assert_eq!(
-        world.kept.borrow().get(&since_key(READER)),
-        Some(&borsh::to_vec(&4u64).unwrap())
-    );
+    assert!(handed_seqs(&cx).is_empty());
+    assert!(!world.kept.borrow().contains_key(&since_key(READER)));
     world.refused.borrow_mut().clear();
     cx.host().stand::<Attribution>().moved();
     cx.run_until_parked();
-    assert_eq!(handed_seqs(&cx), [4, 5], "with no notice made since");
-    (world.refused.borrow_mut()).insert("m6".into(), refusal::NODE_FAILED);
-    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
-    world.refused.borrow_mut().clear();
-    world.makes(&mut cx, mention(7, Actor::Account(8), Kind::Added));
-    assert_eq!(handed_seqs(&cx), [4, 5, 6, 7]);
+    assert_eq!(handed_seqs(&cx), [4, 5, 6]);
 }
 
 #[test]
-fn a_page_of_missed_notices_is_asked_for_at_once_and_handed_before_the_next_is_asked() {
+fn a_catch_up_waits_until_the_node_says_how_far_another_device_received() {
+    let world = away_since_4();
+    (world.refused.borrow_mut()).insert(RECEIVED.into(), refusal::NODE_FAILED);
+    let mut cx = started(&world);
+    assert!(handed_seqs(&cx).is_empty());
+    world.refused.borrow_mut().clear();
+    cx.host().stand::<Attribution>().moved();
+    cx.run_until_parked();
+    assert_eq!(raised(&cx), [(6, Received), (9, New)]);
+}
+
+#[test]
+fn missed_notices_are_asked_for_a_page_at_a_time_and_none_by_itself() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     drop(started(&world));
-    let page = PageRequest::default().limit() as usize;
-    let missed: Vec<u64> = (5..).take(2 * page).collect();
+    let page = PageRequest::default().limit();
+    let missed: Vec<u64> = (5..).take(2 * page as usize).collect();
     for seq in &missed {
         world.heard(mention(*seq, Actor::Account(8), Kind::Added));
     }
-    world.words_held.set(true);
-    let mut cx = started(&world);
-    let asked = |cx: &TestNotifier<SidebarNotices>| {
-        let asked = cx.host().requests::<Ask<Attribution>>().into_iter();
-        let told = asked.filter_map(|query| match query {
-            attribution::Query::Told { seq } => Some(seq),
-            _ => None,
-        });
-        told.collect::<Vec<u64>>()
-    };
-    assert_eq!(asked(&cx), missed[..page]);
-    assert!(handed_seqs(&cx).is_empty());
-    world.words_held.set(false);
-    cx.host().answer_held::<Ask<Attribution>>();
-    world.words_held.set(true);
-    cx.run_until_parked();
-    assert_eq!(handed_seqs(&cx), missed[..page]);
-    assert_eq!(asked(&cx), missed);
-    world.words_held.set(false);
-    cx.host().answer_held::<Ask<Attribution>>();
-    cx.run_until_parked();
+    let cx = started(&world);
     assert_eq!(handed_seqs(&cx), missed);
+    let asked = cx.host().requests::<Ask<Attribution>>().into_iter();
+    let read = asked.filter_map(|query| match query {
+        attribution::Query::ToldSince { after, .. } => Some(after),
+        attribution::Query::Told { seq } => panic!("notice {seq} is asked for by itself"),
+        _ => None,
+    });
+    let read: BTreeSet<u64> = read.collect();
+    assert_eq!(
+        read,
+        [4, 4 + page, 4 + 2 * page].into(),
+        "the last stands for what comes next"
+    );
 }
 
 #[test]
-fn a_page_with_a_notice_the_node_did_not_answer_for_is_handed_whole_once_it_does() {
+fn a_quiet_notice_wakes_nothing_and_is_gone_through_once_more_come() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
-    drop(started(&world));
-    for seq in [5, 6, 7] {
-        world.heard(mention(seq, Actor::Account(8), Kind::Added));
-    }
-    (world.refused.borrow_mut()).insert("m5".into(), ::error::code::UNAUTHORIZED);
-    (world.refused.borrow_mut()).insert("m6".into(), refusal::NODE_FAILED);
     let mut cx = started(&world);
-    assert!(handed_seqs(&cx).is_empty());
-    world.refused.borrow_mut().remove("m6");
-    cx.host().stand::<Attribution>().moved();
-    cx.run_until_parked();
-    assert_eq!(handed_seqs(&cx), [6, 7]);
+    world.strengths.borrow_mut().insert(5, Strength::Quiet);
+    world.makes(&mut cx, assigned(5));
+    assert_eq!(handed_seqs(&cx), [4]);
+    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
+    assert_eq!(raised(&cx), [(4, Past), (6, New)]);
+    assert_eq!(
+        world.kept.borrow().get(&since_key(READER)),
+        Some(&borsh::to_vec(&6u64).unwrap())
+    );
 }
 
 #[test]

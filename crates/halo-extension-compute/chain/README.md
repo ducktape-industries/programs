@@ -148,8 +148,8 @@ optional field, in a Set of compute that ships before any caller writes it.
   and the commits under it to that depth; without it, the commit's whole history. Both come
   through a git line the node keeps for every run, which only these steps see: forge sends the
   line what it lacks, and the checkout gets its own copy from there, so no command reads or
-  writes the line. Forge sends a depth its whole snapshot whatever the reader holds, so only a
-  depth of a repository the line has never held is asked of forge itself. A `target` (`{branch,
+  writes the line. A checkout begins with nothing, so a depth asked of forge brings it the whole
+  snapshot: only one of a repository the line has never held is. A `target` (`{branch,
   commit, depth?}`) is fetched the same way and `refs/remotes/origin/<branch>` names it.
   `refs/placed/commit` names the input's own commit: git tells a server only what a ref
   reaches, so a command's own `git fetch` there brings what the checkout lacks and not the

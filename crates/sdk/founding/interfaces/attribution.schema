@@ -3147,6 +3147,11 @@
               19,
               "Asks",
               "Query__Asks"
+            ],
+            [
+              20,
+              "ToldSince",
+              "Query__ToldSince"
             ]
           ]
         }
@@ -3404,6 +3409,29 @@
               [
                 "seq",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ToldSince",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "recipient",
+                "u64"
+              ],
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "limit",
+                "Option<u64>"
               ]
             ]
           }
@@ -3681,6 +3709,11 @@
               14,
               "Asks",
               "Reply__Asks"
+            ],
+            [
+              15,
+              "ToldSince",
+              "Reply__ToldSince"
             ]
           ]
         }
@@ -3849,6 +3882,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Open<Told>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ToldSince",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ToldPage"
             ]
           }
         }
@@ -4199,6 +4244,37 @@
               [
                 "said",
                 "Later<Option<(String, Open<NoticeSaid>)>>"
+              ],
+              [
+                "thread",
+                "Later<Option<u64>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToldPage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Told>>"
+              ],
+              [
+                "through",
+                "u64"
+              ],
+              [
+                "more",
+                "bool"
               ]
             ]
           }
@@ -4376,6 +4452,19 @@
       {
         "sequence": {
           "elements": "Open<PanelRow>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Told>>",
+      {
+        "sequence": {
+          "elements": "Open<Told>",
           "length_range": {
             "end": 4294967295,
             "start": 0

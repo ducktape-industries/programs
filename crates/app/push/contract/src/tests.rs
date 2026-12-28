@@ -344,6 +344,7 @@ fn what_the_role_answers_of_a_notice_taken_back_or_with_no_words_says_nothing() 
             ends: None,
             words,
             said: Later(said),
+            thread: Later(None),
         })
     };
     let words = || Some(says("is this ready?", None).words);

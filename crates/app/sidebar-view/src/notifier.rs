@@ -3,12 +3,11 @@
 //! it; finds in the network's programs what a person types in the app's search (`finding`); does what
 //! they press in the app for this network (`errands`); and says what the computer's menu bar lists of
 //! the notices it holds (`menu_bar`).
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use futures::future::{join_all, try_join};
-use notifications_contract::{
-    Change, Filed, Kind, Notice, PageRequest, PageResponse, Strength, Words,
-};
+use abi::open::Open;
+use futures::future::join_all;
+use notifications_contract::{Filed, Kind, Notice, PageRequest, Strength, Told, ToldPage, Words};
 use view::host::unanswered;
 use view::methods::{
     FiledNotice, HostMethods, Method as _, NoticeKind, NoticeNews, NoticeOfChange, NoticeTold,
@@ -73,7 +72,7 @@ struct Addressed {
     chain: String,
 }
 
-/// The reader's place in its notices: the page past it standing on the node, those heard and not
+/// The reader's place in its notices: what comes after it standing on the node, those heard and not
 /// handed to the host yet, and the one piece of work out for it.
 #[derive(Default)]
 struct Reader {
@@ -85,11 +84,36 @@ struct Reader {
     out: Option<(Out, Task<()>)>,
 }
 
+/// A notice as the notifications role answers it: its words are there while it stands and its program
+/// has some to say, and `thread` is the one a message is a reply in.
+#[derive(Clone, PartialEq)]
+pub(crate) struct Finished {
+    pub(crate) notice: Notice,
+    pub(crate) words: Option<Words>,
+    thread: Option<u64>,
+}
+
+/// None for a notice of a shape this build does not know.
+pub(crate) fn finished(told: Open<Told>) -> Option<Finished> {
+    let told = told.read()?;
+    Some(Finished {
+        notice: told.notice.read()?,
+        words: told.words.and_then(|words| words.read()),
+        thread: told.thread.0,
+    })
+}
+
+impl Finished {
+    fn seq(&self) -> u64 {
+        self.notice.change.seq
+    }
+}
+
 /// A notice heard, and whether it was heard in the block that made it: one heard later was made
 /// while this device was away.
 #[derive(Clone, PartialEq)]
 struct Waiting {
-    told: Notice,
+    told: Finished,
     followed: bool,
 }
 
@@ -293,17 +317,18 @@ impl SidebarNotices {
         let recipient = reader.to.account;
         reader.asked = Some(cx.keep(
             move |_, reading| {
-                (reading.host()).query(notifications_contract::ask::Notices {
+                (reading.host()).query(notifications_contract::ask::ToldSince {
                     recipient,
                     after,
-                    page: PageRequest::default(),
+                    limit: None,
                 })
             },
             Self::heard,
         ));
     }
 
-    fn heard(&mut self, page: Result<PageResponse<Notice>, Error>, cx: &mut Context<Self>) {
+    /// A page that told something is asked no more, so nothing it held is worded a second time.
+    fn heard(&mut self, page: Result<ToldPage, Error>, cx: &mut Context<Self>) {
         let page = match page {
             Ok(page) => page,
             Err(refused) => return log_refused(cx, "the reader's notices", &refused),
@@ -311,18 +336,18 @@ impl SidebarNotices {
         let Some(reader) = &mut self.reader else {
             return;
         };
-        let last = page.items.last().map(|told| told.change.seq);
         let since = reader.since.unwrap_or(0);
-        for told in page.items {
-            let seq = told.change.seq;
-            let followed = told.change.height == page.height;
+        let goes_on = page.more | !page.items.is_empty();
+        for told in page.items.into_iter().filter_map(finished) {
+            let seq = told.seq();
+            let followed = told.notice.change.height == page.height;
             if seq > since {
                 let waiting = Waiting { told, followed };
                 reader.waiting.entry(seq).or_insert(waiting);
             }
         }
-        if let Some(after) = last.filter(|_| page.next.is_some()) {
-            self.ask(after, cx);
+        if goes_on {
+            self.ask(page.through, cx);
         }
         self.read(cx);
     }
@@ -438,44 +463,47 @@ pub(crate) fn log_refused<T>(cx: &mut Context<T>, what: &str, refused: &Error) {
 /// Someone who rings waits now, whatever this or another device showed, so a ring is raised
 /// wherever it still stands: here on a first read, and in `news` past what was received.
 async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
-    let tells = how_it_tells(&host).await?;
+    let how = how_it_tells(&host).await?;
     let account = to.account;
     if let Some(since) = store::get::<u64>(&host, &since_key(account)).await? {
         return Ok(Start {
             since,
-            tells,
+            tells: how,
             first: None,
         });
     }
     let head = host.query(notifications_contract::ask::Head).await?;
-    let standing: Vec<Waiting> = (live_now(&host, account).await?.into_iter())
-        .filter(|told| told.change.seq <= head)
-        .map(|told| Waiting {
-            told,
-            followed: false,
-        })
-        .collect();
-    let news = (standing.iter())
-        .map(|one| match rings(&one.told) {
+    let standing = live_now(&host, account).await?.into_iter();
+    let asked = standing
+        .filter(|told| (told.change.seq <= head) & tells(told.strength, true))
+        .map(|told| {
+            let seq = told.change.seq;
+            (seq, host.query(notifications_contract::ask::Told { seq }))
+        });
+    let first = answered(&host, asked).await?;
+    let first = first.iter().filter_map(|told| {
+        let news = match rings(&told.notice) {
             true => NoticeNews::New,
             false => NoticeNews::Past,
-        })
-        .collect();
-    let first = wording(&host, &to, &standing, news).await?;
+        };
+        telling(&to, told, false, news)
+    });
     Ok(Start {
         since: head,
-        tells,
-        first: Some(first),
+        tells: how,
+        first: Some(first.collect()),
     })
 }
 
 async fn worded(host: Host, to: Addressed, waiting: Vec<Waiting>) -> Result<Worded, Error> {
-    let news = news(&host, to.account, &waiting).await?;
-    let notices = wording(&host, &to, &waiting, news).await?;
-    let through = waiting.iter().map(|one| one.told.change.seq).max();
+    let received = received(&host, to.account, &waiting).await?;
+    let notices = waiting
+        .iter()
+        .filter_map(|one| telling(&to, &one.told, one.followed, news(one, received)));
+    let through = waiting.iter().map(|one| one.told.seq()).max();
     Ok(Worded {
         through: through.unwrap_or(0),
-        notices,
+        notices: notices.collect(),
     })
 }
 
@@ -483,32 +511,17 @@ fn rings(told: &Notice) -> bool {
     told.strength == Strength::Ring
 }
 
-async fn wording(
-    host: &Host,
-    to: &Addressed,
-    waiting: &[Waiting],
-    news: Vec<NoticeNews>,
-) -> Result<Vec<Telling>, Error> {
-    let each = waiting.iter().zip(news).map(|(one, news)| {
-        let told = &one.told;
-        let notice = notice_of(host, to, one.followed, told, news);
-        (told.change.seq, notice)
-    });
-    answered(host, each).await
-}
-
 /// The notices asked for at once, in their order: none of them where the node did not answer for one,
-/// and all but those whose program refused to word them.
+/// and all but those the role refused to answer.
 async fn answered(
     host: &Host,
-    each: impl Iterator<Item = (u64, impl Future<Output = Result<Option<Telling>, Error>>)>,
-) -> Result<Vec<Telling>, Error> {
+    each: impl Iterator<Item = (u64, impl Future<Output = Result<Option<Open<Told>>, Error>>)>,
+) -> Result<Vec<Finished>, Error> {
     let (seqs, asked): (Vec<u64>, Vec<_>) = each.unzip();
     let mut notices = Vec::new();
     for (seq, answer) in seqs.into_iter().zip(join_all(asked).await) {
         match answer {
-            Ok(Some(notice)) => notices.push(notice),
-            Ok(None) => {}
+            Ok(told) => notices.extend(told.and_then(finished)),
             Err(failed) if unanswered(&failed) => return Err(failed),
             Err(refused) => log_passed(host, seq, &refused),
         }
@@ -516,32 +529,25 @@ async fn answered(
     Ok(notices)
 }
 
-async fn news(host: &Host, account: u64, waiting: &[Waiting]) -> Result<Vec<NoticeNews>, Error> {
-    let caught_up: Vec<u64> = (waiting.iter())
-        .filter(|one| !one.followed && matches!(one.told.change.kind, Kind::Added))
-        .map(|one| one.told.change.seq)
-        .collect();
-    let received = async {
-        match caught_up.is_empty() {
-            true => Ok(None),
-            false => {
-                host.query(notifications_contract::ask::Received { account })
-                    .await
-            }
+/// How far any device of the account received its notices, asked where one of `waiting` was made
+/// while this device was away.
+async fn received(host: &Host, account: u64, waiting: &[Waiting]) -> Result<Option<u64>, Error> {
+    let was_away = |one: &Waiting| !one.followed & one.told.words.is_some();
+    match waiting.iter().any(was_away) {
+        true => {
+            host.query(notifications_contract::ask::Received { account })
+                .await
         }
-    };
-    let standing = standing(host, account, caught_up.clone());
-    let (received, standing) = try_join(received, standing).await?;
-    let news = waiting.iter().map(|one| {
-        let seq = one.told.change.seq;
-        let unheard = rings(&one.told) || Some(seq) > received;
-        match (one.followed, standing.contains(&seq), unheard) {
-            (true, _, _) | (false, true, true) => NoticeNews::New,
-            (false, true, false) => NoticeNews::Received,
-            (false, false, _) => NoticeNews::Past,
-        }
-    });
-    Ok(news.collect())
+        false => Ok(None),
+    }
+}
+
+fn news(one: &Waiting, received: Option<u64>) -> NoticeNews {
+    let unheard = rings(&one.told.notice) | (Some(one.told.seq()) > received);
+    match one.followed | unheard {
+        true => NoticeNews::New,
+        false => NoticeNews::Received,
+    }
 }
 
 fn log_passed(host: &Host, seq: u64, refused: &Error) {
@@ -562,31 +568,15 @@ async fn live_now(host: &Host, account: u64) -> Result<Vec<Notice>, Error> {
     Ok(oldest_first)
 }
 
-pub(crate) async fn standing(
-    host: &Host,
-    account: u64,
-    seqs: Vec<u64>,
-) -> Result<BTreeSet<u64>, Error> {
-    if seqs.is_empty() {
-        return Ok(BTreeSet::new());
-    }
-    let standing = host
-        .query(notifications_contract::ask::Standing {
-            recipient: account,
-            seqs,
-        })
-        .await?;
-    Ok(standing.into_iter().collect())
-}
-
-async fn notice_of(
-    host: &Host,
-    to: &Addressed,
-    following: bool,
-    told: &Notice,
-    news: NoticeNews,
-) -> Result<Option<Telling>, Error> {
-    let change = &told.change;
+/// What the host is told of a notice: nothing of one taken back since, which has no words, nor of one
+/// whose strength tells the person nothing.
+fn telling(to: &Addressed, told: &Finished, following: bool, news: NoticeNews) -> Option<Telling> {
+    let Finished {
+        notice,
+        words,
+        thread,
+    } = told;
+    let change = &notice.change;
     let object = &change.source.object;
     let tag = format!("{}/{}", object.kind(), object.id());
     let taken_away = matches!(change.kind, Kind::Withdrawn | Kind::TransferredOut { .. });
@@ -595,26 +585,16 @@ async fn notice_of(
             account: to.account,
             tag,
         };
-        return Ok(Some(Telling::Unfile {
+        return Some(Telling::Unfile {
             seq: change.seq,
             notices,
-        }));
+        });
     }
-    let told_nowhere = !tells(told.strength, !following);
+    let told_nowhere = !tells(notice.strength, !following);
     if told_nowhere {
-        return Ok(None);
+        return None;
     }
-    let a_message = change.source.program == conversations_contract::PROGRAM
-        && object.kind() == conversations_contract::attributed::MESSAGE;
-    let thread = async {
-        match a_message {
-            true => thread_of(host, object.id()).await,
-            false => Ok(None),
-        }
-    };
-    let (Some(words), thread) = try_join(words_of(host, change), thread).await? else {
-        return Ok(None);
-    };
+    let words = words.clone()?;
     let on_chain = |path: &str| ducklink::on_chain(&to.chain, path).unwrap_or_default();
     let filed = words.filed.unwrap_or_else(|| Filed {
         program: change.source.program.clone(),
@@ -622,8 +602,8 @@ async fn notice_of(
         title: String::new(),
         conversation: None,
     });
-    let tells_them = told_the_person(told, !following);
-    Ok(Some(Telling::File(Box::new(FiledNotice {
+    let tells_them = told_the_person(notice, !following);
+    Some(Telling::File(Box::new(FiledNotice {
         account: to.account,
         seq: change.seq,
         news: match tells_them {
@@ -635,7 +615,7 @@ async fn notice_of(
             body: words.body,
             tag,
             link: words.link.as_deref().map(on_chain).unwrap_or_default(),
-            kind: match rings(told) {
+            kind: match rings(notice) {
                 true => NoticeKind::Call,
                 false => NoticeKind::Notice,
             },
@@ -646,21 +626,6 @@ async fn notice_of(
         program: filed.program,
         item: filed.item,
         title: filed.title,
-        thread,
-    }))))
-}
-
-/// The thread a message is a reply in.
-async fn thread_of(host: &Host, message_id: &str) -> Result<Option<u64>, Error> {
-    let message_id = message_id.to_owned();
-    let asked = conversations_contract::ask::MessageById { message_id };
-    Ok(host.query(asked).await?.and_then(|message| message.thread))
-}
-
-/// What a change says now, as the notifications role answers it; none where its program has nothing
-/// left to say of it.
-pub(crate) async fn words_of(host: &Host, change: &Change) -> Result<Option<Words>, Error> {
-    let asked = notifications_contract::ask::Told { seq: change.seq };
-    let told = host.query(asked).await?.and_then(|told| told.read());
-    Ok(told.and_then(|told| told.words?.read()))
+        thread: *thread,
+    })))
 }

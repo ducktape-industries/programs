@@ -75,6 +75,8 @@ pub struct NoticeSaid {
 pub struct NoticeDrawn {
     pub words: Open<NoticeWords>,
     pub said: Option<Open<NoticeSaid>>,
+    /// Of a reply, its thread in the conversation the notice was said in: its root's seq.
+    pub thread: Later<Option<u64>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -96,6 +98,20 @@ pub struct Told {
     pub ends: Option<u64>,
     pub words: Option<Open<NoticeWords>>,
     pub said: Later<Option<(ProgramId, Open<NoticeSaid>)>>,
+    /// As `NoticeDrawn` gives it.
+    pub thread: Later<Option<u64>>,
+}
+
+/// A page of what an account was told, each notice finished and the quiet ones left out.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ToldPage {
+    pub height: u64,
+    pub items: Vec<Open<Told>>,
+    /// The last of the account's notices this page went through, quiet ones among them: what its
+    /// reader goes on after.
+    pub through: u64,
+    /// Whether the account has notices past `through`.
+    pub more: bool,
 }
 
 impl From<Worded> for Told {
@@ -106,6 +122,7 @@ impl From<Worded> for Told {
             ends: worded.ends,
             words: worded.words.map(Open::from),
             said: Later(None),
+            thread: Later(None),
         }
     }
 }

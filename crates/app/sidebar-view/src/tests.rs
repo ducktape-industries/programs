@@ -153,7 +153,7 @@ fn notified(program: &str, item: &str) -> Filed {
     }
 }
 
-fn in_words(notice: attribution::Notice, filed: bool) -> attribution::Reply {
+fn in_words(notice: attribution::Notice, filed: bool) -> Open<attribution::Told> {
     let object = &notice.change.source.object;
     let item = notified(&notice.change.source.program, object.id());
     let words = attribution::Words {
@@ -164,13 +164,40 @@ fn in_words(notice: attribution::Notice, filed: bool) -> attribution::Reply {
         leave: None,
         waits: false,
     };
-    let told = attribution::Told::from(attribution::Worded {
+    Open::from(attribution::Told::from(attribution::Worded {
         words: Some(words),
         stands: true,
         ends: None,
         notice,
-    });
-    attribution::Reply::Told(Some(Open::from(told)))
+    }))
+}
+
+/// A notice taken back since: what it told is not said again.
+fn taken_back(notice: attribution::Notice) -> Open<attribution::Told> {
+    Open::from(attribution::Told::from(attribution::Worded {
+        words: None,
+        stands: false,
+        ends: None,
+        notice,
+    }))
+}
+
+/// The page of `notices` after `after` as the role answers it, each finished by `finish`.
+fn told_since(
+    notices: &[attribution::Notice],
+    after: u64,
+    finish: impl Fn(attribution::Notice) -> Open<attribution::Told>,
+) -> attribution::Reply {
+    let newer = || notices.iter().filter(|notice| notice.change.seq > after);
+    let told = newer().filter(|notice| notice.strength != attribution::Strength::Quiet);
+    attribution::Reply::ToldSince(attribution::ToldPage {
+        height: 1,
+        items: told.cloned().map(finish).collect(),
+        through: newer()
+            .next_back()
+            .map_or(after, |notice| notice.change.seq),
+        more: false,
+    })
 }
 
 fn notice(
@@ -1574,7 +1601,7 @@ fn clear_drops_every_unstarred_row_of_desk_and_keeps_the_starred() {
 
 #[test]
 fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_the_person() {
-    use attribution::{Attribution, Kind, PageResponse, Strength};
+    use attribution::{Attribution, Kind, Strength};
     use std::cell::RefCell;
     use view::methods::{
         HostSession, Session, StoreChanges, Submit, WatchSlotUnread, WatchSlotWindows,
@@ -1590,24 +1617,14 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     cx.host().handle::<Asked<Attribution>>(move |query| {
         Ok(match query {
             attribution::Query::Head => attribution::Reply::Head(3),
-            attribution::Query::Notices {
+            attribution::Query::ToldSince {
                 recipient: READER,
                 after,
                 ..
-            } => attribution::Reply::Notices(PageResponse {
-                height: 1,
-                items: (answering.borrow().iter())
-                    .filter(|notice| notice.change.seq > after)
-                    .cloned()
-                    .collect(),
-                next: None,
+            } => told_since(&answering.borrow(), after, |notice| {
+                let filed = notice.change.seq != FILED_NOWHERE;
+                in_words(notice, filed)
             }),
-            attribution::Query::Told { seq } => {
-                let asked = answering.borrow();
-                let notice = asked.iter().find(|notice| notice.change.seq == seq);
-                let filed = seq != FILED_NOWHERE;
-                in_words(notice.cloned().expect("a notice Desk read"), filed)
-            }
             attribution::Query::Received { account: READER } => attribution::Reply::Received(None),
             attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
             other => panic!("Desk asked attribution {other:?}"),
@@ -1705,13 +1722,7 @@ fn told_received(kept: &[(&str, u64)], received: Option<u64>) -> Vec<attribution
     network_running(&cx, &[]);
     cx.host().handle::<Asked<Attribution>>(move |query| {
         Ok(match query {
-            attribution::Query::Notices { .. } => {
-                attribution::Reply::Notices(attribution::PageResponse {
-                    height: 1,
-                    items: Vec::new(),
-                    next: None,
-                })
-            }
+            attribution::Query::ToldSince { after, .. } => told_since(&[], after, taken_back),
             attribution::Query::Received { account: READER } => {
                 attribution::Reply::Received(received)
             }
@@ -1767,7 +1778,7 @@ fn a_device_that_only_started_reading_tells_nothing_received() {
 
 #[test]
 fn desk_catching_up_raises_a_row_only_for_a_notice_that_still_stands() {
-    use attribution::{Attribution, Kind, PageResponse, Strength};
+    use attribution::{Attribution, Kind, Strength};
     use view::methods::{HostSession, Session, Submit, WatchSlotUnread, WatchSlotWindows};
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
@@ -1775,24 +1786,16 @@ fn desk_catching_up_raises_a_row_only_for_a_notice_that_still_stands() {
     network_running(&cx, &[]);
     cx.host().handle::<Asked<Attribution>>(|query| {
         Ok(match query {
-            attribution::Query::Notices {
+            attribution::Query::ToldSince {
                 recipient: READER,
                 after,
                 ..
-            } => attribution::Reply::Notices(PageResponse {
-                height: 1,
-                items: ([4, 5].into_iter())
-                    .filter(|seq| *seq > after)
-                    .map(|seq| notice(seq, Strength::Alert, Kind::Added))
-                    .collect(),
-                next: None,
-            }),
-            attribution::Query::Standing {
-                recipient: READER,
-                seqs,
-            } => attribution::Reply::Standing(seqs.into_iter().filter(|seq| *seq == 4).collect()),
-            attribution::Query::Told { seq } => {
-                in_words(notice(seq, Strength::Alert, Kind::Added), true)
+            } => {
+                let missed = [4, 5].map(|seq| notice(seq, Strength::Alert, Kind::Added));
+                told_since(&missed, after, |notice| match notice.change.seq {
+                    4 => in_words(notice, true),
+                    _ => taken_back(notice),
+                })
             }
             attribution::Query::Received { account: READER } => attribution::Reply::Received(None),
             attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
@@ -5185,13 +5188,7 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
     cx.host()
         .handle::<Asked<attribution::Attribution>>(|query| match query {
             attribution::Query::Head => Ok(attribution::Reply::Head(0)),
-            attribution::Query::Notices { .. } => {
-                Ok(attribution::Reply::Notices(attribution::PageResponse {
-                    height: 1,
-                    items: Vec::new(),
-                    next: None,
-                }))
-            }
+            attribution::Query::ToldSince { after, .. } => Ok(told_since(&[], after, taken_back)),
             attribution::Query::Received { .. } => Ok(attribution::Reply::Received(None)),
             attribution::Query::Asks { .. } => Ok(attribution::Reply::Asks(Vec::new())),
             other => panic!("Tidy asked attribution {other:?}"),
@@ -5467,7 +5464,7 @@ fn a_refused_ask_says_why_only_where_tidy_was_pressed_until_the_next_ask() {
 
 #[test]
 fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_holds_it() {
-    use attribution::{Attribution, Kind, PageResponse, Strength};
+    use attribution::{Attribution, Kind, Strength};
     use std::cell::RefCell;
     let quickchat: Quickchat = Rc::default();
     quickchat
@@ -5480,23 +5477,11 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
     cx.host().handle::<Asked<Attribution>>(move |query| {
         Ok(match query {
             attribution::Query::Head => attribution::Reply::Head(1),
-            attribution::Query::Notices {
+            attribution::Query::ToldSince {
                 recipient: READER,
                 after,
                 ..
-            } => attribution::Reply::Notices(PageResponse {
-                height: 1,
-                items: (answering.borrow().iter())
-                    .filter(|notice| notice.change.seq > after)
-                    .cloned()
-                    .collect(),
-                next: None,
-            }),
-            attribution::Query::Told { seq } => {
-                let asked = answering.borrow();
-                let notice = asked.iter().find(|notice| notice.change.seq == seq);
-                in_words(notice.cloned().expect("a notice Desk read"), true)
-            }
+            } => told_since(&answering.borrow(), after, |notice| in_words(notice, true)),
             attribution::Query::Received { account: READER } => attribution::Reply::Received(None),
             attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
             other => panic!("Desk asked attribution {other:?}"),

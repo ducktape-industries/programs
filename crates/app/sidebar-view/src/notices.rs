@@ -1,10 +1,8 @@
 //! The notices Desk raises rows from, read by the one window that files them for this reader: a
-//! page at a time after the last one Desk read, each raised where it still stands and is worded,
+//! page at a time after the last one Desk read, each finished and with words only while it stands,
 //! and how far this device has shown them told back. It is all let go once this window files none.
-use futures::future::join_all;
-use notifications_contract::{Change, Filed, Notice, PageRequest, PageResponse};
+use notifications_contract::{Filed, ToldPage};
 use view::Task;
-use view::host::unanswered;
 use view::methods::{Submit, Submitted};
 use view::prelude::*;
 
@@ -12,17 +10,10 @@ use crate::{Sidebar, model, notifier};
 
 #[derive(Default)]
 pub(crate) struct Notices {
-    page: Reread<(Vec<Notice>, bool)>,
+    page: Reread<ToldPage>,
     head: Reread<u64>,
     received: Reread<Option<u64>>,
-    filing: Option<Task<()>>,
     telling: Option<Task<()>>,
-}
-
-impl Notices {
-    pub(crate) fn let_go_of_the_page(&mut self) {
-        self.filing = None;
-    }
 }
 
 impl Sidebar {
@@ -51,16 +42,16 @@ impl Sidebar {
             self,
             |view| &mut view.notices.page,
             ask,
-            notice_page,
+            |page| page,
             Self::notices_landed,
         );
     }
 
-    fn notices_ask(&self) -> Option<notifications_contract::ask::Notices> {
-        Some(notifications_contract::ask::Notices {
+    fn notices_ask(&self) -> Option<notifications_contract::ask::ToldSince> {
+        Some(notifications_contract::ask::ToldSince {
             recipient: self.reader.account?,
             after: self.desk.rows.noticed?,
-            page: PageRequest::default(),
+            limit: None,
         })
     }
 
@@ -90,39 +81,28 @@ impl Sidebar {
         cx.notify();
     }
 
+    /// Desk's place moves on with a page that told something or has more behind it: one of quiet
+    /// notices alone moves nothing.
     fn notices_landed(&mut self, cx: &mut Context<Self>) {
         let is_the_page_before = self.notices.page.refused().is_some();
         let page = self.notices.page.ready().filter(|_| !is_the_page_before);
-        let Some(((notices, last), account)) = page.cloned().zip(self.reader.account) else {
+        let Some(page) = page.cloned() else {
             return;
         };
         let catching_up = !self.desk.rows.caught_up;
-        let read = notices.last().map(|notice| notice.change.seq);
-        let raising: Vec<Change> = (notices.into_iter())
-            .filter(|notice| model::told_the_person(notice, catching_up))
-            .map(|notice| notice.change)
+        let goes_on = page.more | !page.items.is_empty();
+        let filed: Vec<Filed> = (page.items.into_iter())
+            .filter_map(notifier::finished)
+            .filter(|told| model::told_the_person(&told.notice, catching_up))
+            .filter_map(|told| told.words?.filed)
+            .filter(|filed| !self.tidy_holds(filed))
             .collect();
-        let host = cx.host();
-        let filing = cx.spawn(async move |this, cx| {
-            let raising = match catching_up {
-                true => still_standing(&host, account, raising).await,
-                false => Some(raising),
-            };
-            let Some(raising) = raising else {
-                return;
-            };
-            let Some(mut worded) = worded(&host, &raising).await else {
-                return;
-            };
-            let _ = this.update(cx, |view, cx| {
-                worded.retain(|filed| !view.tidy_holds(filed));
-                let writes = view.desk.rows.noticed(&view.slot.windows, read, &worded);
-                view.write(writes, cx);
-                view.desk.rows.caught_up |= last;
-                view.follow_shared_point(cx);
-            });
-        });
-        self.notices.filing = Some(filing);
+        let read = goes_on.then_some(page.through);
+        let writes = (self.desk.rows).noticed(&self.slot.windows, read, &filed);
+        self.write(writes, cx);
+        self.desk.rows.caught_up |= !page.more;
+        self.follow_shared_point(cx);
+        cx.notify();
     }
 
     fn follow_received(&mut self, cx: &mut Context<Self>) {
@@ -169,55 +149,4 @@ impl Sidebar {
         })
         .detach();
     }
-}
-
-async fn still_standing(host: &Host, account: u64, changes: Vec<Change>) -> Option<Vec<Change>> {
-    let seqs = changes.iter().map(|change| change.seq).collect();
-    match notifier::standing(host, account, seqs).await {
-        Ok(standing) => Some(
-            (changes.into_iter())
-                .filter(|change| standing.contains(&change.seq))
-                .collect(),
-        ),
-        Err(failed) if unanswered(&failed) => {
-            host.log(format!(
-                "Sidebar: Desk keeps its place in the notices: {failed}"
-            ));
-            None
-        }
-        Err(refused) => {
-            host.log(format!(
-                "Sidebar: Desk raised none of a page it caught up on: {refused}"
-            ));
-            Some(Vec::new())
-        }
-    }
-}
-
-async fn worded(host: &Host, changes: &[Change]) -> Option<Vec<Filed>> {
-    let asked = changes
-        .iter()
-        .map(|change| notifier::words_of(host, change));
-    let mut worded = Vec::new();
-    for (change, words) in changes.iter().zip(join_all(asked).await) {
-        match words {
-            Ok(Some(words)) => worded.extend(words.filed),
-            Ok(None) => {}
-            Err(failed) if unanswered(&failed) => {
-                host.log(format!(
-                    "Sidebar: Desk keeps its place in the notices: {failed}"
-                ));
-                return None;
-            }
-            Err(refused) => host.log(format!(
-                "Sidebar: Desk passed notice {}: {refused}",
-                change.seq
-            )),
-        }
-    }
-    Some(worded)
-}
-
-fn notice_page(page: PageResponse<Notice>) -> (Vec<Notice>, bool) {
-    (page.items, page.next.is_none())
 }

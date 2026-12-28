@@ -1,7 +1,7 @@
 //! What one thing the sidebar waits for leaves alone: a page of the last reader's notices, one act's
 //! refusal, one place's label; and what a program's upgrade or a taller window asks again.
 use super::*;
-use attribution::{Attribution, Kind, PageResponse, Strength};
+use attribution::{Attribution, Kind, Strength};
 use view::methods::{
     Choice, Choices, HostSession, Session, StoreList, Submit, Submitted, TakeChoices,
     WatchSlotChoices, WatchSlotWindows,
@@ -27,20 +27,11 @@ fn reader_of(account: u64) -> Session {
 /// One notice waits for `READER` and none for anyone else.
 fn one_notice(asked: attribution::Query) -> Result<attribution::Reply, Error> {
     Ok(match asked {
-        attribution::Query::Notices {
+        attribution::Query::ToldSince {
             recipient, after, ..
         } => {
-            let waits = (recipient == READER) & (after < 4);
-            let items = waits.then(|| notice(4, Strength::Alert, Kind::Added));
-            attribution::Reply::Notices(PageResponse {
-                height: 1,
-                items: items.into_iter().collect(),
-                next: None,
-            })
-        }
-        attribution::Query::Standing { seqs, .. } => attribution::Reply::Standing(seqs),
-        attribution::Query::Told { seq } => {
-            in_words(notice(seq, Strength::Alert, Kind::Added), true)
+            let waits = (recipient == READER).then(|| notice(4, Strength::Alert, Kind::Added));
+            told_since(waits.as_slice(), after, |notice| in_words(notice, true))
         }
         attribution::Query::Received { .. } => attribution::Reply::Received(None),
         attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
@@ -76,15 +67,13 @@ fn a_page_of_notices_out() -> (TestAppContext, view::testing::StreamSender<HostS
 fn asked_a_page_after(cx: &TestAppContext, point: u64) -> bool {
     let asked = cx.host().requests::<Asked<Attribution>>();
     asked.iter().any(|asked| {
-        matches!(asked, attribution::Query::Notices { recipient: READER, after, .. } if *after == point)
+        matches!(asked, attribution::Query::ToldSince { recipient: READER, after, .. } if *after == point)
     })
 }
 
 #[test]
-fn a_page_being_filed_as_another_account_is_seated_is_not_filed_on_its_desk() {
+fn a_page_still_out_as_another_account_is_seated_is_not_filed_on_its_desk() {
     let (mut cx, session) = a_page_of_notices_out();
-    answers_what_is_out(&mut cx);
-    assert!(!on_desk_row(&cx, "pages", "p4"), "its words are still out");
     session.send(reader_of(NEXT));
     cx.run_until_parked();
     for _ in 0..4 {
@@ -110,7 +99,7 @@ fn a_refused_page_of_notices_files_the_page_before_it_no_second_time() {
     cx.run_until_parked();
     assert!(!on_desk_row(&cx, "pages", "p4"));
     cx.host().handle::<Asked<Attribution>>(|asked| match asked {
-        attribution::Query::Notices { .. } => {
+        attribution::Query::ToldSince { .. } => {
             Err(Error::new("invalid_input", "no page starts there"))
         }
         asked => one_notice(asked),

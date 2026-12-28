@@ -1528,15 +1528,32 @@ fn a_mentions_notice_reads_as_the_message_it_is_told_for() {
     assert_eq!(worded(&chain, 1), None);
 }
 
-fn said(chain: &MockChain, seq: u64) -> notifications_contract::Said {
+fn told_of(chain: &MockChain, seq: u64) -> notifications_contract::Told {
     let asked = attribution::Query::Told { seq };
     let attribution::Reply::Told(Some(told)) = chain.query(attribution::PROGRAM, &asked).unwrap()
     else {
         panic!()
     };
-    let (program, said) = told.read().unwrap().said.0.unwrap();
+    told.read().unwrap()
+}
+
+fn said(chain: &MockChain, seq: u64) -> notifications_contract::Said {
+    let (program, said) = told_of(chain, seq).said.0.unwrap();
     assert_eq!(program, crate::PROGRAM);
     said.read().unwrap()
+}
+
+/// The newest notice the account holds.
+fn newest_told(chain: &MockChain, recipient: u64) -> notifications_contract::Told {
+    let asked = attribution::Query::LiveNotices {
+        recipient,
+        page: attribution::PageRequest::default(),
+    };
+    let attribution::Reply::Notices(live) = chain.query(attribution::PROGRAM, &asked).unwrap()
+    else {
+        panic!()
+    };
+    told_of(chain, live.items[0].change.seq)
 }
 
 fn answer(chain: &MockChain, key: &[u8], answer: Vec<u8>, text: &str) -> crate::MsgRow {
@@ -1567,6 +1584,9 @@ fn a_rooms_notice_is_answered_in_the_messages_thread_and_once() {
     assert_eq!(posted.author, crate::Principal::Account(2));
     assert_eq!((posted.thread, posted.text.as_str()), (Some(1), "seen it"));
     assert_eq!(said(&chain, 1).answer, None);
+    let thread = told_of(&chain, 1).thread.0;
+    assert_eq!(thread, None, "said beside the others");
+    assert_eq!(newest_told(&chain, 1).thread.0, Some(1), "a reply names it");
 }
 
 #[test]

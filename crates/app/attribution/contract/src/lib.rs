@@ -18,7 +18,8 @@ pub use store::drawn::{
 pub use store::{PageRequest, PageResponse};
 pub use words::{
     NoticeDrawn as Drawn, NoticeFiled as Filed, NoticePicture as Picture, NoticeSaid as Said,
-    NoticeSealed as Sealed, NoticeWords as Words, Reported, Told, Worded, WordsAsk, for_the_seat,
+    NoticeSealed as Sealed, NoticeWords as Words, Reported, Told, ToldPage, Worded, WordsAsk,
+    for_the_seat,
 };
 
 pub const ROLE: &str = "notifications";
@@ -277,7 +278,7 @@ pub const PROGRAM: &str = "ducktape-industries/attribution";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Notifications: how anyone on the network learns that something concerns them. An account reads its own notices here, which nobody else is shown, and a program whom its objects relate to; a program reports here so the people it concerns get told. The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). A program that words its notices says where it answers them (ReportWorded), so one notice reads finished, title and body and link, from here (Worded), and its words change with that program alone. Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (Notices) or starts from the ones standing now (LiveNotices); each account records how far it has received them (Received), a number that only moves forward, and how far it has read each place, sealed for its own devices alone (Read, Reads); and each change is handed to the program a scripted recipient's script calls, once it has registered. Each account chooses for itself what else rings its phone and raises a banner beside what calls it directly (AlertMeOf, Alerts): of conversations, the answers in the threads it is in (thread), or with listen and here beside it every message of the rooms it listens to."
+    "Notifications: how anyone on the network learns that something concerns them. An account reads its own notices here, which nobody else is shown, and a program whom its objects relate to; a program reports here so the people it concerns get told. The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). A program that words its notices says where it answers them (ReportWorded), so one notice reads finished, title and body and link, from here (Worded), and its words change with that program alone. Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (ToldSince, a page of them finished in one ask, or Notices, the bare changes) or starts from the ones standing now (LiveNotices); each account records how far it has received them (Received), a number that only moves forward, and how far it has read each place, sealed for its own devices alone (Read, Reads); and each change is handed to the program a scripted recipient's script calls, once it has registered. Each account chooses for itself what else rings its phone and raises a banner beside what calls it directly (AlertMeOf, Alerts): of conversations, the answers in the threads it is in (thread), or with listen and here beside it every message of the rooms it listens to."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -395,6 +396,13 @@ pub enum Query {
     #[ask(Reply::Asks(Vec<(ProgramId, Open<PanelRow>)>))]
     #[tool_query(description = "What waits on one account's own answer now, in every program that registered such a list (RegisterAsks), the newest first and at most `rows` of each: the program it waits in, who asks, its title, the question whole, since when, the link that opens it, and press, what one press answers it with: the words, and the op to send to that program as the account. press is null where it takes more than one press, can't be undone or must be read first: open the link. Read again it has what still waits, so what was answered is gone. A program that does not answer is left out. Answered as Notices is.", example = crate::examples::asks)]
     Asks { of: PanelsFor },
+    #[ask(Reply::ToldSince(ToldPage))]
+    #[tool_query(description = "What one account was told after change `after`, oldest first and finished, in one ask: each notice as Told answers it, with words for one that still stands and none for one taken back since or one that takes a notice back, which names the one it ends. A quiet notice, told nowhere, is left out. At most `limit` notices a page (null: 20). `through` is the last notice the page went through, quiet ones among them, so a page may hold few or none; where `more` is true go on with it as `after`, and otherwise follow from it. Answered as Notices is.", example = crate::examples::told_since)]
+    ToldSince {
+        recipient: AccountNumber,
+        after: u64,
+        limit: Option<u64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -414,6 +422,7 @@ pub enum Reply {
     Panels(Vec<(ProgramId, Open<Panel>)>),
     Alerts(PageResponse<AlertOf>),
     Asks(Vec<(ProgramId, Open<PanelRow>)>),
+    ToldSince(ToldPage),
 }
 
 #[test]

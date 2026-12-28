@@ -63,13 +63,18 @@ the name it runs by now; one made before a rename stands after it. Which reasons
 (conversations' README for a message's).
 
 A reader starts from what stands now (`LiveNotices`, newest first, one withdrawn since gone)
-and goes on from the last change it read (`Notices { recipient, after }`, oldest first,
-withdrawals included); `Notice { seq }` reads one. A reader that never followed the account
+and goes on from the last change it read, oldest first. A reader that never followed the account
 reads `Head`, the newest change number, before what stands, and goes on after it, so it reads
-none of the account's past. A reader that catches up on `Notices` after being away asks
-`Standing { recipient, seqs }` which of the numbers it read still stand, and raises only those,
-so a notice taken back while it was away never rings. Notices keep the numbers of the changes
-they are. Something off the network
+none of the account's past. A reader that shows notices goes on with
+`ToldSince { recipient, after, limit }`: a page of what the account was told since, each notice
+finished as `Told` answers it (below), so a device that was away reads a page in one ask and none
+by itself. One taken back since is answered without words, so it never rings, and one that takes a
+notice back with the number of the notice it ends. Quiet notices are left out and cost the reader
+nothing: `through` is the last the page went through, those among them, and the reader goes on
+after it while `more` is true. A page that told something is let go for the one after it, or what
+it holds is worded again each time the account is told something more. `Notices { recipient, after }`
+reads the bare changes, quiet ones and withdrawals included, `Standing { recipient, seqs }` which of
+some still stand, and `Notice { seq }` one. Notices keep the numbers of the changes they are. Something off the network
 follows the rows themselves, `seq`, `change/<seq>`, `notice/<recipient>/<seq>`,
 `live-notice/<recipient>/<seq counted down>`, `received/<account>` and `received-on/<account>`, which the
 contract's `tables` name.
@@ -111,8 +116,11 @@ item it is filed under, what that item is called and, for a message, the convers
 `filed` is null for a notice about nothing a program shows, and a reader then keeps it under no item.
 It says too whether the notice still stands and, of a change that took one back, the number of the
 notice it ends (`ends/<seq>`), so a reader that showed a notice by its number knows which to take
-down. The words are answered to the role alone (`for_the_seat`), which answers whoever may read the
-notice, so a program's Set changes the words of every notice it ever reported, on every reader.
+down.
+Of a reply it gives `thread`, the seq of the message the thread hangs from, where the program that
+reported it says one (`Drawn`). The words are answered to the role alone (`for_the_seat`), which
+answers whoever may read the notice, so a program's Set changes the words of every notice it ever
+reported, on every reader.
 
 A program whose notices tell what someone said reports with `ReportDrawn` in place of `ReportWorded`,
 and its reply answers `Option<Open<Drawn>>`: the words, and beside them what the notice is made of
@@ -219,7 +227,7 @@ owns, waits on it in no such list.
   a key identity says acts as the recipient or reads as it, the program whose own account the
   recipient is, a program asking for an account it runs (`Query::Runs`, how harness
   asks for an agent), or the chain (`Reading`, `crates/system/identity/contract/src/lib.rs`):
-  - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads`, `Panels`, `Asks` and
+  - by recipient, `Notices`, `LiveNotices`, `ToldSince`, `Standing`, `Received`, `Reads`, `Panels`, `Asks` and
     `Alerts` refuse anyone else;
   - `Notice`, `Told`, `Worded` and `Change` answer the recipient and the program whose object it is about,
     and refuse anyone else, but that the first three answer the program at the `push` role too: it puts what a

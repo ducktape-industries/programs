@@ -9,7 +9,7 @@ use crate::rules::{
     received_by, register, registered, relations, report, standing,
 };
 use crate::state::{ASKS, PANELS};
-use crate::words::{ask_at, told, worded};
+use crate::words::{ask_at, told, told_since, worded};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Attribution;
@@ -109,6 +109,11 @@ impl Program for Attribution {
             Query::Panels { of } => Ok(Reply::Panels(crate::panels::panels(ctx, of)?)),
             Query::Alerts { account, page } => Ok(Reply::Alerts(alerts(ctx, account, &page)?)),
             Query::Asks { of } => Ok(Reply::Asks(crate::panels::asks(ctx, of)?)),
+            Query::ToldSince {
+                recipient,
+                after,
+                limit,
+            } => Ok(Reply::ToldSince(told_since(ctx, recipient, after, limit)?)),
         }
     }
 }
