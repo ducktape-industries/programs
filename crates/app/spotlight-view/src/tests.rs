@@ -2,8 +2,8 @@
 //! and in Ask, whom they can ask and where their question stands.
 use super::*;
 use view::methods::{
-    SpotlightAgents, SpotlightAskable, SpotlightAsked, SpotlightRow, SpotlightSection,
-    SpotlightSource,
+    HostLog, HostMethods, Hosted, SpotlightAgents, SpotlightAskable, SpotlightAsked, SpotlightRow,
+    SpotlightSection, SpotlightSource, refusal,
 };
 use view::testing::TestAppContext;
 use view::wire::Node;
@@ -345,6 +345,7 @@ fn asked(ask: SpotlightAsk) -> TestAppContext {
     let _found = cx.host().stream::<WatchSpotlightFound>();
     let asks = cx.host().stream::<WatchSpotlightAsk>();
     cx.open::<Spotlight>();
+    cx.run_until_parked();
     asks.send(Some(ask));
     cx.run_until_parked();
     cx
@@ -356,6 +357,7 @@ fn agents_stand_under_their_network_while_the_person_picks_one_and_what_was_foun
     let found = cx.host().stream::<WatchSpotlightFound>();
     let asks = cx.host().stream::<WatchSpotlightAsk>();
     cx.open::<Spotlight>();
+    cx.run_until_parked();
     found.send(beside_the_apps_own(
         "rent",
         Vec::new(),
@@ -420,11 +422,20 @@ fn with_no_agent_to_pick_it_says_why() {
 }
 
 #[test]
-fn an_app_that_tells_nothing_of_ask_has_what_it_found_laid_out_and_no_complaint() {
+fn an_app_from_before_ask_is_not_asked_for_it_and_no_one_is_told_that_it_is_old() {
     let mut cx = TestAppContext::new();
-    let found = cx.host().stream::<WatchSpotlightFound>();
+    cx.host().handle::<HostMethods>(|()| {
+        let kinds = view::methods::ALL.iter().copied();
+        let kinds = kinds.filter(|kind| *kind != WatchSpotlightAsk::KIND);
+        Ok(Hosted {
+            level: WatchSpotlightAsk::SINCE - 1,
+            kinds: kinds.map(str::to_owned).collect(),
+        })
+    });
     (cx.host()).refuse::<WatchSpotlightAsk>(refusal::UNKNOWN_REQUEST, "no such method");
+    let found = cx.host().stream::<WatchSpotlightFound>();
     cx.open::<Spotlight>();
+    cx.run_until_parked();
     found.send(beside_the_apps_own(
         "rent",
         Vec::new(),
@@ -432,5 +443,6 @@ fn an_app_that_tells_nothing_of_ask_has_what_it_found_laid_out_and_no_complaint(
     ));
     cx.run_until_parked();
     assert_eq!(lines(&cx), ["1"]);
-    assert!(cx.host().requests::<view::methods::HostLog>().is_empty());
+    assert!(cx.host().requests::<WatchSpotlightAsk>().is_empty());
+    assert!(cx.host().requests::<HostLog>().is_empty());
 }

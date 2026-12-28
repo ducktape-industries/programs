@@ -6,7 +6,7 @@ mod order;
 
 use serde::{Deserialize, Serialize};
 use view::design::{self, announced, space};
-use view::methods::{SpotlightAsk, SpotlightFound, SpotlightSource, refusal};
+use view::methods::{Method as _, SpotlightAsk, SpotlightFound, SpotlightSource};
 use view::prelude::*;
 use view::{FontWeight, particle};
 
@@ -47,19 +47,27 @@ impl View for Spotlight {
             Err(refusal) => cx.log_refused("what was found", &refusal),
         })
         .detach();
-        cx.follow::<WatchSpotlightAsk>((), |view, ask, cx| match ask {
-            Ok(ask) => {
-                view.ask = ask;
-                cx.notify();
+        cx.hear(cx.host().hosted(), |_, hosted, cx| {
+            if hosted.is_some_and(|hosted| hosted.has(WatchSpotlightAsk::KIND)) {
+                Self::follow_ask(cx);
             }
-            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
-            Err(refused) => cx.log_refused("whom the person can ask", &refused),
         })
         .detach();
     }
 }
 
 impl Spotlight {
+    fn follow_ask(cx: &mut Context<Self>) {
+        cx.follow::<WatchSpotlightAsk>((), |view, ask, cx| match ask {
+            Ok(ask) => {
+                view.ask = ask;
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("whom the person can ask", &refused),
+        })
+        .detach();
+    }
+
     fn hear(&mut self, found: SpotlightFound) {
         let is_out = |source: &SpotlightSource| source.searching | source.earlier;
         let mut sections = found.sources.iter().flat_map(|source| &source.sections);

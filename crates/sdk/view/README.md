@@ -1234,8 +1234,8 @@ a list's row would stop as the row scrolls off.
 view a person can pick to lay that window out. Such a view follows
 `WatchSpotlightFound`, orders and groups the rows as it likes, and draws
 headings and words of its own around them. To lay out asking an agent too, it
-follows `WatchSpotlightAsk` in its `attach` and draws that while it holds an
-item. It declares `Capability::Spotlight` alone and `DOORLESS`, or it does not
+asks `Host::hosted` in its `attach`, follows `WatchSpotlightAsk` where that
+lists it, and draws that while it holds an item. It declares `Capability::Spotlight` alone and `DOORLESS`, or it does not
 build. `crates/app/spotlight-view` is the one the app itself carries.
 
 A voice the view keeps is a take. A `microphone(id).track(&mic)` with

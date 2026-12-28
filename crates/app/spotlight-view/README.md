@@ -25,5 +25,7 @@ This view says under that where the question stands, and while the person picks 
 under the name of their network, in the order each network gives, or says why there is none.
 
 To make another Spotlight, start from this crate: a view that declares `Capability::Spotlight` and
-nothing else, follows `WatchSpotlightFound` and `WatchSpotlightAsk`, and places each row with
-`spotlight_row`. One that leaves asking out still works: the app lays asking out itself, with this one.
+nothing else, follows `WatchSpotlightFound` and, once `Host::hosted` lists it, `WatchSpotlightAsk`, and
+places each row with `spotlight_row`. An app from before that kind draws asking itself, and a view that
+follows it there without looking tells the person that their app is old. One that leaves asking out
+still works: the app then lays asking out with this one.

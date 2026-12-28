@@ -539,8 +539,10 @@ to another, and hands it to the notifier of the network asked (`slot.questions`)
 like any other, and a press of it picks whom the question goes to. The keys stay the app's, so it
 says when the person is picking (`SpotlightAsk::choosing`): a view may show the agents then alone,
 or always, and the arrows walk them in the order it placed them. A view that lays asking out follows
-`spotlight.ask` as it opens, in its `attach`. For one that does not, picked by someone who asks, the
-app lays asking out with the view it carries, and searching stays the picked one's.
+`spotlight.ask` as it opens, once `host.methods` lists it: an app before level 120 draws asking
+itself, and a view that follows it there without looking tells the person that their app is old. For
+one that does not follow it, picked by someone who asks, the app lays asking out with the view it
+carries, and searching stays the picked one's.
 
 What a network holds is looked for by the program in its `sidebar` role (below), which hears each
 text the person looks for on `slot.typed` and answers with `slot.found`, as often as more comes:
