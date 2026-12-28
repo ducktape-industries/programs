@@ -495,7 +495,9 @@ other words is copied from what it opened.
 An `https://` link that reads as its own address shows, under its message, what the page says of
 itself: its title over the site it is on, then its description and picture (`src/web_pages.rs`,
 drawn by `design::link_card` with `LinkShows::Drawn`). It is as wide as another link's folded card,
-stands unfolded until its chevron folds it, and opens the link wherever it is pressed.
+stands unfolded until its chevron folds it, and opens the link wherever it is pressed. Its picture is
+at most 360 by 240, and narrower where the card is, in its own shape (`picture::in_its_shape`), so the
+card ends right under it.
 
 - The device of whoever writes the message reads the page. As the message is sent, or an edit that
   adds a link, the host is asked for each page (`link.page`), which it reads only where the person

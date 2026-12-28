@@ -976,7 +976,12 @@ the image draws its `with_loading` child, and its `with_fallback` child
 where the read or the decode fails. The view's memory holds the ids
 alone, whatever the picture's size; its width and height for layout come
 from the first blob's header (`picture::picture_size`), a photo's as it stands
-upright, since a camera may write one on its side. A picture people zoom
+upright, since a camera may write one on its side. `picture::fit(natural, room)` is the
+size a picture draws at in the room there is, and `picture::in_its_shape(picture, size)`
+draws it at that size, or in a narrower column as wide as the column and as tall as its
+shape then makes it, so what stands under it stands right under it. It is a block with the
+picture in it, since a flex column gives a child that has an `aspect_ratio` the height of
+the width it asked for, however narrow its `max_w` then makes it. A picture people zoom
 into by hand keeps a `closer::Closer`, and `closer::InRoom` says what a zoom
 round a point or a move makes of it, never past the picture's edges, and where
 it lies then. What preview each
@@ -2684,9 +2689,9 @@ it; `rest` plays the remainder. The app's host replays the same files, so both
 halves of the wire are held to one transcript.
 Layout (feature `laid`): `testing::laid::laid(node, styles, width)` lays a drawn
 node out in a pane of that width by the engine gpui runs, every letter as wide
-as the next, and answers where a named box stands (`place(key)`), which box
-each text is cut to and how far the text itself reaches (`said()`), for a test
-of what fits beside what.
+as the next, and answers where a named box stands (`place(key)`), where each
+picture stands (`pictures()`), which box each text is cut to and how far the text
+itself reaches (`said()`), for a test of what fits beside what.
 The kit in HTML for the design canvas is `web/`: `kit-tokens.css` is
 generated from the theme and design.rs (`KIT_TOKENS=write cargo test -p view
 --lib design::web_tests`, and the test fails while it is stale), `kit.css`

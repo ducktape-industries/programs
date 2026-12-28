@@ -1,7 +1,7 @@
 //! What picture a file's first bytes hold: the raster formats every host
 //! decodes or an SVG, each picture's width and height as its header says,
 //! and the size it draws at in the room it has.
-use crate::ImageFormat;
+use crate::{Div, ImageFormat, Img, ParentElement, Styled, div, px};
 
 // PNG, JPEG, GIF, WebP and BMP; `None` for anything else, an SVG included.
 pub fn picture_format(bytes: &[u8]) -> Option<ImageFormat> {
@@ -219,6 +219,11 @@ pub fn fit(natural: (u32, u32), room: (f32, f32)) -> (f32, f32) {
     }
 }
 
+pub fn in_its_shape(picture: Img, (width, height): (f32, f32)) -> Div {
+    let picture = picture.w(px(width)).max_w_full();
+    div().child(picture.aspect_ratio(width / height))
+}
+
 fn be16(bytes: &[u8], at: usize) -> Option<u32> {
     let pair = bytes.get(at..at + 2)?;
     Some(u16::from_be_bytes([pair[0], pair[1]]).into())
@@ -317,6 +322,24 @@ fn webp_canvas_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "laid")]
+    #[test]
+    fn a_picture_in_its_shape_is_as_tall_as_the_width_it_gets_makes_it() {
+        use crate::InteractiveElement;
+
+        for (column, (wide, high)) in [(250., (250., 125.)), (500., (360., 180.))] {
+            let picture = in_its_shape(crate::blob_img(Vec::new()), (360., 180.));
+            let drawn = div().w_full().flex().flex_col().child(picture.id("box"));
+            let (node, styles, _) = crate::testing::lower(|_: &mut crate::Context<()>| drawn);
+            let laid = crate::testing::laid::laid(&node, &styles, column);
+            let [picture] = laid.pictures()[..] else {
+                panic!("one picture");
+            };
+            assert_eq!((picture.width(), picture.height()), (wide, high));
+            assert_eq!(laid.place("box").expect("its box").height(), high);
+        }
+    }
 
     fn png(width: u32, height: u32) -> Vec<u8> {
         let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];

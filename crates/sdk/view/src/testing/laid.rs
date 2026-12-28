@@ -26,6 +26,10 @@ impl Place {
     pub fn width(&self) -> f32 {
         self.right - self.left
     }
+
+    pub fn height(&self) -> f32 {
+        self.bottom - self.top
+    }
 }
 
 /// One text, the box it is cut to, the room it takes, which may reach past that box, and how wide it
@@ -47,6 +51,7 @@ pub struct Laid {
     boxes: TaffyTree<Words>,
     named: HashMap<String, NodeId>,
     said: Vec<(NodeId, String)>,
+    pictures: Vec<NodeId>,
 }
 
 pub fn laid(node: &Node, styles: &Styles, width: f32) -> Laid {
@@ -54,6 +59,7 @@ pub fn laid(node: &Node, styles: &Styles, width: f32) -> Laid {
         boxes: TaffyTree::new(),
         named: HashMap::new(),
         said: Vec::new(),
+        pictures: Vec::new(),
     };
     let drawn = laid.put(node, styles, true);
     let pane = Style {
@@ -96,6 +102,11 @@ impl Laid {
         self.said.iter().map(said).collect()
     }
 
+    pub fn pictures(&self) -> Vec<Place> {
+        let pictures = self.pictures.iter();
+        pictures.map(|picture| self.place_of(*picture)).collect()
+    }
+
     fn put(&mut self, node: &Node, styles: &Styles, wraps: bool) -> NodeId {
         let said = node.style().map(|id| &styles[id]);
         let wraps = match said.and_then(|style| style.text.white_space) {
@@ -122,6 +133,9 @@ impl Laid {
                 self.boxes.new_with_children(style, &within).unwrap()
             }
         };
+        if matches!(node, Node::Image { .. }) {
+            self.pictures.push(placed);
+        }
         if let Some(key) = node.key() {
             self.named.insert(key.to_owned(), placed);
         }
@@ -273,6 +287,7 @@ fn boxed(style: &StyleRefinement) -> Style {
             width: bound(style.max_size.width),
             height: bound(style.max_size.height),
         },
+        aspect_ratio: style.aspect_ratio,
         margin: edges(
             &style.margin,
             part_or_auto,

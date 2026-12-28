@@ -7,6 +7,8 @@ use conversations::{Block, LinkedPage, Mark, Op, PagePicture, Span, WebPage};
 use view::methods::{
     self, FrameAsk, HostMethods, Hosted, LinkPage, LinkPlace, Method, OpPut, Putting,
 };
+use view::testing::laid::laid;
+use view::wire::Node;
 
 const LINK: &str = "https://example.com/blog/a-post?from=a-friend#comments";
 const TITLE: &str = "How the post came about";
@@ -62,17 +64,17 @@ fn part(name: &str) -> String {
     format!("chat-message-m4-link-0-{name}")
 }
 
-fn holds(node: &view::wire::Node, key: &str) -> bool {
+fn holds(node: &Node, key: &str) -> bool {
     node.key() == Some(key) || node.children().iter().any(|child| holds(child, key))
 }
 
+fn pictures_in(node: &Node) -> usize {
+    let within = node.children().iter().map(pictures_in);
+    usize::from(matches!(node, Node::Image { .. })) + within.sum::<usize>()
+}
+
 fn pictures(cx: &TestAppContext) -> usize {
-    let drawn = cx.find(&part("page")).map(|page| page.children().iter());
-    drawn.map_or(0, |parts| {
-        parts
-            .filter(|part| matches!(part, view::wire::Node::Image { .. }))
-            .count()
-    })
+    cx.find(&part("page")).map_or(0, pictures_in)
 }
 
 fn shown_under(talk: &Talk) -> Vec<(u64, String, WebPage)> {
@@ -209,12 +211,7 @@ fn an_edit_reads_only_the_pages_it_adds() {
 #[test]
 fn a_page_shows_its_title_site_words_and_picture_and_opens_where_it_is_pressed() {
     for touch in [false, true] {
-        let (mut cx, _view, _) = open_on(showing(a_page_says()), |_| {});
-        if touch {
-            cx.simulate_touch(true);
-            cx.simulate_resize(390., 640.);
-            cx.run_until_parked();
-        }
+        let (mut cx, _view) = beside_faces(touch, showing(a_page_says()));
         for shown in [TITLE, "example.com", SAID] {
             assert!(cx.has_text(shown), "{shown}, touch {touch}");
         }
@@ -227,6 +224,81 @@ fn a_page_shows_its_title_site_words_and_picture_and_opens_where_it_is_pressed()
         cx.simulate_click(&part("open"));
         cx.run_until_parked();
         assert_eq!(cx.host().visited(LinkPlace::Here), [LINK]);
+    }
+}
+
+type Opened = (TestAppContext, Entity<Conversation>);
+type Opens = fn(Talk) -> Opened;
+
+fn beside_faces(touch: bool, talk: Talk) -> Opened {
+    let (mut cx, view, _) = open_on(talk, |_| {});
+    if touch {
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 640.);
+        cx.run_until_parked();
+    }
+    (cx, view)
+}
+
+fn page_wide_on_a_phone(talk: Talk) -> Opened {
+    full_width::drawn(true, full_width::page_wide(), talk, |_| {})
+}
+
+fn picturing((width, height): (u32, u32), said_by: u64) -> Talk {
+    let picture = PagePicture {
+        blob: abi::BlobId::Sha256([7; 32]),
+        width,
+        height,
+    };
+    let talk = showing(WebPage {
+        picture: Some(picture),
+        ..a_page_says()
+    });
+    for row in talk.rows.borrow_mut().iter_mut() {
+        row.author = Principal::Account(said_by);
+    }
+    talk
+}
+
+#[test]
+fn a_card_ends_right_under_its_picture_in_a_pane_of_any_width() {
+    const LAID_IN_WHOLE_PIXELS: f32 = 2.;
+    let opens: [(u64, Opens); 5] = [
+        (8, |talk| beside_faces(false, talk)),
+        (8, |talk| beside_faces(true, talk)),
+        (7, |talk| full_width::at_a_desk(true, talk, |_| {})),
+        (7, page_wide_on_a_phone),
+        (8, page_wide_on_a_phone),
+    ];
+    for (natural, (wide, high)) in [
+        ((1200, 600), (360., 180.)),
+        ((900, 900), (240., 240.)),
+        ((500, 1000), (120., 240.)),
+    ] {
+        for (said_by, open) in opens {
+            let (cx, _view) = open(picturing(natural, said_by));
+            let under_the_picture = [280., 390., 1100.].map(|pane| {
+                let row = laid(cx.node("chat-message-m4-row"), cx.styles(), pane);
+                let place = |name: &str| row.place(&part(name)).expect("the card is drawn");
+                let (card, page) = (place("card"), place("page"));
+                let picture = row.pictures().pop().expect("its picture is drawn last");
+                let width = page.width().min(wide);
+                for (stands, meant) in [
+                    (picture.width(), width),
+                    (picture.height(), width * high / wide),
+                    (picture.bottom, page.bottom),
+                ] {
+                    let is_there = (stands - meant).abs() <= LAID_IN_WHOLE_PIXELS;
+                    assert!(is_there, "{natural:?} in {pane}: {picture:?} in {page:?}");
+                }
+                card.bottom - picture.bottom
+            });
+            let [narrow, phone, desk] = under_the_picture;
+            let is_one_edge = [narrow, phone]
+                .iter()
+                .all(|under| (under - desk).abs() <= LAID_IN_WHOLE_PIXELS);
+            assert!(is_one_edge, "{natural:?}: {under_the_picture:?}");
+        }
     }
 }
 

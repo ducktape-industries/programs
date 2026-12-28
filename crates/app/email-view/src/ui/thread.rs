@@ -4,7 +4,7 @@ use email_contract::{Mail, MailId, Person, Sender, Standing, Way};
 use markdown::{Block, OnLink};
 use view::design::placeholder::{Lead, ROWS};
 use view::design::{self, Tone};
-use view::picture::fit;
+use view::picture::{fit, in_its_shape};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -429,17 +429,11 @@ fn opened_body(
 }
 
 fn picture_drawn(at: usize, name: &str, picture: &Picture) -> Stateful<Div> {
-    let (width, height) = fit(picture.size, PICTURE_ROOM);
-    div()
+    let size = fit(picture.size, PICTURE_ROOM);
+    in_its_shape(img(picture.image.clone()), size)
         .id(SharedString::from(format!("picture-{at}")))
         .role(Role::Image)
         .aria_label(name.to_owned())
-        .child(
-            img(picture.image.clone())
-                .w(px(width))
-                .max_w_full()
-                .aspect_ratio(width / height),
-        )
 }
 
 /// How far a letter of ours got, and what its writer can do about one that did not go out.

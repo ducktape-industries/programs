@@ -3,8 +3,9 @@
 //! author) as `link.read` read it, a picture fitted, text as a snippet, else its size.
 use conversations_contract::{PagePicture, WebPage};
 use view::design::{Ladder, LinkCard, LinkShows, space};
+use view::picture::in_its_shape;
 use view::prelude::*;
-use view::{Div, Img, Stateful};
+use view::{Div, Stateful};
 
 use super::attachment::{FILE_W, PICTURE_H};
 use crate::in_place::toggles;
@@ -94,17 +95,16 @@ fn web_card(
         .bg(theme.background)
 }
 
-fn pictured(picture: &PagePicture, theme: &Theme) -> Img {
-    let size = (picture.width, picture.height);
-    let (width, height) = view::picture::fit(size, (FILE_W.into(), PICTURE_H.into()));
+fn pictured(picture: &PagePicture, theme: &Theme) -> Div {
     let theme = *theme;
-    blob_img(vec![view::pictures::blob_get_id(&picture.blob)])
-        .w(px(width))
-        .max_w_full()
-        .aspect_ratio(width / height)
-        .flex_none()
+    let drawn = blob_img(vec![view::pictures::blob_get_id(&picture.blob)])
         .with_loading(move || div().size_full().bg(theme.surface).into_any_element())
-        .with_fallback(move || design::quiet(words::NO_PICTURE, &theme).into_any_element())
+        .with_fallback(move || design::quiet(words::NO_PICTURE, &theme).into_any_element());
+    in_its_shape(drawn, size_in_a_card((picture.width, picture.height)))
+}
+
+fn size_in_a_card(natural: (u32, u32)) -> (f32, f32) {
+    view::picture::fit(natural, (FILE_W.into(), PICTURE_H.into()))
 }
 
 fn last_part(link: &str) -> &str {
@@ -115,16 +115,10 @@ fn last_part(link: &str) -> &str {
 fn card(id: String, name: &str, shown: &LinkShown, theme: &Theme, ladder: &Ladder) -> AnyElement {
     match shown {
         LinkShown::Picture { image, size } => {
-            let (width, height) = view::picture::fit(*size, (FILE_W.into(), PICTURE_H.into()));
-            img(image.clone())
+            in_its_shape(img(image.clone()), size_in_a_card(*size))
                 .id(id)
                 .role(Role::Image)
                 .aria_label(name.to_owned())
-                .w(px(width))
-                .h(px(height))
-                .max_w_full()
-                .flex_none()
-                .object_fit(ObjectFit::Contain)
                 .into_any_element()
         }
         LinkShown::Text(text) => div()
