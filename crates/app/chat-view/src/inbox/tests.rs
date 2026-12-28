@@ -393,8 +393,8 @@ fn last_step(cx: &TestAppContext) -> Option<Navigation> {
     cx.host().requests::<HostNavigate>().pop()
 }
 
-fn top(view: &Entity<Chat>) -> Page {
-    view.read(|chat| *chat.pages().top())
+fn top(cx: &mut TestAppContext, view: &Entity<Chat>) -> Page {
+    cx.update(view, |chat, _, cx| *chat.pages(cx).top())
 }
 
 fn inbox_visited(touch: bool) -> (TestAppContext, Entity<Chat>, Vec<u8>) {
@@ -417,7 +417,7 @@ fn back_from_a_message_opened_in_the_inbox_shows_the_inbox_and_then_the_rooms() 
         let (mut cx, view, inbox) = inbox_visited(touch);
         cx.simulate_click("desk-saved-general-5");
         cx.run_until_parked();
-        assert_eq!(top(&view), Page::Room);
+        assert_eq!(top(&mut cx, &view), Page::Room);
         let Some(Navigation::Visit(room)) = last_step(&cx) else {
             panic!("the message is a step from the Inbox");
         };
@@ -437,7 +437,7 @@ fn back_from_a_message_opened_in_the_inbox_shows_the_inbox_and_then_the_rooms() 
         ] {
             cx.host().stream::<HostReturn>().send(place.clone());
             cx.run_until_parked();
-            assert_eq!(top(&view), leads_to);
+            assert_eq!(top(&mut cx, &view), leads_to);
             let is_listed = cx.find("desk-saved-general-5").is_some();
             assert_eq!(is_listed, leads_to == Page::Inbox);
             assert_eq!(last_step(&cx), Some(Navigation::Replace(place.clone())));
@@ -454,7 +454,7 @@ fn an_inbox_closed_by_its_own_back_leaves_its_visit_to_the_rooms() {
             false => cx.simulate_click("desk-saved-back"),
         }
         cx.run_until_parked();
-        assert_eq!(top(&view), Page::Rooms);
+        assert_eq!(top(&mut cx, &view), Page::Rooms);
         assert_eq!(last_step(&cx), Some(Navigation::Replace(Vec::new())));
     }
 }

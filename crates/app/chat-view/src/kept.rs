@@ -1,6 +1,6 @@
-//! What chat keeps between runs: which workspace folders the reader closed, where threads open,
-//! whether long messages fold and whether words take the whole width, shared across the account's
-//! devices through files-sealed settings; on this device per reader, the rooms opened here.
+//! What chat keeps between runs: which workspace folders the reader closed, where threads open on a
+//! desktop, whether long messages fold and whether words take the whole width, shared across the
+//! account's devices through files-sealed settings; on this device per reader, the rooms opened here.
 use std::collections::BTreeSet;
 
 use files_sealed::settings::{self, Kind, Seat, Shared, Sharing, Write};
@@ -112,6 +112,7 @@ impl Chat {
             let mut first: Vec<_> = (folded.unwrap_or_default().into_iter())
                 .map(|folder| (closed(folder), Some(settings::encode(&true))))
                 .collect();
+            let below = below.filter(|_| !cx.touch());
             let switches = [(THREADS_BELOW, below), (FOLDING, folding)];
             let kept = switches
                 .into_iter()

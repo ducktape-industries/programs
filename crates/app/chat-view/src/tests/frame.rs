@@ -208,7 +208,7 @@ fn a_thread_opens_beside_the_room_until_the_reader_sets_them_below() {
         talk::decode::<ThreadOpened>(&opened),
         Some(ThreadOpened::Opened)
     );
-    assert_eq!(view.read(|chat| chat.thread_beside()), Some(2));
+    assert_eq!(beside(&mut cx, &view), Some(2));
     let wire::Node::Embed { link, .. } = cx.node("chat-thread-frame") else {
         panic!("the thread beside is no embed");
     };
@@ -224,7 +224,36 @@ fn a_thread_opens_beside_the_room_until_the_reader_sets_them_below() {
         talk::decode::<ThreadOpened>(&below),
         Some(ThreadOpened::Below)
     );
-    assert_eq!(view.read(|chat| chat.thread_beside()), None);
+    assert_eq!(beside(&mut cx, &view), None);
+}
+
+#[test]
+fn threads_set_below_their_message_at_a_desktop_open_on_a_page_of_their_own_on_a_phone() {
+    for (touch, opens_it) in [(false, ThreadOpened::Below), (true, ThreadOpened::Opened)] {
+        let (mut cx, view) = opened_with(|cx| {
+            let below = super::folds::chosen("threads-below", true);
+            cx.host().keep("files-settings/values", &below);
+        });
+        cx.simulate_touch(touch);
+        if touch {
+            cx.simulate_resize(390., 844.);
+        }
+        cx.run_until_parked();
+        let to_write = talk::encode(&ThreadOpen {
+            reply: true,
+            ..opens(2)
+        });
+        let answer = asked(&mut cx, 1, THREAD_OPEN, to_write).expect("answered");
+        assert_eq!(talk::decode::<ThreadOpened>(&answer), Some(opens_it));
+        assert_eq!(beside(&mut cx, &view), touch.then_some(2));
+        assert_eq!(cx.find("chat-thread-page").is_some(), touch);
+        if touch {
+            let write = given_to(&cx, THREAD).write.expect("asked to write");
+            assert_eq!(write.at, at("general", Some(2)));
+        }
+        let is_set = view.read(|chat| chat.threads_open.below());
+        assert!(is_set, "the choice stands for the reader's desktops");
+    }
 }
 
 #[test]
@@ -331,7 +360,7 @@ fn a_thread_pressed_to_reply_over_a_narrow_room_has_the_keys_too() {
     reply_asked(&mut cx, 2);
     assert_eq!(holds_the_keys(&cx), Some(PANE));
     cx.simulate_dismiss("chat-side-over");
-    assert_eq!(view.read(|chat| chat.thread_beside()), None);
+    assert_eq!(beside(&mut cx, &view), None);
 }
 
 #[test]
@@ -342,7 +371,7 @@ fn escape_closes_a_thread_beside_the_room_and_the_rooms_composer_is_asked_to_wri
         reply_asked(&mut cx, 2);
         cx.simulate_key_down(PANE, "escape");
         cx.run_until_parked();
-        assert_eq!(view.read(|chat| chat.thread_beside()), None);
+        assert_eq!(beside(&mut cx, &view), None);
         let write = given(&cx).write.expect("asked to write");
         assert_eq!(write.at, at("general", None));
     }

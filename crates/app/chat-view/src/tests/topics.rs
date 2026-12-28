@@ -101,7 +101,7 @@ fn a_topic_the_list_opens_by_itself_is_no_step_back_and_takes_no_keys_as_a_press
     topic_offered(&mut cx, 3);
     assert_eq!(step(&cx), Some(Navigation::Visit(place(&view, 3))), "there");
     topic_offered(&mut cx, 4);
-    let stands = view.read(|chat| chat.thread_beside());
+    let stands = beside(&mut cx, &view);
     assert_eq!(stands, Some(4), "the reader's own, once it is listed");
     assert_eq!(step(&cx), Some(Navigation::Visit(place(&view, 4))));
 }
@@ -114,11 +114,7 @@ fn a_closed_thread_gives_the_room_its_whole_width_until_the_reader_opens_one_or_
     assert_eq!(given(&cx).topics, None);
     assert!(cx.find(BETWEEN).is_none());
     topic_offered(&mut cx, 2);
-    assert_eq!(
-        view.read(|chat| chat.thread_beside()),
-        None,
-        "it asked late"
-    );
+    assert_eq!(beside(&mut cx, &view), None, "it asked late");
     let visit = view.read(|chat| chat.visit.shown());
     let whole = crate::history::whole_place_of("general", visit);
     let step = cx.host().requests::<HostNavigate>().pop();
@@ -158,7 +154,7 @@ fn a_landing_on_a_reply_opens_its_thread_beside_the_topics() {
         .send("general/12".to_owned());
     cx.run_until_parked();
     landing_in_thread(&mut cx, 10, Some(12));
-    assert_eq!(view.read(|chat| chat.thread_beside()), Some(10));
+    assert_eq!(beside(&mut cx, &view), Some(10));
     assert_eq!(given(&cx).topics, topics(Some(10)));
 }
 
@@ -184,7 +180,7 @@ fn the_details_stand_past_the_thread_and_leave_it_open() {
     );
     assert!(stand(&cx, &[LIST, BETWEEN, THREAD, "chat-details-pane"]));
     press(&mut cx, "chat-details-close");
-    assert_eq!(view.read(|chat| chat.thread_beside()), Some(3));
+    assert_eq!(beside(&mut cx, &view), Some(3));
 }
 
 #[test]

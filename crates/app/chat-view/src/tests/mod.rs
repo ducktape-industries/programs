@@ -841,6 +841,10 @@ pub(crate) fn home(cx: &mut TestAppContext, view: &Entity<Chat>) {
     cx.run_until_parked();
 }
 
+fn beside(cx: &mut TestAppContext, view: &Entity<Chat>) -> Option<u64> {
+    cx.update(view, |chat, _, cx| chat.thread_beside(cx))
+}
+
 fn opened_with(prepare: impl FnOnce(&mut TestAppContext)) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);

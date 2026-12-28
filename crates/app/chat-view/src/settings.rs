@@ -1,5 +1,5 @@
 //! Chat's settings under the gear beside the rooms, a popover on the desktop and a sheet on the
-//! phone: Fold long messages, Open threads below their message and Full-width messages.
+//! phone: Fold long messages, on the desktop Open threads below their message, and Full-width messages.
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Edges, Point, Rems, Stateful};
@@ -46,12 +46,18 @@ fn close(cx: &mut Context<Chat>) -> impl Fn(&(), &mut Window, &mut App) + 'stati
     })
 }
 
-fn rows(chat: &Chat, ladder: &Ladder, theme: &Theme, cx: &mut Context<Chat>) -> [Stateful<Div>; 3] {
-    [
-        crate::folds::setting(chat, ladder, theme, cx),
-        crate::threads_open::setting(chat, ladder, theme, cx),
-        crate::full_width::setting(chat, ladder, theme, cx),
-    ]
+fn rows(
+    chat: &Chat,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Chat>,
+) -> impl Iterator<Item = Stateful<Div>> + use<> {
+    let folds = crate::folds::setting(chat, ladder, theme, cx);
+    let threads = (!cx.touch()).then(|| crate::threads_open::setting(chat, ladder, theme, cx));
+    let full_width = crate::full_width::setting(chat, ladder, theme, cx);
+    [Some(folds), threads, Some(full_width)]
+        .into_iter()
+        .flatten()
 }
 
 pub(crate) fn over(

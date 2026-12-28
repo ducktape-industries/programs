@@ -129,11 +129,13 @@ which is English whoever reads.
   room's rules line (`rules.rs`, whose press opens the details and puts them away), the archived
   line with Unarchive for whoever may change the room (`Chat::may_change_room`), and the tag
   filter chips a room's `filters` meta names (`filters.rs`).
-- A thread opens below its message or in the pane beside the room, as the reader set it
-  (`threads-below`, shared the same way; `threads_open.rs`, the Chat settings gear,
-  `settings.rs`); beside, the pane (`ui/side.rs`;
-  the phone's thread page, `ui/phone/thread.rs`) is a second frame at the thread's address, which
-  conversations-view draws alone. Fold long messages is the same gear's other switch
+- On a phone a thread opens on a page of its own (`ui/phone/thread.rs`), for below its message it would
+  be too narrow to read. On a desktop it opens below its message or in the pane beside the room
+  (`ui/side.rs`), as the reader set it for all of their desktops (`threads-below`, shared the same way;
+  `threads_open.rs`, the Chat settings gear, `settings.rs`): a phone has no such switch, and reads
+  nothing of that choice and writes none. The page and the pane are a second frame at the thread's address,
+  which conversations-view draws alone. In a card (`Chat::inline`), which holds no page and no pane, a
+  thread opens below its message on both. Fold long messages is the same gear's other switch
   (`fold`, shared the same way; `folds.rs`), and Full-width messages (Beta) its third
   (`full_width.rs`), shared among the account's phones as `full-width` and among its desktops as
   `full-width-on-desktops`: each kind of screen offers and hands on its own. A room a window opens

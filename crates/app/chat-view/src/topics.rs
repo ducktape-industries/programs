@@ -32,13 +32,13 @@ impl Chat {
             return false;
         };
         let is_one_talk = chat_contract::is_direct(&room.id) || self.leads_nowhere();
-        let is_whole = room.stands_whole || is_one_talk || self.threads_below();
+        let is_whole = room.stands_whole || is_one_talk || self.threads_below(cx);
         let list = self.layout.topics_pane(0.);
         !is_whole && cx.measure(move |view| list.docks(view.width))
     }
 
     pub(crate) fn topics(&self, cx: &App) -> Option<Topics> {
-        let open = self.thread_beside();
+        let open = self.thread_beside(cx);
         self.lists_topics(cx).then_some(Topics { open })
     }
 
@@ -60,7 +60,7 @@ impl Chat {
     /// The topic the list opens by itself: the window's history has the room with it, never without.
     pub(crate) fn topic_offered(&mut self, open: ThreadOpen, cx: &mut Context<Self>) {
         let id = crate::frame::place_of(&open.at);
-        let beside = self.thread_beside();
+        let beside = self.thread_beside(cx);
         let is_wanted = self.room_id() == id && self.lists_topics(cx);
         if !is_wanted || beside == Some(open.root) {
             return;

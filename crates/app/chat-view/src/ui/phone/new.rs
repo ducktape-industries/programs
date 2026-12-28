@@ -30,7 +30,7 @@ pub(super) fn screen(
     design::page(
         "chat-new-page",
         words::NEW_CHANNEL,
-        design::Nav::back(chat.pages().depth(), back),
+        design::Nav::back(chat.pages(cx).depth(), back),
         ladder,
         theme,
     )

@@ -87,9 +87,9 @@ impl Chat {
         cx.notify();
     }
 
-    pub(crate) fn thread_beside(&self) -> Option<u64> {
+    pub(crate) fn thread_beside(&self, cx: &App) -> Option<u64> {
         let room = self.room.as_ref()?;
-        room.thread.filter(|_| !self.threads_below())
+        room.thread.filter(|_| !self.threads_below(cx))
     }
 
     pub(crate) fn open_thread_beside(
@@ -115,7 +115,7 @@ impl Chat {
     /// A link that names the thread its message is in shows that thread from the first drawing, where
     /// threads open beside the room. One that does not is led there once the room has found the message.
     pub(crate) fn open_the_thread_named(&mut self, root: u64, seq: u64, cx: &mut Context<Self>) {
-        let is_beside = !self.threads_below();
+        let is_beside = !self.threads_below(cx);
         let room = self.room.as_ref().filter(|_| is_beside);
         let Some(id) = room.map(|room| room.id.clone()) else {
             return;
@@ -198,8 +198,14 @@ impl Chat {
 
     /// The pane of the thread a press opened has the keys at once, before its frame can give them to
     /// the reply field: left in the room, what is typed meanwhile would act on its messages.
-    pub(crate) fn thread_takes_the_keys(&mut self, root: u64, to_write: bool, window: &mut Window) {
-        if self.thread_beside() != Some(root) {
+    pub(crate) fn thread_takes_the_keys(
+        &mut self,
+        root: u64,
+        to_write: bool,
+        window: &mut Window,
+        cx: &App,
+    ) {
+        if self.thread_beside(cx) != Some(root) {
             return;
         }
         if to_write {

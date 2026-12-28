@@ -5,18 +5,18 @@ use view::prelude::*;
 
 impl Chat {
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
-        cx.set_showing(self.place_shown(cx.touch()));
+        cx.set_showing(self.place_shown(cx));
         self.settle_visit(cx);
     }
 
-    fn place_shown(&self, touch: bool) -> String {
+    fn place_shown(&self, cx: &App) -> String {
         let Some(room) = &self.room else {
             return String::new();
         };
-        let page = *self.pages().top();
+        let (touch, page) = (cx.touch(), *self.pages(cx).top());
         let timeline_shown = !touch || page == Page::Room;
         let thread_shown = !touch || page == Page::Thread;
-        match self.thread_beside().filter(|_| thread_shown) {
+        match self.thread_beside(cx).filter(|_| thread_shown) {
             Some(root) => format!("{}/{root}", room.id),
             None if timeline_shown => room.id.clone(),
             None => String::new(),

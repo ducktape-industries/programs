@@ -971,10 +971,6 @@
     "A thread unfolds under its message in the room. Off, it opens in a pane beside the room.",
     "방에서 원래 메시지 아래에 스레드가 펼쳐집니다. 끄면 방 옆의 패널에서 열립니다."
   ],
-  "thread_unfolds_under_its_message_in": [
-    "A thread unfolds under its message in the room. Off, it opens on a page of its own.",
-    "방에서 원래 메시지 아래에 스레드가 펼쳐집니다. 끄면 별도 페이지에서 열립니다."
-  ],
   "unarchive": [
     "Unarchive",
     "보관 해제"

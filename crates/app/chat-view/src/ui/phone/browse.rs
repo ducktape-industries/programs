@@ -19,7 +19,7 @@ pub(super) fn screen(
     design::page(
         "chat-browse-page",
         words::BROWSE_CHANNELS,
-        design::Nav::back(chat.pages().depth(), back),
+        design::Nav::back(chat.pages(cx).depth(), back),
         ladder,
         theme,
     )

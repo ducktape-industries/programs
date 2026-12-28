@@ -96,9 +96,9 @@ fn unopened(seqs: &[u64]) -> SealedOpened {
 }
 
 impl Chat {
-    pub(crate) fn frames_stand(&mut self) {
+    pub(crate) fn frames_stand(&mut self, cx: &App) {
         let Some(room) = &self.room else { return };
-        if let Some(root) = self.thread_beside() {
+        if let Some(root) = self.thread_beside(cx) {
             self.frames.thread_stood = Some((room.id.clone(), root));
         }
         self.frames.room_stood = Some(room.id.clone());
@@ -184,7 +184,7 @@ impl Chat {
             in_a_card: self.inline,
             writes_to: None,
             followed_beside: (room.filter(|room| root.is_none() && room.thread_followed))
-                .and_then(|_| self.thread_beside()),
+                .and_then(|_| self.thread_beside(cx)),
             topics: (root.is_none()).then(|| self.topics(cx)).flatten(),
         }
     }
@@ -369,7 +369,7 @@ impl Chat {
             self.topic_offered(open, cx);
             return Some(frame::encode(&ThreadOpened::Opened));
         }
-        let opened = match self.threads_below() || open.at.thread().is_some() {
+        let opened = match self.threads_below(cx) || open.at.thread().is_some() {
             true => {
                 if open.seq.is_some() {
                     self.pick_filter(None, cx);
@@ -384,7 +384,7 @@ impl Chat {
                     false => {
                         self.reader_opened_a_page_of_the_room();
                         self.open_thread_beside(place, root, seq, row, cx);
-                        self.thread_takes_the_keys(open.root, open.reply, window);
+                        self.thread_takes_the_keys(open.root, open.reply, window, cx);
                     }
                 }
                 ThreadOpened::Opened

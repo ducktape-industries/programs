@@ -14,8 +14,9 @@ fn back_nav(
     chat: &Chat,
     room: &Room,
     back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> design::Nav {
-    let depth = chat.pages().depth();
+    let depth = chat.pages(cx).depth();
     let is_a_link_on_its_way = room.landing_untaken.is_some() & chat.visits.landed_on(depth);
     match is_a_link_on_its_way {
         true => design::Nav::arriving(back),
@@ -55,7 +56,7 @@ pub(super) fn screen(
         return design::page(
             "chat-room-page",
             chat.room_name(&room.id),
-            back_nav(chat, room, back),
+            back_nav(chat, room, back, cx),
             ladder,
             theme,
         )
@@ -66,7 +67,7 @@ pub(super) fn screen(
     let page = design::page(
         "chat-room-page",
         chat.room_name(&room.id),
-        back_nav(chat, room, back),
+        back_nav(chat, room, back, cx),
         ladder,
         theme,
     )

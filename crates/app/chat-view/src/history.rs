@@ -116,12 +116,12 @@ impl Chat {
             None if self.inbox_open => INBOX.to_vec(),
             None => Vec::new(),
         };
-        let depth = self.pages().depth();
+        let depth = self.pages(cx).depth();
         self.visits.settle(depth, place, cx);
     }
 
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
-        match self.visits.pops(self.pages().depth()) {
+        match self.visits.pops(self.pages(cx).depth()) {
             true => self.back(cx),
             false => self.visits.back(cx),
         }

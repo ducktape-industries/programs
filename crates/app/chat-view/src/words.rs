@@ -138,8 +138,6 @@ pub(crate) const FULL_WIDTH_MESSAGES_ABOUT_ON_DESKTOPS: Words =
     crate::sentences::words_take_whole_width_and_yours;
 pub(crate) const THREADS_BELOW: Words = crate::sentences::open_threads_below_their_message;
 pub(crate) const THREADS_BELOW_ABOUT: Words = crate::sentences::thread_unfolds_under_its_message;
-pub(crate) const THREADS_BELOW_ABOUT_ON_PHONES: Words =
-    crate::sentences::thread_unfolds_under_its_message_in;
 
 pub(crate) const CHAT: Words = crate::sentences::chat;
 pub(crate) const OWNER: Words = crate::sentences::owner;

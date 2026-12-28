@@ -1,5 +1,7 @@
-//! Where a thread opens, below its message or in the pane beside the room, as the reader set it
-//! on this device: chat answers conversations-view's `ThreadOpen` by it.
+//! Where a room's thread opens: on a phone on a page of its own, which below its message would leave
+//! too narrow to read, and on a desktop below its message or in the pane beside the room, as the
+//! reader set it for all of the account's desktops (`kept`). Chat answers conversations-view's
+//! `ThreadOpen` by it.
 use serde::{Deserialize, Serialize};
 use view::design::Ladder;
 use view::prelude::*;
@@ -36,8 +38,9 @@ impl Chat {
         cx.notify();
     }
 
-    pub(crate) fn threads_below(&self) -> bool {
-        self.threads_open.below() || self.inline
+    pub(crate) fn threads_below(&self, cx: &App) -> bool {
+        let as_set = self.threads_open.below() && !cx.touch();
+        as_set || self.inline
     }
 }
 
@@ -57,14 +60,10 @@ pub(crate) fn setting(
         theme,
         flip,
     );
-    let about = match ladder.touch {
-        true => words::THREADS_BELOW_ABOUT_ON_PHONES,
-        false => words::THREADS_BELOW_ABOUT,
-    };
     design::setting_row(
         "chat-settings-threads",
         words::THREADS_BELOW,
-        about,
+        words::THREADS_BELOW_ABOUT,
         switch,
         ladder,
         theme,

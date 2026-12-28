@@ -275,7 +275,7 @@ impl Conversation {
         if !is_owed || waits {
             return;
         }
-        if !window.touch() {
+        if press.is_some() || !window.touch() {
             self.focus_field(self.alone(), window);
         }
         self.composer_keyboard = self.composer_keyboard.settled();

@@ -26,7 +26,7 @@ impl Beside {
     /// The pane beside the room, and past its thread where that stands beside the room's topics.
     pub(super) fn of(chat: &Chat, cx: &App) -> Option<Self> {
         let details = chat.details.is_some() && chat.room.is_some();
-        let thread = chat.thread_beside().is_some() && !chat.lists_topics(cx);
+        let thread = chat.thread_beside(cx).is_some() && !chat.lists_topics(cx);
         match (details, thread, chat.widget_side_shown()) {
             (true, _, _) => Some(Self::Details),
             (false, true, _) => Some(Self::Thread),
@@ -66,7 +66,7 @@ pub fn thread(
 ) -> Stateful<Div> {
     let close =
         cx.listener(|chat, _: &ClickEvent, window, cx| chat.shut(Beside::Thread, window, cx));
-    let shown = chat.thread_beside();
+    let shown = chat.thread_beside(cx);
     let offers = |root: &u64| chat.offers_huddle(chat.huddles.threads.get(root));
     let huddle = shown.filter(offers).map(|root| {
         let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_huddle(Some(root), cx));

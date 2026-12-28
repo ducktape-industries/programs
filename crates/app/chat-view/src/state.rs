@@ -243,7 +243,7 @@ impl Chat {
     /// `details`), so the stack and the data cannot disagree. The phone
     /// shows the top page alone and Back closes it ([`Self::back`]); the
     /// desktop docks the same data as panes.
-    pub(crate) fn pages(&self) -> Pages<Page> {
+    pub(crate) fn pages(&self, cx: &App) -> Pages<Page> {
         let mut pages = Pages::root(Page::Rooms);
         if self.search.shown {
             pages.push(Page::Search);
@@ -262,7 +262,7 @@ impl Chat {
         }
         if self.room.is_some() {
             pages.push(Page::Room);
-            if self.thread_beside().is_some() {
+            if self.thread_beside(cx).is_some() {
                 pages.push(Page::Thread);
             }
             if self.details.is_some() {
@@ -322,7 +322,7 @@ impl Chat {
         if sheet.is_some() {
             return self.close_details_sheet();
         }
-        match self.pages().top() {
+        match self.pages(cx).top() {
             Page::Details => self.details = None,
             Page::Thread => self.shut_thread(cx),
             Page::Room => self.close_room(),

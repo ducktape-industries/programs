@@ -27,11 +27,11 @@ fn face_key(room: &str) -> String {
 
 pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let page = page(chat);
+    let page = page(chat, cx);
     let sheet = details::sheet(chat, cx, &theme, ladder)
         .or_else(|| crate::settings::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::policies::sheet(chat, ladder, &theme));
-    let pops = chat.visits.pops(chat.pages().depth());
+    let pops = chat.visits.pops(chat.pages(cx).depth());
     let own_back = pops && !matches!(page, Page::Rooms | Page::Inbox);
     let back = (own_back || sheet.is_some()).then(|| {
         cx.listener(|chat, _: &BackEvent, _window, cx| {
@@ -65,9 +65,9 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> AnyElemen
         .into_any_element()
 }
 
-fn page(chat: &Chat) -> Page {
+fn page(chat: &Chat, cx: &App) -> Page {
     match chat.session.connected || !chat.session_heard {
-        true => *chat.pages().top(),
+        true => *chat.pages(cx).top(),
         false => Page::Rooms,
     }
 }
@@ -112,7 +112,7 @@ fn covered(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let pages = chat.pages();
+    let pages = chat.pages(cx);
     let stacked = |page: Page| pages.iter().any(|held| *held == page);
     let mut covered: Vec<AnyElement> = Vec::new();
     if !stacked(Page::Room) {

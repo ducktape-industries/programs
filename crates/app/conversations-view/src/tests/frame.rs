@@ -961,6 +961,21 @@ fn each_press_to_write_gives_the_place_it_names_the_keyboard_once() {
 }
 
 #[test]
+fn a_finger_raises_the_keyboard_in_a_thread_it_pressed_to_reply_in_and_not_in_one_it_opened() {
+    let page = Address::of(a_page()).place_key();
+    let thread = crate::place::in_thread(&page, Some(2));
+    let reply = format!("draft-{page}/2/editor");
+    let (mut cx, _view, _) = open_on(one_reply_under_2(), |_| {});
+    cx.simulate_touch(true);
+    framed(&mut cx, None, true);
+    cx.host().stream::<HostRoute>().send(a_whole_page_thread(2));
+    cx.run_until_parked();
+    assert_eq!(holds_the_keyboard(&cx), None, "opened to be read");
+    pressed_to_write(&mut cx, 1, &thread, FrameLayout::Fill);
+    assert_eq!(holds_the_keyboard(&cx), Some(reply));
+}
+
+#[test]
 fn a_press_to_reply_beside_takes_the_keys_off_the_message_until_the_reply_has_them() {
     let by_its_menu = |cx: &mut TestAppContext| {
         cx.simulate_focus("chat-message-list");

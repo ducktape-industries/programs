@@ -31,7 +31,7 @@ pub(super) fn screen(
     let page = design::page(
         "chat-details-page",
         title,
-        design::Nav::back(chat.pages().depth(), back),
+        design::Nav::back(chat.pages(cx).depth(), back),
         ladder,
         theme,
     );

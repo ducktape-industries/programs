@@ -2,7 +2,7 @@
 //! in the settings the account's devices share, and reaches the room conversations-view draws as
 //! `Given::fold`.
 use super::*;
-use files_sealed::settings::{self, Declared, Kind, Values};
+use files_sealed::settings::{self, Declared, Kind, Values, Write};
 use view::methods::{self, StoreSet};
 
 pub(super) fn kept(cx: &TestAppContext, key: &str) -> Option<bool> {
@@ -13,6 +13,15 @@ pub(super) fn kept(cx: &TestAppContext, key: &str) -> Option<bool> {
     let declared = Declared::new(vec![settings::field(key, Kind::Flag)]).unwrap();
     let on = values.value(&declared, key)?;
     Some(methods::decode(&on).unwrap())
+}
+
+/// The settings the account's devices share, with this switch as the reader set it on one of them.
+pub(super) fn chosen(key: &str, on: bool) -> Values {
+    let declared = Declared::new(vec![settings::field(key, Kind::Flag)]).unwrap();
+    let mut values = Values::default();
+    let edit = (key.to_owned(), Some(settings::encode(&on)));
+    values.keep(&declared, Write::Edit, [edit]).unwrap();
+    values
 }
 
 #[test]
@@ -69,6 +78,29 @@ fn what_an_earlier_build_kept_on_the_device_folds_from_the_start() {
 }
 
 #[test]
+fn where_threads_open_is_set_on_a_desktop_and_offered_by_no_phone() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        cx.host().keep("threads-below", &true);
+        let view = cx.open::<Chat>();
+        cx.simulate_touch(touch);
+        seat(&mut cx);
+        let offered = kept(&cx, "threads-below");
+        assert_eq!(offered, (!touch).then_some(true), "what this device kept");
+        assert_eq!(view.read(|chat| chat.threads_open.below()), !touch);
+        if touch {
+            continue;
+        }
+        cx.simulate_click("chat-sidebar-settings");
+        cx.run_until_parked();
+        cx.simulate_click("chat-settings-threads-switch");
+        cx.run_until_parked();
+        assert_eq!(kept(&cx, "threads-below"), Some(false));
+    }
+}
+
+#[test]
 fn the_phone_has_the_gear_on_its_rooms_page() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
@@ -83,7 +115,11 @@ fn the_phone_has_the_gear_on_its_rooms_page() {
         "a sheet on the phone"
     );
     assert!(cx.find("chat-settings-fold-switch").is_some());
-    assert!(cx.has_text(&crate::words::THREADS_BELOW_ABOUT_ON_PHONES));
+    assert!(cx.find("chat-settings-full-width-switch").is_some());
+    assert!(
+        cx.find("chat-settings-threads-switch").is_none(),
+        "a phone's threads open on a page of their own, so there is nothing to set"
+    );
     cx.update(&view, |chat, _, cx| {
         chat.back(cx);
         cx.notify();

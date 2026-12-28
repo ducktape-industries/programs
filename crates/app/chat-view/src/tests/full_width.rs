@@ -1,10 +1,9 @@
 //! Full-width messages is off until the reader turns it on in Chat settings, is kept in the settings
 //! the account's devices share, one for its phones and one for its desktops, and reaches the room
 //! conversations-view draws as `Given::full_width`.
-use files_sealed::settings::{self, Declared, Kind, Values, Write};
 use view::methods::{self, HostRoute, StoreGet};
 
-use super::folds::kept;
+use super::folds::{chosen, kept};
 use super::phone::phone;
 use super::*;
 
@@ -59,11 +58,7 @@ fn is_framed(cx: &TestAppContext) -> bool {
 #[test]
 fn a_room_opened_first_waits_for_what_the_reader_chose_and_is_drawn_as_that_from_the_start() {
     for (is_touch, key) in [(false, ON_DESKTOPS), (true, ON_PHONES)] {
-        let declared = Declared::new(vec![settings::field(key, Kind::Flag)]).unwrap();
-        let mut values = Values::default();
-        let on = (key.to_owned(), Some(settings::encode(&true)));
-        values.keep(&declared, Write::Edit, [on]).unwrap();
-        let values = methods::encode(&values);
+        let values = methods::encode(&chosen(key, true));
         let mut cx = TestAppContext::new();
         configure(&mut cx);
         cx.host().never::<StoreGet>();

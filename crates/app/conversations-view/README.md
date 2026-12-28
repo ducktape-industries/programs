@@ -248,8 +248,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   screen keeps its keyboard down. An embedder that opens the frame to be read leaves it false.
 - `Given { write }` (`ToWrite { press, at }`): the person pressed something of the embedder's to write
   at `at`, and `press` numbers that press. The frame that shows that place, a room or one thread,
-  gives its composer the keyboard once for each new number, as soon as it draws one (a touch screen
-  keeps its keyboard down): the reply field of a thread stands from its first frame, so what is typed
+  gives its composer the keyboard once for each new number, as soon as it draws one, and on a touch
+  screen that raises it: the reply field of a thread stands from its first frame, so what is typed
   while its replies are read is written there. A number it took is kept with the view's state, so new
   code takes none again, and a frame at another place leaves it alone, whichever comes first, its
   route or the number.
