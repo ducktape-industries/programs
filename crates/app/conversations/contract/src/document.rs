@@ -167,34 +167,43 @@ fn words_of(block: &markdown::Block, words: &mut Vec<String>) {
     }
 }
 
+/// The table the first of `blocks` opens, its header row first, and how many of them it takes. A message keeps no
+/// blank line between two tables, so a row over a rule of its own opens the next one. A row of single dashes is no
+/// rule there: people write one for cells that hold nothing.
 pub fn table(
     blocks: &[Block],
     names: &Names,
     mentions: Mentions,
 ) -> Option<(Vec<Vec<Text>>, usize)> {
-    let [Block::Paragraph(head), Block::Paragraph(rule), rest @ ..] = blocks else {
-        return None;
+    let row_at = |at: usize| match blocks.get(at) {
+        Some(Block::Paragraph(spans)) => row(spans, names, mentions),
+        _ => None,
     };
-    let head = row(head, names, mentions)?;
-    let rule = row(rule, names, mentions)?;
-    let rule_fits_head = rule.len() == head.len() && rule.iter().all(|cell| is_rule(&cell.text));
-    if !rule_fits_head {
+    let head = row_at(0)?;
+    if !is_ruled(&head, &row_at(1)?) {
         return None;
     }
     let width = head.len();
     let mut rows = vec![head];
-    for block in rest {
-        let Block::Paragraph(spans) = block else {
+    let mut next = row_at(2);
+    while let Some(mut cells) = next {
+        next = row_at(rows.len() + 2);
+        let opens_a_table = next.as_ref().is_some_and(|under| {
+            let holds_nothing = under.iter().all(|cell| cell.text == "-");
+            !holds_nothing && is_ruled(&cells, under)
+        });
+        if opens_a_table {
             break;
-        };
-        let Some(mut cells) = row(spans, names, mentions) else {
-            break;
-        };
+        }
         cells.resize(width, Text::default());
         rows.push(cells);
     }
     let taken = rows.len() + 1;
     Some((rows, taken))
+}
+
+fn is_ruled(head: &[Text], under: &[Text]) -> bool {
+    under.len() == head.len() && under.iter().all(|cell| is_rule(&cell.text))
 }
 
 fn row(spans: &[Span], names: &Names, mentions: Mentions) -> Option<Vec<Text>> {
@@ -226,16 +235,10 @@ fn push(cells: &mut [Text], words: &str, marks: &Marks) {
     }
 }
 
+// A `|` right behind a backslash is one of the cell's own, however many backslashes stand there.
 fn cell_end(text: &str) -> Option<usize> {
-    let mut escaped = false;
-    for (at, c) in text.char_indices() {
-        match c {
-            '|' if !escaped => return Some(at),
-            '\\' => escaped = !escaped,
-            _ => escaped = false,
-        }
-    }
-    None
+    let ends = |at: &usize| !text[..*at].ends_with('\\');
+    text.match_indices('|').map(|(at, _)| at).find(ends)
 }
 
 fn is_rule(cell: &str) -> bool {
@@ -381,6 +384,36 @@ mod tests {
         assert_eq!(leads("Run it:\n```\nls\n```\nThen look."), more("Run it:"));
         assert_eq!(leads("- shots\n- notes"), whole("• shots • notes"));
         assert_eq!(leads("```\nls\n```"), whole("ls"));
+    }
+
+    #[test]
+    fn a_row_over_a_rule_of_its_own_opens_the_next_table_and_one_of_dashes_is_a_row() {
+        let tables = |source: &str| -> Vec<Vec<Vec<String>>> {
+            let blocks = crate::parse_message(source);
+            (read(&blocks, &roster(), Mentions::NameOnly).iter())
+                .map(|block| {
+                    let markdown::Block::Table(rows) = block else {
+                        panic!("not a table: {block:?}")
+                    };
+                    let words =
+                        |row: &Vec<Text>| row.iter().map(|cell| cell.text.clone()).collect();
+                    rows.iter().map(words).collect()
+                })
+                .collect()
+        };
+        let touching =
+            "| a | b |\n|---|---|\n| 1 | 2 |\n\n| c | d | e |\n|---|:--:|---|\n| 3 | 4 | 5 |";
+        assert_eq!(
+            tables(touching),
+            [
+                vec![vec!["a", "b"], vec!["1", "2"]],
+                vec![vec!["c", "d", "e"], vec!["3", "4", "5"]]
+            ]
+        );
+        assert_eq!(
+            tables("| a | b |\n|---|---|\n| 1 | 2 |\n| - | - |\n| 3 |"),
+            [[["a", "b"], ["1", "2"], ["-", "-"], ["3", ""]]]
+        );
     }
 
     #[test]

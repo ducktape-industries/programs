@@ -1,10 +1,11 @@
-//! What is pasted over a message being written: words stay words where a picture of them came along,
-//! and files are attached, also where the clipboard says no more than where they stand.
+//! What is pasted over a message being written: words stay words where a picture of them came along, a sheet's
+//! cells as a table, and files are attached, also where the clipboard says no more than where they stand.
 use super::staged_pictures::{chips, reads_the_device, under};
 use super::*;
 use view::methods::{ClipboardFiles, Pasted, Picked};
 
 const CELLS: &str = "Item\tPrice\nTape\t3";
+const TABLE: &str = "| Item | Price |\n| --- | --- |\n| Tape | 3 |\n";
 
 /// How many files the draft holds and what is written in it, after a paste of `text` beside a file `name`.
 fn pastes(text: &'static str, name: &'static str) -> (usize, String) {
@@ -30,7 +31,7 @@ fn pastes(text: &'static str, name: &'static str) -> (usize, String) {
 
 #[test]
 fn words_win_over_a_picture_of_them_and_files_are_attached() {
-    assert_eq!(pastes(CELLS, "image.png"), (0, CELLS.to_owned()));
+    assert_eq!(pastes(CELLS, "image.png"), (0, TABLE.to_owned()));
     assert_eq!(pastes("", "image.png"), (1, String::new()));
     let named = pastes("/home/ada/notes.pdf", "notes.pdf");
     assert_eq!(named, (1, String::new()));

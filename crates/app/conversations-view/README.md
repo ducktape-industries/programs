@@ -1136,9 +1136,12 @@ none. A picture copied and pasted goes up again as any pasted file does; its byt
 same chunks, so it too is kept once.
 
 **Words win over a picture that came with them.** Cells copied from a sheet bring a picture of
-themselves, and a paste writes the words. Files are attached where the clipboard holds no words, or
-only where the files stand, as a system's file window writes beside those it copies
-(`file_reads::picked::only_names`, which a page's paste asks too).
+themselves, and a paste writes them as a table (`composer/cells.rs`), on lines of its own over the
+caret's: a field sets the tab between two cells hardly apart, and a message lines up no columns by it.
+One row, rows of unequal length and indented lines stay the words they are, as does all that goes into
+code. Files are attached where the clipboard holds no words, or only where the files stand, as a
+system's file window writes beside those it copies (`file_reads::picked::only_names`, which a page's
+paste asks too).
 
 **Files dragged in are taken by the whole pane.** Let go anywhere over a room they go to its new
 message, and over a thread, open below its message or alone, to the reply written there

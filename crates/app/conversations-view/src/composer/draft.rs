@@ -3,7 +3,7 @@
 //! text, its undo and its clipboard; the draft follows it and asks for
 //! edits.
 
-use super::{Attaching, Outcome, Target, code, preview};
+use super::{Attaching, Outcome, Target, cells, code, preview};
 use conversations_contract::message::{Attachment, Markup, MarkupKind, markup};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
@@ -474,12 +474,26 @@ impl Draft {
         if text.is_empty() {
             return None;
         }
+        let text = self.table_of(&text).unwrap_or(text);
         let put = code::puts_in(&self.field.text(), self.field.selection(), &text);
         let target = ElementId::Name(target.to_owned().into());
         Some(
             self.field
                 .replace(target, put.range, put.text, None, put.cursor),
         )
+    }
+
+    // The table the cells of a sheet are written as, on lines of its own over the caret's. Code takes them as they are.
+    fn table_of(&self, text: &str) -> Option<String> {
+        if self.writes_code() {
+            return None;
+        }
+        let table = cells::table(text)?;
+        let written = self.field.text();
+        let before = &written[..self.field.selection().start];
+        let line = before.rsplit('\n').next().unwrap_or_default();
+        let breaks = if line.trim().is_empty() { "" } else { "\n" };
+        Some(format!("{breaks}{table}\n"))
     }
 
     // What the query asks for: the sigil typed, and the name so far. Code names nobody.
