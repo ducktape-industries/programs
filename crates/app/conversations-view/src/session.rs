@@ -29,6 +29,12 @@ impl Gate {
             Gate::Opening | Gate::Closed | Gate::Sealed => None,
         }
     }
+
+    /// Whether nothing is drawn where a message is written: nobody is known yet to be kept from it, or whoever is
+    /// here only reads.
+    pub(crate) fn is_silent(&self) -> bool {
+        matches!(self, Gate::Opening | Gate::Nobody(Nobody::ReadsOnly))
+    }
 }
 
 impl Conversation {
@@ -228,6 +234,11 @@ impl Conversation {
 
     pub(crate) fn may_write(&self) -> bool {
         self.write_gate().is_none()
+    }
+
+    /// Whether no key opens here, so what needs an account is left out where a member's is drawn dim.
+    pub(crate) fn only_reads(&self) -> bool {
+        self.write_gate() == Some(Gate::Nobody(Nobody::ReadsOnly))
     }
 
     /// Whether the reader writes messages here: what a card shows is there to read and has no field,

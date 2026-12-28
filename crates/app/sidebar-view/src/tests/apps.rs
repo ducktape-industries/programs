@@ -6,8 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::*;
 use crate::Spot;
 use view::methods::{
-    CloseSlotItem, LinkPlace, ListRow, SetSlotFindable, SetSlotTrails, SlotItemsOf, SlotListed,
-    SlotTitles, Submit, Titles, WatchSlotItemed, WatchSlotTitled, WatchSlotWindows,
+    CloseSlotItem, KeyState, LinkPlace, ListRow, SetSlotFindable, SetSlotTrails, SlotItemsOf,
+    SlotListed, SlotTitles, Submit, Titles, WatchKey, WatchSlotItemed, WatchSlotTitled,
+    WatchSlotWindows,
 };
 
 fn resources() -> Workspace {
@@ -157,6 +158,26 @@ fn a_row_of_desk_filed_nowhere_is_added_to_workspace_from_its_menu() {
     };
     assert_eq!(filings[0].address, "chat/general");
     assert_eq!(filings[0].parent, Parent::Top);
+}
+
+#[test]
+fn where_no_key_opens_the_desk_is_the_readers_and_the_workspace_is_only_read() {
+    let tree = Tree::default();
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.ungrouped.borrow_mut().push("chat/general".to_owned());
+    let Workspace {
+        mut cx, openings, ..
+    } = sharing(tree);
+    openings.send(opened(0, "chat", "general", "general"));
+    cx.run_until_parked();
+    assert!(cx.find("sidebar-new").is_some());
+    cx.host().stream::<WatchKey>().send(KeyState::Absent);
+    cx.run_until_parked();
+    assert!(cx.find("sidebar-new").is_none());
+    assert!(cx.find("filed-chat/notes").is_some(), "{:?}", cx.texts());
+    right_press(&mut cx, &format!("row-{}", open_key("chat", "general")));
+    assert!(cx.find("sidebar-menu/star").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("sidebar-menu/file").is_none(), "{:?}", cx.texts());
 }
 
 #[test]

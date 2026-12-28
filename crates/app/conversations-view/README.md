@@ -1423,8 +1423,11 @@ conversation is sealed, and this view writes no sealed message."; a closed one "
 takes no new messages. It keeps its history.", with what stands written in the box under it and Copy
 beside it, since nothing more is sent from there. Where this device's key is what stands in the way,
 the line opens Account (`Gate::way`); a reader with no account is told in words alone,
-since the host brings Account up only for one who has an account. A room chat could seal but has not, a plain DM or
-members-only room, takes posts as any other. A hold on the place is broken by whoever may write it.
+since the host brings Account up only for one who has an account. Where no key opens at all nothing
+stands in the composer's place (`Gate::is_silent`) and a message offers no reaction, where a closed
+conversation draws the buttons dim (`Conversation::only_reads`): whoever is there only reads. A room
+chat could seal but has not, a plain DM or members-only room, takes posts as any other. A hold on the
+place is broken by whoever may write it.
 
 Reply in thread is offered only where the place's program takes thread replies: the view reads
 conversations' `Switches` for that program, and one that turned `Threads` off (quickchat) offers

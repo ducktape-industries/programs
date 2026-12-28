@@ -449,16 +449,18 @@ fn foot(
                 .child(glyph("compass"))
                 .child(words::BROWSE_CHANNELS),
         )
-        .child(
-            button("chat-rooms-board-new-channel")
-                .on_click(channel)
-                .child(glyph("plus"))
-                .child(words::NEW_CHANNEL),
-        )
-        .child(
-            button("chat-rooms-board-new-dm")
-                .on_click(direct)
-                .child(glyph("plus"))
-                .child(words::NEW_MESSAGE),
-        )
+        .when(!chat.reads_only(), |foot| {
+            foot.child(
+                button("chat-rooms-board-new-channel")
+                    .on_click(channel)
+                    .child(glyph("plus"))
+                    .child(words::NEW_CHANNEL),
+            )
+            .child(
+                button("chat-rooms-board-new-dm")
+                    .on_click(direct)
+                    .child(glyph("plus"))
+                    .child(words::NEW_MESSAGE),
+            )
+        })
 }

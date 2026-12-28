@@ -35,7 +35,7 @@ impl Sketches {
             .border_b_1()
             .border_color(k.t.border)
             .child(words)
-            .child(k.creates(self, cx));
+            .children((self.has_an_account()).then(|| k.creates(self, cx)));
         let mut pane = div()
             .id("boards")
             .size_full()

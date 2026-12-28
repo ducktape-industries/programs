@@ -236,12 +236,14 @@ pub(super) fn gate_strip(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    if gate.is_silent() {
+        return div().into_any_element();
+    }
     let (kind, icon) = match gate {
         Gate::Closed => (NoticeKind::Warning, None),
         Gate::Sealed => (NoticeKind::Quiet, Some("lock")),
-        Gate::Nobody(Nobody::NoAccount) => (NoticeKind::Quiet, None),
-        Gate::Nobody(_) => (NoticeKind::Quiet, Some("lock")),
-        Gate::Opening => return div().into_any_element(),
+        Gate::Nobody(Nobody::Locked | Nobody::KeyFailed(_)) => (NoticeKind::Quiet, Some("lock")),
+        Gate::Nobody(_) | Gate::Opening => (NoticeKind::Quiet, None),
     };
     let account = gate.way(cx).map(|said| {
         let open = cx.listener(|_, _: &ClickEvent, _window, cx| {

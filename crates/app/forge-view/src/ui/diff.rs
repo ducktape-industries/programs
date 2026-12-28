@@ -541,6 +541,7 @@ pub(crate) fn render(
         )
         .into_any_element();
     }
+    let commentable = reviewable & !forge.only_reads();
     let read = (page.items.len(), page.next.is_some());
     let strip = (!reviewable).then(|| file_strip(shared.clone(), read, forge, cx, theme));
     let rows = forge.diff_cache.rows(&shared, only);
@@ -571,7 +572,7 @@ pub(crate) fn render(
     let walked = forge.on_page.diff_cursor.is_some();
     let (at, cell) = forge.on_page.diff_cursor.unwrap_or_default();
     let at = at.min(lines.saturating_sub(1));
-    let cells = match (lines, reviewable) {
+    let cells = match (lines, commentable) {
         (0, _) => 0,
         (_, false) => 1,
         (_, true) => anchors(&rows.painted(rows.row_of_line(at))).len(),
@@ -599,7 +600,7 @@ pub(crate) fn render(
             forge.on_page.diff_cursor = Some((line, step.land(cell, last)));
             cx.notify();
         }));
-    let grid = match reviewable {
+    let grid = match commentable {
         true => grid.on_press(
             cx.listener(move |forge, press: &design::Press, window, cx| {
                 let row = pressed.painted(pressed.row_of_line(press.index));
@@ -630,9 +631,10 @@ pub(crate) fn render(
                 let around = Around {
                     opens: line.and_then(|line| painted.file_opened_by(line)),
                     notes: slots.said_at(row),
+                    of_a_change: reviewable,
                 };
                 let drawn = painted.painted(row);
-                paint_row(&drawn, row, reviewable, active, made, around, &theme)
+                paint_row(&drawn, row, commentable, active, made, around, &theme)
             }
         },
     );
@@ -791,12 +793,14 @@ fn counts(file: &FileDiff) -> Option<String> {
 struct Around {
     opens: Option<String>,
     notes: Vec<String>,
+    /// A line of a change is as tall as each row of the comments that stand among them.
+    of_a_change: bool,
 }
 
 fn paint_row(
     row: &Painted,
     index: usize,
-    reviewable: bool,
+    commentable: bool,
     active: Option<(usize, bool)>,
     made: Option<(&design::Items, usize)>,
     around: Around,
@@ -826,14 +830,14 @@ fn paint_row(
         Kind::Rest => design::reading("forge-diff-rest", row.text.clone(), theme)
             .px(design::space::BLOCK)
             .into_any_element(),
-        Kind::Line => line_row(row, index, reviewable, active, made, around, theme),
+        Kind::Line => line_row(row, index, commentable, active, made, around, theme),
     }
 }
 
 fn line_row(
     row: &Painted,
     index: usize,
-    reviewable: bool,
+    commentable: bool,
     active: Option<(usize, bool)>,
     made: Option<(&design::Items, usize)>,
     around: Around,
@@ -866,7 +870,7 @@ fn line_row(
         .flex_1()
         .min_w(px(0.))
         .text_color(colour);
-    let text = match reviewable {
+    let text = match commentable {
         true => text.into_any_element(),
         false => {
             let cell = text
@@ -892,11 +896,11 @@ fn line_row(
         .px(design::space::BLOCK)
         .bg(background)
         .role(Role::Row)
-        .when(reviewable, |body| body.h(ROW_H))
+        .when(around.of_a_change, |body| body.h(ROW_H))
         .child(gutter(
             row,
             false,
-            reviewable,
+            commentable,
             (claimed == Some(0), walked),
             made.map(|(items, line)| (items, line, 0)),
             (said(false), &notes),
@@ -905,7 +909,7 @@ fn line_row(
         .child(gutter(
             row,
             true,
-            reviewable,
+            commentable,
             (claimed == Some(cells), walked),
             made.map(|(items, line)| (items, line, cells)),
             (said(true), &notes),
@@ -1032,7 +1036,7 @@ fn note_row(
 fn gutter(
     row: &Painted,
     new_side: bool,
-    reviewable: bool,
+    commentable: bool,
     (active, walked): (bool, bool),
     made: Option<(&design::Items, usize, usize)>,
     (said, notes): (String, &str),
@@ -1050,7 +1054,7 @@ fn gutter(
         return cell().into_any_element();
     };
     let side = if new_side { "new" } else { "old" };
-    if !reviewable {
+    if !commentable {
         return cell()
             .id(id(format!(
                 "forge-gutter-{}-{side}-{number}-cell",

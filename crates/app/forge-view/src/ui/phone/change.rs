@@ -273,12 +273,12 @@ fn conversation(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let open = change.state == ChangeState::Open;
+    let (open, writes) = (change.state == ChangeState::Open, !forge.only_reads());
     parts::under(div().id(id("forge-conversation-pane")), ladder)
         .child(timeline(forge, change, cx, ladder, theme))
         .children(open.then(|| merge_gate(forge, ladder, theme)).flatten())
-        .children(open.then(|| review_bar(forge, cx, ladder, theme)))
-        .children(forge.talk().map(|_| composer(forge, cx, ladder, theme)))
+        .children((open & writes).then(|| review_bar(forge, cx, ladder, theme)))
+        .children((forge.talk().filter(|_| writes)).map(|_| composer(forge, cx, ladder, theme)))
         .into_any_element()
 }
 

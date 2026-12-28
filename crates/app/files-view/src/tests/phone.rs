@@ -409,7 +409,7 @@ fn a_reader_signed_out_has_no_home_to_open() {
         ..net.session()
     };
     let cx = opened_as(&net, signed_out, true);
-    assert!(cx.has_text(say!(sign_in_to_have_home)), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(each_account_has_one)), "{:?}", cx.texts());
 }
 
 #[test]

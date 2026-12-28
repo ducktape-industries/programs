@@ -65,7 +65,7 @@ pub fn list_choice(choice: ListChoice) -> &'static str {
 /// Why the reader has no home to open.
 pub fn no_home(why: &NoHome) -> String {
     match why {
-        NoHome::SignedOut => say!(sign_in_to_have_home).into(),
+        NoHome::SignedOut => say!(each_account_has_one).into(),
         NoHome::Asking => say!(finding_your_home).into(),
         NoHome::Unnamed => say!(no_home_your_account_has).into(),
         NoHome::Refused(refusal) => view::design::sentence(refusal),

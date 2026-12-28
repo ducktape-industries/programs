@@ -351,9 +351,15 @@ fn filters(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladde
         .py(design::space::LG)
         .border_b_1()
         .border_color(theme.border)
-        .child(states)
-        .child(div().w(px(1.)).h(px(18.)).bg(theme.border));
-    for filter in [Filter::Judgment, Filter::Authored, Filter::Involves] {
+        .child(states);
+    let mine: &[Filter] = match forge.only_reads() {
+        true => &[],
+        false => &[Filter::Judgment, Filter::Authored, Filter::Involves],
+    };
+    if !mine.is_empty() {
+        bar = bar.child(div().w(px(1.)).h(px(18.)).bg(theme.border));
+    }
+    for filter in mine.iter().copied() {
         let pick = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.set_filter(filter, cx));
         bar = bar.child(
             button(

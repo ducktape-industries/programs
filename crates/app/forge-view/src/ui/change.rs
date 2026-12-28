@@ -290,7 +290,7 @@ fn title_line(
         )
         .child(state_chip(change.state, change.n, theme, ladder))
         .child(div().flex_1());
-    if open {
+    if open & !forge.only_reads() {
         top = top
             .child(
                 button(id("forge-edit-change"), say!(edit), ladder, theme, edit)

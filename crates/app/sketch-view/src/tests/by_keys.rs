@@ -295,6 +295,17 @@ fn my_boards_are_one_tab_stop_and_enter_takes_the_keys_to_the_board() {
 }
 
 #[test]
+fn with_no_account_the_boards_are_opened_and_none_is_made() {
+    let mut cx = on_my_boards();
+    cx.host().stream::<HostSession>().send(Identity {
+        chain_id: "example#0a1b2c3d".into(),
+        ..Identity::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.find("create").is_none());
+}
+
+#[test]
 fn new_board_stands_beside_the_words_and_a_press_on_a_board_opens_it() {
     let mut cx = on_my_boards();
     let shelf = cx.node("boards");

@@ -48,16 +48,19 @@ fn titled(
         ladder,
         theme,
         search,
-    ))
-    .trailing(design::icon_button(
-        "chat-rooms-new-channel",
-        design::icon("plus", ladder.icon),
-        words::NEW_CHANNEL,
-        ladder,
-        theme,
-        create,
-    ))
-    .trailing(crate::settings::gear(
+    ));
+    let page = match chat.reads_only() {
+        true => page,
+        false => page.trailing(design::icon_button(
+            "chat-rooms-new-channel",
+            design::icon("plus", ladder.icon),
+            words::NEW_CHANNEL,
+            ladder,
+            theme,
+            create,
+        )),
+    };
+    let page = page.trailing(crate::settings::gear(
         "chat-rooms-settings",
         ladder,
         theme,
@@ -195,7 +198,7 @@ fn directs_head(
 ) -> Option<Stateful<Div>> {
     let head =
         || design::section_head("chat-rooms-dms-head", words::DIRECT_MESSAGES, ladder, theme);
-    let head = chat.session_heard.then(head)?;
+    let head = (chat.session_heard & !chat.reads_only()).then(head)?;
     Some(
         head.motion(chat.laid.directs_head_moves())
             .children(count(laid.directs()))
@@ -490,5 +493,5 @@ fn no_rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder)
         ladder,
         theme,
     )
-    .child(div().mt(design::space::SM).child(create))
+    .children((!chat.reads_only()).then(|| div().mt(design::space::SM).child(create)))
 }

@@ -247,7 +247,7 @@ fn no_account(view: &Settings, ladder: &Ladder, theme: &Theme) -> Stateful<Div> 
             "settings/account/empty",
             "user-round",
             say!(no_account),
-            say!(no_host_key_is_selected),
+            say!(reading_takes_no_account),
             ladder,
             theme,
         ),

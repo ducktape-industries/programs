@@ -132,6 +132,7 @@ struct Look {
     wide: bool,
     ladder: Ladder,
     me: Option<u64>,
+    only_reads: bool,
     chain: String,
 }
 
@@ -191,6 +192,7 @@ impl Reads {
                 wide: view.wide,
                 ladder: k.ladder,
                 me: view.me,
+                only_reads: view.only_reads(),
                 chain: view.chain.clone(),
             },
             margins_hold_faces: k.margins_hold_faces,

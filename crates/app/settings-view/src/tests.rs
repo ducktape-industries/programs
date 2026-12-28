@@ -654,10 +654,12 @@ fn an_unregistered_keys_line_copies_the_whole_key() {
 }
 
 #[test]
-fn no_key_offers_no_form() {
+fn no_key_offers_no_form_and_no_invite() {
     let cx = fixture("empty", false);
-    assert!(cx.has_text("No host key is selected. Sign in with a key to create an account."));
+    assert!(cx.has_text("You can read here without an account. Writing takes one."));
     assert!(cx.find("settings/account/create/name").is_none());
+    assert!(cx.find("settings/nav/account").is_some());
+    assert!(cx.find("settings/nav/invites").is_none());
 }
 
 #[test]

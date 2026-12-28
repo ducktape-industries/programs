@@ -243,6 +243,10 @@ names (`ChangeEvent::Told`).
   (`Editor::edits`), under its account, repository and the ref it began on: its
   tab stays open until it is committed or cancelled. Binary and oversize files
   have no Edit. A commit is dated by the newest block (`view::block_clock`).
+- Whether the reader could come to write at all: where no key opens here (`only_reads`, from `WatchKey`)
+  what writes is left out on both layouts, the reply box, a line's comment and the words that say how
+  to begin included, and what it shows of the repository stays. A key with no account, or one still
+  locked, sees the same controls drawn off.
 - What the reader may do: `may_write` (connected, with an account); for an item
   ownership has on record, its policy's answer (`may_change_repo` for merge and
   closing another's change, `may_configure` for the settings, by the settings'
@@ -255,7 +259,7 @@ names (`ChangeEvent::Told`).
   stand. A number typed to grant stays in its field until its account writes.
 
 ## Follows
-`HostSession` and `HostRoute`. Every question on screen stands on the node, so an answer lands
+`HostSession`, `WatchKey` and `HostRoute`. Every question on screen stands on the node, so an answer lands
 again when a block moves it, behind another pane as in front of it. A value once shown stays when
 its read again is refused; a read that never landed one says why, until its answer moves or the
 reader retries.

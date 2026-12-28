@@ -106,13 +106,19 @@ impl Pages {
         }
     }
 
+    /// Whether the page's words stand in fields: a card draws none, nor does the page of someone who
+    /// only reads.
+    fn has_fields(&self) -> bool {
+        !self.in_a_card & !self.only_reads()
+    }
+
     /// What was asked of the page's fields and of the keyboard goes to them once the page is drawn, so
-    /// not before the host has said what frames it, and in a card, which draws no field, to none.
+    /// not before the host has said what frames it, and to none where the page has no field.
     pub(crate) fn settle_fields(&mut self, window: &mut Window) {
         if !self.framing_heard {
             return;
         }
-        let has_fields = !self.in_a_card;
+        let has_fields = self.has_fields();
         let asks = std::mem::take(&mut self.open_page.pending);
         let in_hand = self.open_page.focus.row();
         if let Some(doc) = &mut self.doc {
@@ -192,6 +198,9 @@ impl Pages {
     }
 
     fn gives_the_keys(&mut self, place: Place, window: &mut Window) {
+        if self.only_reads() {
+            return self.focus_off("pages-paper", window);
+        }
         let (row, block) = (place.row(), self.line_block(place));
         let doc = self.doc.as_ref();
         let has_field = (doc.and_then(|doc| doc.row(row))).is_some_and(|held| match place {

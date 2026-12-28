@@ -22,6 +22,7 @@ use ownership_contract::{Party, Writers};
 use view::Paged;
 use view::accounts::Names;
 use view::faces::{Faces, Wearer};
+use view::methods::KeyState;
 use view::nobody::Nobody;
 
 pub(crate) const BRANCHES: &[u8] = b"refs/heads/";
@@ -207,6 +208,12 @@ impl Forge {
     pub(crate) fn nobody(&self) -> Option<Nobody> {
         let account = self.my_account();
         Nobody::of(&self.session.chain_id, account, self.key.as_ref())
+    }
+
+    /// Whether no key opens here, so that whoever is here only reads: what writes is left out for them,
+    /// where a key that holds no account yet, or one still locked, sees it drawn off.
+    pub(crate) fn only_reads(&self) -> bool {
+        self.key == Some(KeyState::Absent)
     }
 
     /// The reader as a principal: their account; nobody while their seated key
@@ -1160,7 +1167,7 @@ impl Forge {
     pub(crate) fn offers_review(&self) -> bool {
         let change = self.change().map(|(change, ..)| change);
         let is_open = change.is_some_and(|change| change.state == ChangeState::Open);
-        is_open | self.review().is_some()
+        !self.only_reads() & (is_open | self.review().is_some())
     }
 
     /// Whether a review can be pinned: the source head and the comparison

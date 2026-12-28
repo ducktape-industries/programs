@@ -1274,7 +1274,6 @@ fn with_no_account_here_the_list_and_the_composer_say_why() {
         (KeyState::Locked, locked),
         (KeyState::Password, locked),
         (KeyState::Failed("no keychain".into()), failed),
-        (KeyState::Absent, none),
         (KeyState::Open("0102".into()), none),
     ];
     for (state, says) in cases {
@@ -1292,6 +1291,16 @@ fn with_no_account_here_the_list_and_the_composer_say_why() {
     cx.run_until_parked();
     cx.simulate_click("quickchat-account");
     assert_eq!(cx.host().requests::<HostShow>(), [Place::Account]);
+    key.send(KeyState::Absent);
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("No account on this network"),
+        "{:?}",
+        cx.texts()
+    );
+    for asks in ["quickchat-new", "quickchat-draft", "quickchat-account"] {
+        assert!(cx.find(asks).is_none(), "{asks}: no key opens here at all");
+    }
 }
 
 fn seated(account: Option<u64>) -> Session {

@@ -329,8 +329,11 @@ impl Sketches {
         }
         cx.notify();
     }
-    fn editable(&self) -> bool {
+    fn has_an_account(&self) -> bool {
         self.session.account.is_some()
+    }
+    fn editable(&self) -> bool {
+        self.has_an_account()
             && self.session.seed.ready().is_some()
             && self.editor.head.is_some()
             && self.session.framed

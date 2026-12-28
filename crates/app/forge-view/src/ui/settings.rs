@@ -61,13 +61,13 @@ pub(crate) fn render(
             theme,
         ))
         .children(flags(forge, &asked, cx, theme, ladder))
-        .child(
+        .children((!forge.only_reads()).then(|| {
             div().flex().justify_end().py(design::space::LG).child(
                 button(id("forge-settings-save"), say!(save), ladder, theme, save)
                     .kind(design::Kind::Primary)
                     .enabled(forge.may_configure()),
-            ),
-        )
+            )
+        }))
         .child(group("forge-settings-access-title", say!(access), theme))
         .children(crate::policies::repo_row(forge, ladder, theme))
         .children(crate::policies::settings_row(forge, ladder, theme))
@@ -80,7 +80,7 @@ pub(crate) fn render(
             theme,
         ))
         .children(writers(forge, cx, theme, ladder))
-        .child(grant_field(forge, cx, theme, ladder));
+        .children((!forge.only_reads()).then(|| grant_field(forge, cx, theme, ladder)));
     column.child(rows).into_any_element()
 }
 
@@ -99,6 +99,10 @@ fn group(key: &str, title: &str, theme: &Theme) -> Stateful<Div> {
 }
 
 fn heads(forge: &Forge, asked: &Settings, cx: &mut Context<Forge>, theme: &Theme) -> AnyElement {
+    if forge.only_reads() {
+        let head = div().id(id("forge-settings-head-read"));
+        return head.child(ref_label(&asked.head)).into_any_element();
+    }
     let picks = (Menu::Head, say!(default_head));
     dropdown(picks, ref_label(&asked.head), forge, cx, theme)
 }
@@ -329,7 +333,7 @@ fn writer_rows(
                 forge.writer_name(key),
                 forge.writer_face(key),
                 say!(can_write),
-                Some(action.into_any_element()),
+                (!forge.only_reads()).then(|| action.into_any_element()),
                 theme,
             )
         })

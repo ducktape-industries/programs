@@ -654,6 +654,44 @@ fn whoever_may_open_a_change_may_compare_a_branch() {
 }
 
 #[test]
+fn whoever_only_reads_on_a_phone_is_offered_nothing_that_writes() {
+    for only_reads in [false, true] {
+        let mut cx = TestAppContext::new();
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+        configure(&mut cx, "default");
+        let mut cx = match only_reads {
+            true => visited(cx).0,
+            false => seat_phone(cx),
+        };
+        let offered = |cx: &TestAppContext, controls: &[&str]| {
+            for control in controls {
+                assert_eq!(cx.find(control).is_some(), !only_reads, "{control}");
+            }
+        };
+        offered(&cx, &["forge-new-repo"]);
+        press(&mut cx, "forge-repo-project");
+        press(&mut cx, "forge-tab-refs");
+        assert!(cx.find("forge-refs-list").is_some());
+        offered(&cx, &["forge-compare-refs/heads/clean"]);
+        press(&mut cx, "forge-tab-changes");
+        assert!(cx.find("forge-filter-closed").is_some());
+        let mine = [
+            "forge-new-change",
+            "forge-filter-judgment",
+            "forge-filter-authored",
+            "forge-filter-involves",
+        ];
+        offered(&cx, &mine);
+        press(&mut cx, "forge-change-project-1");
+        offered(&cx, &["forge-merge", "forge-start-review", "forge-reply"]);
+        press(&mut cx, "forge-change-tab-files");
+        press(&mut cx, "forge-file-src/lib.rs");
+        offered(&cx, &["forge-start-review"]);
+    }
+}
+
+#[test]
 fn discard_drops_the_review() {
     let mut cx = change("default");
     press(&mut cx, "forge-start-review");
@@ -1103,8 +1141,9 @@ fn a_reader_without_an_account_is_told_the_judgment_needs_one() {
     press(&mut cx, "forge-repo-project");
     press(&mut cx, "forge-tab-changes");
     press(&mut cx, "forge-filter-judgment");
-    let asks_for_one =
-        |cx: &TestAppContext| cx.has_text("Create an account to see the changes that involve you.");
+    let asks_for_one = |cx: &TestAppContext| {
+        cx.has_text("With an account, the changes that involve you show here.")
+    };
     assert!(cx.find("forge-changes-no-account").is_some());
     assert!(asks_for_one(&cx), "{:?}", cx.texts());
     let sessions = cx.host().stream::<HostSession>();

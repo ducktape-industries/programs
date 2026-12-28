@@ -277,7 +277,7 @@ pub fn write_gate(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    if *gate == Gate::Opening {
+    if gate.is_silent() {
         return div().into_any_element();
     }
     let why = words::gate(gate);

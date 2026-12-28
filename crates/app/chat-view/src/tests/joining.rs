@@ -199,7 +199,9 @@ fn a_browsed_room_holds_the_line_of_its_count_before_it_is_read() {
 #[test]
 fn browse_says_what_is_first_where_nobody_can_join() {
     let (mut cx, view) = opened();
-    cx.host().stream::<WatchKey>().send(KeyState::Absent);
+    cx.host()
+        .stream::<WatchKey>()
+        .send(KeyState::Open("0102".into()));
     cx.host().stream::<HostSession>().send(Session {
         account: None,
         ..session()
@@ -218,6 +220,30 @@ fn browse_says_what_is_first_where_nobody_can_join() {
     cx.run_until_parked();
     let unlock = first("Unlock this device's key");
     assert!(cx.has_text(&unlock), "{:?}", cx.texts());
+}
+
+#[test]
+fn where_no_key_opens_the_rooms_are_looked_through_and_none_is_made_or_joined() {
+    let (mut cx, view) = opened();
+    cx.host().stream::<WatchKey>().send(KeyState::Absent);
+    cx.host().stream::<HostSession>().send(Session {
+        account: None,
+        ..session()
+    });
+    home(&mut cx, &view);
+    assert!(cx.find("chat-sidebar-browse").is_some());
+    for makes in ["chat-sidebar-new-channel", "chat-sidebar-new-dm"] {
+        assert!(cx.find(makes).is_none(), "{makes}");
+    }
+    cx.update(&view, |chat, _, cx| {
+        cx.notify();
+        chat.begin_browse(cx)
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-browse-general-open").is_some());
+    for asks in ["chat-browse-general-join", "chat-browse-nobody"] {
+        assert!(cx.find(asks).is_none(), "{asks}");
+    }
 }
 
 #[test]

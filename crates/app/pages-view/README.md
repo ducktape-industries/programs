@@ -136,6 +136,17 @@ writes on nobody's `Home` page and reads no page kept in a Personal Workspace. W
 the reader there is no offer. So the app's New and the phone's + make a `Shared` page, which people
 and agents write together, and a `Home` page is made with the + beside Mine.
 
+## Where nobody can write
+
+Where no key opens on this device at all (`Pages::only_reads`, from the host's `WatchKey`) the page is
+drawn as every reader sees it, but its words stand as a text and in no field (`words_to_read`, for a
+block's and a cell's alike). Its links open as they are pressed, a find marks what it matched, words
+are chosen and copied, and a list folds. With no field there is no caret, so nothing the page offers
+at one stands there: a mark, a menu, a row more. The keys and the drop on the paper that change the
+page ask the same of `only_reads`. A version of the page and a card draw through `history::to_read`,
+which has sizes of its own and shortens an address to its label; here a find's places count in the
+words as they were written.
+
 ## In a link's card
 
 The card's own line says the page's title and a press on it opens the page, so in one (`view::Given::inline`)

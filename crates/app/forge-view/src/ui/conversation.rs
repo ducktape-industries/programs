@@ -53,7 +53,7 @@ pub(crate) fn render(
         column = column.child(crate::ui::pending_lines(forge, &scope, cx, theme, ladder));
     }
     column
-        .child(composer(forge, cx, theme, ladder))
+        .children(composer(forge, cx, theme, ladder))
         .into_any_element()
 }
 
@@ -303,13 +303,17 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
     column.into_any_element()
 }
 
-fn composer(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let Some(reply) = forge.reply() else {
-        return div().into_any_element();
-    };
+/// The box a reply is written in; none for whoever only reads.
+fn composer(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let reply = forge.reply().filter(|_| !forge.only_reads())?;
     let send = cx.listener(|forge, _: &ClickEvent, window, cx| forge.post_reply(window, cx));
     let replying = forge.reply_scope().is_some_and(|scope| forge.busy(&scope));
-    design::reply_box(
+    let boxed = design::reply_box(
         "forge",
         reply,
         say!(reply_in_this_change),
@@ -317,8 +321,8 @@ fn composer(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
         ladder,
         theme,
         send,
-    )
-    .into_any_element()
+    );
+    Some(boxed.into_any_element())
 }
 
 fn checks(

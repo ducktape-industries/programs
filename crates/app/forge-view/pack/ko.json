@@ -379,6 +379,10 @@
     "Code",
     "코드"
   ],
+  "code_pushed_to_this_ref_shows": [
+    "Code pushed to this ref shows here.",
+    "이 참조에 푸시한 코드가 여기에 보입니다."
+  ],
   "code_tab_has_this_refs": [
     "The Code tab has this ref's files.",
     "이 참조의 파일은 코드 탭에 있습니다."
@@ -534,10 +538,6 @@
   "create": [
     "Create",
     "만들기"
-  ],
-  "create_account_to_see_changes": [
-    "Create an account to see the changes that involve you.",
-    "계정을 만들면 나와 관련된 변경을 볼 수 있습니다."
   ],
   "create_one_with_new_repository": [
     "Create one with New repository, then push to it.",
@@ -1531,6 +1531,10 @@
     "repositories",
     "저장소"
   ],
+  "repositories_made_here_show": [
+    "Repositories made on this network show here.",
+    "이 네트워크에서 만든 저장소가 여기에 보입니다."
+  ],
   "repository_heading": [
     "Repository",
     "저장소"
@@ -1946,6 +1950,10 @@
   "why_it_changes": [
     "Why it changes",
     "바꾸는 이유"
+  ],
+  "with_account_changes_that_involve": [
+    "With an account, the changes that involve you show here.",
+    "계정이 있으면 나와 관련된 변경이 여기에 나옵니다."
   ],
   "without_it_there_is_nothing": [
     "Without it there is nothing to compare.",

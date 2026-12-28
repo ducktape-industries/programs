@@ -250,6 +250,10 @@ impl Quickchats {
         Nobody::of(self.chain.as_deref()?, self.account, self.key.as_ref())
     }
 
+    pub(crate) fn reads_only(&self) -> bool {
+        self.nobody() == Some(Nobody::ReadsOnly)
+    }
+
     fn read_list(&mut self, cx: &mut Context<Self>) {
         let Some(account) = self.account else {
             self.listed = None;

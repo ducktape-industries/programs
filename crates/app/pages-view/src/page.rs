@@ -3,7 +3,7 @@
 use pages_contract::{BlockId, PageId, Place};
 use view::accounts::Accounts;
 use view::host::Ended;
-use view::methods::WatchKey;
+use view::methods::{KeyState, WatchKey};
 use view::nobody::Nobody;
 use view::prelude::*;
 
@@ -96,6 +96,11 @@ impl Pages {
 
     pub(crate) fn nobody(&self) -> Option<Nobody> {
         Nobody::of(&self.chain, self.me, self.key.as_ref())
+    }
+
+    /// Whether no key opens here, so a page is read and nothing on it is changed.
+    pub(crate) fn only_reads(&self) -> bool {
+        self.key == Some(KeyState::Absent)
     }
 
     pub(crate) fn home(&self) -> Option<Place> {

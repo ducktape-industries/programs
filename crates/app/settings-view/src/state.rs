@@ -167,13 +167,17 @@ pub(crate) enum AgentPick {
 
 impl Settings {
     pub(crate) fn sections(&self) -> Vec<Section> {
-        let has_account = match self.account.ready() {
-            Some(seat) => matches!(seat, Some(Seat::Account(_))),
-            None => self.session.account.is_some(),
+        let (has_account, has_a_key) = match self.account.ready() {
+            Some(seat) => (matches!(seat, Some(Seat::Account(_))), seat.is_some()),
+            None => (self.session.account.is_some(), true),
         };
         Section::ALL
             .into_iter()
-            .filter(|section| has_account || matches!(section, Section::Account | Section::Invites))
+            .filter(|section| match section {
+                Section::Account => true,
+                Section::Invites => has_a_key,
+                Section::Notifications | Section::Agents | Section::Policies => has_account,
+            })
             .collect()
     }
 

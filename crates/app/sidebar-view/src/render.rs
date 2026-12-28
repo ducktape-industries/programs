@@ -137,6 +137,7 @@ impl Sidebar {
             .relative()
             .child(new)
             .when(waits, |new| new.child(self.anchor(cx)));
+        let new = self.may_arrange().then_some(new);
         let drawn = self.desk_sensor(
             "sidebar-modes-drawn",
             |view, bounds| view.desk_drawn.modes = bounds,
@@ -152,7 +153,7 @@ impl Sidebar {
             .py(design::space::XS)
             .child(drawn)
             .child(modes.flex_1())
-            .child(new)
+            .children(new)
     }
 
     pub(crate) fn anchor(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

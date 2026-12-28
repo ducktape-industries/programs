@@ -381,7 +381,7 @@ fn create_with_no_account_says_why_and_neither_a_tap_nor_return_sends() {
     cx.simulate_input("chat-new-name", "random");
     assert!(!cx.has_text("Create an account to create a channel"));
     let key = cx.host().stream::<view::methods::WatchKey>();
-    key.send(view::methods::KeyState::Absent);
+    key.send(view::methods::KeyState::Open("0102".into()));
     form_with(&mut cx, &view, None);
     assert!(
         cx.has_text("Create an account to create a channel"),

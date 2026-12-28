@@ -177,7 +177,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             .then(|| tree::list(view, format!("{id}-list"), label, mine, false, cx, k))
             .flatten();
         let unlisted = (list.is_none() & !searching).then(|| tree::unlisted(view, id, mine, k));
-        let new = folder.clone().map(|folder| {
+        let new = folder.clone().filter(|_| !view.only_reads()).map(|folder| {
             let make = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
                 view.new_page(folder.clone(), cx)
             });
@@ -212,7 +212,9 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             false,
             cx,
         ))
-        .child(place("pages-mine", &words::MINE, view.home(), true, cx))
+        .when(!view.only_reads(), |tree| {
+            tree.child(place("pages-mine", &words::MINE, view.home(), true, cx))
+        })
         .children(removed::section(view, cx, k));
     div()
         .id("pages-nav")
@@ -500,7 +502,7 @@ fn nobody(view: &Pages, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
     let is_theirs_to_write = view.doc.as_ref().is_some_and(|doc| !doc.is_anothers());
     let nobody = view.nobody().filter(|_| is_theirs_to_write)?;
     let said = nobody.before(words::KEEP_WHAT_YOU_WRITE.said());
-    Some(nobody.line("pages-nobody", said, &k.ladder, &k.theme, cx))
+    nobody.line("pages-nobody", said, &k.ladder, &k.theme, cx)
 }
 
 fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<Div> {

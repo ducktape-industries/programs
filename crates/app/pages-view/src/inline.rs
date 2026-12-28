@@ -218,20 +218,37 @@ impl Inline {
             true => (link.start < range.start) & (range.start < link.end),
             false => (link.start <= range.start) & (range.end <= link.end),
         };
-        let mut marked = self.marks.iter().filter_map(|kept| match &kept.mark {
-            Mark::Link(leads) => {
-                let link = kept.range.start as usize..kept.range.end as usize;
-                Some((link, leads.clone()))
-            }
+        self.links().into_iter().find(|(link, _)| holds(link))
+    }
+
+    /// Each link in the words and where it leads, in their order: a marked one, or one that only
+    /// stands written.
+    pub(crate) fn links(&self) -> Vec<(std::ops::Range<usize>, String)> {
+        let marked = self.marks.iter().filter_map(|kept| match &kept.mark {
+            Mark::Link(leads) => Some((kept.range.range(), leads.clone())),
             _ => None,
         });
-        let written = || {
-            let mut bare = pages_contract::markdown::bare_links(&self.text).into_iter();
-            let link = bare.find(|link| holds(link))?;
-            let leads = address(&self.text[link.clone()]);
-            Some((link, leads))
-        };
-        marked.find(|(link, _)| holds(link)).or_else(written)
+        let mut links: Vec<_> = marked.collect();
+        let written = (pages_contract::markdown::bare_links(&self.text).into_iter())
+            .filter(|bare| {
+                (links.iter()).all(|(link, _)| (link.end <= bare.start) | (bare.end <= link.start))
+            })
+            .map(|bare| (bare.clone(), address(&self.text[bare])));
+        let written: Vec<_> = written.collect();
+        links.extend(written);
+        links.sort_by_key(|(link, _)| link.start);
+        links
+    }
+
+    /// The words with what a find matched in them, where no field draws that over them.
+    pub(crate) fn with_found(&self, found: Vec<(TextRange, bool)>) -> Inline {
+        let found = found.into_iter().map(|(range, current)| TextMark {
+            range,
+            mark: Mark::Found { current },
+        });
+        let mut with = self.clone();
+        with.marks.extend(found);
+        with
     }
 
     pub(crate) fn is_marked_to(&self, leads: &str) -> bool {
@@ -301,9 +318,11 @@ fn look_of(mark: &Mark, theme: &Theme) -> HighlightStyle {
             }),
             ..Default::default()
         },
-        Mark::Code | Mark::CodeBlock { .. } | Mark::Comment { .. } | Mark::Found { .. } => {
-            HighlightStyle::default()
-        }
+        Mark::Found { current } => HighlightStyle {
+            background_color: Some(theme.warning.opacity(if *current { 0.4 } else { 0.18 })),
+            ..Default::default()
+        },
+        Mark::Code | Mark::CodeBlock { .. } | Mark::Comment { .. } => HighlightStyle::default(),
     }
 }
 
@@ -424,6 +443,46 @@ mod tests {
         let mut joined = head;
         joined.append(&tail);
         assert_eq!(joined, words);
+    }
+
+    #[test]
+    fn a_link_marked_and_one_only_written_are_each_told_once_in_their_order() {
+        let text = "at https://b.c or here or https://x.y/a";
+        let here = text.find("here").expect("the words hold it");
+        let last = text.rfind("https").expect("the words hold it");
+        let marks = [
+            (here, here + 4, Mark::Link("https://z.z".into())),
+            (last, text.len(), Mark::Link("https://x.y/a".into())),
+        ];
+        let links = marked(text, &marks).links();
+        let told: Vec<_> = links
+            .iter()
+            .map(|(range, leads)| (range.start, leads.as_str()))
+            .collect();
+        let each = [
+            (3, "https://b.c"),
+            (here, "https://z.z"),
+            (last, "https://x.y/a"),
+        ];
+        assert_eq!(told, each);
+        assert!(Inline::plain("no link").links().is_empty());
+    }
+
+    #[test]
+    fn what_a_find_matched_is_washed_where_no_field_draws_it_and_the_current_one_more() {
+        let theme = Theme::light();
+        let words = Inline::plain("one two one");
+        let found = vec![
+            (TextRange::from(0..3), true),
+            (TextRange::from(8..11), false),
+        ];
+        let washed = words.with_found(found).looks(&theme);
+        let washed: Vec<_> = washed
+            .into_iter()
+            .map(|(range, look)| (range, look.background_color))
+            .collect();
+        let wash = |deep| Some(theme.warning.opacity(deep));
+        assert_eq!(washed, [(0..3, wash(0.4)), (8..11, wash(0.18))]);
     }
 
     #[test]

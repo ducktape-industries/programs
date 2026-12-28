@@ -930,10 +930,14 @@ in words on the colour that account's own pattern is drawn in.
 
 Whether anybody reads at all is `nobody::Nobody::of(chain_id, account, key)`, from `HostSession` and
 `WatchKey`: none while a reader is here or the app has not said, else no account on this network, a
-locked key, or a key that could not be opened. A list of what is the reader's then draws
-`nobody.screen(id, glyph, "your quickchats", ..)`, with the way to Account, where a key is opened and
-an account made; a control that is off for it says `nobody.before("join a channel")`. A page that
-needs a reader for what is done in it opens with `nobody.line(id, said, ..)`: that, and the way there. A view that
+locked key, a key that could not be opened, or no key at all (`Nobody::ReadsOnly`, `KeyState::Absent`:
+whoever came by a link that only reads, or a guest whose key does not sign here). No account is to
+come there, so a view leaves out each control that needs one, a field to write in, a button that makes
+or joins something, and invites nobody to make an account. Elsewhere it says why nobody reads: a list of
+what is the reader's then draws `nobody.screen(id, glyph, "your quickchats", ..)`, with the way to
+Account, where a key is opened and an account made; a control that is off for it says
+`nobody.before("join a channel")`. A page that needs a reader for what is done in it opens with
+`nobody.line(id, said, ..)`: that, and the way there, and nothing for whoever only reads. A view that
 draws the line itself names the button with `nobody.way(cx)`: none for a reader with no account on an
 app before wire level 127, which takes them nowhere.
 

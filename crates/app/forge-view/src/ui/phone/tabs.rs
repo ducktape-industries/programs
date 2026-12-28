@@ -484,6 +484,8 @@ fn log_rows(
     )
 }
 
+/// Which changes a list may show: by their state, then those that are the reader's, where the reader
+/// is ever somebody.
 const FILTERS: [Filter; 6] = [
     Filter::Open,
     Filter::Merged,
@@ -492,6 +494,7 @@ const FILTERS: [Filter; 6] = [
     Filter::Authored,
     Filter::Involves,
 ];
+const FILTERS_BY_STATE: usize = 3;
 
 fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let search = Input::new(
@@ -503,15 +506,17 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
     .placeholder(say!(search_titles));
     let start =
         cx.listener(|forge, _: &ClickEvent, window, cx| forge.start_change(Vec::new(), window, cx));
-    let new_change = parts::small_button(
-        id("forge-new-change"),
-        say!(new_change),
-        "git-pull-request",
-        ladder,
-        theme,
-        start,
-    )
-    .enabled(forge.me_principal().is_some());
+    let new_change = (!forge.only_reads()).then(|| {
+        parts::small_button(
+            id("forge-new-change"),
+            say!(new_change),
+            "git-pull-request",
+            ladder,
+            theme,
+            start,
+        )
+        .enabled(forge.me_principal().is_some())
+    });
     body("forge-changes", ladder)
         .child(filter_chips(forge, cx, ladder, theme))
         .child(
@@ -523,7 +528,7 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
                     design::beside(div())
                         .child(design::field(search, ladder, theme).lead("search")),
                 )
-                .child(new_change),
+                .children(new_change),
         )
         .children(parts::pending(
             forge,
@@ -609,7 +614,11 @@ fn filter_chips(
     theme: &Theme,
 ) -> Stateful<Div> {
     let open = forge.open_changes().map(|count| count as usize);
-    let chips = FILTERS
+    let shown = match forge.only_reads() {
+        true => FILTERS_BY_STATE,
+        false => FILTERS.len(),
+    };
+    let chips = FILTERS[..shown]
         .iter()
         .map(|filter| Chip {
             id: id(format!("forge-filter-{}", filter.slug())),
@@ -772,6 +781,7 @@ fn ref_list(
         compare: Rc::new(
             cx.processor(|forge, name: Vec<u8>, window, cx| forge.start_change(name, window, cx)),
         ),
+        only_reads: forge.only_reads(),
         may_compare: forge.may_write(),
     };
     let (ladder, theme) = (*ladder, *theme);
@@ -866,6 +876,7 @@ impl RefLine {
 
 struct RefRoutes {
     compare: parts::Route<Vec<u8>>,
+    only_reads: bool,
     may_compare: bool,
 }
 
@@ -899,7 +910,7 @@ fn ref_row(
             theme.muted,
             theme.surface_raised,
         ));
-    } else if line.branch {
+    } else if line.branch & !routes.only_reads {
         let (compare, from) = (routes.compare.clone(), line.name.clone());
         let start = move |_: &ClickEvent, window: &mut Window, app: &mut App| {
             compare(from.clone(), window, app)

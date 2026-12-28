@@ -214,7 +214,7 @@ fn rooms_head(chat: &Chat, cx: &mut Context<Chat>, look: &Look) -> Vec<AnyElemen
         .flex()
         .gap(design::space::XXS)
         .child(browse_channels(cx, theme))
-        .child(new_channel(chat, cx, theme));
+        .children((!chat.reads_only()).then(|| new_channel(chat, cx, theme)));
     let head = section_title("chat-sidebar-channels-header", &words::CHANNELS, theme).child(made);
     let lead = design::sidebar_lead(design::icon("inbox", ladder.icon_row), true, theme);
     let inbox = inbox_row(chat, "chat-sidebar-inbox", lead, cx, theme, ladder);
@@ -239,7 +239,7 @@ fn rooms_head(chat: &Chat, cx: &mut Context<Chat>, look: &Look) -> Vec<AnyElemen
 fn directs_head(chat: &Chat, cx: &mut Context<Chat>, look: &Look) -> Option<Stateful<Div>> {
     let theme = &look.theme;
     let head = || section_title("chat-sidebar-dm-header", &words::DIRECT_MESSAGES, theme);
-    let head = chat.session_heard.then(head)?;
+    let head = (chat.session_heard & !chat.reads_only()).then(head)?;
     let moves = chat.laid.directs_head_moves();
     Some(head.motion(moves).child(new_dm(cx, theme)))
 }

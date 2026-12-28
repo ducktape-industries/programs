@@ -921,6 +921,10 @@ impl Sidebar {
         self.send_op(hierarchy_contract::Op::File { filings }, cx);
     }
 
+    pub(crate) fn may_arrange(&self) -> bool {
+        !self.only_reads
+    }
+
     pub(crate) fn send_op(&mut self, op: hierarchy_contract::Op, cx: &mut Context<Self>) {
         self.send(op, SentFrom::Press, cx);
     }
@@ -1001,6 +1005,9 @@ impl Sidebar {
     }
 
     fn takes(&self, held: &Holding, landing: &Landing) -> bool {
+        if !self.may_arrange() {
+            return false;
+        }
         let Landing::In(level, place) = landing else {
             return matches!(held, Holding::Resource(_));
         };

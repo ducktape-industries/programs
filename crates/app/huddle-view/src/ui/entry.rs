@@ -26,7 +26,7 @@ pub(super) fn screen(
         .flex_1()
         .min_h_0()
         .overflow_y_scroll()
-        .child(start(view, cx, ladder, theme))
+        .children((!view.reads_only()).then(|| start(view, cx, ladder, theme)))
         .children(active(view, cx, ladder, theme))
         .child(public(view, cx, ladder, theme))
         .children(invitations(view, cx, ladder, theme));
@@ -220,11 +220,11 @@ fn room_row(
             )
             .child(design::row_caption(caption, ladder, theme)),
         )
-        .child(
+        .children((!view.reads_only()).then(|| {
             design::button(id, say!(join), ladder, theme, join)
                 .named(name)
-                .enabled(view.session.account.is_some()),
-        )
+                .enabled(view.session.account.is_some())
+        }))
 }
 
 fn standing(

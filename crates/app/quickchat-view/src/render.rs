@@ -52,7 +52,7 @@ impl Render for Quickchats {
                         .items_center()
                         .justify_center()
                         .p(design::space::BLOCK)
-                        .child(self.composer(ladder, &theme, cx))
+                        .children((!self.reads_only()).then(|| self.composer(ladder, &theme, cx)))
                         .into_any_element(),
                 };
                 div()
@@ -65,19 +65,20 @@ impl Render for Quickchats {
             }
             (true, Some(_)) => self.opened_page(ladder, &theme, cx).into_any_element(),
             (true, None) => {
+                let compose = (!self.reads_only()).then(|| {
+                    div()
+                        .id("quickchat-compose")
+                        .flex_none()
+                        .max_h(relative(0.7))
+                        .overflow_y_scroll()
+                        .p(design::space::BLOCK)
+                        .border_t_1()
+                        .border_color(theme.border)
+                        .child(self.composer(ladder, &theme, cx))
+                });
                 design::page("quickchats", say!(quickchats), Nav::Child, ladder, &theme)
                     .child(self.rows(ladder, &theme, cx))
-                    .child(
-                        div()
-                            .id("quickchat-compose")
-                            .flex_none()
-                            .max_h(relative(0.7))
-                            .overflow_y_scroll()
-                            .p(design::space::BLOCK)
-                            .border_t_1()
-                            .border_color(theme.border)
-                            .child(self.composer(ladder, &theme, cx)),
-                    )
+                    .children(compose)
                     .into_any_element()
             }
         };
@@ -140,6 +141,7 @@ impl Quickchats {
         .small()
         .enabled(self.nobody().is_none())
         .selected(self.opened.is_none());
+        let new = (!self.reads_only()).then_some(new);
         let head = div()
             .flex_none()
             .flex()
@@ -153,7 +155,7 @@ impl Quickchats {
                     .font_weight(FontWeight::MEDIUM)
                     .child(say!(quickchats)),
             )
-            .child(new);
+            .children(new);
         div()
             .id("quickchats")
             .h_full()

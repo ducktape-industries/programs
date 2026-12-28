@@ -1290,19 +1290,23 @@ fn with_no_reader_here_the_screen_says_why_there_is_nobody_to_call() {
             view.room = room;
             cx.notify();
         });
-        cx.host().stream::<WatchKey>().send(KeyState::Absent);
         cx.host().stream::<HostSession>().send(Session {
             account: None,
             ..session()
         });
-        cx.run_until_parked();
-        assert!(cx.find("voice-nobody").is_some(), "{:?}", cx.texts());
-        assert!(!cx.has_text("Ready"), "{:?}", cx.texts());
-        assert!(cx.find("talk").is_none());
-        assert!(cx.has_text("Create account"), "{:?}", cx.texts());
-        cx.host().stream::<WatchKey>().send(KeyState::Locked);
-        cx.run_until_parked();
-        assert!(cx.find("voice-nobody-account").is_some());
+        for (key, says, way) in [
+            (KeyState::Open("0102".into()), "Create account", true),
+            (KeyState::Locked, "Unlock", true),
+            (KeyState::Absent, "You can only read here.", false),
+        ] {
+            cx.host().stream::<WatchKey>().send(key);
+            cx.run_until_parked();
+            assert!(cx.find("voice-nobody").is_some(), "{:?}", cx.texts());
+            assert!(!cx.has_text("Ready"), "{:?}", cx.texts());
+            assert!(cx.find("talk").is_none());
+            assert!(cx.has_text(says), "{:?}", cx.texts());
+            assert_eq!(cx.find("voice-nobody-account").is_some(), way, "{says}");
+        }
     }
 }
 

@@ -124,7 +124,7 @@ fn a_check_nobody_can_join_from_says_what_is_first_in_place_of_join() {
         });
         cx.run_until_parked();
         assert!(cx.find("huddle-join").is_none());
-        let first = "Create an account to start or join a huddle";
+        let first = "You can only read here.";
         assert!(cx.has_text(first), "{:?}", cx.texts());
     }
 }

@@ -232,6 +232,7 @@ pub(crate) struct Shared {
     names: Names,
     names_are_refused: bool,
     writable: bool,
+    only_reads: bool,
     takes_thread_replies: bool,
     chain: String,
     room: String,
@@ -251,6 +252,7 @@ impl Shared {
             names: chat.names().clone(),
             names_are_refused: chat.accounts.refused().is_some(),
             writable: chat.may_write(),
+            only_reads: chat.only_reads(),
             takes_thread_replies: chat.takes_thread_replies(),
             chain: chat.session.chain_id.clone(),
             room: chat.room_id(),
@@ -346,6 +348,7 @@ pub fn card(
     let head = (id.as_str(), "head");
     let standing = !message.pending && !message.deleted;
     let strip = standing.then(|| action_strip(chat, &message, pane, &cells, cx, theme));
+    let strip = strip.flatten();
     let (in_the_names_line, over_the_words) = match message.stands_headed() && !is_own {
         true => (strip, None),
         false => (None, strip),
@@ -734,7 +737,7 @@ fn action_strip(
     cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
-) -> Strip {
+) -> Option<Strip> {
     let (id, seq) = (&message.id, message.seq);
     let reacts = chat.offered(pane, seq).react;
     let strip_hover = hovers((pane, seq), true, cx);
@@ -791,21 +794,24 @@ fn action_strip(
         false => words::SAVE_MESSAGE,
     };
     let more = cells.on(&Control::More);
-    let thumbs_up = cell(
-        action_button(
-            format!("chat-message-{id}-thumbs-up"),
-            "👍",
-            say!(react_with),
-            theme,
+    let reacting = !chat.only_reads();
+    let thumbs_up = reacting.then(|| {
+        cell(
+            action_button(
+                format!("chat-message-{id}-thumbs-up"),
+                "👍",
+                say!(react_with),
+                theme,
+                reacts,
+                thumbs,
+                acts(pane, seq, Control::ThumbsUp, cx),
+            )
+            .into_any_element(),
+            "thumbs-up",
             reacts,
-            thumbs,
-            acts(pane, seq, Control::ThumbsUp, cx),
         )
-        .into_any_element(),
-        "thumbs-up",
-        reacts,
-    );
-    let react = chat.opens_over().then(|| {
+    });
+    let react = (reacting & chat.opens_over()).then(|| {
         cell(
             action_button(
                 format!("chat-message-{id}-react"),
@@ -858,11 +864,13 @@ fn action_strip(
             true,
         )
     });
-    let buttons = [thread, Some(thumbs_up), react, save, more];
+    let buttons = [thread, thumbs_up, react, save, more];
     let buttons: Vec<_> = buttons.into_iter().flatten().collect();
     let width = design::size::ROW * buttons.len() as f32;
-    let drawn = actions.w(width).h(px(STRIP_HEIGHT)).children(buttons);
-    Strip { drawn, width }
+    (!buttons.is_empty()).then(|| Strip {
+        drawn: actions.w(width).h(px(STRIP_HEIGHT)).children(buttons),
+        width,
+    })
 }
 
 fn said(
@@ -1589,7 +1597,8 @@ fn reactions(
         );
         reactions = reactions.child(cell(&id, reacts, chip));
     }
-    let add = chat.opens_over().then(|| {
+    let picks = !chat.only_reads() & chat.opens_over();
+    let add = picks.then(|| {
         let active = cells.on(&Control::AddReaction);
         let id = format!("chat-message-{}-reaction-add", message.id);
         let add = reaction_button(

@@ -6,7 +6,7 @@ use view::methods::{CodeOpen, HostLog};
 
 const CONFIG: &[u8] = b"src/config.rs";
 
-fn reads(cx: &mut TestAppContext, view: &Entity<Forge>, repo: &str) {
+pub(super) fn reads(cx: &mut TestAppContext, view: &Entity<Forge>, repo: &str) {
     cx.update(view, |forge, _, cx| {
         forge.open_repo(repo.to_owned(), cx);
         forge.open_tab(RepoTab::Code, cx);

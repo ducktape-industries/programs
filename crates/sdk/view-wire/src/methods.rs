@@ -1560,7 +1560,7 @@ pub enum KeyState {
     Locked,
     /// The key could not be opened, for this reason.
     Failed(String),
-    /// This device holds no key for this account, and none will open here.
+    /// This device holds no key for this account, and none will open here: whoever is here only reads.
     Absent,
 }
 #[doc(hidden)]

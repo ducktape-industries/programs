@@ -26,16 +26,19 @@ pub(super) fn render(
     theme: &Theme,
 ) -> AnyElement {
     let new = cx.listener(|forge, _: &ClickEvent, window, cx| forge.start_repo(window, cx));
-    let page = design::page("forge-page-repos", say!(forge), nav, ladder, theme)
-        .caption(place(forge))
-        .trailing(design::icon_button(
+    let page =
+        design::page("forge-page-repos", say!(forge), nav, ladder, theme).caption(place(forge));
+    let page = match forge.only_reads() {
+        true => page,
+        false => page.trailing(design::icon_button(
             id("forge-new-repo"),
             design::icon("plus", ladder.icon),
             say!(new_repository),
             ladder,
             theme,
             new,
-        ));
+        )),
+    };
     let (page, room) = page.shrinks(id("forge-repos-scroll"));
     let body = div()
         .id(id("forge-repos-scroll"))
@@ -187,7 +190,7 @@ fn repositories(
             id("forge-repos-empty"),
             "hammer",
             say!(no_repositories_yet),
-            say!(create_one_with_new_repository),
+            words::no_repositories(forge.only_reads()),
             ladder,
             theme,
         )

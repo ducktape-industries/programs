@@ -650,12 +650,13 @@ impl Sidebar {
         let plus = design::icon("plus", ladder.icon);
         let new = design::icon_button("sidebar-new", plus, words::NEW, ladder, theme, opens)
             .mr(out_to_the_edge());
+        let new = self.may_arrange().then_some(new);
         div()
             .flex()
             .flex_none()
             .items_center()
             .child(self.find_button(ladder, theme, cx))
-            .child(new)
+            .children(new)
             .into_any_element()
     }
 

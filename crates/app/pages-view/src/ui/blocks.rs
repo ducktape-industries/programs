@@ -9,10 +9,10 @@ use fence_view::{Fence, Key, Source, Stance};
 use view::design::{self, placeholder, space};
 use view::motion::Motion;
 use view::prelude::*;
-use view::wire::{Edge, Mark};
+use view::wire::{Edge, Mark, TextMark};
 use view::{
-    Div, FontWeight, MouseDownEvent, MouseMoveEvent, MouseUpEvent, RowsMoved, Stateful, StyledText,
-    Textarea,
+    Div, FontWeight, InteractiveText, MouseDownEvent, MouseMoveEvent, MouseUpEvent, RowsMoved,
+    Stateful, StyledText, TextField, Textarea,
 };
 
 use super::across::{
@@ -27,6 +27,7 @@ use crate::doc::{Doc, Row};
 use crate::edit::Choice;
 use crate::find::Place;
 use crate::hand::field_id;
+use crate::inline::Inline;
 use crate::keys::COMMENT;
 use crate::page_lines::{Drawn, Laid, Line, blocks_on_line};
 use crate::pictures::{To, Upload};
@@ -49,6 +50,7 @@ const TABLE_BAR_SHORTEST_PX: f64 = 48.;
 const TABLE_BAR_INK: f32 = 0.35;
 const FIELD_MARGIN: f32 = 10.;
 const INDENT_PX: f64 = 24.;
+const END_H: view::Rems = design::rem(120.);
 const DIGIT_PX: f64 = 10.;
 const HOST_LINE: f32 = 1.618;
 
@@ -115,10 +117,13 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .size_full()
         .on_key_down(keys)
         .consumes_keys(crate::undo::keys())
-        .on_own_shortcut(COMMENT, comments)
         .capture_any_mouse_down(pressed)
         .capture_any_mouse_up(released)
-        .on_file_drop(dropped)
+        .when(!view.only_reads(), |paper| {
+            paper
+                .on_own_shortcut(COMMENT, comments)
+                .on_file_drop(dropped)
+        })
         .child(rows)
         .child(follows::read_line("pages-read", ROWS, k.theme.primary))
         .when(!leaving.is_empty(), |paper| {
@@ -211,7 +216,7 @@ fn drawn_line(view: &Pages, line: Line, marks: &Marks, cx: Cx, k: &Kit) -> AnyEl
         Line::Table(id, line) => (row(id), row(id).map_or(0, |row| row.line_at(line))),
         Line::End => {
             let under = under_the_words(view, k).children(offer::line(view, cx, k));
-            return under.child(end(cx)).into_any_element();
+            return under.child(end(view, cx)).into_any_element();
         }
     };
     let Some(row) = row else {
@@ -288,7 +293,9 @@ fn placed(
         .children(asked)
         .children(drop_line(view, line, k));
     in_the_column(line, column)
-        .on_file_drop(takes_files(line, cx))
+        .when(!view.only_reads(), |line_of| {
+            line_of.on_file_drop(takes_files(line, cx))
+        })
         .into_any_element()
 }
 
@@ -304,7 +311,7 @@ fn takes_files(
 /// Shows where files dragged over a line would be put, under all of what the line is of. It is the
 /// last thing the line holds, over the rest and nothing to the pointer.
 fn drop_line(view: &Pages, line: Line, k: &Kit) -> Option<Div> {
-    let doc = view.doc.as_ref()?;
+    let doc = view.doc.as_ref().filter(|_| !view.only_reads())?;
     let edge = k.theme.primary;
     let over = div().absolute().inset_0().border_color(edge.opacity(0.));
     let over = match line {
@@ -315,7 +322,10 @@ fn drop_line(view: &Pages, line: Line, k: &Kit) -> Option<Div> {
     Some(over.file_drag_over(move |style| style.border_color(edge)))
 }
 
-fn end(cx: Cx) -> AnyElement {
+fn end(view: &Pages, cx: Cx) -> AnyElement {
+    if view.only_reads() {
+        return div().h(END_H).into_any_element();
+    }
     let end =
         cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.end_of_page(window, cx));
     div()
@@ -324,7 +334,7 @@ fn end(cx: Cx) -> AnyElement {
         .aria_label(words::WRITE_AT_END)
         .focusable()
         .w_full()
-        .h(rem(120.))
+        .h(END_H)
         .cursor_text()
         .on_click(end)
         .into_any_element()
@@ -366,7 +376,8 @@ fn rem(px: f64) -> view::Rems {
 }
 
 fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx: Cx) {
-    if let Some(way) = crate::undo::asked_by(event) {
+    let writes = !view.only_reads();
+    if let Some(way) = crate::undo::asked_by(event).filter(|_| writes) {
         return view.take_back(way, window, cx);
     }
     if window.key_from_inside() {
@@ -385,9 +396,9 @@ fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx
     }
     match (key, command, shift) {
         ("c", true, _) => view.copy_selected(cx),
-        ("backspace" | "delete", false, _) => view.delete_selected(window, cx),
-        ("up", true, true) => view.move_selected(false, cx),
-        ("down", true, true) => view.move_selected(true, cx),
+        ("backspace" | "delete", false, _) if writes => view.delete_selected(window, cx),
+        ("up", true, true) if writes => view.move_selected(false, cx),
+        ("down", true, true) if writes => view.move_selected(true, cx),
         ("up", false, true) => view.select_more(false, window, cx),
         ("down", false, true) => view.select_more(true, window, cx),
         ("escape", _, _) => {
@@ -837,6 +848,9 @@ fn lane_and_the_least_it_keeps(
 }
 
 fn offers_comment(view: &Pages, id: u64, k: &Kit) -> bool {
+    if view.only_reads() {
+        return false;
+    }
     if !k.ladder.touch {
         return true;
     }
@@ -963,7 +977,7 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
                     ElementId::Name(format!("pages-check-{id}").into()),
                     words::or_kind(&row.field.text(), &row.block.kind),
                     row.block.checked,
-                    true,
+                    !view.only_reads(),
                     &k.ladder,
                     &theme,
                     check,
@@ -1023,9 +1037,18 @@ fn fence_key(view: &Pages, row: u64) -> String {
 }
 
 fn fence(view: &Pages, row: &Row, lang: &str, code: AnyElement, cx: Cx, k: &Kit) -> AnyElement {
-    let source = match view.open_page.focus.row() == Some(row.id) {
-        true => Source::Edited,
-        false => Source::Editable,
+    let is_in_hand = view.open_page.focus.row() == Some(row.id);
+    let source = match (view.only_reads(), is_in_hand) {
+        (true, _) => Source::Read,
+        (false, true) => Source::Edited,
+        (false, false) => Source::Editable,
+    };
+    let code = match view.only_reads() {
+        true => {
+            let boxed = div().p(space::MD).bg(k.theme.surface).child(code);
+            boxed.into_any_element()
+        }
+        false => code,
     };
     let key = fence_key(view, row.id);
     let fence = Fence {
@@ -1160,37 +1183,18 @@ fn body(view: &Pages, row: &Row, (depth, marks): (usize, &Marks), cx: Cx, k: &Ki
         Kind::Image { url } => picture(view, row, url, cx, k),
         Kind::Embed { link, .. } => embedded(view, row.id, link, cx, k),
         kind => {
-            let area = field(view, row, cx, k);
-            let area = match kind_type(kind, &k.ladder) {
-                Some(role) => area.text_type(role),
-                None => area,
-            };
-            let styled = match kind {
-                Kind::Title => area.font_weight(FontWeight::BOLD),
-                Kind::Heading(_) => area.font_weight(FontWeight::SEMIBOLD),
-                Kind::Code { lang } => area
-                    .font_family(design::fonts::FAMILY_MONO)
-                    .text_size(design::text::MONO)
-                    .whitespace_nowrap()
-                    .language(lang.clone()),
-                Kind::Raw => area
-                    .font_family(design::fonts::FAMILY_MONO)
-                    .text_size(design::text::MONO),
-                Kind::Todo { .. } if row.block.checked => {
-                    area.text_color(theme.muted).line_through()
-                }
-                _ => area,
-            };
             let id = row.id;
-            let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
-                view.came_to_words(id, *within, cx)
-            });
-            let boxed = div()
-                .id(words_box(id))
-                .on_focus_within(came)
-                .flex_1()
-                .min_w_0()
-                .child(styled.w_full());
+            let boxed = div().id(words_box(id)).flex_1().min_w_0();
+            let boxed = match view.only_reads() {
+                true => boxed.child(as_its_kind(block_to_read(view, row, cx, k), row, k)),
+                false => {
+                    let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
+                        view.came_to_words(id, *within, cx)
+                    });
+                    let area = as_its_kind(field(view, row, cx), row, k);
+                    boxed.on_focus_within(came).child(area)
+                }
+            };
             match kind {
                 Kind::Quote => boxed
                     .border_l_2()
@@ -1230,6 +1234,79 @@ fn body(view: &Pages, row: &Row, (depth, marks): (usize, &Marks), cx: Cx, k: &Ki
             .into_any_element()
         }
     }
+}
+
+/// The words of a block as its kind has them, whether they stand in a field or as a text.
+fn as_its_kind<E: Styled>(words: E, row: &Row, k: &Kit) -> E {
+    let kind = &row.block.kind;
+    let words = words.w_full();
+    let words = match kind_type(kind, &k.ladder) {
+        Some(role) => words.text_type(role),
+        None => words,
+    };
+    match kind {
+        Kind::Title => words.font_weight(FontWeight::BOLD),
+        Kind::Heading(_) => words.font_weight(FontWeight::SEMIBOLD),
+        Kind::Code { .. } => words
+            .font_family(design::fonts::FAMILY_MONO)
+            .text_size(design::text::MONO)
+            .whitespace_nowrap(),
+        Kind::Raw => words
+            .font_family(design::fonts::FAMILY_MONO)
+            .text_size(design::text::MONO),
+        Kind::Todo { .. } if row.block.checked => words.text_color(k.theme.muted).line_through(),
+        _ => words,
+    }
+}
+
+fn block_to_read(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> InteractiveText {
+    let inline = &row.block.inline;
+    let is_untitled = (row.block.kind == Kind::Title) & inline.text.trim().is_empty();
+    let untitled = is_untitled.then(|| Inline::plain(words::UNTITLED.said()));
+    let inline = untitled.as_ref().unwrap_or(inline);
+    let code = match &row.block.kind {
+        Kind::Code { lang } => Some(lang.as_str()),
+        Kind::Raw => Some(""),
+        _ => None,
+    };
+    words_to_read(view, Place::Block(row.id), (inline, code), cx, k)
+}
+
+/// The words at `place` for someone who only reads (`Pages::only_reads`), `code` being the language of
+/// those that are code: a text that looks as their field does, whose links open as they are pressed. It
+/// is no field, so nothing the page offers at a caret, a mark, a menu, one more row, is offered them.
+fn words_to_read(
+    view: &Pages,
+    place: Place,
+    (inline, code): (&Inline, Option<&str>),
+    cx: Cx,
+    k: &Kit,
+) -> InteractiveText {
+    let links = match code {
+        Some(_) => Vec::new(),
+        None => inline.links(),
+    };
+    let (links, leads): (Vec<_>, Vec<String>) = links.into_iter().unzip();
+    let linked = links.iter().zip(&leads).map(|(range, leads)| TextMark {
+        range: range.clone().into(),
+        mark: Mark::Link(view.leads_to(leads)),
+    });
+    let marks: Vec<TextMark> = inline.code().chain(linked).collect();
+    let looks = inline.with_found(view.found_at(place)).looks(&k.theme);
+    let said = StyledText::new(inline.text.clone())
+        .with_highlights(looks)
+        .with_marks(marks);
+    let said = match code {
+        Some(language) => said.language(language),
+        None => said,
+    };
+    let press = cx.listener(move |view: &mut Pages, at: &usize, _, cx| {
+        if let Some(leads) = leads.get(*at) {
+            view.follow(leads.clone(), cx);
+        }
+    });
+    InteractiveText::new(ElementId::Name(place.field().into()), said)
+        .on_click(links, move |at, window, app| press(&at, window, app))
 }
 
 fn copy_code(view: &Pages, id: u64, cx: Cx, k: &Kit) -> impl IntoElement + use<> {
@@ -1298,7 +1375,7 @@ fn words_box(block: u64) -> ElementId {
     ElementId::Name(format!("{}-box", field_id(block)).into())
 }
 
-fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
+fn field(view: &Pages, row: &Row, cx: Cx) -> Textarea {
     let id = row.id;
     let (kind, menu) = (&row.block.kind, view.menu_keys(id));
     let (anywhere, edges) = crate::keys::claims(kind, menu, view.host_gives_up_tab);
@@ -1322,13 +1399,16 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
         .caret_only()
         .walks(MENU)
         .placeholder(placeholder)
+        .found(view.found_at(Place::Block(id)))
+        .found(view.words_being_linked(id).map(|words| (words, true)))
         .claims(anywhere)
         .claims(crate::keys::shortcuts(cx))
         .on_change(changed)
-        .on_key(keyed)
-        .found(view.found_at(Place::Block(id)))
-        .found(view.words_being_linked(id).map(|words| (words, true)));
-    let _ = k;
+        .on_key(keyed);
+    let area = match kind {
+        Kind::Code { lang } => area.language(lang.clone()),
+        _ => area,
+    };
     edges
         .into_iter()
         .fold(area, |area, (edge, claim): (Edge, _)| {
@@ -1407,11 +1487,15 @@ fn as_wide<E: Styled>(drawn: E, width: Width) -> E {
 }
 
 /// The edges of a table's columns, each at the end of its own over the table's head.
-fn column_edges(id: u64, table: &Rc<Table>, cx: Cx, k: &Kit) -> AnyElement {
+fn column_edges(view: &Pages, id: u64, table: &Rc<Table>, cx: Cx, k: &Kit) -> AnyElement {
     let widths = table.columns.widths();
     let last = widths.len().saturating_sub(1);
     let columns = widths.iter().enumerate().map(|(column, width)| {
-        let edge = column_edge((id, column), column < last, table, cx, k);
+        let inner = column < last;
+        let edge = match view.only_reads() {
+            true => at_the_end_of_its_column(edge_line(inner, k)),
+            false => column_edge((id, column), inner, table, cx, k),
+        };
         as_wide(div().relative(), *width).child(edge)
     });
     let columns: Vec<_> = columns.collect();
@@ -1423,6 +1507,24 @@ fn column_edges(id: u64, table: &Rc<Table>, cx: Cx, k: &Kit) -> AnyElement {
         .into_any_element()
 }
 
+fn edge_line(inner: bool, k: &Kit) -> Div {
+    div()
+        .w(px(1.))
+        .h_full()
+        .when(inner, |drawn| drawn.bg(k.theme.border))
+}
+
+fn at_the_end_of_its_column(edge: impl IntoElement) -> AnyElement {
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(view::relative(1.))
+        .flex()
+        .child(edge)
+        .into_any_element()
+}
+
 fn column_edge(
     (id, column): (u64, usize),
     inner: bool,
@@ -1431,10 +1533,6 @@ fn column_edge(
     k: &Kit,
 ) -> AnyElement {
     let edge = format!("pages-table-{id}-edge-{column}");
-    let drawn_line = div()
-        .w(px(1.))
-        .h_full()
-        .when(inner, |drawn| drawn.bg(k.theme.border));
     let table = Rc::clone(table);
     let begun = move |view: &Pages, cx: &App| {
         let widths = table.widths_on(of_the_page(view, cx, |page| page));
@@ -1460,7 +1558,7 @@ fn column_edge(
         };
         view.step_column(begun(view, cx), moved, cx)
     });
-    let handle = view::resize_handle(ElementId::Name(edge.into()), drawn_line)
+    let handle = view::resize_handle(ElementId::Name(edge.into()), edge_line(inner, k))
         .on_drag(dragged)
         .on_release(released)
         .role(Role::Splitter)
@@ -1468,14 +1566,7 @@ fn column_edge(
         .aria_orientation(design::Orientation::Vertical)
         .focusable()
         .on_key_down(stepped);
-    div()
-        .absolute()
-        .top_0()
-        .bottom_0()
-        .left(view::relative(1.))
-        .flex()
-        .child(handle)
-        .into_any_element()
+    at_the_end_of_its_column(handle)
 }
 
 fn table_head(
@@ -1487,7 +1578,7 @@ fn table_head(
 ) -> AnyElement {
     let least = least_lane_of(view, row.id, marks.most_beside_a_line_of(row.id), k);
     let table = Rc::new(table_of(view, row, (depth, least), k));
-    let edges = column_edges(row.id, &table, cx, k);
+    let edges = column_edges(view, row.id, &table, cx, k);
     table_line(view, row, 0, (table, Some(edges)), marks, cx, k)
 }
 
@@ -1580,6 +1671,7 @@ fn table_line(
     let heads = heads(row);
     let is_the_head = edges.is_some();
     let cells = row.lines.get(line).map_or(&[][..], |line| &line.cells);
+    let said = row.block.rows.get(line).map_or(&[][..], Vec::as_slice);
     let cells = table
         .columns
         .widths()
@@ -1592,48 +1684,36 @@ fn table_line(
                     .when(divided, |cell| divides(cell, k))
                     .into_any_element();
             };
-            let (cell, held) = (cell.id, &cell.field);
-            let at = Place::Cell(id, cell);
+            let at = Place::Cell(id, cell.id);
             let head = heads.get(column).map_or("", String::as_str);
-            let keyed = cx.listener(move |view: &mut Pages, event: &KeyDownEvent, window, cx| {
-                let key = view::wire::keyboard::KeyState::from(&event.keystroke);
-                view.cell_keyed(at, &key, window, cx)
-            });
-            let (anywhere, edges) = crate::keys::cell_claims();
-            let changed = cx.listener(
-                move |view: &mut Pages, change: &view::wire::TextChange, _, cx| {
-                    view.cell_changed(id, cell, change, cx)
-                },
-            );
-            let hovered = cx
-                .listener(move |view: &mut Pages, over: &bool, _, _| view.hand_on_cell(at, *over));
-            let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
-                view.came_to_cell(at, *within, cx)
-            });
-            let area = Textarea::new(
-                ElementId::Name(field_id(cell).into()),
-                held,
-                words::cell(line, column, head),
-            )
-            .quiet()
-            .caret_only()
-            .claims(anywhere)
-            .claims(COMMENT.claims(cx))
-            .on_change(changed)
-            .on_key(keyed)
-            .found(view.found_at(at));
-            let area =
-                (edges.into_iter()).fold(area, |area, (edge, claim)| area.claim_at(edge, claim));
-            let is_commented_on = marks.comments_on(cell, (id, line)) > 0;
-            as_wide(div().id(words_box(cell)), *width)
+            let named = words::cell(line, column, head);
+            let is_commented_on = marks.comments_on(cell.id, (id, line)) > 0;
+            let boxed = as_wide(div().id(words_box(cell.id)), *width)
                 .when(is_commented_on & !is_chosen, |cell| {
                     cell.bg(theme.surface_raised)
                 })
-                .on_hover(hovered)
-                .on_focus_within(came)
                 .px(space::SM)
-                .py(space::XS)
-                .child(area)
+                .py(space::XS);
+            let boxed = match view.only_reads() {
+                true => {
+                    let said = said.get(column).map(|said| (said, None));
+                    let said = said.map(|said| words_to_read(view, at, said, cx, k).w_full());
+                    boxed.role(Role::Group).aria_label(named).children(said)
+                }
+                false => {
+                    let hovered = cx.listener(move |view: &mut Pages, over: &bool, _, _| {
+                        view.hand_on_cell(at, *over)
+                    });
+                    let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
+                        view.came_to_cell(at, *within, cx)
+                    });
+                    boxed
+                        .on_hover(hovered)
+                        .on_focus_within(came)
+                        .child(cell_field(view, at, &cell.field, named, cx))
+                }
+            };
+            boxed
                 .when(divided, |cell| divides(cell, k))
                 .into_any_element()
         });
@@ -1678,6 +1758,31 @@ fn table_line(
         Some(foot) => div().child(drawn).child(foot).into_any_element(),
         None => drawn.into_any_element(),
     }
+}
+
+fn cell_field(view: &Pages, at: Place, held: &TextField, named: String, cx: Cx) -> Textarea {
+    let (table, cell) = (at.row(), at.words());
+    let keyed = cx.listener(move |view: &mut Pages, event: &KeyDownEvent, window, cx| {
+        let key = view::wire::keyboard::KeyState::from(&event.keystroke);
+        view.cell_keyed(at, &key, window, cx)
+    });
+    let changed = cx.listener(
+        move |view: &mut Pages, change: &view::wire::TextChange, _, cx| {
+            view.cell_changed(table, cell, change, cx)
+        },
+    );
+    let (anywhere, edges) = crate::keys::cell_claims();
+    let area = Textarea::new(ElementId::Name(at.field().into()), held, named)
+        .quiet()
+        .caret_only()
+        .found(view.found_at(at))
+        .claims(anywhere)
+        .claims(COMMENT.claims(cx))
+        .on_change(changed)
+        .on_key(keyed);
+    edges
+        .into_iter()
+        .fold(area, |area, (edge, claim)| area.claim_at(edge, claim))
 }
 
 /// The line between a cell and the one before it.
@@ -1786,7 +1891,7 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
     let Some((upload, went)) = going else {
         let stopped = upload.and_then(Upload::stopped);
         return match url.is_empty() {
-            true => picture_place(row.id, stopped, cx, k),
+            true => picture_place(view, row.id, stopped, cx, k),
             false => picture_in_files(view, row, url, None, cx, k),
         };
     };
@@ -1811,24 +1916,21 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
         .into_any_element()
 }
 
-/// The place of a picture that has none: what became of it, and a way to choose one.
-fn picture_place(block: u64, stopped: Option<&str>, cx: Cx, k: &Kit) -> AnyElement {
+/// The place of a picture that has none: what became of it, and for a writer a way to choose one.
+fn picture_place(view: &Pages, block: u64, stopped: Option<&str>, cx: Cx, k: &Kit) -> AnyElement {
     let theme = &k.theme;
     let (said, ink) = match stopped {
         Some(why) => (why, theme.danger),
         None => (words::NO_PICTURE_YET.said(), theme.muted),
     };
     let part = |part: &str| ElementId::Name(format!("pages-image-{block}-{part}").into());
-    let chooses = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.picks_pictures(To::Place(block), cx)
+    let chooses = (!view.only_reads()).then(|| {
+        let picks = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+            view.picks_pictures(To::Place(block), cx)
+        });
+        let words = words::CHOOSE_PICTURE;
+        design::button(part("choose"), words, &k.ladder, theme, picks)
     });
-    let chooses = design::button(
-        part("choose"),
-        words::CHOOSE_PICTURE,
-        &k.ladder,
-        theme,
-        chooses,
-    );
     let words = div()
         .id(part("words"))
         .min_w_0()
@@ -1852,7 +1954,7 @@ fn picture_place(block: u64, stopped: Option<&str>, cx: Cx, k: &Kit) -> AnyEleme
             false => place.items_center(),
         })
         .child(design::icon("image", k.ladder.icon_row).text_color(theme.muted))
-        .child(beside.child(chooses))
+        .child(beside.children(chooses))
         .into_any_element()
 }
 
@@ -2387,21 +2489,24 @@ mod row_tests {
             rev: 1,
             by: 15,
         };
-        let link = pages::Marked {
-            start: 4,
-            end: 17,
-            style: pages::Style::Link("https://x.y/a".into()),
-        };
         Tree::of(vec![
             block(pages::TITLE, pages::Kind::Title, "T", Vec::new(), 1),
             block(
                 5,
                 pages::Kind::Paragraph,
                 "see https://x.y/a",
-                vec![link],
+                vec![link_marked("https://x.y/a")],
                 2,
             ),
         ])
+    }
+
+    fn link_marked(leads: &str) -> pages::Marked {
+        pages::Marked {
+            start: 4,
+            end: 17,
+            style: pages::Style::Link(leads.into()),
+        }
     }
 
     fn caret_at(shown: &Pages, at: usize) -> view::wire::TextChange {
@@ -3888,6 +3993,10 @@ mod row_tests {
     }
 
     fn embed_and_table(width: f32, touch: bool) -> TestAppContext {
+        embed_and_table_as(false, width, touch)
+    }
+
+    fn embed_and_table_as(only_reads: bool, width: f32, touch: bool) -> TestAppContext {
         let block = |id, parent, kind, text: &str, pos| pages::PageBlock {
             id,
             parent,
@@ -3916,9 +4025,150 @@ mod row_tests {
             block(9, Some(7), pages::Kind::Cell, "What", 2),
         ]);
         discussed_on(width, touch, |view| {
+            view.key = only_reads.then_some(view::methods::KeyState::Absent);
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
             *view.open_page.talk.parts = Loadable::Ready(Vec::new());
         })
+    }
+
+    #[test]
+    fn who_only_reads_is_offered_nothing_that_writes_on_the_page() {
+        let writes = ["pages-end", "pages-row-6-comment", "pages-table-6-edge-0"];
+        let takes_words = |cx: &TestAppContext, key: &str| match cx.node(key) {
+            Node::Field {
+                options, on_change, ..
+            } => !options.read_only && on_change.is_some(),
+            Node::RichText { .. } => false,
+            _ => panic!("{key} holds words"),
+        };
+        for only_reads in [false, true] {
+            let mut cx = embed_and_table_as(only_reads, 2000., false);
+            for control in writes {
+                assert_eq!(cx.find(control).is_some(), !only_reads, "{control}");
+            }
+            for field in ["pages-block-0", "pages-block-8"] {
+                assert_eq!(takes_words(&cx, field), !only_reads, "{field}");
+            }
+            assert!(cx.find("pages-history").is_some(), "its history is read");
+            cx.simulate_click("pages-history");
+            cx.run_until_parked();
+            assert_eq!(cx.find("pages-freeze").is_some(), !only_reads);
+        }
+    }
+
+    /// A page with a link in a paragraph and one in a table's cell.
+    fn linked_in_a_table() -> Tree {
+        let block = |id, parent, kind, text: &str, marks, pos| pages::PageBlock {
+            id,
+            parent,
+            pos: vec![pos],
+            kind,
+            text: text.into(),
+            marks,
+            checked: false,
+            rev: 1,
+            by: 15,
+        };
+        let table = pages::Kind::Table {
+            aligns: vec![String::new()],
+        };
+        let (said, in_a_cell) = ("see https://x.y/a", "see https://x.y/b");
+        let marked = |leads| vec![link_marked(leads)];
+        let said = block(
+            5,
+            None,
+            pages::Kind::Paragraph,
+            said,
+            marked("https://x.y/a"),
+            2,
+        );
+        let cell = pages::Kind::Cell;
+        Tree::of(vec![
+            block(pages::TITLE, None, pages::Kind::Title, "T", Vec::new(), 1),
+            said,
+            block(6, None, table, "", Vec::new(), 3),
+            block(7, Some(6), pages::Kind::Row, "", Vec::new(), 1),
+            block(8, Some(7), cell, in_a_cell, marked("https://x.y/b"), 1),
+        ])
+    }
+
+    #[test]
+    fn who_only_reads_opens_a_link_by_a_press_and_is_offered_no_row_and_no_comment_there() {
+        for (width, touch) in [(2000., false), (390., true)] {
+            let mut cx = discussed_on(width, touch, |view| {
+                view.key = Some(view::methods::KeyState::Absent);
+                view.doc = Some(Doc::of(page(), Sync::of(1, 0, linked_in_a_table()), 100));
+                *view.open_page.talk.parts = Loadable::Ready(Vec::new());
+            });
+            for block in ["pages-block-5", "pages-block-8"] {
+                cx.simulate_rich_click(block, 0);
+                cx.run_until_parked();
+            }
+            let opened = cx.host().visited(view::methods::LinkPlace::Here);
+            assert_eq!(opened, ["https://x.y/a", "https://x.y/b"], "touch {touch}");
+            for control in ["pages-link", "pages-table-add-row"] {
+                assert!(cx.find(control).is_none(), "{control}, touch {touch}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_page_drawn_before_it_is_told_that_no_key_opens_turns_to_words_to_read() {
+        let place = pages::Kind::Image { url: String::new() };
+        let blocks = vec![(5, pages::Kind::Paragraph, "Before"), (7, place, "")];
+        let (mut cx, pages) = with_blocks(blocks);
+        let is_a_field =
+            |cx: &TestAppContext| matches!(cx.node("pages-block-5"), Node::Field { .. });
+        assert!(is_a_field(&cx));
+        assert!(cx.find("pages-image-7-choose").is_some());
+        cx.update(&pages, |view, _, cx| {
+            view.key = Some(view::methods::KeyState::Absent);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(!is_a_field(&cx));
+        assert!(cx.find("pages-image-7-place").is_some(), "where it goes");
+        assert!(cx.find("pages-image-7-choose").is_none());
+        assert!(cx.has_text("Before"), "{:?}", cx.texts());
+    }
+
+    #[test]
+    fn the_comment_shortcut_opens_a_box_to_write_in_for_whoever_writes_alone() {
+        for only_reads in [false, true] {
+            let blocks = vec![(5, pages::Kind::Paragraph, "Before")];
+            let (mut cx, pages) = with_blocks(blocks);
+            cx.update(&pages, |view, _, cx| {
+                view.key = only_reads.then_some(view::methods::KeyState::Absent);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            cx.simulate_focus("pages-paper");
+            for key in ["down", "down", "ctrl-shift-m"] {
+                cx.simulate_key_down("pages-paper", key);
+                cx.run_until_parked();
+            }
+            pages.read(|view| {
+                assert!(!view.open_page.selected.is_empty());
+                assert_eq!(view.open_page.talk.open.is_some(), !only_reads);
+            });
+        }
+    }
+
+    #[test]
+    fn who_only_reads_is_offered_no_page_of_their_own_and_no_new_one() {
+        for (touch, new) in [(false, "pages-shared-new"), (true, "pages-new")] {
+            for only_reads in [false, true] {
+                let (cx, _) = paged(900., touch, |view| {
+                    view.doc = None;
+                    view.me = Some(15).filter(|_| !only_reads);
+                    view.key = only_reads.then_some(view::methods::KeyState::Absent);
+                });
+                assert!(cx.find("pages-shared").is_some());
+                for control in [new, "pages-mine"] {
+                    assert_eq!(cx.find(control).is_some(), !only_reads, "{control} {touch}");
+                }
+            }
+        }
     }
 
     #[test]

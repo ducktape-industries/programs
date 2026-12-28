@@ -251,15 +251,19 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let menu = Menu {
+            target,
+            at,
+            active: 0,
+        };
+        if self.offers(&menu).is_empty() {
+            return;
+        }
         if at.is_some() {
             window.focus(MENU);
         }
         self.close_preview(cx);
-        self.over = Over::Menu(Menu {
-            target,
-            at,
-            active: 0,
-        });
+        self.over = Over::Menu(menu);
         cx.notify();
     }
 
@@ -349,6 +353,7 @@ impl Sidebar {
 
     pub(crate) fn offers(&self, menu: &Menu) -> Vec<Offer> {
         let item = match &menu.target {
+            Target::Folder(_) if !self.may_arrange() => return Vec::new(),
             Target::Folder(folder) => {
                 let kept = folder.is_none().then_some(Offer::NewKept);
                 let made = (0..self.slot.creatables.rows.len()).map(Offer::New);
@@ -390,7 +395,7 @@ impl Sidebar {
             (self.desk.rows.open).contains_key(&self.desk.rows.key(&item.program, &item.item));
         let ended = self.has_ended(&item.program, &item.item);
         let desk = (!held & !ended).then_some(Offer::Desk);
-        let files = self.ungrouped_here(item).then_some(Offer::File);
+        let files = (self.may_arrange() & self.ungrouped_here(item)).then_some(Offer::File);
         let stands_loose = matches!(menu.target, Target::Row(_))
             & !self.desk.rows.is_starred(&item.program, &item.item);
         let groups = stands_loose.then_some(Offer::Groups);
@@ -402,7 +407,11 @@ impl Sidebar {
     }
 
     fn moves_offered(&self, target: &Target) -> Vec<Offer> {
-        let Some(row) = self.line_under(target) else {
+        let is_on_desk = matches!(target, Target::Row(_));
+        let row = self
+            .line_under(target)
+            .filter(|_| is_on_desk | self.may_arrange());
+        let Some(row) = row else {
             return Vec::new();
         };
         ([Way::Up, Way::Down].into_iter())

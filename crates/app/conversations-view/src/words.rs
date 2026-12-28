@@ -296,7 +296,7 @@ pub(crate) fn gate(gate: &Gate) -> String {
         Gate::Nobody(Nobody::KeyFailed(why)) => {
             return say!(this_devices_key_could_not, why);
         }
-        Gate::Opening => "",
+        Gate::Opening | Gate::Nobody(Nobody::ReadsOnly) => "",
     };
     said.to_owned()
 }

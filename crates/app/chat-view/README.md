@@ -85,7 +85,8 @@ which is English whoever reads.
   Joined beside Leave; its name opens it to read
   before joining. Wherever they stand, Join and Leave are busy from the press until the room says the
   seat that was asked for, or it is refused (`Chat::waits_for_its_seat`). Where nobody reads (`Chat::nobody`: no account here, or a key not open) one line
-  over the list says what is to be done before Join is on, as New channel and New message say it.
+  over the list says what is to be done before Join is on, as New channel and New message say it. Where no key opens at
+  all (`Chat::reads_only`) nobody joins or makes a room, so none of those is drawn, the line included.
   An open room the reader reads without having joined shows a strip with Join over
   its conversation (`ui/join.rs`), the one place it is offered: the first post joins the room, and a
   strip that leaves from above moves neither that post nor the message box. `listed.rs` holds a room as chat answers it for the reader, its

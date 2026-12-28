@@ -503,10 +503,6 @@
     "no account yet",
     "아직 계정 없음"
   ],
-  "no_host_key_is_selected": [
-    "No host key is selected. Sign in with a key to create an account.",
-    "고른 호스트 키가 없습니다. 키로 로그인해 계정을 만드세요."
-  ],
   "no_invite_of_yours_stands": [
     "No invite of yours stands unused.",
     "쓰이지 않은 내 초대가 없습니다."
@@ -634,6 +630,10 @@
   "programs": [
     "{programs, plural, one {# program} other {# programs}}",
     "프로그램 {programs}개"
+  ],
+  "reading_takes_no_account": [
+    "You can read here without an account. Writing takes one.",
+    "계정 없이도 읽을 수 있습니다. 쓰려면 계정이 있어야 합니다."
   ],
   "reading_what_rings_you": [
     "Reading what rings you",

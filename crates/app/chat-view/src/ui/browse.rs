@@ -106,8 +106,8 @@ pub(crate) fn list(
             .child(none)
             .into_any_element();
     }
-    let why =
-        (chat.nobody()).map(|nobody| note("chat-browse-nobody", nobody.before(&words::TO_JOIN)));
+    let nobody = chat.nobody().filter(|_| !chat.reads_only());
+    let why = nobody.map(|nobody| note("chat-browse-nobody", nobody.before(&words::TO_JOIN)));
     let rows: Vec<AnyElement> = (rows.iter())
         .map(|row| browsed_row(chat, row, cx, theme, ladder))
         .collect();
@@ -201,6 +201,6 @@ fn browsed_row(
         .min_h(design::size::CONTROL)
         .child(named)
         .children(is_in)
-        .child(div().flex_none().child(button))
+        .children((!chat.reads_only()).then(|| div().flex_none().child(button)))
         .into_any_element()
 }

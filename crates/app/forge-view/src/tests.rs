@@ -10,7 +10,7 @@ use crate::state::{ChangeTab, Filter, RepoTab};
 use forge::{
     ChangeFilter, ChangeState, MergeStanding, MergeWay, Op, PageRequest, PageResponse, Query, Reply,
 };
-use view::methods::{HostSession, Session};
+use view::methods::{HostSession, KeyState, Session, WatchKey};
 use view::methods::{Query as ProgramQuery, Submit};
 use view::testing::TestAppContext;
 use view::{Entity, Theme, wire};
@@ -972,6 +972,119 @@ fn a_key_without_an_account_writes_nothing() {
         cx.texts()
     );
     assert!(cx.has_text("Unlock"), "{:?}", cx.texts());
+}
+
+/// Forge as whoever opened it by a link that only reads finds it: no key opens, and no account is told.
+fn visited(mut cx: TestAppContext) -> (TestAppContext, Entity<Forge>) {
+    let session = cx.host().stream::<HostSession>();
+    let key = cx.host().stream::<WatchKey>();
+    let view = cx.open::<Forge>();
+    cx.run_until_parked();
+    session.send(seat(b"", None));
+    key.send(KeyState::Absent);
+    cx.run_until_parked();
+    (cx, view)
+}
+
+fn visited_on_the_desk(mode: &'static str) -> (TestAppContext, Entity<Forge>) {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1180., 760.);
+    configure(&mut cx, mode);
+    visited(cx)
+}
+
+fn step(cx: &mut TestAppContext, onto: &str) {
+    cx.simulate_click(onto);
+    cx.run_until_parked();
+}
+
+#[test]
+fn whoever_only_reads_is_asked_for_no_account_and_offered_nothing_that_writes() {
+    for only_reads in [false, true] {
+        let (mut cx, view) = match only_reads {
+            true => visited_on_the_desk("reviewed"),
+            false => booted("reviewed"),
+        };
+        let offered = |cx: &TestAppContext, controls: &[&str]| {
+            for control in controls {
+                assert_eq!(cx.find(control).is_some(), !only_reads, "{control}");
+            }
+        };
+        view.read(|forge| assert_eq!(forge.may_write(), !only_reads));
+        offered(&cx, &["forge-new-repo"]);
+        step(&mut cx, "forge-repo-project-open");
+        step(&mut cx, "forge-tab-refs");
+        assert!(cx.find("forge-refs-list").is_some());
+        offered(&cx, &["forge-compare-refs/heads/clean"]);
+        step(&mut cx, "forge-tab-settings");
+        assert!(cx.find("forge-settings-force").is_some(), "what it allows");
+        let changes_it = [
+            "forge-settings-head",
+            "forge-settings-save",
+            "forge-settings-grant",
+        ];
+        offered(&cx, &changes_it);
+        step(&mut cx, "forge-tab-changes");
+        assert!(cx.find("forge-nobody").is_none(), "{:?}", cx.texts());
+        assert!(cx.find("forge-filter-open").is_some());
+        let mine = [
+            "forge-filter-judgment",
+            "forge-filter-authored",
+            "forge-filter-involves",
+        ];
+        offered(&cx, &mine);
+        step(&mut cx, "forge-change-1");
+        assert!(cx.find("forge-change-body-text").is_some());
+        let acts = [
+            "forge-edit-change",
+            "forge-close-change",
+            "forge-merge",
+            "forge-reply",
+        ];
+        offered(&cx, &acts);
+        step(&mut cx, "forge-change-tab-files");
+        assert!(cx.has_text("added"), "its lines are read");
+        offered(
+            &cx,
+            &["forge-start-review", "forge-gutter-src/lib.rs-new-5"],
+        );
+    }
+}
+
+#[test]
+fn whoever_only_reads_a_file_is_offered_no_edit_of_it() {
+    for only_reads in [false, true] {
+        let (mut cx, view) = match only_reads {
+            true => visited_on_the_desk("many"),
+            false => booted("many"),
+        };
+        apart_tests::reads(&mut cx, &view, "programs");
+        assert!(cx.find("forge-editor-find").is_some());
+        assert_eq!(cx.find("forge-editor-edit").is_some(), !only_reads);
+    }
+}
+
+#[test]
+fn whoever_only_reads_is_told_of_no_way_to_begin_what_they_cannot() {
+    for only_reads in [false, true] {
+        let shown = |mode| match only_reads {
+            true => visited_on_the_desk(mode).0,
+            false => booted(mode).0,
+        };
+        let says = |cx: &TestAppContext, said: &str| cx.texts().iter().any(|text| text == said);
+        let empty = shown("empty");
+        let begins = "Create one with New repository, then push to it.";
+        assert_eq!(says(&empty, begins), !only_reads, "{:?}", empty.texts());
+        let shows = "Repositories made on this network show here.";
+        assert_eq!(says(&empty, shows), only_reads, "{:?}", empty.texts());
+        let mut unborn = shown("unborn");
+        step(&mut unborn, "forge-repo-project-open");
+        step(&mut unborn, "forge-tab-code");
+        assert!(unborn.has_text("No commits yet"), "{:?}", unborn.texts());
+        assert_eq!(unborn.find("forge-push-copy").is_some(), !only_reads);
+        let shows = "Code pushed to this ref shows here.";
+        assert_eq!(says(&unborn, shows), only_reads, "{:?}", unborn.texts());
+    }
 }
 
 #[test]

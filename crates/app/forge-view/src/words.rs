@@ -276,7 +276,15 @@ pub(crate) fn nobodys_changes(is_session_unread: bool) -> [&'static str; 2] {
             say!(your_account_isnt_known_yet),
             say!(changes_that_involve_you_show),
         ],
-        false => [say!(no_account), say!(create_account_to_see_changes)],
+        false => [say!(no_account), say!(with_account_changes_that_involve)],
+    }
+}
+
+/// What stands where the network has no repository yet: how to make one, for whoever may.
+pub(crate) fn no_repositories(only_reads: bool) -> &'static str {
+    match only_reads {
+        true => say!(repositories_made_here_show),
+        false => say!(create_one_with_new_repository),
     }
 }
 

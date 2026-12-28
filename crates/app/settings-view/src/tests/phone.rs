@@ -145,7 +145,7 @@ fn a_phone_with_no_key_has_no_account() {
         &cx,
         &[
             "No account",
-            "No host key is selected. Sign in with a key to create an account.",
+            "You can read here without an account. Writing takes one.",
         ],
     );
 }

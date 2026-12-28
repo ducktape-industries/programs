@@ -71,6 +71,7 @@ pub(crate) fn render(
     let marks = Marks {
         default: forge.default_head(),
         browsing: forge.head_name(),
+        only_reads: forge.only_reads(),
         may_write: forge.may_write(),
         walked: crate::ui::components::walked(forge, LIST),
         active: (at, cell),
@@ -144,6 +145,7 @@ const TARGET_W: view::Rems = design::widths::LABEL;
 struct Marks {
     default: Vec<u8>,
     browsing: Vec<u8>,
+    only_reads: bool,
     may_write: bool,
     walked: bool,
     active: (usize, usize),
@@ -210,7 +212,7 @@ fn ref_row(
             }
         })
         .cell(div().flex_1());
-    if name != marks.default && !tag {
+    if name != marks.default && !tag && !marks.only_reads {
         line = line.control(
             button(
                 id(format!("forge-compare-{named}")),

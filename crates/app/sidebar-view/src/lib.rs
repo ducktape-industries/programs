@@ -61,8 +61,8 @@ use serde::{Deserialize, Serialize};
 use view::accounts::Accounts;
 use view::labels::{Glances, Labels};
 use view::methods::{
-    Findable, FolderRow, HostRoute, HostSession, HostVisible, Session, SetSlotFindable,
-    SetSlotTrails, SlotFindable, SlotTrails, StoreChanges, TitleRead,
+    Findable, FolderRow, HostRoute, HostSession, HostVisible, KeyState, Session, SetSlotFindable,
+    SetSlotTrails, SlotFindable, SlotTrails, StoreChanges, TitleRead, WatchKey,
 };
 use view::prelude::*;
 use view::stamped::Stamped;
@@ -122,6 +122,9 @@ pub struct Sidebar {
     finder: Finder,
     #[serde(default)]
     reader: Reader,
+    /// Whether no key opens here, so the workspace everyone shares is read and nobody arranges it.
+    #[serde(skip)]
+    only_reads: bool,
     #[serde(default)]
     whose: view::Whose,
     #[serde(default)]
@@ -380,6 +383,14 @@ impl View for Sidebar {
             }
         })
         .detach();
+        cx.follow::<WatchKey>((), |view, key, cx| match key {
+            Ok(key) => {
+                view.only_reads = key == KeyState::Absent;
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("this device's key", &refusal),
+        })
+        .detach();
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => view.turn_to(&route, cx),
             Err(refusal) => cx.log_refused("the route", &refusal),
@@ -506,6 +517,7 @@ impl Sidebar {
             carrying: before.carrying,
             acts: before.acts,
             whose: before.whose,
+            only_reads: before.only_reads,
             over: before.over,
             workspace: before.workspace.begun_again(),
             ..Sidebar::default()

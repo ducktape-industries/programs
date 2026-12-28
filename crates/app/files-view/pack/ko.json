@@ -143,6 +143,10 @@
     "Downloaded {name}",
     "{name, particle, 을/를} 내려받았습니다"
   ],
+  "each_account_has_one": [
+    "Each account has one",
+    "계정마다 하나씩 있습니다"
+  ],
   "edit_text": [
     "Edit text",
     "텍스트 수정"
@@ -710,10 +714,6 @@
   "showing_first_byte_size_of_size": [
     "Showing the first {byte_size} of {size}; a file this large is not edited here.",
     "전체 {size} 중 처음 {byte_size}만 표시합니다. 이렇게 큰 파일은 여기서 수정할 수 없습니다."
-  ],
-  "sign_in_to_have_home": [
-    "Sign in to have a home",
-    "로그인하면 홈이 생깁니다"
   ],
   "sign_in_to_say_who": [
     "Sign in to say who can edit it",

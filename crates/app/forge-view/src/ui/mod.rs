@@ -175,7 +175,8 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
     column = match session_unread(forge, theme) {
         Some(unread) => column.child(unread),
         None => {
-            column.children((forge.nobody()).map(|nobody| reads_only(&nobody, cx, theme, ladder)))
+            let nobody = forge.nobody();
+            column.children(nobody.and_then(|nobody| reads_only(&nobody, cx, theme, ladder)))
         }
     };
     let line = div()
@@ -235,8 +236,9 @@ fn reads_only(
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Stateful<Div> {
+) -> Option<Stateful<Div>> {
     let said = match nobody {
+        Nobody::ReadsOnly => return None,
         Nobody::NoAccount => say!(to_create_repositories_push_open).to_owned(),
         Nobody::Locked | Nobody::KeyFailed(_) => nobody.before(say!(write_in_repositories)),
     };

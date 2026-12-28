@@ -29,7 +29,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
     if let Some(n) = view.open_page.history.viewing_read() {
         return panel.child(version_page(view, n, cx, k));
     }
-    let stays = (!k.ladder.narrow & !view.in_a_card).then(|| freeze(view, cx, k));
+    let stays = (!k.ladder.narrow & may_freeze(view)).then(|| freeze(view, cx, k));
     let kit = *k;
     let rows = view::list(
         "pages-history-rows",
@@ -63,7 +63,7 @@ fn drawn(view: &Pages, row: Row, next: Option<Row>, cx: Cx, k: &Kit) -> AnyEleme
     let goes_on = matches!(next, Some(Row::Line(_)));
     let (key, row) = match row {
         Row::Top => {
-            let freeze = (k.ladder.narrow & !view.in_a_card).then(|| freeze(view, cx, k));
+            let freeze = (k.ladder.narrow & may_freeze(view)).then(|| freeze(view, cx, k));
             let top = div().id("pages-history-top").px(space::SM).pt(space::SM);
             return top
                 .when(k.ladder.narrow, |top| top.pb(space::SM))
@@ -140,6 +140,10 @@ fn line_to_come(lines: &Paged<Line, Pages>, k: &Kit) -> AnyElement {
 
 fn unread(refusal: Option<&Error>, k: &Kit) -> Option<Div> {
     refusal.map(|refusal| design::quiet(design::sentence(refusal), &k.theme).whitespace_normal())
+}
+
+fn may_freeze(view: &Pages) -> bool {
+    !view.in_a_card & !view.only_reads()
 }
 
 fn freeze(view: &Pages, cx: Cx, k: &Kit) -> Div {

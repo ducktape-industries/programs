@@ -345,20 +345,27 @@ pub(crate) fn no_commits(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let command = words::push_to(&forge.repo_link(&forge.repo_name()));
-    let command = design::value_to_copy("forge-push-copy", say!(command), command, ladder, theme);
-    let command = div()
-        .text_type(ladder.secondary)
-        .child(copied(command.mono(), forge, cx));
+    let command = (!forge.only_reads()).then(|| {
+        let command = words::push_to(&forge.repo_link(&forge.repo_name()));
+        let command =
+            design::value_to_copy("forge-push-copy", say!(command), command, ladder, theme);
+        div()
+            .text_type(ladder.secondary)
+            .child(copied(command.mono(), forge, cx))
+    });
+    let said = match forge.only_reads() {
+        true => say!(code_pushed_to_this_ref_shows),
+        false => say!(push_code_to_this_ref),
+    };
     empty_state(
         id("forge-tree-no-commits"),
         "git-commit-horizontal",
         say!(no_commits_yet),
-        say!(push_code_to_this_ref),
+        said,
         ladder,
         theme,
     )
-    .child(command)
+    .children(command)
     .into_any_element()
 }
 

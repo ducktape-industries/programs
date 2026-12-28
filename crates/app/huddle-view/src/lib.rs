@@ -856,6 +856,10 @@ impl Huddle {
         Some(nobody.before(say!(start_or_join_huddle)))
     }
 
+    pub(crate) fn reads_only(&self) -> bool {
+        self.key == Some(KeyState::Absent)
+    }
+
     /// Into the room where the view is: the room's clock starts, the live
     /// loop ends. A device that did not start on the check is off in the
     /// room until its control is pressed there: the person saw why, and is

@@ -255,6 +255,11 @@ impl Chat {
         Nobody::of(&self.session.chain_id, self.my_account(), self.key.as_ref())
     }
 
+    /// Whether no account is to come here, so what makes or joins a room is left out.
+    pub(crate) fn reads_only(&self) -> bool {
+        self.nobody() == Some(Nobody::ReadsOnly)
+    }
+
     /// Whether the reader may post in the open room; one still being read is taken to let them.
     pub(crate) fn may_post(&self) -> bool {
         let takes = |me: &Principal| {

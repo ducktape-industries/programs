@@ -407,7 +407,7 @@ pub(crate) fn overview(
             true => (
                 "hammer",
                 say!(no_repositories_yet),
-                say!(create_one_with_new_repository),
+                words::no_repositories(forge.only_reads()),
             ),
             false => (
                 "search",
@@ -738,7 +738,7 @@ fn header(
             .placeholder(say!(filter_by_name)),
         )
         .child(div().flex_1())
-        .child(
+        .children((!forge.only_reads()).then(|| {
             button(
                 id("forge-new-repo"),
                 say!(new_repository),
@@ -747,8 +747,8 @@ fn header(
                 new,
             )
             .kind(design::Kind::Primary)
-            .enabled(forge.may_write()),
-        )
+            .enabled(forge.may_write())
+        }))
         .into_any_element()
 }
 

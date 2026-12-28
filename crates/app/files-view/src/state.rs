@@ -265,7 +265,7 @@ pub struct Reader {
 /// Why the reader has no home to show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoHome<'a> {
-    /// no account is signed in
+    /// no account is here
     SignedOut,
     Asking,
     Unnamed,

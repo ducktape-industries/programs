@@ -354,7 +354,7 @@ impl Carries for Pages {
     }
 
     fn carries(&self, page: &PageId) -> bool {
-        self.lines_with(*page).is_some()
+        !self.only_reads() && self.lines_with(*page).is_some()
     }
 
     fn carried_of(&self, rows: &[PageId]) -> HashSet<PageId> {

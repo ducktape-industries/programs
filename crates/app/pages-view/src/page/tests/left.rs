@@ -866,7 +866,7 @@ fn what_is_written_with_no_account_says_so_and_goes_out_as_the_first_ones_there(
             account: None,
             ..seated(15)
         });
-        key.send(KeyState::Absent);
+        key.send(KeyState::Open("0102".into()));
         cx.run_until_parked();
         goes_to(&mut cx, &pages, PLANS);
         assert!(cx.has_text(TO_KEEP_IT), "touch {touch}: {:?}", cx.texts());

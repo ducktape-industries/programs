@@ -151,18 +151,21 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         &k.ladder,
         &theme,
     )
-    .trailing(
-        design::icon_button(
-            "pages-new",
-            design::icon("plus", k.ladder.icon),
-            words::NEW_PAGE,
-            &k.ladder,
-            &theme,
-            new,
-        )
-        .enabled(view.making.is_none()),
-    )
     .shrinks("pages-places-list");
+    let page = match view.only_reads() {
+        true => page,
+        false => page.trailing(
+            design::icon_button(
+                "pages-new",
+                design::icon("plus", k.ladder.icon),
+                words::NEW_PAGE,
+                &k.ladder,
+                &theme,
+                new,
+            )
+            .enabled(view.making.is_none()),
+        ),
+    };
     let list = div()
         .id("pages-places-list")
         .flex_1()
@@ -177,13 +180,10 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             &theme,
         ))
         .child(shared)
-        .child(design::section_head(
-            "pages-mine",
-            words::MINE,
-            &k.ladder,
-            &theme,
-        ))
-        .child(mine)
+        .when(!view.only_reads(), |list| {
+            let mine_head = design::section_head("pages-mine", words::MINE, &k.ladder, &theme);
+            list.child(mine_head).child(mine)
+        })
         .children(super::removed::section(view, cx, k));
     page.children(super::note(view, cx, k))
         .child(design::carried_within(view, list, cx).flex_1())
@@ -267,7 +267,7 @@ fn under_the_page(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
             .bg(k.theme.surface)
             .into_any_element()
     });
-    let row = view.open_page.focus.row();
+    let row = view.open_page.focus.row().filter(|_| !view.only_reads());
     linking.or_else(|| row.map(|row| keyboard_bar(view, row, cx, k)))
 }
 

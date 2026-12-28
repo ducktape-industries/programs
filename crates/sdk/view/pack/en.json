@@ -113,7 +113,8 @@
     "total_matches_more": "{total} matches{more}",
     "try_again": "Try again",
     "used_name": "Used {name}",
-    "verb_of": "{verb} {of}"
+    "verb_of": "{verb} {of}",
+    "you_can_only_read_here": "You can only read here."
   },
   "no_network_may_word": {
     "nothing_was_done_it_wasnt": "Nothing was done: it wasn’t approved.",
