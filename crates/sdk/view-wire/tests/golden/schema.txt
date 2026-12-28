@@ -173,6 +173,7 @@ slot.typed None () -> SlotTyped
 slot.unread None () -> SlotUnread
 slot.windows None () -> SlotWindows
 sound.play None SaveFile -> ()
+spotlight.ask None () -> Option<SpotlightAsk>
 spotlight.found None () -> SpotlightFound
 store.changes None () -> String
 store.get None String -> Option<Vec<u8>>
@@ -486,6 +487,7 @@ Option<Seat> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "S
 Option<Sectioned> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Sectioned")] }
 Option<SlowestCommitStep> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SlowestCommitStep")] }
 Option<SlowestTransaction> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SlowestTransaction")] }
+Option<SpotlightAsk> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SpotlightAsk")] }
 Option<String> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "String")] }
 Option<TxPlace> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "TxPlace")] }
 Option<Vec<PeerPath>> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Vec<PeerPath>")] }
@@ -611,6 +613,17 @@ SlowBlocksAsk = Struct { fields: NamedFields([("since", "u64"), ("before", "Opti
 SlowBlocksPage = Struct { fields: NamedFields([("observed_at_ms", "u64"), ("node_started_at_ms", "u64"), ("node_started_at_height", "u64"), ("tip_height", "u64"), ("block_time_ms", "u64"), ("oldest_remembered", "Option<u64>"), ("blocks", "Vec<SlowBlock>"), ("next_before", "Option<u64>")]) }
 SlowestCommitStep = Struct { fields: NamedFields([("step", "String"), ("program", "Option<String>"), ("ms", "u64")]) }
 SlowestTransaction = Struct { fields: NamedFields([("ms", "u64"), ("program", "String"), ("position", "u32"), ("tx", "String")]) }
+SpotlightAgents = Enum { tag_width: 1, variants: [(0, "Reading", "SpotlightAgents__Reading"), (1, "These", "SpotlightAgents__These"), (2, "Unread", "SpotlightAgents__Unread")] }
+SpotlightAgents__Reading = Struct { fields: Empty }
+SpotlightAgents__These = Struct { fields: UnnamedFields(["Vec<SpotlightRow>"]) }
+SpotlightAgents__Unread = Struct { fields: UnnamedFields(["String"]) }
+SpotlightAsk = Struct { fields: NamedFields([("networks", "Vec<SpotlightAskable>"), ("to", "Option<u64>"), ("choosing", "bool"), ("stands", "SpotlightAsked")]) }
+SpotlightAskable = Struct { fields: NamedFields([("network", "String"), ("agents", "SpotlightAgents")]) }
+SpotlightAsked = Enum { tag_width: 1, variants: [(0, "NotSent", "SpotlightAsked__NotSent"), (1, "Sending", "SpotlightAsked__Sending"), (2, "Refused", "SpotlightAsked__Refused"), (3, "InDoubt", "SpotlightAsked__InDoubt")] }
+SpotlightAsked__InDoubt = Struct { fields: Empty }
+SpotlightAsked__NotSent = Struct { fields: Empty }
+SpotlightAsked__Refused = Struct { fields: UnnamedFields(["String"]) }
+SpotlightAsked__Sending = Struct { fields: Empty }
 SpotlightFound = Struct { fields: NamedFields([("text", "String"), ("sources", "Vec<SpotlightSource>")]) }
 SpotlightRow = Struct { fields: NamedFields([("row", "u64"), ("title", "String"), ("meta", "String"), ("kind", "String"), ("network", "String"), ("app", "bool"), ("used", "u32"), ("last_used", "Option<u32>")]) }
 SpotlightSection = Struct { fields: NamedFields([("title", "String"), ("rows", "Vec<SpotlightRow>")]) }
@@ -729,6 +742,7 @@ Vec<SlotRow> = Sequence { length_width: 4, length_range: 0..=4294967295, element
 Vec<SlotUnreadItem> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotUnreadItem" }
 Vec<SlotWindow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotWindow" }
 Vec<SlowBlock> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlowBlock" }
+Vec<SpotlightAskable> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SpotlightAskable" }
 Vec<SpotlightRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SpotlightRow" }
 Vec<SpotlightSection> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SpotlightSection" }
 Vec<SpotlightSource> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SpotlightSource" }

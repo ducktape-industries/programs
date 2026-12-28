@@ -1,10 +1,12 @@
 //! The app's search window as it is laid out until the person picks another view for it: the rows
-//! in the order `order.rs` gives them, their headings, and what is said while none is found.
+//! in the order `order.rs` gives them, their headings, and what is said while none is found; and in
+//! Ask the agents and where the question stands (`ask.rs`).
+mod ask;
 mod order;
 
 use serde::{Deserialize, Serialize};
 use view::design::{self, announced, space};
-use view::methods::{SpotlightFound, SpotlightSource};
+use view::methods::{SpotlightAsk, SpotlightFound, SpotlightSource, refusal};
 use view::prelude::*;
 use view::{FontWeight, particle};
 
@@ -23,6 +25,9 @@ pub struct Spotlight {
     /// The last text every network answered with nothing, until a row shows again.
     #[serde(skip)]
     nothing_for: Option<String>,
+    /// What Ask shows, while the person asks and does not search.
+    #[serde(skip)]
+    ask: Option<SpotlightAsk>,
 }
 
 impl View for Spotlight {
@@ -40,6 +45,15 @@ impl View for Spotlight {
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("what was found", &refusal),
+        })
+        .detach();
+        cx.follow::<WatchSpotlightAsk>((), |view, ask, cx| match ask {
+            Ok(ask) => {
+                view.ask = ask;
+                cx.notify();
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("whom the person can ask", &refused),
         })
         .detach();
     }
@@ -62,6 +76,9 @@ impl Render for Spotlight {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ladder = window.ladder();
         let theme = *cx.global::<Theme>();
+        if let Some(ask) = &self.ask {
+            return ask::drawn(ask, &ladder, &theme);
+        }
         let Some(found) = &self.found else {
             return div();
         };
@@ -70,26 +87,37 @@ impl Render for Spotlight {
             let nothing_for = self.nothing_for.as_deref();
             return none_found(&found.sources, nothing_for, &ladder, &theme);
         }
-        let groups = groups.into_iter().enumerate().map(|(nth, group)| {
-            let heading = heading(group.heading).map(|heading| {
-                div()
-                    .id(("heading", nth))
-                    .text_type(ladder.caption)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.muted)
-                    .px(space::BLOCK)
-                    .pt(space::SM)
-                    .pb(space::XXS)
-                    .child(heading)
-            });
-            div()
-                .flex()
-                .flex_col()
-                .children(heading)
-                .children(group.rows.into_iter().map(spotlight_row))
-        });
+        let groups = groups
+            .into_iter()
+            .enumerate()
+            .map(|(nth, group)| grouped(nth, heading(group.heading), group.rows, &ladder, &theme));
         div().flex().flex_col().children(groups)
     }
+}
+
+fn grouped(
+    nth: usize,
+    heading: Option<String>,
+    rows: Vec<u64>,
+    ladder: &design::Ladder,
+    theme: &Theme,
+) -> view::Div {
+    let heading = heading.map(|heading| {
+        div()
+            .id(("heading", nth))
+            .text_type(ladder.caption)
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(theme.muted)
+            .px(space::BLOCK)
+            .pt(space::SM)
+            .pb(space::XXS)
+            .child(heading)
+    });
+    div()
+        .flex()
+        .flex_col()
+        .children(heading)
+        .children(rows.into_iter().map(spotlight_row))
 }
 
 fn heading(heading: Heading) -> Option<String> {

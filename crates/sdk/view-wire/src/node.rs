@@ -598,7 +598,7 @@ pub enum Node {
         paused: bool,
         on_state: Option<u32>,
     },
-    /// Where one row of [`crate::methods::SpotlightFound`] stands: a full-width line the host draws itself, with the words, the picked look and the press of the row that `row` names, above whatever the view draws there. A row the item in hand does not hold draws nothing.
+    /// Where one row of [`crate::methods::SpotlightFound`], or one agent of [`crate::methods::SpotlightAsk`], stands: a full-width line the host draws itself, with the words, the picked look and the press of the row that `row` names, above whatever the view draws there. A row the item in hand does not hold draws nothing.
     SpotlightRow {
         id: ElementIdWire,
         row: u64,

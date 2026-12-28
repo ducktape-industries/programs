@@ -1215,9 +1215,10 @@ a list's row would stop as the row scrolls off.
 `spotlight_row(row)` is where the app draws one row of its search window, for a
 view a person can pick to lay that window out. Such a view follows
 `WatchSpotlightFound`, orders and groups the rows as it likes, and draws
-headings and words of its own around them. It declares `Capability::Spotlight`
-alone and `DOORLESS`, or it does not build. `crates/app/spotlight-view` is the
-one the app itself carries.
+headings and words of its own around them. To lay out asking an agent too, it
+follows `WatchSpotlightAsk` in its `attach` and draws that while it holds an
+item. It declares `Capability::Spotlight` alone and `DOORLESS`, or it does not
+build. `crates/app/spotlight-view` is the one the app itself carries.
 
 A voice the view keeps is a take. A `microphone(id).track(&mic)` with
 `Capability::Recording` beside `Capability::Microphone` records from

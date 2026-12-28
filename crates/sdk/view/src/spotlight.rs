@@ -3,9 +3,9 @@
 use crate::element::wire_id;
 use crate::{Element, ElementId, IntoElement, Lowering, wire};
 
-/// Where the host draws the row that [`SpotlightFound`](crate::methods::SpotlightFound) numbers
-/// `row`, as wide as the place it is in. Needs
-/// [`Capability::Spotlight`](crate::methods::Capability::Spotlight).
+/// Where the host draws the row that [`SpotlightFound`](crate::methods::SpotlightFound), or the agent
+/// that [`SpotlightAsk`](crate::methods::SpotlightAsk), numbers `row`, as wide as the place it is in.
+/// Needs [`Capability::Spotlight`](crate::methods::Capability::Spotlight).
 pub struct PlacedRow {
     row: u64,
 }

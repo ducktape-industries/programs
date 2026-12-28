@@ -1,6 +1,10 @@
-//! What a person sees for what they typed: the order, the headings and the words for nothing found.
+//! What a person sees for what they typed: the order, the headings and the words for nothing found;
+//! and in Ask, whom they can ask and where their question stands.
 use super::*;
-use view::methods::{SpotlightRow, SpotlightSection, SpotlightSource};
+use view::methods::{
+    SpotlightAgents, SpotlightAskable, SpotlightAsked, SpotlightRow, SpotlightSection,
+    SpotlightSource,
+};
 use view::testing::TestAppContext;
 use view::wire::Node;
 
@@ -49,6 +53,7 @@ fn opened() -> (
 ) {
     let mut cx = TestAppContext::new();
     let found = cx.host().stream::<WatchSpotlightFound>();
+    let _asks = cx.host().stream::<WatchSpotlightAsk>();
     cx.open::<Spotlight>();
     cx.run_until_parked();
     assert!(lines(&cx).is_empty(), "nothing is said before the app says");
@@ -86,6 +91,7 @@ fn beside_much(text: &str, called: [&str; 2], own: Vec<SpotlightRow>) -> Vec<Str
     let networks = vec![of(1, called[0]), of(5, called[1])];
     let mut cx = TestAppContext::new();
     let found = cx.host().stream::<WatchSpotlightFound>();
+    let _asks = cx.host().stream::<WatchSpotlightAsk>();
     cx.open::<Spotlight>();
     found.send(beside_the_apps_own(text, networks, own));
     cx.run_until_parked();
@@ -312,4 +318,119 @@ fn a_korean_reader_reads_its_words_in_korean() {
     cx.simulate_locale(&["ko-KR"]);
     cx.run_until_parked();
     assert_eq!(lines(&cx), ["최근", "1", "전체", "2"]);
+}
+
+fn askable(network: &str, agents: SpotlightAgents) -> SpotlightAskable {
+    SpotlightAskable {
+        network: network.into(),
+        agents,
+    }
+}
+
+fn agents(rows: &[u64]) -> SpotlightAgents {
+    let agent = |number: &u64| row(*number, "agent", Ran::default());
+    SpotlightAgents::These(rows.iter().map(agent).collect())
+}
+
+fn choosing(networks: Vec<SpotlightAskable>) -> SpotlightAsk {
+    SpotlightAsk {
+        networks,
+        choosing: true,
+        ..SpotlightAsk::default()
+    }
+}
+
+fn asked(ask: SpotlightAsk) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    let _found = cx.host().stream::<WatchSpotlightFound>();
+    let asks = cx.host().stream::<WatchSpotlightAsk>();
+    cx.open::<Spotlight>();
+    asks.send(Some(ask));
+    cx.run_until_parked();
+    cx
+}
+
+#[test]
+fn agents_stand_under_their_network_while_the_person_picks_one_and_what_was_found_comes_back() {
+    let mut cx = TestAppContext::new();
+    let found = cx.host().stream::<WatchSpotlightFound>();
+    let asks = cx.host().stream::<WatchSpotlightAsk>();
+    cx.open::<Spotlight>();
+    found.send(beside_the_apps_own(
+        "rent",
+        Vec::new(),
+        vec![app(1, "Rent")],
+    ));
+    asks.send(None);
+    cx.run_until_parked();
+    assert_eq!(lines(&cx), ["1"]);
+    let ask = choosing(vec![
+        askable("dognet", agents(&[21, 17])),
+        askable("empty", agents(&[])),
+        askable("away", SpotlightAgents::Reading),
+        askable("acme", agents(&[5])),
+    ]);
+    let unpicked = SpotlightAsk {
+        choosing: false,
+        ..ask.clone()
+    };
+    asks.send(Some(unpicked));
+    cx.run_until_parked();
+    assert!(lines(&cx).is_empty(), "{:?}", lines(&cx));
+    asks.send(Some(ask));
+    cx.run_until_parked();
+    assert_eq!(lines(&cx), ["dognet", "21", "17", "acme", "5"]);
+    asks.send(None);
+    cx.run_until_parked();
+    assert_eq!(lines(&cx), ["1"]);
+}
+
+#[test]
+fn where_the_question_stands_is_said_with_and_without_the_agents() {
+    let ask = |stands, choosing| SpotlightAsk {
+        networks: vec![askable("dognet", agents(&[21]))],
+        to: Some(21),
+        choosing,
+        stands,
+    };
+    let sending = asked(ask(SpotlightAsked::Sending, false));
+    assert_eq!(lines(&sending), ["Sending\u{2026}"]);
+    let refused = SpotlightAsked::Refused("not an agent".into());
+    let refused = asked(ask(refused, true));
+    assert_eq!(lines(&refused), ["Not sent: not an agent", "dognet", "21"]);
+    let in_doubt = asked(ask(SpotlightAsked::InDoubt, false));
+    let said = lines(&in_doubt).concat();
+    assert!(said.starts_with("No answer came back."), "{said}");
+}
+
+#[test]
+fn with_no_agent_to_pick_it_says_why() {
+    let unread = || askable("away", SpotlightAgents::Unread("the node is away".into()));
+    let none = asked(choosing(vec![askable("dognet", agents(&[]))]));
+    assert_eq!(lines(&none), ["No agent answers you yet."]);
+    let away = asked(choosing(vec![askable("dognet", agents(&[])), unread()]));
+    assert_eq!(
+        lines(&away),
+        ["The agents that answer you could not be read: the node is away"]
+    );
+    let reading = askable("dognet", SpotlightAgents::Reading);
+    let reading = asked(choosing(vec![unread(), reading]));
+    assert!(reading.is_reading("Reading the agents that answer you"));
+    assert!(lines(&reading).is_empty(), "{:?}", lines(&reading));
+}
+
+#[test]
+fn an_app_that_tells_nothing_of_ask_has_what_it_found_laid_out_and_no_complaint() {
+    let mut cx = TestAppContext::new();
+    let found = cx.host().stream::<WatchSpotlightFound>();
+    (cx.host()).refuse::<WatchSpotlightAsk>(refusal::UNKNOWN_REQUEST, "no such method");
+    cx.open::<Spotlight>();
+    found.send(beside_the_apps_own(
+        "rent",
+        Vec::new(),
+        vec![app(1, "Rent")],
+    ));
+    cx.run_until_parked();
+    assert_eq!(lines(&cx), ["1"]);
+    assert!(cx.host().requests::<view::methods::HostLog>().is_empty());
 }

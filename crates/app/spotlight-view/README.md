@@ -1,9 +1,9 @@
 # spotlight-view
 
-How the app's search window (Spotlight, ⌘K) lays out what was found, until a person picks another
-view for it. The app carries this one, built from here, so the window opens with no network; a
-network can list it too (`ducktape-industries/spotlight`), and whoever picks it there takes that
-network's newer versions without a new app.
+How the app's search window (Spotlight, ⌘K) lays out what was found and whom a person can ask, until
+they pick another view for it. The app carries this one, built from here, so the window opens with
+no network; a network can list it too (`ducktape-industries/spotlight`), and whoever picks it there
+takes that network's newer versions without a new app.
 
 The app and the networks' own finders decide what is found (`spotlight.found`, view-wire README,
 "The person's search window"). This view decides the order (`src/order.rs`):
@@ -20,5 +20,10 @@ The app and the networks' own finders decide what is found (`spotlight.found`, v
 - Nothing found: that nothing matches is said of a text once every network answered it, and stands
   with that text while the next one is searched for, so it does not come and go with each letter.
 
+In Ask (`spotlight.ask`, `src/ask.rs`) the app names whom the question goes to and keeps what is typed.
+This view says under that where the question stands, and while the person picks an agent it lists them
+under the name of their network, in the order each network gives, or says why there is none.
+
 To make another Spotlight, start from this crate: a view that declares `Capability::Spotlight` and
-nothing else, follows `WatchSpotlightFound` and places each row with `spotlight_row`.
+nothing else, follows `WatchSpotlightFound` and `WatchSpotlightAsk`, and places each row with
+`spotlight_row`. One that leaves asking out still works: the app lays asking out itself, with this one.

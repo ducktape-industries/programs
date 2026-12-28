@@ -2897,6 +2897,8 @@ methods! {
     NotifyClear, "notify.clear", 119, Vec<u64>, ();
     /// `notify.menu`: what the app's item in the computer's menu bar lists of the held notices, whole each time ([`NoticeMenu`]). The app draws it, opens the notice a row names and says how long it stood as the menu opens; until it is said, the menu has the app's own row for all notices alone. From the notifier that hears `notify.held`, else `unknown_request`; a device with no such item does not list it in `host.methods`, and takes it for nothing.
     SetNotifyMenu, "notify.menu", 119, NoticeMenu, ();
+    /// `spotlight.ask`: a subscription for the view that hears `spotlight.found`: whom the person can ask and where their question stands ([`SpotlightAsk`]), whole each time, an item at subscribe and one per change; `None` while they search, and then what `spotlight.found` said last stands. A view that lays Ask out follows it as it opens, in its `attach`; for one that does not, the host lays Ask out with the view it carries. It places each agent with a [`crate::Node::SpotlightRow`], and a press of one picks whom the question goes to. `unknown_request` before.
+    WatchSpotlightAsk, "spotlight.ask", 120, (), Option<SpotlightAsk>;
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how
@@ -3584,6 +3586,62 @@ pub struct SpotlightRow {
     pub used: u32,
     /// Its place among the rows they ran, the latest at 0; none for one they never ran.
     pub last_used: Option<u32>,
+}
+/// Whom the person can ask in the app's search window, and where what they asked stands
+/// (`spotlight.ask`). What they type to an agent is never told here: the host keeps it, names above the
+/// view whom it goes to, and hands it to that network's notifier ([`WatchSlotQuestions`]).
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SpotlightAsk {
+    /// The networks that take questions, in the order the host lists networks. One whose agents
+    /// stand in a way a view was built before is left out.
+    #[serde(deserialize_with = "crate::codec::kinds")]
+    pub networks: Vec<SpotlightAskable>,
+    /// The row of the agent the question goes to; none where it has nobody to go to yet.
+    pub to: Option<u64>,
+    /// The person is picking whom to ask, by a key or a press: the rows are wanted now.
+    pub choosing: bool,
+    pub stands: SpotlightAsked,
+}
+/// Whom the person can ask on one network.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SpotlightAskable {
+    /// As the person knows it.
+    pub network: String,
+    pub agents: SpotlightAgents,
+}
+/// A network's agents that answer the person, as far as it has said.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum SpotlightAgents {
+    /// The network has yet to say.
+    #[default]
+    Reading,
+    These(Vec<SpotlightRow>),
+    /// They could not be read, for the reason given in the person's language.
+    Unread(String),
+}
+/// Where the question in the field stands.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum SpotlightAsked {
+    /// It is not sent: they may still be typing.
+    #[default]
+    NotSent,
+    Sending,
+    /// It was not asked, for the reason given in the person's language. What they typed is still there.
+    Refused(String),
+    /// Nothing says whether it was asked. Sent again it is the same question, asked once.
+    InDoubt,
 }
 /// The rail as the slot's view sees it.
 #[derive(
@@ -4311,8 +4369,9 @@ pub enum Capability {
     /// how loud it is meanwhile. No method starts with it, and it goes beside `microphone`.
     Recording,
     /// The view lays out the app's search window for the person who picked it (`spotlight.*`,
-    /// [`crate::Node::SpotlightRow`]). It sees what every network this device knows found, so it
-    /// is the view's only capability, and such a view opens nowhere else.
+    /// [`crate::Node::SpotlightRow`]). It sees what every network this device knows found and whom
+    /// the person can ask there, so it is the view's only capability, and such a view opens nowhere
+    /// else.
     Spotlight,
 }
 
@@ -4454,8 +4513,8 @@ impl Capability {
                 "내가 누르면 목소리를 녹음하고, 그 녹음을 보내려고 가집니다",
             ),
             Self::Spotlight => (
-                "sees what you type in Spotlight and the rows it finds, and orders them; it cannot keep or send any of it",
-                "Spotlight에 친 글자와 찾은 줄을 보고 순서를 정합니다. 저장하거나 밖으로 보내지는 못합니다",
+                "sees what you search for in Spotlight, the rows it finds and the agents you can ask, and orders them; it never sees what you ask, and cannot keep or send any of the rest",
+                "Spotlight에서 찾으려고 친 글자와 찾은 줄, 물어볼 수 있는 에이전트를 보고 순서를 정합니다. 에이전트에게 묻는 말은 보지 못하고, 본 것을 저장하거나 밖으로 보내지도 못합니다",
             ),
             Self::File => (
                 "reads the files on this device you pick for it, never where they are, and saves one where you choose",

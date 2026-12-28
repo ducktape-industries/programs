@@ -2025,6 +2025,59 @@ fn every_method() -> Vec<Sampled> {
                 }],
             },
         ),
+        exchange::<methods::WatchSpotlightAsk>((), None),
+        exchange::<methods::WatchSpotlightAsk>(
+            (),
+            Some(methods::SpotlightAsk {
+                networks: vec![
+                    methods::SpotlightAskable {
+                        network: "dognet".into(),
+                        agents: methods::SpotlightAgents::These(vec![methods::SpotlightRow {
+                            row: 9,
+                            title: "tech".into(),
+                            meta: "Ask sends here".into(),
+                            kind: "Agent".into(),
+                            network: "dognet".into(),
+                            app: false,
+                            used: 0,
+                            last_used: None,
+                        }]),
+                    },
+                    methods::SpotlightAskable {
+                        network: "acme".into(),
+                        agents: methods::SpotlightAgents::Reading,
+                    },
+                    methods::SpotlightAskable {
+                        network: "zeta".into(),
+                        agents: methods::SpotlightAgents::Unread("the node is away".into()),
+                    },
+                ],
+                to: Some(9),
+                choosing: true,
+                stands: methods::SpotlightAsked::NotSent,
+            }),
+        ),
+        exchange::<methods::WatchSpotlightAsk>(
+            (),
+            Some(methods::SpotlightAsk {
+                stands: methods::SpotlightAsked::Sending,
+                ..Default::default()
+            }),
+        ),
+        exchange::<methods::WatchSpotlightAsk>(
+            (),
+            Some(methods::SpotlightAsk {
+                stands: methods::SpotlightAsked::Refused("not an agent".into()),
+                ..Default::default()
+            }),
+        ),
+        exchange::<methods::WatchSpotlightAsk>(
+            (),
+            Some(methods::SpotlightAsk {
+                stands: methods::SpotlightAsked::InDoubt,
+                ..Default::default()
+            }),
+        ),
         exchange::<CloseSlotItem>(
             SlotItem {
                 program: "chat".into(),

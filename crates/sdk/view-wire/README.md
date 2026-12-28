@@ -517,18 +517,29 @@ Older hosts omit these methods from `host.methods` and refuse them with `unknown
 Spotlight, the window a person searches everything in, is one for the whole app, whichever networks
 it knows, so no network can say how it looks: the person picks the view that lays it out. The app
 keeps the field, finds, draws each row and runs it; the view says which row goes where and what
-stands around them.
+stands around them. The field does one of two things, as the person turns it: it searches, or it asks
+an agent, and the same view lays out both.
 
 | Name | What it does |
 |---|---|
 | `spotlight.found` | What the person typed there, and the rows each network and the app itself found for it. Until a network answers that text, its messages and pages are those it found for an earlier one (`SpotlightSource::earlier`). |
+| `spotlight.ask` | Whom the person can ask, network by network, whether they are picking one now, and where their question stands. `None` while they search. |
 
-At wire level 108 a view with the `spotlight` capability is one a person can pick for this. An item
-of `spotlight.found` is all it is told, and it places a row with a `Node::SpotlightRow`, by number:
+At wire level 108 a view with the `spotlight` capability is one a person can pick for this. The items
+of these two are all it is told, and it places a row with a `Node::SpotlightRow`, by number:
 it can neither draw another title over a row nor run one. Since it sees what every network found, it
 has no way to pass any of it on. It asks for that capability and no other, and the app stops one that
 draws what could carry a word out (a picture or a page read from a network, a link, a place that
 takes typing) or could stand over a row or hide it (an overlay, a scroller of its own). An app before level 108 leaves the capability out and shows the view no door.
+
+Asking came at level 120. What the person types to an agent goes to no view that lays this out: the
+app keeps it, names between the field and the view whom it goes to, so that no view can say it goes
+to another, and hands it to the notifier of the network asked (`slot.questions`). An agent is a row
+like any other, and a press of it picks whom the question goes to. The keys stay the app's, so it
+says when the person is picking (`SpotlightAsk::choosing`): a view may show the agents then alone,
+or always, and the arrows walk them in the order it placed them. A view that lays asking out follows
+`spotlight.ask` as it opens, in its `attach`. For one that does not, picked by someone who asks, the
+app lays asking out with the view it carries, and searching stays the picked one's.
 
 What a network holds is looked for by the program in its `sidebar` role (below), which hears each
 text the person looks for on `slot.typed` and answers with `slot.found`, as often as more comes:
