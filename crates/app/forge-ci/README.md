@@ -213,12 +213,12 @@ The line ends with its change, and every run on it gives way. One that gave way 
 but for those the exception covers. A trigger stands on no line, so nothing newer ends its run. A second
 one at the same commit starts no other run of a file whose triggered run still goes.
 
-A merge line may have several of its changes tested at once, each on the squash in front of it. Each
-change has its own line here, so they run side by side, and a squash built again ends the run of the
-one it replaces and no other. A squash forge no longer tests (its `MergeTested`) starts nothing. A
-squash runs only the jobs the repository requires of forge-ci's account, and what they need. A
-required file or job that is not there reports `Errored` on its context, so the line takes the change
-out.
+A merge line may have several of its changes tested at once, each on the last squash in front of it
+that has not failed. Each change has its own line here, so they run side by side, and a squash built
+again ends the run of the one it replaces and no other. A squash forge no longer tests (its
+`MergeTested`) starts nothing. A squash runs only the jobs the repository requires of forge-ci's
+account, and what they need. A required file or job that is not there reports `Errored` on its
+context, so the line takes the change out.
 
 A file that says `stands` is not run again at a squash where the newest run of it at the change's head
 has every job the squash asks for, each word for word the same: its steps, its machine, its toolchain and

@@ -1,5 +1,5 @@
-//! A merge line that tests several of its changes at once: each squash stands on the one in front of
-//! it, and only the front change lands or leaves by its test.
+//! A merge line that tests several of its changes at once: each squash stands on the last one in
+//! front of it that may still land, and only the front change lands or leaves by its test.
 mod common;
 use common::line::*;
 use common::sandbox::{CHECKS, CHECKS_ACCOUNT};
@@ -146,14 +146,57 @@ fn a_change_that_fails_behind_the_front_leaves_only_once_it_is_the_front() {
     let before = squashes(&rig);
     report(&mut rig, &before[1].commit, CheckState::Failed);
     assert!(left(&rig).is_empty());
-    assert_eq!(squashes(&rig), before);
+    let [front, failed, third] = &squashes(&rig)[..] else {
+        panic!("three changes are tested");
+    };
+    assert_eq!([front, failed], [&before[0], &before[1]]);
+    assert_eq!((third.n, &third.base), (3, &front.commit));
 
-    report(&mut rig, &before[0].commit, CheckState::Passed);
+    report(&mut rig, &front.commit, CheckState::Passed);
 
-    let reason = format!("merge failed on its merge commit {}", short(&before[1]));
+    let reason = format!("merge failed on its merge commit {}", short(failed));
     assert_eq!(left(&rig), [(2, reason)]);
-    let after = stacked_on(&rig, &before[0].commit);
-    assert_eq!(numbers(&after), [3]);
+    assert_eq!(squashes(&rig), std::slice::from_ref(third));
+}
+
+#[test]
+fn a_change_that_fails_behind_the_front_gives_its_turn_to_the_next_and_none_waits_for_it() {
+    let (mut rig, _) = in_line(3, 4);
+    let before = squashes(&rig);
+    assert_eq!(numbers(&before), [1, 2, 3]);
+
+    report(&mut rig, &before[1].commit, CheckState::Failed);
+
+    let [front, _, third, fourth] = &squashes(&rig)[..] else {
+        panic!("the fourth change has its turn");
+    };
+    assert_eq!((third.n, &third.base), (3, &front.commit));
+    assert_eq!((fourth.n, &fourth.base), (4, &third.commit));
+    report(&mut rig, &third.commit, CheckState::Passed);
+    report(&mut rig, &fourth.commit, CheckState::Passed);
+
+    report(&mut rig, &front.commit, CheckState::Passed);
+
+    assert_eq!(main_head(&rig), Some(fourth.commit.clone()));
+    let gone = left(&rig).into_iter().map(|(n, _)| n);
+    assert_eq!(gone.collect::<Vec<_>>(), [2]);
+}
+
+#[test]
+fn a_front_change_that_fails_has_every_change_that_had_its_turn_tested_again() {
+    let (mut rig, story) = in_line(2, 4);
+    for failed in [1, 2] {
+        let commit = squashes(&rig)[failed].commit.clone();
+        report(&mut rig, &commit, CheckState::Failed);
+    }
+    let before = squashes(&rig);
+    assert_eq!(numbers(&before), [1, 2, 3, 4]);
+    assert_eq!(before[3].base, before[0].commit);
+
+    report(&mut rig, &before[0].commit, CheckState::Failed);
+
+    let after = stacked_on(&rig, &story.root);
+    assert_eq!(numbers(&after), [2, 3, 4]);
 }
 
 #[test]
@@ -272,7 +315,7 @@ fn a_target_a_push_moves_has_the_whole_line_tested_again_and_no_old_squash_lands
 fn with_a_conflict_in_the_middle() -> (Rig, Story) {
     let (mut rig, story, heads) = four_open();
     open(&mut rig, "conflict");
-    run(&mut rig, &set_depth(3));
+    run(&mut rig, &set_depth(2));
     for (n, head) in [(2, &heads[1]), (5, &story.conflict), (3, &heads[2])] {
         asked(&mut rig, n, head);
     }

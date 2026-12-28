@@ -1,8 +1,10 @@
-//! The merge line: each target branch's changes waiting to land, front first. Its first places, as
-//! many as the repository's depth, are tested at once: each change's squash on the squash in front
-//! of it, the front one's on the target's head. Only the front change lands or leaves by its test.
+//! The merge line: each target branch's changes waiting to land, front first. As many as the
+//! repository's depth are tested at once: the front one's squash on the target's head, each next
+//! one's on the squash in front of it. Only the front change lands or leaves by its test. One whose
+//! test says it would leave is stepped over: it holds its place, and nothing is tested on it.
 use ::program::{
-    Ctx, Error, ExecCtx, QueryCtx, Reply, invalid, not_found, stale, unauthorized, wrong_state,
+    Ctx, Error, ExecCtx, QueryCtx, Range, Reply, invalid, not_found, stale, unauthorized,
+    wrong_state,
 };
 use abi::open::Open;
 use awaits_contract::WorkWent;
@@ -42,7 +44,7 @@ fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
-/// A place in reach of the line's depth with no test on the commit in front of it.
+/// A place whose turn to be tested has come, with no test on the commit in front of it.
 struct Untested {
     seq: u64,
     waiting: MergeWaiting,
@@ -56,33 +58,43 @@ enum Work {
     Leave { n: u64, reason: String },
 }
 
-fn first_places(
-    ctx: &QueryCtx,
-    line: &Line,
-    depth: u64,
-) -> Result<Vec<(u64, MergeWaiting)>, Error> {
-    let first = MERGE_LINE.scan(ctx, MERGE_LINE.prefix_of(line).limit(depth))?;
-    Ok(first
-        .into_iter()
-        .map(|((_, _, seq), waiting)| (seq, waiting))
-        .collect())
+type Place = (u64, MergeWaiting);
+
+fn front_of(ctx: &QueryCtx, line: &Line) -> Result<Option<Place>, Error> {
+    first_in(ctx, MERGE_LINE.prefix_of(line))
+}
+
+fn next_behind(ctx: &QueryCtx, line: &Line, seq: u64) -> Result<Option<Place>, Error> {
+    let last = MERGE_LINE.key(&place_at(line, seq));
+    first_in(ctx, MERGE_LINE.prefix_of(line).after(last))
+}
+
+fn first_in(ctx: &QueryCtx, places: Range) -> Result<Option<Place>, Error> {
+    let first = MERGE_LINE.scan(ctx, places.limit(1))?.pop();
+    Ok(first.map(|((_, _, seq), waiting)| (seq, waiting)))
 }
 
 fn next_work(ctx: &QueryCtx, line: &Line) -> Result<Option<Work>, Error> {
     let (repo, into) = line;
-    let places = first_places(ctx, line, depth(ctx, repo)?)?;
-    let Some((front, first)) = places.first().map(|(seq, first)| (*seq, first.n)) else {
+    let Some((front, first)) = front_of(ctx, line)? else {
         return Ok(None);
     };
     let hash = repo_hash(&load_repo(ctx, repo)?);
     let Some(target) = load_ref(ctx, repo, into, hash)? else {
         let reason = "its target branch is gone".to_owned();
-        return Ok(Some(Work::Leave { n: first, reason }));
+        return Ok(Some(Work::Leave { n: first.n, reason }));
     };
+    let depth = depth(ctx, repo)?;
     let mut in_front = target.to_hex();
-    for (seq, waiting) in places {
+    let mut may_land = 0;
+    let mut place = Some((front, first));
+    while let Some((seq, waiting)) = place {
         let tested = MERGE_TESTED.get(ctx, &place_at(line, seq))?;
+        let had_its_turn = tested.is_some();
         let Some(tested) = tested.filter(|tested| tested.base() == in_front) else {
+            if !had_its_turn && may_land >= depth {
+                return Ok(None);
+            }
             if let Some(reason) = failed_head(ctx, repo, &waiting.source)? {
                 let n = waiting.n;
                 return Ok(Some(Work::Leave { n, reason }));
@@ -90,16 +102,16 @@ fn next_work(ctx: &QueryCtx, line: &Line) -> Result<Option<Work>, Error> {
             let base = in_front;
             return Ok(Some(Work::Stage(Untested { seq, waiting, base })));
         };
-        let ends = match seq == front {
-            true => front_ends(ctx, repo, &tested)?,
-            false => None,
-        };
-        if ends.is_some() {
+        let ends = if_it_were_the_front(ctx, repo, &tested)?;
+        if seq == front && ends.is_some() {
             return Ok(ends);
         }
-        if let MergeTested::Staged(staged) = tested {
-            in_front = staged.commit;
+        let would_leave = matches!(ends, Some(Work::Leave { .. }));
+        if let Some(staged) = tested.staged().filter(|_| !would_leave) {
+            in_front.clone_from(&staged.commit);
+            may_land += 1;
         }
+        place = next_behind(ctx, line, seq)?;
     }
     Ok(None)
 }
@@ -119,8 +131,12 @@ pub(crate) fn failed_head(ctx: &QueryCtx, repo: &str, head: &str) -> Result<Opti
     }))
 }
 
-fn front_ends(ctx: &QueryCtx, repo: &str, front: &MergeTested) -> Result<Option<Work>, Error> {
-    let staged = match front {
+fn if_it_were_the_front(
+    ctx: &QueryCtx,
+    repo: &str,
+    tested: &MergeTested,
+) -> Result<Option<Work>, Error> {
+    let staged = match tested {
         MergeTested::Staged(staged) => staged,
         MergeTested::Refused(RefusedMerge { n, reason, .. }) => {
             let (n, reason) = (*n, reason.clone());
@@ -622,9 +638,7 @@ pub(crate) fn is_tested_behind_another(
         return Ok(false);
     };
     let line = line_of(repo, &into);
-    let front = first_places(ctx, &line, THE_FRONT_ALONE)?
-        .pop()
-        .map(|(seq, _)| seq);
+    let front = front_of(ctx, &line)?.map(|(seq, _)| seq);
     let staged = staged_as(ctx, &line, commit)?.map(|(seq, _)| seq);
     Ok(staged.is_some() && staged != front)
 }
@@ -725,7 +739,7 @@ pub(crate) fn waiting(
 ) -> Result<(Option<StagedMerge>, PageResponse<MergeWaiting>), Error> {
     load_repo(ctx, repo)?;
     let line = line_of(repo, into);
-    let front = match first_places(ctx, &line, THE_FRONT_ALONE)?.pop() {
+    let front = match front_of(ctx, &line)? {
         Some((seq, _)) => MERGE_TESTED.get(ctx, &place_at(&line, seq))?,
         None => None,
     };

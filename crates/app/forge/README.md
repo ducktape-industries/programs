@@ -543,10 +543,14 @@ change in. A head that fails while its change waits takes the change out when it
 comes, before a squash is built for it. A squash that is being tested already is judged by its own
 test.
 
-The line's first places are tested at once, as many as the repository's depth (`SetMergeDepth`; the
-front one alone where it was never set). The front change's squash is built on the target's current
-head and each next one's on the squash in front of it, so each change is tested on exactly what the
-target will hold once all in front of it land. `MERGE_TESTED` keeps what each place is tested as:
+As many of the line's changes as the repository's depth are tested at once, front first
+(`SetMergeDepth`; the front one alone where it was never set). The front change's squash is built on
+the target's current head and each next one's on the squash in front of it, so each change is tested
+on exactly what the target will hold once all in front of it land. One whose test says already that
+it would leave as the front one counts for nothing here: it holds its place until it is the front,
+but the ones behind it are tested without it and the next change has its turn. A change whose turn
+came once keeps it, so what is tested behind a front change that fails is tested again at once, the
+ones that failed among it, though they are more than the depth then. `MERGE_TESTED` keeps what each place is tested as:
 its squash (`Staged`), or why it has none on the commit in front of it (`Refused`). What a place
 has is good while its `base` is still that commit, and one function reads the whole line by that
 rule for the next thing to do (`next_work`, `src/line.rs`). forge does it in a step,
@@ -571,12 +575,14 @@ behind it do:
   `Left { repo, n, into, reason }` is told (after `Closed` or `Merged` when the change ended), and
   after a `MergeLeave` its reason names who sent it. The squashes behind it held it, so each is built and
   tested again; those in front of it are not.
-- **One behind the front fails.** Nothing happens until it is the front, since the fault may be of
-  a change in front of it that is yet to fail. So its failed check asks nobody to look
-  (see "Announced").
+- **One behind the front fails.** It stays until it is the front, since the fault may be of a change
+  in front of it that is yet to fail. So its failed check asks nobody to look (see "Announced"). The
+  ones behind it are built and tested again without it at once, on what is in front of it: they land
+  so where it leaves in its turn, and where a change in front of it fails they would all be tested
+  again anyway.
 - **One behind the front has no squash**: it conflicts with one in front of it, or the program in
   the role `ci` refused it. It keeps its place, because the one it conflicts with may still leave,
-  and the ones behind it are tested on what is in front of it. Once all in front of it landed it
+  and the ones behind it are tested on what is in front of it, as behind one that failed. Once all in front of it landed it
   leaves with that reason, and theirs still stand.
 - **One conflicts with the target itself** as it is asked, and its source shares no commit the target
   lacks with any change in front of it: what lands before it settles nothing, so it leaves at once with
