@@ -1,6 +1,6 @@
 //! Pages under a pointer: with no page open, the search and the Shared and Mine trees; else the
-//! open page with its state and actions, and beside it its history or its discussion (`blocks.rs`,
-//! `here.rs`, `contents.rs`, `history.rs`, `discussion.rs`, `phone.rs`, `tree.rs`).
+//! open page with its state and actions, and beside it its history or its discussion (`across.rs`,
+//! `blocks.rs`, `here.rs`, `contents.rs`, `history.rs`, `discussion.rs`, `phone.rs`, `tree.rs`).
 use view::design::{self, SidePane, space};
 use view::prelude::*;
 use view::{Anchor, Div, Edges, Point, Stateful};
@@ -8,6 +8,7 @@ use view::{Anchor, Div, Edges, Point, Stateful};
 use crate::unsent::Saving;
 use crate::{Cx, Kit, Pages, Side, more, words};
 
+pub(crate) mod across;
 pub(crate) mod blocks;
 pub(crate) mod contents;
 pub(crate) mod discussion;
@@ -91,12 +92,11 @@ fn popup_clear_of(slot: Div, anchor: Anchor, above: Pixels, frame: impl IntoElem
 }
 
 pub(crate) fn kit(view: &Pages, ladder: design::Ladder, cx: &App) -> Kit {
-    let lane = blocks::lane_beside(view, cx);
     Kit {
         theme: *cx.global::<Theme>(),
         ladder,
-        lane,
-        tells: view.tells_in(lane),
+        margins_hold_faces: across::margins_hold_faces(view, cx),
+        tells: view.still_tells(),
     }
 }
 

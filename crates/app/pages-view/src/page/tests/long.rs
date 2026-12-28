@@ -157,6 +157,17 @@ fn a_new_line_draws_as_much_of_a_long_page_as_of_a_short_one() {
 }
 
 #[test]
+fn a_pane_dragged_past_every_width_a_page_lies_across_draws_as_much_of_a_long_one_as_of_a_short_one()
+ {
+    for [from, to] in [[1400., 800.], [800., 1400.]] {
+        draws_alike(|cx, _, _| {
+            cx.simulate_resize(from, 900.);
+            cx.simulate_resize(to, 900.);
+        });
+    }
+}
+
+#[test]
 fn a_scroll_draws_as_much_of_a_long_page_as_of_a_short_one() {
     draws_alike(|cx, _, _| {
         cx.simulate_range("pages-rows", 0..30);

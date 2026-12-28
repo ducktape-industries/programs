@@ -60,8 +60,16 @@ fn a_table_is_slid_only_where_what_stands_beside_it_leaves_its_columns_too_littl
     let table = Table {
         columns: Columns::of(4, &[], 5.),
         beside: 3.,
+        least_lane: Rems(0.),
     };
-    let slid = |page: f32, showing| table.slid_on(page, SlidTo { rems: 2., showing }).slide;
+    let slid = |across: f32, showing| {
+        let page = Page {
+            across,
+            column: across,
+            left: 0.,
+        };
+        table.slid_on(page, SlidTo { rems: 2., showing }).slide
+    };
     assert_eq!(slid(23., None), Slide::default());
     assert_eq!(slid(22., None), Slide { rems: 1., most: 1. });
     assert_eq!(slid(18., None), Slide { rems: 2., most: 5. });

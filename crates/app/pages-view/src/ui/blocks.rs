@@ -15,6 +15,9 @@ use view::{
     Textarea,
 };
 
+use super::across::{
+    column, column_w, in_the_column, lane, least_lane, of_the_page, under_the_words, words_and_lane,
+};
 use super::here;
 use super::reads::{Marks, Reads};
 use crate::block::{Kind, Shape};
@@ -31,14 +34,11 @@ use crate::sight::{Owed, Sight};
 use crate::slides::{self, Leaving, Spot};
 use crate::ui::light::reads_over;
 use crate::ui::{Stands, follows, fresh, offer};
-use crate::{Cx, Kit, Lane, MenuKind, Pages, words};
+use crate::{Cx, Kit, MenuKind, Pages, words};
 use working_view::Shown;
 
-pub(crate) const LANE_ROOM: f32 = 72.;
 const ROWS: &str = "pages-rows";
 const PICTURE_WAY: Pixels = px(260.);
-const COMMENTER_STEP: f32 = 12.;
-const GUTTER: f32 = 12.;
 const BAND: &str = "pages-row-band";
 const MENU: &str = "pages-menu";
 const EMBED_MAX_H: f32 = 440.;
@@ -52,49 +52,12 @@ const INDENT_PX: f64 = 24.;
 const DIGIT_PX: f64 = 10.;
 const HOST_LINE: f32 = 1.618;
 
-pub(crate) fn column_w(view: &Pages) -> f32 {
-    match view.wide {
-        true => 960.,
-        false => 720.,
-    }
-}
-
-/// What `of` makes of how wide the page is, its margins with it, in rems. The app keeps room for the
-/// scroll bar beside the list the page's lines are in.
-fn of_the_page<T: PartialEq + Clone + 'static>(
-    view: &Pages,
-    cx: &App,
-    of: impl Fn(f32) -> T + 'static,
-) -> T {
-    let column = column_w(view);
-    let drawn = f32::from(cx.rem_size()) / design::ROOT as f32;
-    let bar = f32::from(design::bar_room(cx.touch())) / drawn;
-    super::measured(view, cx, move |pane| {
-        of(rem(column.min(pane - bar).into()).0)
-    })
-}
-
-pub(crate) fn lane_beside(view: &Pages, cx: &App) -> Option<Lane> {
-    let column = column_w(view);
-    super::measured(view, cx, move |pane| match (pane - column) / 2. {
-        margin if margin >= design::width::SIDE as f32 => Some(Lane::Side),
-        margin if margin >= LANE_ROOM => Some(Lane::Margin),
-        _ => None,
-    })
-}
-
-fn margin_holds_a_bubble(view: &Pages, commenters: usize, cx: &App) -> bool {
-    let faces = COMMENTER_STEP * commenters as f32;
-    let least = column_w(view) + 2. * (LANE_ROOM + faces + fresh::BUBBLE_W);
-    super::measured(view, cx, move |pane| pane >= least)
-}
-
 pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let (Some(doc), Some(Drawn { state, laid })) = (&view.doc, view.open_page.listed.drawn())
     else {
         return div().id("pages-paper");
     };
-    let mut marks = Marks::of(view, view.working_marks(cx));
+    let mut marks = Marks::of(view, view.working_marks(cx), k);
     marks.slid = tables_past_the_page(view, (doc, &laid), &marks.comments, k, cx);
     let marks = Rc::new(marks);
     let reads = Reads::of(view, doc, (&laid, &marks), k);
@@ -227,7 +190,7 @@ fn leaves(view: &Pages, left: &Leaving, marks: &Marks, cx: Cx, k: &Kit) -> Optio
     let drawn = rows.iter().map(|row| {
         let drawn = block(view, row, 0, &marks, cx, k);
         let column = column(view, k).pt(space::XS).child(drawn);
-        in_the_column(Line::Block(row.id), column, k)
+        in_the_column(Line::Block(row.id), column)
     });
     let id = format!("pages-row-{}-leaves", ids.first()?);
     let left = div()
@@ -275,10 +238,6 @@ fn named_by_line(row: &Row, at: usize, part: &str) -> ElementId {
     ElementId::Name(named.into())
 }
 
-fn words_w(view: &Pages, k: &Kit) -> view::Rems {
-    view::Rems(rem(column_w(view) as f64).0 - 2. * paper_inset(&k.ladder).0)
-}
-
 /// The paper of a page still being read: a title and a few lines, where they will stand.
 pub(crate) fn unread_paper(view: &Pages, k: &Kit) -> AnyElement {
     let fill = k.theme.surface_raised;
@@ -290,8 +249,9 @@ pub(crate) fn unread_paper(view: &Pages, k: &Kit) -> AnyElement {
         .child(placeholder::line(k.ladder.title, placeholder::TITLE, fill))
         .children([1., 0.9, 0.6].map(line));
     let words = placeholder::region("pages-reading", words::READING_PAGE, shapes);
+    let words = under_the_words(view, k).child(words);
     let column = column(view, k).pt(space::XL).child(words);
-    in_the_column(Line::End, column, k).into_any_element()
+    in_the_column(Line::End, column).into_any_element()
 }
 
 fn placed(
@@ -327,7 +287,7 @@ fn placed(
         .child(place)
         .children(asked)
         .children(drop_line(view, line, k));
-    in_the_column(line, column, k)
+    in_the_column(line, column)
         .on_file_drop(takes_files(line, cx))
         .into_any_element()
 }
@@ -353,32 +313,6 @@ fn drop_line(view: &Pages, line: Line, k: &Kit) -> Option<Div> {
         Line::End => over.border_t_2(),
     };
     Some(over.file_drag_over(move |style| style.border_color(edge)))
-}
-
-fn column(view: &Pages, k: &Kit) -> Stateful<Div> {
-    let column_w = rem(column_w(view) as f64);
-    let inset = paper_inset(&k.ladder);
-    let column = div().id("pages-column").min_w_0().pl(inset);
-    let side = design::widths::SIDE;
-    match k.lane {
-        Some(Lane::Side) => (column.flex_none())
-            .w(view::Rems(column_w.0 + side.0))
-            .mr(-side),
-        Some(Lane::Margin) => column.flex_1().flex_basis(column_w),
-        None => column.w_full().max_w(column_w).pr(inset),
-    }
-}
-
-fn in_the_column(line: Line, column: Stateful<Div>, k: &Kit) -> Stateful<Div> {
-    div()
-        .id(ElementId::Name(line.key().into()))
-        .w_full()
-        .flex()
-        .justify_center()
-        .when(k.lane == Some(Lane::Margin), |row| {
-            row.child(div().flex_1())
-        })
-        .child(column)
 }
 
 fn end(cx: Cx) -> AnyElement {
@@ -559,11 +493,8 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             drawn_words(view, row, stood, ground, cx, k)
         }
     });
-    if k.lane.is_none() {
-        let drawn = section.map(|section| section_marks(view, id, section, k));
-        line = line
-            .children(drawn)
-            .children(comments(view, id, marks, cx, k));
+    if !k.margins_hold_faces {
+        line = line.children(section.map(|section| section_marks(view, id, section, k)));
     }
     if view.open_page.history.changed.contains_key(&id) {
         line = line.child(
@@ -618,8 +549,8 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         let chip = super::linking::chip(view, id, leads, cx, k);
         line = line.child(super::popup_by(Stands::Over, clear, chip));
     }
-    let lane = k.lane.and_then(|_| lane(view, id, marks, cx, k));
-    let line = band(view, named_by_line(row, 0, "-band"), line, lane, k).into_any_element();
+    let beside = lane_and_the_least_it_keeps(view, id, marks, cx, k);
+    let line = band(view, named_by_line(row, 0, "-band"), line, beside, k);
     let line = match row.line_id(0) == row.foot() {
         true => over_its_box(view, row, (line, depth), marks, cx, k),
         false => line,
@@ -866,31 +797,38 @@ fn working_marks(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Vec<S
         .collect()
 }
 
-fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
+fn comments_mark_w(view: &Pages, id: u64, count: usize, k: &Kit) -> Option<view::Rems> {
+    let has_a_mark = (count > 0) | offers_comment(view, id, k);
+    has_a_mark.then(|| mark_w(count, k))
+}
+
+fn lane_and_the_least_it_keeps(
+    view: &Pages,
+    id: u64,
+    marks: &Marks,
+    cx: Cx,
+    k: &Kit,
+) -> (Option<Stateful<Div>>, view::Rems) {
     let count = marks.comments.get(&id).copied().unwrap_or_default();
-    let section = marks.sections.get(&id);
+    let mark = comments_mark_w(view, id, count, k);
+    let least = least_lane(mark, k.ladder.touch);
+    let section = marks.sections.get(&id).filter(|_| k.margins_hold_faces);
     let byline = marks.bylines.get(&id);
     let section = section.map(|section| section_marks(view, id, section, k));
-    let quiet = (count == 0) & !offers_comment(view, id, k);
-    if byline.is_none() & quiet & section.is_none() {
-        return None;
+    if byline.is_none() & mark.is_none() & section.is_none() {
+        return (None, least);
     }
     let byline = byline.map(|byline| faces(view, id, byline, k));
     let comments = comments(view, id, marks, cx, k);
-    Some(
-        div()
-            .id(ElementId::Name(format!("pages-row-{id}-lane").into()))
-            .flex_1()
-            .min_w_0()
-            .ml(px(GUTTER))
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(space::XS)
-            .children(byline.into_iter().flatten())
-            .children(comments)
-            .children(section),
-    )
+    let lane = lane(
+        ElementId::Name(format!("pages-row-{id}-lane").into()),
+        least,
+    );
+    let lane = lane
+        .children(byline.into_iter().flatten())
+        .children(comments)
+        .children(section);
+    (Some(lane), least)
 }
 
 fn offers_comment(view: &Pages, id: u64, k: &Kit) -> bool {
@@ -899,7 +837,7 @@ fn offers_comment(view: &Pages, id: u64, k: &Kit) -> bool {
     }
     let row = view.doc.as_ref().and_then(|doc| doc.row(id));
     let takes_the_caret = row.is_some_and(|row| row.block.kind.takes_the_caret());
-    let would_wrap_them_anew = takes_the_caret & k.lane.is_none();
+    let would_wrap_them_anew = takes_the_caret & !k.margins_hold_faces;
     (view.open_page.in_hand == Some(id)) & !would_wrap_them_anew
 }
 
@@ -907,26 +845,13 @@ fn band(
     view: &Pages,
     id: ElementId,
     line: Stateful<Div>,
-    lane: Option<Stateful<Div>>,
+    beside: (Option<Stateful<Div>>, view::Rems),
     k: &Kit,
-) -> Stateful<Div> {
-    let line = match k.lane {
-        Some(_) => line.flex_none().w(words_w(view, k)),
-        None => line.flex_1().min_w_0(),
-    };
-    div()
+) -> AnyElement {
+    words_and_lane(view, line, beside, k)
         .id(id)
         .group(BAND)
-        .flex()
-        .items_start()
-        .child(line)
-        .children(lane)
-}
-
-fn under_the_words(view: &Pages, k: &Kit) -> Div {
-    div()
-        .w_full()
-        .when(k.lane.is_some(), |under| under.max_w(words_w(view, k)))
+        .into_any_element()
 }
 
 fn shown_when_pointed_at(control: Stateful<Div>) -> Stateful<Div> {
@@ -939,7 +864,7 @@ fn shown_when_pointed_at(control: Stateful<Div>) -> Stateful<Div> {
 
 fn bubble_opens_right(view: &Pages, id: u64, marks: &Marks, cx: &App) -> bool {
     let commenters = marks.bylines.get(&id).map_or(0, |by| by.commenters.len());
-    margin_holds_a_bubble(view, commenters, cx)
+    super::across::margin_holds_a_bubble(view, commenters, cx)
 }
 
 fn count_w(count: usize, k: &Kit) -> view::Rems {
@@ -991,7 +916,12 @@ fn comments(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Any
                 let opens_right = bubble_opens_right(view, id, marks, cx);
                 fresh::bubble(view, id, said, opens_right, cx, k)
             });
-            let mark_and_bubble = div().relative().flex_none().child(mark).children(bubble);
+            let mark_and_bubble = div()
+                .id(ElementId::Name(format!("pages-row-{id}-said").into()))
+                .relative()
+                .flex_none()
+                .child(mark)
+                .children(bubble);
             Some(mark_and_bubble.into_any_element())
         }
     }
@@ -1382,13 +1312,6 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
         })
 }
 
-fn paper_inset(ladder: &design::Ladder) -> view::Rems {
-    match ladder.touch {
-        true => space::BLOCK,
-        false => space::XL,
-    }
-}
-
 /// Where a block stands: how deep in others, with how many comments beside it, and a table wider than
 /// the page as far as it is slid.
 #[derive(Clone, Copy, Debug, Default)]
@@ -1398,15 +1321,10 @@ struct Stood {
     slid: Slid,
 }
 
-fn beside_a_table(depth: usize, comments: usize, k: &Kit) -> f32 {
+fn beside_a_table(depth: usize) -> f32 {
     let borders = rem(f64::from(TABLE_BORDERS_PX)).0;
     let indent = rem(INDENT_PX * depth as f64).0;
-    let has_a_mark = (comments > 0) | !k.ladder.touch;
-    let mark = match has_a_mark & k.lane.is_none() {
-        true => space::SM.0 + mark_w(comments, k).0,
-        false => 0.,
-    };
-    2. * paper_inset(&k.ladder).0 + borders + indent + mark
+    borders + indent
 }
 
 fn mark_w(comments: usize, k: &Kit) -> view::Rems {
@@ -1432,7 +1350,8 @@ fn table_of(view: &Pages, row: &Row, (depth, comments): (usize, usize), k: &Kit)
             Some(sizing) => Columns::all_kept(sizing.widths()),
             None => Columns::of(count, row.block.kind.kept_widths(), least),
         },
-        beside: beside_a_table(depth, comments, k),
+        beside: beside_a_table(depth),
+        least_lane: least_lane(comments_mark_w(view, row.id, comments, k), k.ladder.touch),
     }
 }
 
@@ -1763,6 +1682,7 @@ fn table_line_row(
     let people = (marks.here.get(&(id, line))).map_or(&[][..], Vec::as_slice);
     let theme = k.theme;
     let table = Rc::new(table_of(view, row, (depth, count), k));
+    let least = table.least_lane;
     let slid = marks.slid.get(&id).copied().unwrap_or_default();
     let pressed = presses(id, cx);
     let up = cx.listener(move |view: &mut Pages, event: &MouseUpEvent, _, cx| {
@@ -1776,8 +1696,6 @@ fn table_line_row(
         },
     );
     let drawn = table_line(view, row, line, (table, slid, None), cx, k);
-    let has_a_mark = k.lane.is_none() & ((count > 0) | offers_comment(view, id, k));
-    let room = has_a_mark.then(|| div().flex_none().w(mark_w(count, k)));
     let said = words::table_row(line, row.lines.len());
     let reveal = reveal_on(view, row, line).map(|n| reveal_mark(n, said.clone()));
     let first = first_line(&row.block.kind, &k.ladder);
@@ -1809,11 +1727,16 @@ fn table_line_row(
                 .min_w_0()
                 .child(drawn),
         )
-        .children(room)
         .children(reveal)
         .children(here)
         .children(edited.map(|edited| fresh::name_tag(view, edited, people, k)));
-    let at = band(view, named_by_line(row, line, "-band"), at, None, k).into_any_element();
+    let at = band(
+        view,
+        named_by_line(row, line, "-band"),
+        at,
+        (None, least),
+        k,
+    );
     match line_id == row.foot() {
         true => over_its_box(view, row, (at, depth), marks, cx, k),
         false => at,
@@ -3039,7 +2962,8 @@ mod row_tests {
             cx.notify();
         });
         cx.run_until_parked();
-        assert!(cx.find("pages-row-5-lane").is_none());
+        let wrote = format!("pages-row-{}-by-15", pages::TITLE);
+        assert!(cx.find(&wrote).is_none(), "no margin for faces");
         let editing = format!("pages-section-{}-by-17", pages::TITLE);
         assert!(cx.find(&editing).is_some());
         let paper = cx.style("pages-paper");
@@ -3889,7 +3813,7 @@ mod row_tests {
     }
 
     #[test]
-    fn a_page_beside_its_discussion_is_built_again_only_as_its_lane_comes_or_goes() {
+    fn a_page_beside_its_discussion_is_built_again_only_as_its_faces_come_or_go() {
         let mut cx = discussed(1600., |view| view.side = crate::Side::Discussion);
         let renders = cx.renders();
         for width in 1300..1600 {
@@ -3899,7 +3823,7 @@ mod row_tests {
         let hold = cx.hold("pages-side-resize").expect("the line's hold");
         assert_eq!(hold.max, 1599. - 340., "the page keeps its least");
         cx.simulate_resize(1200., 1000.);
-        assert_eq!(cx.renders(), renders + 1, "no room for the lane");
+        assert_eq!(cx.renders(), renders + 1, "no room for the faces");
     }
 
     fn embed_and_table(width: f32, touch: bool) -> TestAppContext {
@@ -3970,13 +3894,12 @@ mod row_tests {
     }
 
     #[test]
-    fn under_a_finger_a_pressed_embed_offers_its_comment_at_its_lines_end() {
+    fn under_a_finger_a_pressed_embed_offers_its_comment_beside_it() {
         let mut cx = embed_and_table(390., true);
         assert!(cx.find("pages-row-5-comment").is_none());
         cx.simulate_mouse_down("pages-grip-5", MouseDownEvent::default());
         cx.run_until_parked();
-        assert!(cx.find("pages-row-5-lane").is_none(), "no lane on a phone");
-        assert!(cx.find("pages-row-5-comment").is_some());
+        assert!(holds(&cx, "pages-row-5-lane", "pages-row-5-comment"));
         assert_eq!(
             cx.style("pages-row-5-comment").opacity,
             None,
@@ -3992,7 +3915,7 @@ mod row_tests {
     }
 
     #[test]
-    fn under_a_finger_words_with_no_lane_stay_as_they_wrap_and_the_bar_comments_on_them() {
+    fn under_a_finger_words_as_wide_as_the_pane_stay_as_they_wrap_and_the_bar_comments_on_them() {
         let mut cx = discussed_on(390., true, |view| {
             *view.open_page.talk.parts = Loadable::Ready(Vec::new());
         });
@@ -4019,9 +3942,10 @@ mod row_tests {
         ] {
             let mut cx = embed_and_table(width, true);
             cx.simulate_mouse_down(hears, MouseDownEvent::default());
-            let in_the_lane = cx.find(&format!("pages-row-{block}-lane")).is_some();
-            assert_eq!(in_the_lane, width > 864., "{width}");
-            cx.simulate_press(&format!("pages-row-{block}-comment"));
+            let comment = format!("pages-row-{block}-comment");
+            let lane = format!("pages-row-{block}-lane");
+            assert!(holds(&cx, &lane, &comment), "{block} at {width}");
+            cx.simulate_press(&comment);
             let opened = framed(&mut cx, &format!("pages-bubble-{block}-frame"));
             assert_eq!(opened, conversation(block), "{block} at {width}");
         }
@@ -4217,8 +4141,6 @@ mod row_tests {
             let cx = discussed_on(width, touch, working);
             assert!(holds(&cx, "pages-row-5-working", &mark), "{width}");
             assert!(cx.has_text("thinking"), "{:?}", cx.texts());
-            let laned = width >= 864.;
-            assert_eq!(cx.find("pages-row-5-lane").is_some(), laned, "{width}");
         }
         let cx = discussed(2000., |_| {});
         assert!(cx.find(&mark).is_none(), "no one works");
@@ -4244,7 +4166,8 @@ mod row_tests {
         let mut row = div().flex_wrap().max_w_full().flex_1().min_w_0();
         let row = row.style().clone();
         let words = Some(words_in(720.).into());
-        for (width, laned) in [(864., true), (2000., true), (863., false), (600., false)] {
+        let the_comments_mark = 30.;
+        for (width, shows_faces) in [(864., true), (2000., true), (863., false), (600., false)] {
             let (mut cx, pages) = paged(width, false, |view| {
                 view.accounts = agent_named();
                 let held = harness::Mark {
@@ -4288,8 +4211,22 @@ mod row_tests {
                 assert_eq!(many.flex_shrink, None, "{width}");
             };
             wraps(&editors);
-            assert_eq!(cx.find("pages-row-5-lane").is_some(), laned, "{width}");
-            if !laned {
+            assert!(holds(&cx, "pages-row-5-lane", "pages-row-5-comments"));
+            let lane = cx.style("pages-row-5-lane");
+            assert_eq!(lane.position, None, "in the row's flow: {width}");
+            assert_eq!(lane.flex_wrap, row.flex_wrap, "{width}");
+            assert_eq!(
+                lane.flex_grow, row.flex_grow,
+                "the lane is the room right of the words: {width}"
+            );
+            let least = view::testing::drawn_px(lane.min_size.width);
+            assert_eq!(least, Some(the_comments_mark), "{width}");
+            let words_beside = cx.style("pages-row-5");
+            assert_eq!(words_beside.size.width, words, "{width}");
+            assert_eq!(words_beside.min_size.width, row.min_size.width, "{width}");
+            let commenters = cx.find("pages-row-5-commenters");
+            assert_eq!(commenters.is_some(), shows_faces, "{width}");
+            if !shows_faces {
                 continue;
             }
             wraps("pages-row-5-commenters");
@@ -4304,31 +4241,25 @@ mod row_tests {
                     "first on a line or not"
                 );
             }
-            for held in ["pages-row-5-commented-by-19", "pages-row-5-comments"] {
-                assert!(holds(&cx, "pages-row-5-lane", held), "{held} at {width}");
-            }
-            let lane = cx.style("pages-row-5-lane");
-            assert_eq!(lane.position, None, "in the row's flow: {width}");
-            assert_eq!(lane.flex_wrap, row.flex_wrap, "{width}");
-            assert_eq!(
-                (lane.flex_grow, lane.min_size.width),
-                (row.flex_grow, row.min_size.width),
-                "the lane is the room right of the words: {width}"
-            );
-            assert_eq!(cx.style("pages-row-5").size.width, words, "{width}");
+            assert!(holds(
+                &cx,
+                "pages-row-5-lane",
+                "pages-row-5-commented-by-19"
+            ));
         }
     }
 
     #[test]
-    fn what_stands_by_a_block_shows_only_where_the_pane_has_its_room_at_the_size_it_is_drawn() {
+    fn who_wrote_a_block_shows_only_where_the_pane_has_its_room_at_the_size_it_is_drawn() {
+        let wrote = format!("pages-row-{}-by-17", pages::TITLE);
         let mut cx = discussed(864., |_| {});
-        assert!(cx.find("pages-row-5-lane").is_some());
+        assert!(cx.find(&wrote).is_some());
         cx.simulate_rem_size(16.);
-        assert!(cx.find("pages-row-5-lane").is_none(), "drawn larger");
+        assert!(cx.find(&wrote).is_none(), "drawn larger");
         cx.simulate_resize(1063., 1000.);
-        assert!(cx.find("pages-row-5-lane").is_none());
+        assert!(cx.find(&wrote).is_none());
         cx.simulate_resize(1064., 1000.);
-        assert!(cx.find("pages-row-5-lane").is_some());
+        assert!(cx.find(&wrote).is_some());
     }
 
     fn turns_now(cx: &mut TestAppContext, pages: &Entity<Pages>, kind: harness::ToolKind) {
@@ -4431,8 +4362,10 @@ mod row_tests {
             *view.open_page.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
         });
         assert!(cx.find("pages-page").is_some(), "the phone's page");
-        assert!(cx.find("pages-row-5-lane").is_none(), "no lane on a phone");
+        assert!(holds(&cx, "pages-row-5-lane", "pages-row-5-comments"));
         assert!(cx.find("pages-row-6-comments").is_none());
+        let wrote = format!("pages-row-{}-by-17", pages::TITLE);
+        assert!(cx.find(&wrote).is_none(), "no faces on a phone");
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
         assert!(
@@ -4521,37 +4454,22 @@ mod row_tests {
         }
     }
 
-    /// The column alone, centred; with a lane as wide as the margin on its other side; or with one of
-    /// a side's width that the centring does not count.
     fn stands_in_the_middle(cx: &TestAppContext, width: f32) {
         let drawn = view::testing::drawn_px;
         let mut centred = div().justify_center();
         let centred = centred.style().justify_content;
         let title = crate::page_lines::Line::Block(pages::TITLE).key();
         let (row, column) = (cx.style(&title), cx.style("pages-column"));
-        let children = cx.node(&title).children();
-        let first = children[0].style().expect("a style");
-        let first = &cx.styles()[first];
+        let [left, _] = cx.node(&title).children() else {
+            panic!("the margin and the column at {width}");
+        };
+        let left = &cx.styles()[left.style().expect("a style")];
         assert_eq!(row.justify_content, centred, "{width}");
-        match width {
-            ..864. => {
-                assert_eq!(drawn(column.max_size.width), Some(720.), "{width}");
-                assert_eq!(children.len(), 1, "{width}");
-            }
-            ..1320. => {
-                let basis = column.flex_basis;
-                assert_eq!(drawn(basis), Some(720.), "{width}");
-                assert_eq!(column.flex_grow, Some(1.), "{width}");
-                assert_eq!(first.flex_grow, Some(1.), "{width}");
-                assert_eq!(children.len(), 2, "{width}");
-            }
-            _ => {
-                assert_eq!(drawn(column.size.width), Some(1020.), "{width}");
-                assert_eq!(drawn(column.margin.right), Some(-300.), "{width}");
-                assert_eq!(column.flex_shrink, Some(0.), "{width}");
-                assert_eq!(children.len(), 1, "{width}");
-            }
-        }
+        assert_eq!(left.flex_grow, Some(1.), "{width}");
+        assert_eq!(drawn(left.max_size.width), Some(300.), "{width}");
+        assert_eq!(column.flex_grow, Some(1.), "{width}");
+        assert_eq!(drawn(column.flex_basis), Some(720.), "{width}");
+        assert_eq!(drawn(column.max_size.width), Some(1020.), "{width}");
     }
 
     #[test]

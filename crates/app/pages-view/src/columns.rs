@@ -4,10 +4,12 @@
 //! is drawn anew as the pane's edge moves. A drag of a column's edge; and how far a table wider than
 //! its page is slid, with the ways it still slides, so a finger's swipe the other way is the host's,
 //! and the bar that shows and moves it under a pointer.
+use view::Rems;
 use view::wire::Pans;
 
 use crate::find::Place;
 use crate::pointer::Pointer;
+use crate::ui::across::Page;
 
 pub(crate) const KEPT_WIDTH_UNITS_PER_REM: f32 = 100.;
 
@@ -69,20 +71,26 @@ impl Columns {
     }
 }
 
-/// What a table is laid out by: its columns, and how much of the page's width stands beside them.
+/// What a table is laid out by: its columns, how much of the words' width stands beside them, and the
+/// least the lane beside it keeps.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Table {
     pub(crate) columns: Columns,
     pub(crate) beside: f32,
+    pub(crate) least_lane: Rems,
 }
 
 impl Table {
-    pub(crate) fn widths_on(&self, page: f32) -> Vec<f32> {
-        self.columns.in_a_room(page - self.beside)
+    fn room_on(&self, page: Page) -> f32 {
+        page.words_beside(self.least_lane) - self.beside
     }
 
-    pub(crate) fn slid_on(&self, page: f32, at: SlidTo) -> Slid {
-        let room = page - self.beside;
+    pub(crate) fn widths_on(&self, page: Page) -> Vec<f32> {
+        self.columns.in_a_room(self.room_on(page))
+    }
+
+    pub(crate) fn slid_on(&self, page: Page, at: SlidTo) -> Slid {
+        let room = self.room_on(page);
         let widths = self.columns.in_a_room(room);
         let slide = Slide::of(at.rems, &widths, room);
         let slide = match at.showing {

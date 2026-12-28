@@ -60,7 +60,6 @@ use serde::{Deserialize, Serialize};
 use view::TextField;
 use view::accounts::{self, Accounts};
 use view::design::Ladder;
-use view::design::wanted::Wanted;
 use view::prelude::*;
 
 use crate::doc::Doc;
@@ -68,23 +67,14 @@ use crate::doc::Doc;
 pub(crate) type Cx<'a, 'b> = &'a mut Context<'b, Pages>;
 
 /// What a drawing takes with it, measured as it begins: the look, whether the pane is narrower than
-/// any at the default text size, the lane beside the words where it has room for one, and whether
-/// what just happened may play its light and words.
+/// any at the default text size, whether the margins have room for the faces of who wrote, changed and
+/// commented on a block, and whether what just happened may play its light and words.
 #[derive(Clone, Copy)]
 pub(crate) struct Kit {
     pub(crate) theme: Theme,
     pub(crate) ladder: Ladder,
-    pub(crate) lane: Option<Lane>,
+    pub(crate) margins_hold_faces: bool,
     pub(crate) tells: bool,
-}
-
-/// How wide the lane beside the words is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Lane {
-    /// As the margin it stands in, so each row is laid out anew as the pane's edge is dragged.
-    Margin,
-    /// As a side, where the margin has room for one: a row keeps its size there and only moves.
-    Side,
 }
 
 /// What the side of a wide pane shows beside the page.
@@ -172,10 +162,6 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) is_on_screen: bool,
     #[serde(skip)]
-    pub(crate) another_room: Wanted<bool>,
-    #[serde(skip)]
-    pub(crate) hears_another_room: Option<Task<()>>,
-    #[serde(skip)]
     pub(crate) slots: view::unsent::Slots,
     #[serde(skip)]
     pub(crate) outbox: Option<Task<()>>,
@@ -262,8 +248,6 @@ impl Default for Pages {
             jobs_sent: BTreeMap::new(),
             stored: Default::default(),
             is_on_screen: false,
-            another_room: Default::default(),
-            hears_another_room: None,
             slots: Default::default(),
             outbox: None,
             heads: None,
@@ -341,8 +325,6 @@ impl View for Pages {
             (None, Some(page)) => self.visit(page, None, cx),
             (None, None) => self.stand_pages(cx),
         }
-        let forgets = cx.heed(&self.another_room, |view, _, cx| view.settle_fresh(cx));
-        self.hears_another_room = Some(forgets);
         cx.observe_self(|view, _, _| view.look_over()).detach();
         view::unsent::Slots::follow(cx);
         cx.observe_self(Self::settle).detach();
@@ -360,7 +342,7 @@ impl Pages {
         self.settle_uploads(cx);
         self.lay_lines(cx);
         self.settle_card(cx);
-        self.settle_fresh(cx);
+        self.settle_fresh();
         self.settle_history(cx);
         self.settle_bylines();
         self.settle_showing(cx);

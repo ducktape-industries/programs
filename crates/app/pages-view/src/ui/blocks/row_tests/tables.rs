@@ -349,8 +349,8 @@ fn drawn_height(cx: &TestAppContext, id: &str) -> f32 {
 
 #[test]
 fn a_table_leaves_room_for_the_comments_beside_it_so_its_last_column_is_whole() {
-    let edges = 2. * 24. + 2.;
-    let gap = 8.;
+    let (margin, gutter, borders) = (24., 12., 2.);
+    let around = margin + gutter + borders;
     for (comments, mark, overhang) in [
         (0, "pages-row-6-comment", 8.),
         (2, "pages-row-6-comments", 0.),
@@ -364,7 +364,7 @@ fn a_table_leaves_room_for_the_comments_beside_it_so_its_last_column_is_whole() 
             .iter()
             .sum();
         let bar = f32::from(design::bar_room(false));
-        let width = columns + gap + drawn_width(&cx, mark) - overhang + edges + bar;
+        let width = columns + drawn_width(&cx, mark) - overhang + around + bar;
         assert!((width - 600.).abs() < 0.05, "{comments} comments: {width}");
     }
 }
@@ -496,7 +496,8 @@ fn a_table_that_would_fit_but_for_the_pages_scroll_bar_is_slid() {
         let k = crate::ui::kit(view, design::POINTER, cx);
         let row = view.doc.as_ref().and_then(|doc| doc.row(TABLE));
         let table = crate::ui::blocks::table_of(view, row.expect("the table"), (0, 0), &k);
-        table.columns.narrowest() + table.beside
+        let around = view::design::space::XL.0 + table.least_lane.0;
+        table.columns.narrowest() + table.beside + around
     });
     let least = least * f32::from(cx.rem_size());
     let bar = f32::from(design::bar_room(false));

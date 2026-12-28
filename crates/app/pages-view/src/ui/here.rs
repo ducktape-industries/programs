@@ -27,20 +27,20 @@ const TAG_UNDER: f64 = 9.;
 const PAST_THE_COMMENT: f64 = 32.;
 
 fn room(k: &Kit) -> Room {
-    match (k.lane, k.ladder.touch) {
-        (Some(_), _) => Room {
+    match (k.margins_hold_faces, k.ladder.touch) {
+        (true, _) => Room {
             side: 22.,
             gap: 10.,
             step: 14.,
             across: true,
         },
-        (None, false) => Room {
+        (false, false) => Room {
             side: 18.,
             gap: 3.,
             step: 5.,
             across: false,
         },
-        (None, true) => Room {
+        (false, true) => Room {
             side: 14.,
             gap: 1.,
             step: 5.,

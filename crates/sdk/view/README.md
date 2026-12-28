@@ -1821,6 +1821,13 @@ once. The rest go with them where they are a screenful or fewer, else all in the
 next frame, so a change that moves every row is on the screen at once and over in
 two frames, whatever the list holds.
 
+The app still takes in every row such a change sends, so nothing a person does over
+and over may move them all. The width of the pane is the one to look for: rows drawn
+from it are all sent again as an edge is dragged past it. A row says how it gives
+way instead (a basis, a least and a most width, what grows), which the app works out
+at every width, and what must go by the width is asked once for the list and names
+the rows it is seen on. A page's lines in `pages-view` (`ui/across.rs`) are laid out so.
+
 What the kit hears itself needs no naming: a global, the text size, the device,
 the reader's offset, an entity a row read that notifies, and the size where a row
 measured. The entity that draws the list is not heard so, since it notifies for

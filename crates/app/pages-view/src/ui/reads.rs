@@ -25,7 +25,7 @@ use crate::page_lines::{Beside, Laid, Line, position};
 use crate::present::Person;
 use crate::slides::Placing;
 use crate::store::Picture;
-use crate::{Kit, Lane, Pages};
+use crate::{Kit, Pages};
 
 /// What stands beside the page's blocks, each at its block.
 pub(super) struct Marks {
@@ -40,11 +40,14 @@ pub(super) struct Marks {
 }
 
 impl Marks {
-    pub(super) fn of(view: &Pages, working: BTreeMap<BlockId, Vec<Shown>>) -> Self {
+    pub(super) fn of(view: &Pages, working: BTreeMap<BlockId, Vec<Shown>>, k: &Kit) -> Self {
         Self {
             comments: view.discussed_blocks(),
             sections: view.sections(),
-            bylines: Rc::clone(view.open_page.bylines.told()),
+            bylines: match k.margins_hold_faces {
+                true => Rc::clone(view.open_page.bylines.told()),
+                false => Rc::default(),
+            },
             working,
             here: view.people_here(),
             slid: BTreeMap::new(),
@@ -87,7 +90,6 @@ impl Marks {
 /// How every line is laid across the pane, and for whom.
 #[derive(PartialEq)]
 struct Look {
-    lane: Option<Lane>,
     wide: bool,
     ladder: Ladder,
     me: Option<u64>,
@@ -98,6 +100,7 @@ struct Look {
 pub(super) struct Reads {
     reading: Rc<()>,
     look: Look,
+    margins_hold_faces: bool,
     count: u64,
     laid: Rc<Laid>,
     marks: Rc<Marks>,
@@ -146,12 +149,12 @@ impl Reads {
         Self {
             reading: Rc::clone(doc.reading()),
             look: Look {
-                lane: k.lane,
                 wide: view.wide,
                 ladder: k.ladder,
                 me: view.me,
                 chain: view.chain.clone(),
             },
+            margins_hold_faces: k.margins_hold_faces,
             count: doc.count(),
             laid: Rc::clone(laid),
             marks: Rc::clone(marks),
@@ -227,6 +230,11 @@ impl Reads {
 
     fn names_marks(&self, was: &Reads, lines: &mut Lines) {
         let (marks, stood) = (&self.marks, &was.marks);
+        if was.margins_hold_faces != self.margins_hold_faces {
+            lines.at(marks.sections.keys().copied());
+            lines.beside(marks.here.keys().copied());
+            lines.whole(self.under_a_finger);
+        }
         lines.whole(apart(&stood.comments, &marks.comments));
         lines.at(apart(&stood.sections, &marks.sections));
         if !Rc::ptr_eq(&stood.bylines, &marks.bylines) {

@@ -24,7 +24,7 @@ fn in_the_margin<T: PartialEq + Clone + 'static>(
     cx: &App,
     of: impl Fn(f32) -> T + 'static,
 ) -> T {
-    let column = super::blocks::column_w(view);
+    let column = super::across::column_w(view);
     super::measured(view, cx, move |pane| of((pane - column) / 2.))
 }
 

@@ -168,6 +168,48 @@ fn follows_every_move((mut cx, pages): (TestAppContext, Entity<Pages>)) {
     assert!(cx.find(&format!("pages-row-{LAST}-words")).is_some());
 }
 
+fn follows_every_width(touch: bool, pressed: &str) {
+    let (mut cx, pages) = opened(1800., touch);
+    cx.memo_checks(true);
+    cx.update(&pages, |view, _, cx| {
+        view.accounts.meet([person(17, "chief"), person(18, "kim")]);
+        view.open_page.history.changed = Rc::new([(CELL, 18), (LAST, 18)].into());
+        *view.open_page.talk.parts = Loadable::Ready(vec![heard(PLAIN, 2)]);
+        let commented = Commenters {
+            asked: 2,
+            by: vec![18],
+        };
+        view.open_page.talk.commenters = [(PLAIN, commented)].into();
+        view.hears_editing(17, LAST, cx);
+        view.hears_editing(18, NAME, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_mouse_down(pressed, MouseDownEvent::default());
+    cx.run_until_parked();
+    let commented = format!("pages-row-{PLAIN}-commented-by-18");
+    let offered = format!("pages-row-{TABLE}-comment");
+    for width in [1000., 700., 390., 1000., 700., 1800.] {
+        cx.simulate_resize(width, 900.);
+        cx.run_until_parked();
+        let holds_faces = width > 864.;
+        assert_eq!(cx.find(&commented).is_some(), holds_faces, "{width}");
+        let is_offered = cx.find(&offered).is_some();
+        assert_eq!(is_offered, !touch | holds_faces, "{width}");
+    }
+}
+
+#[test]
+fn a_line_that_stands_reads_as_one_drawn_now_at_every_width() {
+    follows_every_width(false, &format!("pages-row-{PLAIN}"));
+}
+
+#[test]
+fn a_line_that_stands_under_a_finger_reads_as_one_drawn_now_at_every_width() {
+    let a_table_which_takes_the_caret = format!("pages-row-{TABLE}-10");
+    follows_every_width(true, &a_table_which_takes_the_caret);
+}
+
 #[test]
 fn a_line_that_stands_reads_as_one_drawn_now_whatever_moved() {
     follows_every_move(opened(1800., false));

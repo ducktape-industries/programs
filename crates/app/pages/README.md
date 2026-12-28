@@ -151,14 +151,19 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   stay when a press takes it nowhere.
 - **A line is told how wide the pane is only where nothing else will do.** A page sends all of its
   lines, those out of sight too, so what is worked out from the pane's width is sent again for each
-  of them at every step of an edge that is dragged. The app lays them out by a rule instead: a
-  table's column somebody sized keeps its width and the others share the rest, down to their least
-  (`columns::Width`), and a picture is as wide as it is, down to the page's width, in its own shape.
-  A table's lines leave the same room for a toggle around it and the comments beside it, so its last
-  column is whole. Two go by the width: a line with a bubble of what was just said, for where that
-  stands, and a table wider than the page, for how far it can slide. The paper asks the second once
-  for all tables (`Marks::slid`), with the room the app keeps beside the page for its scroll bar
-  taken away (`of_the_page`).
+  of them, at every step of an edge that is dragged or as it passes one width. The app lays them out
+  by one rule at every width instead (`ui/across.rs`): the words stand in the middle and give way as
+  the pane narrows, and the lane right of them takes the margin, up to a side's width and never less
+  than the mark of the block's comments needs. A table's column somebody sized keeps its width and the
+  others share the rest, down to their least (`columns::Width`), and a picture is as wide as it is,
+  down to the page's width, in its own shape. A table's lines leave the same room for a toggle around
+  it and for the lane, so its last column is whole.
+- **Three things on a page go by the pane's width**, and each is sent for its own lines alone. The
+  faces of who wrote, changed and commented on a block stand only where the margins have room for them
+  (`margins_hold_faces`): in a narrower lane they would go on to a next line and make their block
+  taller. The others are a bubble of what was just said, for where it stands, and a table wider than
+  the page, for how far it can slide. The paper asks the last once for all tables (`Marks::slid`),
+  with the room the app keeps beside the page for its scroll bar taken away (`of_the_page`).
 - **What stands under a table**, its comments' box and who works on it, stands under its last line
   (`Row::foot`), so its rows stay together, and opening the box turns the page to that line.
 - **A table wider than the page** slides to the column the keys come to or that is written in
@@ -550,12 +555,12 @@ words chosen, such as a mark, a link or an undo, keeps them chosen.
 
 Under a finger a block with no comments shows the control to start one while it is the block in
 hand: the one the last press landed on, its own control being part of the block wherever it is
-drawn. Where the page has no lane beside it, as on a phone, only a block that takes no caret does (an
-embed, a picture, a divider, a drawn code block): a control that came beside pressed words would wrap
-them anew under the finger, and the bar under the page has Comment for the block that holds the
-caret. The page hears each press before the block under it does, so it lets the block in hand go
-only as a press that no block heard comes up, never as it goes down: the control being pressed
-would be taken away under the finger, and its click lost.
+drawn. Where the page's margins have no room for faces, as on a phone, only a block that takes no
+caret does (an embed, a picture, a divider, a drawn code block): a control that came beside pressed
+words would wrap them anew under the finger, and the bar under the page has Comment for the block
+that holds the caret. The page hears each press before the block under it does, so it lets the block
+in hand go only as a press that no block heard comes up, never as it goes down: the control being
+pressed would be taken away under the finger, and its click lost.
 
 A box that opens stands in sight (`crates/app/pages-view/src/sight.rs`). The app tells the page where
 its paper is and where the block's line and its box are, and the page moves by what the paper

@@ -202,6 +202,24 @@ impl Open {
         folds.expect("it folds").timing.delay_ms
     }
 
+    fn sent_as_the_pane_turns(&mut self, width: f32) -> String {
+        let rem = f32::from(self.cx.rem_size());
+        let turned = view::wire::Event::Viewport {
+            width,
+            height: 1000.,
+            rem,
+        };
+        let mut told = vec![turned];
+        let mut sent = String::new();
+        loop {
+            let is_busy = self.cx.tick(std::mem::take(&mut told)).busy;
+            sent += &format!("{:?}", self.cx.last_frame().patches);
+            if !is_busy {
+                return sent;
+            }
+        }
+    }
+
     fn see(&mut self, lines: std::ops::Range<usize>) {
         self.cx
             .update(&self.pages, |view, _, cx| view.lines_seen(lines, cx));
@@ -421,16 +439,42 @@ fn a_to_do_turned_sweeps_the_ring_beside_the_title_from_where_it_was() {
 }
 
 #[test]
-fn what_just_happened_plays_no_second_time_as_the_window_gains_or_loses_the_lane() {
+fn what_just_happened_plays_on_as_the_margins_gain_or_lose_the_faces_beside_it() {
+    let adas = PageBlock {
+        by: ADA,
+        ..block(TO_DO, 2, pages::Kind::Todo { indent: 0 }, false)
+    };
+    let title = block(TITLE, 1, pages::Kind::Title, false);
+    let mine = block(WORDS, 3, pages::Kind::Paragraph, false);
+    let mut open = open_with(vec![title, adas, mine], Vec::new());
+    open.cx.simulate_resize(1400., 1000.);
+    open.edited(ADA, types(WORDS));
+    open.commented(TO_DO, 1, ADA);
+    let wrote = format!("pages-row-{TO_DO}-by-{ADA}");
+    let [lit, said] = ["pages-lit-1", "pages-said-1"];
+    for (width, shows_faces) in [(700., false), (1000., true), (700., false), (1400., true)] {
+        let sent = open.sent_as_the_pane_turns(width);
+        assert_eq!(open.shows(&wrote), shows_faces, "{width}");
+        assert!(open.shows(lit) && open.shows(said), "{width}");
+        assert_eq!(sent.contains(&wrote), shows_faces, "{width}: {sent}");
+        let is_sent_anew = sent.contains(lit) | sent.contains(said);
+        assert!(!is_sent_anew, "it would play again at {width}: {sent}");
+    }
+}
+
+#[test]
+fn what_just_happened_plays_no_second_time_as_a_side_comes_or_goes() {
     let mut open = open();
     open.edited(ADA, types(WORDS));
     open.commented(TO_DO, 1, ADA);
     assert!(open.shows("pages-lit-1") && open.shows("pages-said-1"));
-    for width in [700., 1000., 1800.] {
-        open.cx.simulate_resize(width, 1000.);
+    for side in [crate::Side::History, crate::Side::None] {
+        open.cx.update(&open.pages, |view, _, cx| {
+            view.side = side;
+            cx.notify();
+        });
         open.cx.run_until_parked();
-        assert!(!open.shows("pages-lit-1"), "{width}");
-        assert!(!open.shows("pages-said-1"), "{width}");
+        assert!(!open.shows("pages-lit-1") && !open.shows("pages-said-1"));
     }
     open.edited(ADA, types(DONE));
     assert!(open.shows("pages-lit-2"), "what happens next is told");

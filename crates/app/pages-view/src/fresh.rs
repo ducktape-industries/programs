@@ -10,7 +10,7 @@ use view::prelude::*;
 
 use crate::doc::{Row, Todos};
 use crate::page_lines;
-use crate::{Kit, Lane, Pages, Side};
+use crate::{Kit, Pages, Side};
 
 const OPENING_COLUMNS: usize = 120;
 const LONGEST_WORD_COLUMNS: usize = 30;
@@ -35,14 +35,8 @@ pub(crate) struct Done {
     pub(crate) was: Option<Todos>,
 }
 
-/// What stands around the page: as it changes the app draws the page's lines anew, where each light
-/// would play again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Room {
-    lane: Option<Lane>,
-    alone: bool,
-}
-
+/// All of it is of the page as it stands, with a side beside it or none: as one comes or goes the app
+/// draws the page's lines anew, where each light would play again.
 #[derive(Default)]
 pub(crate) struct Fresh {
     pub(crate) edits: BTreeMap<BlockId, Edited>,
@@ -50,7 +44,7 @@ pub(crate) struct Fresh {
     reads_said: BTreeMap<BlockId, Task<()>>,
     todos: Option<(PageId, Todos)>,
     turned: Option<Todos>,
-    room: Option<Room>,
+    had_a_side: Option<bool>,
 }
 
 fn rewrites(change: &Change) -> Option<BlockId> {
@@ -207,27 +201,20 @@ impl Pages {
         (row.id == TITLE && now.of > 0).then_some(Done { now, was })
     }
 
-    fn room(&self, lane: Option<Lane>) -> Room {
-        Room {
-            lane,
-            alone: matches!(self.side, Side::None),
-        }
+    fn has_a_side(&self) -> bool {
+        self.side != Side::None
     }
 
-    pub(crate) fn tells_in(&self, lane: Option<Lane>) -> bool {
-        let is_the_same = self.open_page.fresh.room == Some(self.room(lane));
-        if !is_the_same {
-            (self.another_room).note(|noted| !std::mem::replace(noted, true));
-        }
-        is_the_same
+    pub(crate) fn still_tells(&self) -> bool {
+        self.open_page.fresh.had_a_side == Some(self.has_a_side())
     }
 
-    pub(crate) fn settle_fresh(&mut self, cx: &App) {
-        let room = self.room(crate::ui::blocks::lane_beside(self, cx));
+    pub(crate) fn settle_fresh(&mut self) {
+        let has_a_side = Some(self.has_a_side());
         let fresh = &mut self.open_page.fresh;
-        if fresh.room.replace(room) != Some(room) {
+        if fresh.had_a_side != has_a_side {
             *fresh = Fresh {
-                room: Some(room),
+                had_a_side: has_a_side,
                 todos: fresh.todos,
                 ..Fresh::default()
             };
