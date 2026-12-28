@@ -5,20 +5,24 @@ use ::program::{Error, QueryCtx, corrupt};
 use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse, PageRows};
 
+use crate::sight::Sight;
 use crate::state::{
     ALSO, BOUND, BY_AGENT, CALL_ENDS, CALLS, FRAMES, HELD, LAST_TURNS, PLACES, TALLIES, THREADS,
-    TOPICS, WITHHELD,
+    WITHHELD,
 };
 use crate::{
     Body, BoundPlaces, CallRow, Conversation, Frame, Partial, ThreadRow, WhenNoted, WithheldFrame,
 };
 
-pub(crate) fn partial(ctx: &QueryCtx, thread: u64) -> Result<Option<Partial>, Error> {
-    crate::replies::read(ctx, thread)
-}
-
-pub(crate) fn topic(ctx: &QueryCtx, thread: u64) -> Result<Option<String>, Error> {
-    TOPICS.get(ctx, &thread)
+pub(crate) fn partial(
+    ctx: &QueryCtx,
+    sight: &Sight,
+    thread: u64,
+) -> Result<Option<Partial>, Error> {
+    match crate::replies::head(ctx, sight, thread)? {
+        Some(_) => crate::replies::read(ctx, thread),
+        None => Ok(None),
+    }
 }
 
 pub(crate) fn last_turn(ctx: &QueryCtx, thread: u64) -> Result<Option<u64>, Error> {
@@ -47,6 +51,7 @@ pub(crate) fn threads(
 
 pub(crate) fn conversations(
     ctx: &QueryCtx,
+    sight: &Sight,
     agent: AccountNumber,
     page: &PageRequest,
 ) -> Result<PageResponse<Conversation>, Error> {
@@ -55,7 +60,7 @@ pub(crate) fn conversations(
         let row = named(ctx, id, "an agent names a thread that is gone")?;
         Ok(Conversation {
             row,
-            topic: TOPICS.get(ctx, &id)?,
+            topic: sight.topic(id)?,
             tally: TALLIES.get(ctx, &id)?,
         })
     })
@@ -77,14 +82,19 @@ pub(crate) fn bound(
 
 pub(crate) fn frames(
     ctx: &QueryCtx,
+    sight: &Sight,
     thread: u64,
     page: &PageRequest,
 ) -> Result<PageResponse<Frame>, Error> {
-    Ok(FRAMES.range_of(ctx, &thread, page)?.map(|(_, frame)| frame))
+    let seen = sight.of_conversation(thread);
+    FRAMES
+        .range_of(ctx, &thread, page)?
+        .try_map(|(_, frame)| seen.frame(frame))
 }
 
 pub(crate) fn frames_from(
     ctx: &QueryCtx,
+    sight: &Sight,
     thread: u64,
     from: u64,
     page: &PageRequest,
@@ -96,28 +106,46 @@ pub(crate) fn frames_from(
         .scan(ctx, scan)?
         .into_iter()
         .map(|(key, frame)| (FRAMES.key(&key), frame));
-    Ok(listing.reply(rows))
+    let seen = sight.of_conversation(thread);
+    listing.reply(rows).try_map(|frame| seen.frame(frame))
 }
 
 pub(crate) fn calls(
     ctx: &QueryCtx,
+    sight: &Sight,
     thread: u64,
     page: &PageRequest,
 ) -> Result<PageResponse<CallRow>, Error> {
-    Ok(CALLS.range_of(ctx, &thread, page)?.map(|(_, call)| call))
+    let seen = sight.of_conversation(thread);
+    CALLS
+        .range_of(ctx, &thread, page)?
+        .try_map(|(_, call)| seen.call(call))
 }
 
-pub(crate) fn call(ctx: &QueryCtx, thread: u64, call: String) -> Result<Option<CallRow>, Error> {
-    CALLS.get(ctx, &(thread, call))
+pub(crate) fn call(
+    ctx: &QueryCtx,
+    sight: &Sight,
+    thread: u64,
+    call: String,
+) -> Result<Option<CallRow>, Error> {
+    let call = CALLS.get(ctx, &(thread, call))?;
+    let seen = sight.of_conversation(thread);
+    call.map(|call| seen.call(call)).transpose()
 }
 
 pub(crate) fn call_end(
     ctx: &QueryCtx,
+    sight: &Sight,
     thread: u64,
     call: String,
 ) -> Result<WhenNoted<Option<Frame>>, Error> {
     match CALL_ENDS.get(ctx, &(thread, call))? {
-        Some(said) => Ok(WhenNoted::Noted(FRAMES.get(ctx, &(thread, said))?)),
+        Some(said) => {
+            let end = FRAMES.get(ctx, &(thread, said))?;
+            let seen = sight.of_conversation(thread);
+            let end = end.map(|end| seen.frame(end)).transpose()?;
+            Ok(WhenNoted::Noted(end))
+        }
         None => crate::moments::when_noted(ctx, thread, || Ok(None)),
     }
 }
@@ -159,17 +187,19 @@ pub(crate) fn withheld_frames(
     Ok(left_out.into())
 }
 
-pub(crate) fn held(ctx: &QueryCtx, thread: u64) -> Result<Vec<Body>, Error> {
-    Ok(held_inputs(ctx, thread, &PageRequest::every())?.items)
+pub(crate) fn held(ctx: &QueryCtx, sight: &Sight, thread: u64) -> Result<Vec<Body>, Error> {
+    Ok(held_inputs(ctx, sight, thread, &PageRequest::every())?.items)
 }
 
 pub(crate) fn held_inputs(
     ctx: &QueryCtx,
+    sight: &Sight,
     thread: u64,
     page: &PageRequest,
 ) -> Result<PageRows<Body>, Error> {
+    let seen = sight.of_conversation(thread);
     let held = HELD.range_of(ctx, &thread, page)?;
-    Ok(held.map(|(_, body)| body).into())
+    Ok(held.try_map(|(_, body)| seen.held(body))?.into())
 }
 
 pub(crate) fn bound_places(

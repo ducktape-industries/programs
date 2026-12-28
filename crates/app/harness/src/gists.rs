@@ -10,6 +10,7 @@ use program::{Error, QueryCtx, invalid};
 use serde_json::Value;
 
 use crate::public_activity::Does;
+use crate::sight::{Seen, Sight};
 use crate::state::{CALL_ENDS, CALL_POSITIONS, CALLS, FRAMES, POST_ORIGINS, THREADS};
 use crate::tools::{self, Answer, Known, file};
 use crate::{
@@ -18,16 +19,17 @@ use crate::{
 };
 
 const LINK: &str = "duck://";
-const GATHER: &str = "gather";
+pub(crate) const GATHER: &str = "gather";
 
 pub(crate) fn from(
     ctx: &QueryCtx,
+    sight: &Sight,
     thread: u64,
     from: u64,
     page: &PageRequest,
 ) -> Result<PageResponse<Open<Gist>>, Error> {
-    let mut toolbox = Toolbox::of(ctx, thread)?;
-    crate::queries::frames_from(ctx, thread, from, page)?
+    let mut toolbox = Toolbox::of(ctx, sight, thread)?;
+    crate::queries::frames_from(ctx, sight, thread, from, page)?
         .try_map(|frame| Ok(Open::of(&toolbox.gist(frame))))
 }
 
@@ -75,6 +77,7 @@ fn ends(ctx: &QueryCtx, stretch: &Stretch) -> Result<Option<Ends>, Error> {
 
 pub(crate) fn between(
     ctx: &QueryCtx,
+    sight: &Sight,
     stretches: &[Stretch],
     page: &PageRequest,
 ) -> Result<PageRows<(u32, Open<Gist>)>, Error> {
@@ -92,7 +95,7 @@ pub(crate) fn between(
         let Some(ends) = ends(ctx, stretch)? else {
             continue;
         };
-        let mut toolbox = Toolbox::of(ctx, stretch.thread)?;
+        let mut toolbox = Toolbox::of(ctx, sight, stretch.thread)?;
         let oldest = match ends.oldest {
             Oldest::Frame(seq) => seq,
             Oldest::Time(_) => 1,
@@ -110,11 +113,24 @@ pub(crate) fn between(
                 let last: Option<(u32, u64)> = told;
                 return Ok(listing.page(items, last.map(|at| abi::encode(&at))).into());
             }
+            let frame = toolbox.seen(frame)?;
             items.push((nth, Open::of(&toolbox.gist_to_date(frame, ends.newest)?)));
             told = Some((nth, seq));
         }
     }
     Ok(listing.page(items, None).into())
+}
+
+/// Whether a turn that said this called this tool, alone or in a gather.
+pub(crate) fn calls(said: &[Said], tool: &str) -> bool {
+    said.iter().any(|said| match said {
+        Said::ToolUse { name, input, .. } if name == GATHER => {
+            let input = serde_json::from_str(input).unwrap_or_default();
+            calls_of(&input).any(|(name, _)| name == tool)
+        }
+        Said::ToolUse { name, .. } => name == tool,
+        _ => false,
+    })
 }
 
 fn called(said: &Said) -> Option<String> {
@@ -129,9 +145,10 @@ fn called(said: &Said) -> Option<String> {
     }
 }
 
-/// The tools the frames of one page name, each found once.
+/// The tools the frames of one page name, each found once, and what the reader of that page sees.
 pub(crate) struct Toolbox<'a> {
     ctx: &'a QueryCtx,
+    seen: Option<Seen<'a>>,
     pub(crate) thread: u64,
     agent: Option<u64>,
     kept: OnceCell<file::Kept>,
@@ -140,9 +157,14 @@ pub(crate) struct Toolbox<'a> {
 }
 
 impl<'a> Toolbox<'a> {
-    pub(crate) fn of(ctx: &'a QueryCtx, thread: u64) -> Result<Toolbox<'a>, Error> {
+    pub(crate) fn of(
+        ctx: &'a QueryCtx,
+        sight: &'a Sight<'a>,
+        thread: u64,
+    ) -> Result<Toolbox<'a>, Error> {
         Ok(Toolbox {
             ctx,
+            seen: Some(sight.of_conversation(thread)),
             thread,
             agent: THREADS.get(ctx, &thread)?.map(|row| row.agent),
             kept: OnceCell::new(),
@@ -154,11 +176,19 @@ impl<'a> Toolbox<'a> {
     pub(crate) fn of_agent(ctx: &'a QueryCtx, owner: &ThreadRow) -> Toolbox<'a> {
         Toolbox {
             ctx,
+            seen: None,
             thread: owner.id,
             agent: Some(owner.agent),
             kept: OnceCell::new(),
             known: BTreeMap::new(),
             runs_as: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn seen(&self, frame: Frame) -> Result<Frame, Error> {
+        match &self.seen {
+            Some(seen) => seen.frame(frame),
+            None => Ok(frame),
         }
     }
 
@@ -209,6 +239,7 @@ impl<'a> Toolbox<'a> {
             Some(said) if said <= newest => Ok(Vec::new()),
             Some(said) => {
                 let end = FRAMES.get(self.ctx, &(self.thread, said))?;
+                let end = end.map(|end| self.seen(end)).transpose()?;
                 Ok(end.map_or_else(Vec::new, |end| self.told(end.body)))
             }
             None => self.ended_unsaid(call),
@@ -310,17 +341,16 @@ impl<'a> Toolbox<'a> {
     }
 
     fn turn(&mut self, said: Vec<Said>) -> Vec<GistTold> {
+        let ends = self.ends(&said);
         let mut told = Vec::new();
         let mut words = String::new();
-        let mut posted = false;
-        let mut answers = Vec::new();
+        let mut called = false;
         for said in said {
             match said {
                 Said::Text(text) | Said::Cited { text, .. } => words.push_str(&text),
                 Said::ToolUse { id, name, input } => {
                     let input = serde_json::from_str(&input).unwrap_or_default();
-                    posted |= tools::posts(&name);
-                    answers.push(self.answers(&name, &input));
+                    called = true;
                     self.calls(&id, &name, &input, &mut told);
                 }
                 Said::ServerToolUse { id, name, input } => {
@@ -334,15 +364,29 @@ impl<'a> Toolbox<'a> {
                 Said::Thinking { .. } | Said::RedactedThinking(_) | Said::ServerToolResult(_) => {}
             }
         }
-        let called = !answers.is_empty();
-        let brings_an_answer = answers.contains(&Answer::Result);
-        let asks_at_once = tools::asks_at_once(posted, answers.into_iter());
-        let ended = !called || !(brings_an_answer || asks_at_once);
-        if ended {
+        if ends {
             let words = (!called && !words.trim().is_empty()).then_some(words);
             told.push(GistTold::Ended { text: words });
         }
         told
+    }
+
+    /// Whether a turn that said this ends its agent's work: it calls nothing that brings an answer.
+    pub(crate) fn ends(&mut self, said: &[Said]) -> bool {
+        let mut posted = false;
+        let mut answers = Vec::new();
+        for said in said {
+            if let Said::ToolUse { name, input, .. } = said {
+                let input = serde_json::from_str(input).unwrap_or_default();
+                posted |= tools::posts(name);
+                answers.push(self.answers(name, &input));
+            }
+        }
+        if answers.is_empty() {
+            return true;
+        }
+        let brings_an_answer = answers.contains(&Answer::Result);
+        !(brings_an_answer || tools::asks_at_once(posted, answers.into_iter()))
     }
 
     /// What the call answers its turn: one that only starts brings an answer back where it is
@@ -442,6 +486,10 @@ impl<'a> Toolbox<'a> {
             _ => return Ok(Vec::new()),
         };
         let made = CALLS.get(self.ctx, &(self.thread, call.clone()))?;
+        let made = match (&self.seen, made) {
+            (Some(seen), Some(made)) => Some(seen.call(made)?),
+            (_, made) => made,
+        };
         let input = made.and_then(|made| serde_json::from_str::<Value>(&made.input).ok());
         let input = input.unwrap_or_default();
         if parts.is_empty() {

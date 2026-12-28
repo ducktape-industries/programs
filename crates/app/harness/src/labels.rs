@@ -6,17 +6,22 @@ use store::labels::{Labels, LinkPreviews};
 
 use crate::ThreadRow;
 use crate::agents::profile;
-use crate::queries::{thread_at, topic};
+use crate::queries::thread_at;
+use crate::sight::Sight;
 
-pub(crate) fn link_previews(ctx: &QueryCtx, ask: LinkPreviews) -> Result<Labels, Error> {
-    store::labels::answer(ctx, ask, |path| label(ctx, path))
+pub(crate) fn link_previews(
+    ctx: &QueryCtx,
+    sight: &Sight,
+    ask: LinkPreviews,
+) -> Result<Labels, Error> {
+    store::labels::answer(ctx, ask, |path| label(ctx, sight, path))
 }
 
-fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+fn label(ctx: &QueryCtx, sight: &Sight, path: &[String]) -> Result<Option<String>, Error> {
     if let Some((agent, conversation)) = crate::conversation_of(path) {
         let thread = crate::state::THREADS.get(ctx, &conversation)?;
         let its_own = thread.filter(|thread| thread.agent == agent);
-        return titled(ctx, agent, its_own);
+        return titled(ctx, sight, agent, its_own);
     }
     let (agent, place) = match path {
         [create, agent] if create == "create" => (agent, &[][..]),
@@ -30,12 +35,18 @@ fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
         true => None,
         false => thread_at(ctx, agent, place.join("/"))?,
     };
-    titled(ctx, agent, thread)
+    titled(ctx, sight, agent, thread)
 }
 
-fn titled(ctx: &QueryCtx, agent: u64, thread: Option<ThreadRow>) -> Result<Option<String>, Error> {
+fn titled(
+    ctx: &QueryCtx,
+    sight: &Sight,
+    agent: u64,
+    thread: Option<ThreadRow>,
+) -> Result<Option<String>, Error> {
     if let Some(thread) = thread {
-        let titled = topic(ctx, thread.id)?
+        let titled = sight
+            .topic(thread.id)?
             .filter(|topic| !topic.trim().is_empty())
             .unwrap_or(thread.title);
         if !titled.trim().is_empty() {

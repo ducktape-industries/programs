@@ -10,9 +10,10 @@ use identity_contract::AccountNumber;
 use store::glance::{Glance, GlanceMark};
 use store::{PageRequest, PageResponse, PageRows, Set};
 
+use crate::sight::Sight;
 use crate::state::{
     ASKED_IN, BY_AGENT, FINAL_ERRORS, HEARING, LOOKING, MODEL_KEPT, OPEN_BY_AGENT, OPENED, RETRIES,
-    Retry, TALLIES, THREADS, TOPICS, newest_first,
+    Retry, TALLIES, THREADS, newest_first,
 };
 use crate::threads::{ASKING, MOVED, asking_kept};
 
@@ -47,11 +48,12 @@ pub(crate) fn listed(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
 
 pub(crate) fn sessions(
     ctx: &QueryCtx,
+    sight: &Sight,
     agent: AccountNumber,
     status: SessionStatus,
     page: &PageRequest,
 ) -> Result<PageResponse<Session>, Error> {
-    numbers(ctx, agent, status, page)?.try_map(|id| session(ctx, named(ctx, id)?))
+    numbers(ctx, agent, status, page)?.try_map(|id| session(ctx, sight, named(ctx, id)?))
 }
 
 pub(crate) fn numbers(
@@ -136,19 +138,21 @@ pub(crate) fn asking(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<ThreadR
 
 pub(crate) fn at_work(
     ctx: &QueryCtx,
+    sight: &Sight,
     page: &PageRequest,
 ) -> Result<PageRows<Open<WorkNow>>, Error> {
     let listing = page.listing(ctx, PageRequest::scope_of(&"at-work"))?;
     let mut rows = BTreeMap::new();
     for row in under_way(ctx, |retry| retry.until.is_none())? {
         let key = ASKING.key(&(row.agent, newest_first(row.id)));
-        rows.insert(key, Open::of(&works_on(ctx, &row)?));
+        rows.insert(key, Open::of(&works_on(ctx, sight, &row)?));
     }
     Ok(listing.reply(rows).into())
 }
 
 pub(crate) fn work_of(
     ctx: &QueryCtx,
+    sight: &Sight,
     conversations: Vec<u64>,
     page: &PageRequest,
 ) -> Result<PageRows<Open<WorkNow>>, Error> {
@@ -158,7 +162,7 @@ pub(crate) fn work_of(
     for conversation in selected.items {
         let row = THREADS.get(ctx, &conversation)?;
         if let Some(row) = row.filter(|row| !row.closed) {
-            items.push(Open::of(&works_on(ctx, &row)?));
+            items.push(Open::of(&works_on(ctx, sight, &row)?));
         }
     }
     Ok(PageRows {
@@ -167,12 +171,12 @@ pub(crate) fn work_of(
     })
 }
 
-fn works_on(ctx: &QueryCtx, row: &ThreadRow) -> Result<WorkNow, Error> {
+fn works_on(ctx: &QueryCtx, sight: &Sight, row: &ThreadRow) -> Result<WorkNow, Error> {
     Ok(WorkNow {
         conversation: row.id,
         agent: row.agent,
         place: crate::conversations::binding(ctx, row)?,
-        topic: TOPICS.get(ctx, &row.id)?,
+        topic: sight.topic(row.id)?,
         asked: ASKED_IN.get(ctx, &row.id)?,
     })
 }
@@ -281,12 +285,14 @@ pub(crate) fn opened_by(ctx: &QueryCtx, agent: AccountNumber) -> Result<u64, Err
 
 pub(crate) fn rows(
     ctx: &QueryCtx,
+    sight: &Sight,
     of: SessionsOf,
     page: &PageRequest,
 ) -> Result<PageResponse<SessionRow>, Error> {
     let conversations = match of {
         SessionsOf::Listed { agent, status } => {
-            return sessions(ctx, agent, status, page)?.try_map(|session| standing(ctx, session));
+            return sessions(ctx, sight, agent, status, page)?
+                .try_map(|session| standing(ctx, session));
         }
         SessionsOf::Named { conversations } => conversations,
     };
@@ -295,7 +301,7 @@ pub(crate) fn rows(
     let mut items = Vec::new();
     for id in selected.items {
         if let Some(row) = THREADS.get(ctx, &id)? {
-            items.push(standing(ctx, session(ctx, row)?)?);
+            items.push(standing(ctx, session(ctx, sight, row)?)?);
         }
     }
     Ok(PageResponse {
@@ -324,7 +330,7 @@ fn named(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> {
     })
 }
 
-fn session(ctx: &QueryCtx, row: ThreadRow) -> Result<Session, Error> {
+fn session(ctx: &QueryCtx, sight: &Sight, row: ThreadRow) -> Result<Session, Error> {
     let id = row.id;
     let kept = MODEL_KEPT.get(ctx, &id)?;
     let window = match &kept {
@@ -332,7 +338,7 @@ fn session(ctx: &QueryCtx, row: ThreadRow) -> Result<Session, Error> {
         None => Window::Unasked,
     };
     Ok(Session {
-        topic: TOPICS.get(ctx, &id)?,
+        topic: sight.topic(id)?,
         tally: TALLIES.get(ctx, &id)?,
         kept,
         window,

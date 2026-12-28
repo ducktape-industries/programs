@@ -8,6 +8,7 @@ use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
 use crate::agents::{attributed, card, close, setup};
 use crate::bookings::{Due, book, run_booked, unbook};
 use crate::conversations::{fork_thread, new_thread, open_thread};
+use crate::sight::Sight;
 use crate::streams::streamed;
 use crate::unheard::{Unheard, hear};
 use crate::{Op, PROGRAM, Query, Reply, attributed_as, bookings, queries, resume, tallies, tools};
@@ -77,6 +78,22 @@ impl Program for Harness {
     }
 
     fn answer(ctx: &QueryCtx, query: Query) -> Result<Vec<u8>, Error> {
+        Harness::answer_to(ctx, &Sight::of(ctx), query)
+    }
+
+    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+        Harness::reply_to(ctx, &Sight::of(ctx), query)
+    }
+
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        let ctx = upgrade.ctx();
+        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
+        crate::upgrade::upgraded(ctx)
+    }
+}
+
+impl Harness {
+    pub(crate) fn answer_to(ctx: &QueryCtx, sight: &Sight, query: Query) -> Result<Vec<u8>, Error> {
         match query {
             Query::Tool { thread, call } => crate::reading::answer(ctx, thread, &call),
             Query::Replied {
@@ -93,11 +110,11 @@ impl Program for Harness {
             Query::CommandReads { read } => {
                 Ok(abi::encode(&crate::carried::command_reads(ctx, read)?))
             }
-            query => Ok(abi::encode(&Self::query(ctx, query)?)),
+            query => Ok(abi::encode(&Self::reply_to(ctx, sight, query)?)),
         }
     }
 
-    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+    fn reply_to(ctx: &QueryCtx, sight: &Sight, query: Query) -> Result<Reply, Error> {
         if let Query::Usage { from, .. }
         | Query::UsageHours { from, .. }
         | Query::UsageThreadHours { from, .. }
@@ -202,7 +219,7 @@ impl Program for Harness {
                     .unwrap_or(0),
             )),
             Query::PostDetails { messages, page } => Ok(Reply::PostDetails(
-                crate::post_facts::read(ctx, messages, &page)?,
+                crate::post_facts::read(ctx, sight, messages, &page)?,
             )),
             Query::ModelChange { thread } => {
                 Ok(Reply::ModelChange(crate::model_change::read(ctx, thread)?))
@@ -212,41 +229,45 @@ impl Program for Harness {
                 thread,
                 page,
             } => Ok(Reply::PostedWork(crate::public_activity::posted_work(
-                ctx, &channel, thread, &page,
+                ctx, sight, &channel, thread, &page,
             )?)),
             Query::TurnsNow { conversations } => Ok(Reply::TurnsNow(
-                crate::public_activity::turns_now(ctx, &conversations)?,
+                crate::public_activity::turns_now(ctx, sight, &conversations)?,
             )),
-            Query::AtWork { page } => Ok(Reply::AtWork(crate::sessions::at_work(ctx, &page)?)),
+            Query::AtWork { page } => {
+                Ok(Reply::AtWork(crate::sessions::at_work(ctx, sight, &page)?))
+            }
             Query::LinkGlances(ask) => Ok(Reply::LinkGlances(::store::glance::answer(
                 ctx,
                 ask,
                 |path| crate::sessions::glance(ctx, path),
             )?)),
-            Query::Gists { thread, from, page } => {
-                Ok(Reply::Gists(crate::gists::from(ctx, thread, from, &page)?))
-            }
+            Query::Gists { thread, from, page } => Ok(Reply::Gists(crate::gists::from(
+                ctx, sight, thread, from, &page,
+            )?)),
             Query::GistsBetween { stretches, page } => Ok(Reply::GistsBetween(
-                crate::gists::between(ctx, &stretches, &page)?,
+                crate::gists::between(ctx, sight, &stretches, &page)?,
             )),
             Query::Moments {
                 thread,
                 kinds,
                 page,
             } => {
-                let told = || crate::moments::moments(ctx, thread, &kinds, &page);
+                let told = || crate::moments::moments(ctx, sight, thread, &kinds, &page);
                 let told = crate::moments::when_noted(ctx, thread, told)?;
                 Ok(Reply::Moments(told))
             }
             Query::CallEnd { thread, call } => {
-                Ok(Reply::CallEnd(queries::call_end(ctx, thread, call)?))
+                Ok(Reply::CallEnd(queries::call_end(ctx, sight, thread, call)?))
             }
             Query::StepsAt { thread, times } => {
                 let steps = || crate::moments::steps_at_each(ctx, thread, &times);
                 let steps = crate::moments::when_noted(ctx, thread, steps)?;
                 Ok(Reply::StepsAt(steps))
             }
-            Query::Drafts { held } => Ok(Reply::Drafts(crate::public_activity::drafts(ctx, held)?)),
+            Query::Drafts { held } => Ok(Reply::Drafts(crate::public_activity::drafts(
+                ctx, sight, held,
+            )?)),
             Query::Marks { at, page } => Ok(Reply::Marks(crate::public_activity::marks(
                 ctx, &at, &page,
             )?)),
@@ -258,10 +279,10 @@ impl Program for Harness {
                 after,
                 page,
             } => Ok(Reply::PartialSince(crate::replies::since(
-                ctx, thread, after, &page,
+                ctx, sight, thread, after, &page,
             )?)),
             Query::Carried { thread, call, page } => Ok(Reply::Carried(
-                crate::carried::carried_by(ctx, thread, call, &page)?,
+                crate::carried::carried_by(ctx, sight, thread, call, &page)?,
             )),
             Query::Owed { agent, page } => {
                 Ok(Reply::Owed(crate::owed::owed_by(ctx, agent, &page)?))
@@ -283,6 +304,7 @@ impl Program for Harness {
                 page,
             } => Ok(Reply::WorkOf(crate::sessions::work_of(
                 ctx,
+                sight,
                 conversations,
                 &page,
             )?)),
@@ -295,57 +317,63 @@ impl Program for Harness {
                 Ok(Reply::Threads(queries::threads(ctx, agent, &page)?))
             }
             Query::Frames { thread, page } => {
-                Ok(Reply::Frames(queries::frames(ctx, thread, &page)?))
+                Ok(Reply::Frames(queries::frames(ctx, sight, thread, &page)?))
             }
-            Query::Held { thread } => Ok(Reply::Held(queries::held(ctx, thread)?)),
-            Query::Calls { thread, page } => Ok(Reply::Calls(queries::calls(ctx, thread, &page)?)),
+            Query::Held { thread } => Ok(Reply::Held(queries::held(ctx, sight, thread)?)),
+            Query::Calls { thread, page } => {
+                Ok(Reply::Calls(queries::calls(ctx, sight, thread, &page)?))
+            }
             Query::Tools => Ok(Reply::Tools(tools::infos())),
             Query::ThreadAt { agent, place } => {
                 let place = crate::place_names::place_key(ctx, &place)?;
                 Ok(Reply::Thread(queries::thread_at(ctx, agent, place)?))
             }
             Query::Withheld { thread } => Ok(Reply::Withheld(queries::withheld(ctx, thread)?)),
-            Query::HeldInputs { thread, page } => {
-                Ok(Reply::HeldInputs(queries::held_inputs(ctx, thread, &page)?))
-            }
+            Query::HeldInputs { thread, page } => Ok(Reply::HeldInputs(queries::held_inputs(
+                ctx, sight, thread, &page,
+            )?)),
             Query::WithheldFrames { thread, page } => Ok(Reply::WithheldFrames(
                 queries::withheld_frames(ctx, thread, &page)?,
             )),
             Query::WokenBy { thread, page } => {
                 Ok(Reply::WokenBy(crate::wakes::woken_by(ctx, thread, &page)?))
             }
-            Query::Partial { thread } => Ok(Reply::Partial(queries::partial(ctx, thread)?)),
-            Query::Topic { thread } => Ok(Reply::Topic(queries::topic(ctx, thread)?)),
+            Query::Partial { thread } => Ok(Reply::Partial(queries::partial(ctx, sight, thread)?)),
+            Query::Topic { thread } => Ok(Reply::Topic(sight.topic(thread)?)),
             Query::Bound { agent, page } => Ok(Reply::Threads(queries::bound(ctx, agent, &page)?)),
             Query::Tally { thread } => Ok(Reply::Tally(tallies::tally(ctx, thread)?)),
             Query::FramesFrom { thread, from, page } => Ok(Reply::Frames(queries::frames_from(
-                ctx, thread, from, &page,
+                ctx, sight, thread, from, &page,
             )?)),
-            Query::Call { thread, call } => Ok(Reply::Call(queries::call(ctx, thread, call)?)),
-            Query::Bookings { agent, page } => {
-                Ok(Reply::Bookings(bookings::bookings(ctx, agent, &page)?))
+            Query::Call { thread, call } => {
+                Ok(Reply::Call(queries::call(ctx, sight, thread, call)?))
             }
+            Query::Bookings { agent, page } => Ok(Reply::Bookings(bookings::bookings(
+                ctx, sight, agent, &page,
+            )?)),
             Query::BookedFor { entry } => Ok(Reply::BookedFor(bookings::booked_for(ctx, entry)?)),
-            Query::Booking { entry } => Ok(Reply::Booking(bookings::booking(ctx, entry)?)),
+            Query::Booking { entry } => Ok(Reply::Booking(bookings::booking(ctx, sight, entry)?)),
             Query::UnderWay { thread, page } => Ok(Reply::UnderWay(crate::under_way::under_way(
                 ctx, thread, &page,
             )?)),
             Query::UnderWayOf { agent } => Ok(Reply::UnderWayOf(crate::under_way::under_way_of(
                 ctx, agent,
             )?)),
-            Query::LinkPreviews(ask) => {
-                Ok(Reply::LinkPreviews(crate::labels::link_previews(ctx, ask)?))
-            }
+            Query::LinkPreviews(ask) => Ok(Reply::LinkPreviews(crate::labels::link_previews(
+                ctx, sight, ask,
+            )?)),
             Query::Card { agent } => Ok(Reply::Agent(card(ctx, agent)?)),
             Query::Wakes { thread } => Ok(Reply::Wakes(crate::wakes::wakes(ctx, thread)?)),
             Query::AgentTools { agent } => Ok(Reply::AgentTools(tools::of_agent(ctx, agent)?)),
             Query::ToolKinds { agent } => Ok(Reply::ToolKinds(tools::kinds_of(ctx, agent)?)),
-            Query::Cards { page } => Ok(Reply::Cards(crate::cards::cards(ctx, &page)?)),
+            Query::Cards { page } => Ok(Reply::Cards(crate::cards::cards(ctx, sight, &page)?)),
             Query::Agents { page } => Ok(Reply::Agents(crate::cards::agents(ctx, &page)?)),
             Query::Askable { account, page } => Ok(Reply::Askable(crate::askable::askable(
                 ctx, account, &page,
             )?)),
-            Query::AgentCard { agent } => Ok(Reply::AgentCard(crate::cards::one(ctx, agent)?)),
+            Query::AgentCard { agent } => {
+                Ok(Reply::AgentCard(crate::cards::one(ctx, sight, agent)?))
+            }
             Query::AskableNamed {
                 account,
                 starts,
@@ -357,7 +385,7 @@ impl Program for Harness {
                 ctx, account, &agents,
             )?)),
             Query::Setups { page } => Ok(Reply::Setups(crate::cards::setups(ctx, &page)?)),
-            Query::AgentNow { agent } => Ok(Reply::AgentNow(crate::cards::now(ctx, agent)?)),
+            Query::AgentNow { agent } => Ok(Reply::AgentNow(crate::cards::now(ctx, sight, agent)?)),
             Query::BoundPlaces { conversation, page } => Ok(Reply::BoundPlaces(
                 queries::bound_places(ctx, conversation, &page)?,
             )),
@@ -377,7 +405,7 @@ impl Program for Harness {
                 Ok(Reply::FinalError(crate::failures::of_thread(ctx, thread)?))
             }
             Query::Conversations { agent, page } => Ok(Reply::Conversations(
-                queries::conversations(ctx, agent, &page)?,
+                queries::conversations(ctx, sight, agent, &page)?,
             )),
             Query::ThreadCard { thread } => {
                 Ok(Reply::Agent(crate::kept::thread_card(ctx, thread)?))
@@ -392,6 +420,7 @@ impl Program for Harness {
                 page,
             } => Ok(Reply::Sessions(crate::sessions::sessions(
                 ctx,
+                sight,
                 agent,
                 status.unwrap_or(crate::SessionStatus::Live),
                 &page,
@@ -422,9 +451,9 @@ impl Program for Harness {
             Query::MayStart { agent, account } => Ok(Reply::MayStart(crate::gate::may_start(
                 ctx, account, agent,
             )?)),
-            Query::SessionRows { of, page } => {
-                Ok(Reply::SessionRows(crate::sessions::rows(ctx, of, &page)?))
-            }
+            Query::SessionRows { of, page } => Ok(Reply::SessionRows(crate::sessions::rows(
+                ctx, sight, of, &page,
+            )?)),
             Query::UsageSums {
                 sums,
                 spreads,
@@ -469,12 +498,6 @@ impl Program for Harness {
                 "harness answers Tool, Replied, Look and CommandReads with bytes of their own, not with a Reply",
             )),
         }
-    }
-
-    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
-        let ctx = upgrade.ctx();
-        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
-        crate::upgrade::upgraded(ctx)
     }
 }
 

@@ -4,10 +4,20 @@
 use ::program::{Error, ExecCtx, QueryCtx};
 pub(crate) use harness_contract::{PartialDelta, Piece, PieceAt, text, text_mut};
 
+use crate::sight::Sight;
 use crate::state::{PARTIALS, PIECES, REPLIES};
 use store::KeyCodec;
 
 use crate::{Event, Flow, Forming, PageRequest, Partial, Said};
+
+/// The head of a reply its reader sees, none where they see it not, or not yet.
+pub(crate) fn head(ctx: &QueryCtx, sight: &Sight, thread: u64) -> Result<Option<Partial>, Error> {
+    let Some(head) = PARTIALS.get(ctx, &thread)? else {
+        return Ok(None);
+    };
+    let is_seen = sight.of_conversation(thread).sees_reply(&head)?;
+    Ok(is_seen.then_some(head))
+}
 
 pub(crate) fn read(ctx: &QueryCtx, thread: u64) -> Result<Option<Partial>, Error> {
     let Some(mut partial) = PARTIALS.get(ctx, &thread)? else {
@@ -209,11 +219,12 @@ pub(crate) fn block_text(ctx: &QueryCtx, thread: u64, block: u64) -> Result<Stri
 
 pub(crate) fn since(
     ctx: &QueryCtx,
+    sight: &Sight,
     thread: u64,
     after: Option<PieceAt>,
     asked: &PageRequest,
 ) -> Result<Option<PartialDelta>, Error> {
-    let Some(head) = PARTIALS.get(ctx, &thread)? else {
+    let Some(head) = head(ctx, sight, thread)? else {
         return Ok(None);
     };
     let reply = REPLIES.get(ctx, &thread)?.unwrap_or(0);

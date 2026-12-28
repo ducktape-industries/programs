@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 
 use crate::conversations::{binding, current};
 
-use crate::state::{POST_ORIGINS, POST_THINKING, POST_TURNS, THREADS, TOPICS};
+use crate::sight::Sight;
+use crate::state::{POST_ORIGINS, POST_THINKING, POST_TURNS, THREADS};
 
 use crate::{PageRequest, PageResponse, Said};
 
@@ -32,6 +33,7 @@ pub(crate) fn recorded(
 
 pub(crate) fn read(
     ctx: &QueryCtx,
+    sight: &Sight,
     messages: Vec<String>,
     page: &PageRequest,
 ) -> Result<PageResponse<PostDetails>, Error> {
@@ -62,7 +64,7 @@ pub(crate) fn read(
                 conversation,
                 bound,
                 current,
-                topic: TOPICS.get(ctx, &conversation)?,
+                topic: sight.topic(conversation)?,
                 turn,
             };
             let thinking = POST_THINKING.get(ctx, &key)?;

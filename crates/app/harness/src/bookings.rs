@@ -358,12 +358,13 @@ pub(crate) async fn tell(
 
 pub(crate) fn bookings(
     ctx: &QueryCtx,
+    sight: &crate::sight::Sight,
     agent: AccountNumber,
     page: &PageRequest,
 ) -> Result<PageResponse<Booking>, Error> {
     BOOKED
         .range_of(ctx, &agent, page)?
-        .try_map(|(_, entry)| booked(ctx, entry))
+        .try_map(|(_, entry)| sight.booking(booked(ctx, entry)?))
 }
 
 fn booked(ctx: &QueryCtx, entry: u64) -> Result<Booking, Error> {
@@ -409,6 +410,11 @@ pub(crate) fn booked_for(ctx: &QueryCtx, entry: u64) -> Result<Option<u64>, Erro
     BOOKED_FOR.get(ctx, &entry)
 }
 
-pub(crate) fn booking(ctx: &QueryCtx, entry: u64) -> Result<Option<Booking>, Error> {
-    BOOKINGS.get(ctx, &entry)
+pub(crate) fn booking(
+    ctx: &QueryCtx,
+    sight: &crate::sight::Sight,
+    entry: u64,
+) -> Result<Option<Booking>, Error> {
+    let booking = BOOKINGS.get(ctx, &entry)?;
+    booking.map(|booking| sight.booking(booking)).transpose()
 }

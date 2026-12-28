@@ -7,6 +7,7 @@ pub(crate) use harness_contract::{
     Activity, ActivityState, ActivityTool, Draft, DraftHeld, Mark, PostedWork, ToolKind, TurnNow,
 };
 
+use crate::sight::Sight;
 use crate::threads::Turn;
 use crate::tools::Destination;
 use crate::{
@@ -173,31 +174,41 @@ pub(crate) fn called(
 
 pub(crate) fn turns_now(
     ctx: &QueryCtx,
+    sight: &Sight,
     conversations: &[u64],
 ) -> Result<Vec<Open<TurnNow>>, Error> {
     let asked: BTreeSet<u64> = conversations.iter().copied().collect();
     let mut turns = Vec::new();
     for conversation in asked {
-        let turn = match ACTIVITY_TURNS.get(ctx, &conversation)? {
-            Some(turn) => Some((turn.tools, turn.latest)),
-            None => streaming(ctx, conversation)?.map(|does| (0, does)),
+        let seen = sight.of_conversation(conversation);
+        let (tools, latest, is_seen) = match ACTIVITY_TURNS.get(ctx, &conversation)? {
+            Some(turn) => (turn.tools, turn.latest, seen.sees_now()?),
+            None => {
+                let Some((call, does)) = streaming(ctx, conversation)? else {
+                    continue;
+                };
+                (0, does, seen.sees_call(&call)?)
+            }
         };
-        let turn = turn.map(|(tools, latest)| TurnNow {
+        turns.push(Open::of(&TurnNow {
             conversation,
             tools,
-            latest: latest.words,
+            latest: match is_seen {
+                true => latest.words,
+                false => crate::WORKS_PRIVATELY.to_owned(),
+            },
             kind: latest.kind,
             icon: Later(latest.icon),
-        });
-        turns.extend(turn.as_ref().map(Open::of));
+        }));
     }
     Ok(turns)
 }
 
-fn streaming(ctx: &QueryCtx, conversation: u64) -> Result<Option<Does>, Error> {
+/// The call whose stream is the newest a conversation hears, and what it does.
+fn streaming(ctx: &QueryCtx, conversation: u64) -> Result<Option<(String, Does)>, Error> {
     let streams = crate::threads::streams(ctx, conversation)?.into_iter();
     let newest = streams.max_by_key(|stream| stream.watch);
-    Ok(newest.and_then(|stream| stream.does))
+    Ok(newest.and_then(|stream| Some((stream.call, stream.does?))))
 }
 
 pub(crate) fn wrote(
@@ -522,11 +533,16 @@ fn at_work(activity: &Activity) -> bool {
 
 pub(crate) fn posted_work(
     ctx: &QueryCtx,
+    sight: &Sight,
     channel: &str,
     thread: Option<u64>,
     page: &PageRequest,
 ) -> Result<PageResponse<PostedWork>, Error> {
-    in_place(ctx, channel, thread, page)?.try_map(|(activity, posting)| {
+    in_place(ctx, channel, thread, page)?.try_map(|(mut activity, posting)| {
+        let seen = sight.of_conversation(activity.conversation);
+        if !seen.sees(&activity.place.address().resource) {
+            activity.text.clear();
+        }
         let message = crate::state::ACTIVITY_POSTS
             .get(ctx, &(activity.conversation, activity.place.key()))?;
         Ok(PostedWork {
@@ -779,7 +795,11 @@ fn posted_text(ctx: &QueryCtx, conversation: u64, call: &str) -> Result<String, 
     Ok(posted.map(|(_, text)| text).unwrap_or_default())
 }
 
-pub(crate) fn drafts(ctx: &QueryCtx, held: Vec<DraftHeld>) -> Result<Vec<Open<Draft>>, Error> {
+pub(crate) fn drafts(
+    ctx: &QueryCtx,
+    sight: &Sight,
+    held: Vec<DraftHeld>,
+) -> Result<Vec<Open<Draft>>, Error> {
     let asked: BTreeMap<u64, DraftHeld> = (held.into_iter())
         .map(|held| (held.conversation, held))
         .collect();
@@ -788,6 +808,10 @@ pub(crate) fn drafts(ctx: &QueryCtx, held: Vec<DraftHeld>) -> Result<Vec<Open<Dr
         let Some((place, call, whole)) = forming(ctx, conversation)? else {
             continue;
         };
+        let seen = sight.of_conversation(conversation);
+        if !seen.sees(&place.address().resource) {
+            continue;
+        }
         let message = crate::tools::message_id(conversation, &call);
         let from = match held.message.as_ref() == Some(&message) {
             true => (usize::try_from(held.bytes).ok())

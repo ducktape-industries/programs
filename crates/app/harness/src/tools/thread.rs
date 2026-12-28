@@ -276,6 +276,7 @@ impl Tool for Topic {
             )));
         }
         TOPICS.put(ctx, &seat.thread, &topic.to_owned());
+        crate::private_work::topic_set(ctx, seat.thread);
         Ok(Run::Done(json!({ "topic": topic })))
     }
 }
@@ -293,6 +294,12 @@ pub(crate) struct WorkArgs {
     resource: Option<WorkResource>,
     root: Option<u64>,
     handoff: String,
+}
+
+/// The conversation an answer of `open_work` says it opened.
+pub(crate) fn work_opened(answer: &str) -> Option<u64> {
+    let answer: Value = serde_json::from_str(answer).ok()?;
+    answer["conversation"].as_u64()
 }
 
 pub(crate) struct Work;

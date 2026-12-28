@@ -1177,6 +1177,19 @@
       }
     ],
     [
+      "BTreeSet<Resource>",
+      {
+        "sequence": {
+          "elements": "Resource",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Binding",
       {
         "struct": {
@@ -8734,6 +8747,26 @@
       }
     ],
     [
+      "Option<Resource>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Resource"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<RoomRules>",
       {
         "enum": {
@@ -11687,6 +11720,37 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PrivateWork",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "walked",
+                "Option<u64>"
+              ],
+              [
+                "rests_since",
+                "Option<u64>"
+              ],
+              [
+                "home",
+                "Option<Resource>"
+              ],
+              [
+                "places",
+                "BTreeSet<Resource>"
+              ],
+              [
+                "ever",
+                "BTreeSet<Resource>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -18320,6 +18384,22 @@
                 "Packed<StepsBy>"
               ],
               [
+                "private-from/",
+                "BTreeSet<Resource>"
+              ],
+              [
+                "private-work/",
+                "PrivateWork"
+              ],
+              [
+                "topic-set/",
+                "u64"
+              ],
+              [
+                "handoff-from/",
+                "u64"
+              ],
+              [
                 "post-place/",
                 "Option<Place>"
               ],
@@ -18462,6 +18542,10 @@
               [
                 "report-dropped/",
                 "String"
+              ],
+              [
+                "report-dropped-at/",
+                "Resource"
               ],
               [
                 "count",
@@ -23528,6 +23612,10 @@
               ],
               [
                 "moments and steps noted",
+                "()"
+              ],
+              [
+                "work of private conversations noted",
                 "()"
               ],
               [

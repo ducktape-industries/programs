@@ -111,6 +111,7 @@ impl Transcript {
     ) -> Result<(), Error> {
         self.put(ctx, &(owner.id, frame.seq), frame)?;
         crate::moments::kept(ctx, owner, frame)?;
+        crate::private_work::kept(ctx, owner, frame)?;
         if frame.seq.is_multiple_of(GROUP) {
             self.gather(ctx, owner.id, frame.seq)?;
         }
@@ -128,6 +129,18 @@ impl Transcript {
         }
         let mut frames = self.run_of(ctx, at)?.into_iter();
         Ok(frames.find(|frame| frame.seq == at.1))
+    }
+
+    pub(crate) fn after(
+        &self,
+        ctx: &QueryCtx,
+        thread: u64,
+        seq: u64,
+        limit: u64,
+    ) -> Result<Vec<Frame>, Error> {
+        let next = Range::new(self.key(&(thread, seq + 1)), self.prefix_of(&thread).end);
+        let frames = self.scan(ctx, next.limit(limit))?;
+        Ok(frames.into_iter().map(|(_, frame)| frame).collect())
     }
 
     /// The frames of the run that holds this one, none where no run does.
@@ -276,6 +289,36 @@ impl Transcript {
         }
         Ok(GROUP)
     }
+}
+
+/// A page of a walk that notes something of older frames, the newest conversation first: `unnoted`
+/// answers the next frames of one to note, none once it is noted, and `note` takes them.
+pub(crate) fn unnoted_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+    unnoted: impl Fn(&ThreadRow, u64) -> Result<Vec<Frame>, Error>,
+    note: impl Fn(&ThreadRow, &[Frame]) -> Result<(), Error>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let mut noted_from = after.unwrap_or_else(|| THREADS.before_all());
+    let threads = THREADS.page(ctx, Some(&noted_from), Order::Descending, limit)?;
+    let has_more = threads.len() as u64 == limit;
+    let mut left = limit;
+    for (id, row) in threads {
+        loop {
+            let frames = unnoted(&row, left)?;
+            if frames.is_empty() {
+                break;
+            }
+            note(&row, &frames)?;
+            left -= frames.len() as u64;
+            if left == 0 {
+                return Ok(Some(noted_from));
+            }
+        }
+        noted_from = THREADS.key(&id);
+    }
+    Ok(has_more.then_some(noted_from))
 }
 
 pub(crate) fn gather_page(

@@ -158,7 +158,7 @@ pub(crate) fn raw_for(
     payload: Vec<u8>,
 ) -> Result<Vec<u8>, Error> {
     if ctx.same_program(&program, &ctx.env().program)? {
-        return answered_here(ctx, &payload);
+        return answered_here(ctx, agent, &payload);
     }
     let asked = asked_as(ctx, agent, &program, payload)?;
     crate::readers::read(ctx, agent, &program, |ctx| {
@@ -201,7 +201,7 @@ pub(crate) fn replied(
     Ok(escaped(&value.to_string()).into_bytes())
 }
 
-fn answered_here(ctx: &QueryCtx, payload: &[u8]) -> Result<Vec<u8>, Error> {
+fn answered_here(ctx: &QueryCtx, agent: AccountNumber, payload: &[u8]) -> Result<Vec<u8>, Error> {
     match abi::decode::<crate::Query>(payload).map_err(::program::kernel::error_from)? {
         crate::Query::Tool { .. } | crate::Query::Replied { .. } => Err(invalid(
             "a tool call's answer is read by the conversation that made it, not from inside another tool call",
@@ -212,6 +212,9 @@ fn answered_here(ctx: &QueryCtx, payload: &[u8]) -> Result<Vec<u8>, Error> {
         crate::Query::CommandReads { .. } => Err(invalid(
             "a command's query is read for the node it runs on, not from inside another read",
         )),
-        query => <crate::Harness as ::program::Program>::answer(ctx, query),
+        query => {
+            let sight = crate::sight::Sight::of_account(ctx, agent);
+            crate::Harness::answer_to(ctx, &sight, query)
+        }
     }
 }

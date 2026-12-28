@@ -1,0 +1,705 @@
+//! What anyone but the people of a private conversation is answered about an agent's work there: that
+//! it goes on, when and with which tools, and one line in place of every word, on each query a screen
+//! draws an agent's work from.
+use super::conversations::{in_room, room, thread_at};
+use super::gists::{kept, turn, uses};
+use super::*;
+use crate::private_work::{HANDOFF_FROM, PRIVATE_FROM, PRIVATE_WORK, TOPIC_SET, WALK};
+use crate::{DraftHeld, SAID_PRIVATELY, SessionsOf, Since, Stretch, WORKS_PRIVATELY};
+
+const ASK: &str = "Do I earn too little?";
+const THOUGHT: &str = "She sounds worried.";
+const NOTE: &str = "Ada earns 71000.";
+const TOPIC: &str = "Ada's pay";
+const ANSWER: &str = "Ask for nine percent more.";
+const WORDS: [&str; 5] = [ASK, THOUGHT, NOTE, TOPIC, ANSWER];
+
+fn alone(world: &World) -> String {
+    let open = chat::Op::CreateDmChannel {
+        counterpart: world.agent,
+        name: "private".into(),
+    };
+    let chain = &world.chain;
+    chain.submit(signed(ADA), chat::PROGRAM, &open).unwrap();
+    chat::dm_channel_id(world.ada, world.agent)
+}
+
+fn asked_as(world: &World, reader: &[u8], asked: &Query) -> Reply {
+    let chain = &world.chain;
+    chain.query_as(signed(reader), PROGRAM, asked).unwrap()
+}
+
+/// Everything a screen asks of one conversation, as one text of the bytes `reader` is answered.
+fn read_by(world: &World, reader: &[u8], thread: u64) -> String {
+    let agent = world.agent;
+    let page = PageRequest::every;
+    let asks = [
+        Query::Frames {
+            thread,
+            page: page(),
+        },
+        Query::FramesFrom {
+            thread,
+            from: 1,
+            page: page(),
+        },
+        Query::Held { thread },
+        Query::HeldInputs {
+            thread,
+            page: page(),
+        },
+        Query::Gists {
+            thread,
+            from: 1,
+            page: page(),
+        },
+        Query::GistsBetween {
+            stretches: vec![Stretch {
+                thread,
+                since: Since::Time(0),
+                to: None,
+            }],
+            page: PageRequest::first(50),
+        },
+        Query::Moments {
+            thread,
+            kinds: Vec::new(),
+            page: PageRequest::first(50),
+        },
+        Query::Calls {
+            thread,
+            page: page(),
+        },
+        Query::Partial { thread },
+        Query::PartialSince {
+            thread,
+            after: None,
+            page: page(),
+        },
+        Query::Topic { thread },
+        Query::TurnsNow {
+            conversations: vec![thread],
+        },
+        Query::Drafts {
+            held: vec![DraftHeld {
+                conversation: thread,
+                message: None,
+                bytes: 0,
+            }],
+        },
+        Query::AtWork { page: page() },
+        Query::WorkOf {
+            conversations: vec![thread],
+            page: page(),
+        },
+        Query::Conversations {
+            agent,
+            page: page(),
+        },
+        Query::Sessions {
+            agent,
+            status: None,
+            page: page(),
+        },
+        Query::SessionRows {
+            of: SessionsOf::Named {
+                conversations: vec![thread],
+            },
+            page: page(),
+        },
+        Query::Cards { page: page() },
+        Query::AgentCard { agent },
+        Query::AgentNow { agent },
+        Query::Bookings {
+            agent,
+            page: page(),
+        },
+        Query::PostDetails {
+            messages: vec![format!("harness-{thread}-answer")],
+            page: page(),
+        },
+        Query::LinkPreviews(::store::labels::LinkPreviews {
+            paths: vec![conversation_path(agent, thread).to_vec()],
+            page: page(),
+        }),
+    ];
+    let answers = asks.iter().map(|asked| {
+        let answer = abi::encode(&asked_as(world, reader, asked));
+        String::from_utf8_lossy(&answer).into_owned()
+    });
+    answers.collect::<Vec<_>>().join("\n")
+}
+
+fn words_in(read: &str) -> Vec<&'static str> {
+    let words = WORDS.into_iter();
+    words.filter(|word| read.contains(word)).collect()
+}
+
+fn latest(world: &World, reader: &[u8], thread: u64) -> String {
+    let asked = Query::TurnsNow {
+        conversations: vec![thread],
+    };
+    let Reply::TurnsNow(turns) = asked_as(world, reader, &asked) else {
+        panic!("TurnsNow answers turns")
+    };
+    turns[0].read().unwrap().latest
+}
+
+#[test]
+fn what_a_person_asks_an_agent_alone_is_read_by_those_two_in_every_answer_about_its_work() {
+    let world = world();
+    let chain = &world.chain;
+    let room = alone(&world);
+    world.post(ADA, &room, "ask", ASK);
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    let thread = world.threads()[0].id;
+    chain.at(3, 0);
+    let note = json!({ "path": "/shared/pay.md", "content": NOTE });
+    model_says(
+        chain,
+        json!([
+            { "type": "text", "text": THOUGHT },
+            tool_use("topic", "thread_topic", json!({ "topic": TOPIC })),
+            tool_use("note", "files_write", note),
+        ]),
+        "tool_use",
+    );
+    assert_eq!(latest(&world, BO, thread), WORKS_PRIVATELY);
+    assert_ne!(latest(&world, ADA, thread), WORKS_PRIVATELY);
+    chain.at(4, 0);
+    let_call_run(chain, "topic");
+    let_call_run(chain, "note");
+    chain.at(5, 0);
+    let answer = json!({ "at": room_at(&room), "text": ANSWER });
+    model_says(
+        chain,
+        json!([tool_use("answer", "post", answer)]),
+        "tool_use",
+    );
+    chain.at(6, 0);
+    let_call_run(chain, "answer");
+
+    let agents_key = key_of(world.agent);
+    for reader in [ADA, agents_key.as_slice()] {
+        assert_eq!(words_in(&read_by(&world, reader, thread)), WORDS);
+    }
+    let read = read_by(&world, BO, thread);
+    assert_eq!(words_in(&read), [""; 0]);
+    assert!(read.contains(SAID_PRIVATELY));
+    for told in ["files_write", "note", "answer"] {
+        assert!(read.contains(told), "{told} is told of");
+    }
+}
+
+fn heard(world: &World, room: &str, text: &str) -> Body {
+    let spot = Spot {
+        resource: chat::room(room),
+        post: None,
+        label: None,
+    };
+    let envelope = Envelope {
+        author: Principal::Account(world.ada),
+        name: "Ada".into(),
+        client: None,
+        why: HeardWhy::Mention,
+        place: spot,
+        seq: Some(1),
+        thread: None,
+        threads: true,
+        text: text.into(),
+        names: None,
+    };
+    let via = Via::Heard;
+    Body::Heard {
+        items: vec![HeardInput { envelope, via }],
+    }
+}
+
+fn said(text: &str) -> Body {
+    turn(vec![Said::Text(text.into())])
+}
+
+fn takes(call: &str) -> Said {
+    uses(
+        call,
+        "files_write",
+        json!({ "path": call, "content": call }),
+    )
+}
+
+fn made(chain: &MockChain, thread: u64, call: &str) {
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let row = CallRow {
+        thread,
+        id: call.into(),
+        tool: "files_write".into(),
+        input: json!({ "path": call, "content": call }).to_string(),
+        made: chain.env(PROGRAM).height,
+        state: CallState::Writing,
+    };
+    crate::state::CALLS.put(&exec, &(thread, call.to_owned()), &row);
+}
+
+/// A canonical conversation asked in public and in private by turns, with a call of the private work
+/// that ends only in public work, and a private message kept as an earlier build kept one.
+fn mixed() -> (World, u64) {
+    let world = world();
+    let chain = &world.chain;
+    let room = alone(&world);
+    let thread = world.opened("m1", "When is the release?", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Thursday." }]),
+        "end_turn",
+    );
+    let earlier = Body::Post {
+        author: Principal::Account(world.ada),
+        text: format!("Ada wrote to you directly in chat channel {room}, message 5:\n{ASK}"),
+    };
+    let back = |call: &str, text: &str| super::gists::back(call, "files_write", json!(text), false);
+    let story: [(&[&str], Vec<Body>); 5] = [
+        (&[], vec![heard(&world, &room, ASK)]),
+        (
+            &["slow"],
+            vec![
+                turn(vec![Said::Text(THOUGHT.into()), takes("slow")]),
+                said(ANSWER),
+                heard(&world, "general", "And the notes?"),
+            ],
+        ),
+        (
+            &["notes"],
+            vec![
+                turn(vec![takes("notes")]),
+                back("notes", "Written."),
+                back("slow", NOTE),
+                said("They are out."),
+                heard(&world, "general", "Thanks."),
+            ],
+        ),
+        (&[], vec![said("Welcome.")]),
+        (&[], vec![earlier, said(ANSWER)]),
+    ];
+    for (height, (calls, bodies)) in (10..).zip(story) {
+        chain.at(height, height * 1_000);
+        for call in calls {
+            made(chain, thread, call);
+        }
+        kept(chain, thread, bodies);
+    }
+    (world, thread)
+}
+
+const SEEN_BY_ALL: [bool; 14] = [
+    true, true, false, false, false, true, true, true, false, false, true, true, false, false,
+];
+
+fn seen(world: &World, reader: &[u8], thread: u64) -> Vec<bool> {
+    let frames = Query::Frames {
+        thread,
+        page: PageRequest::every(),
+    };
+    let Reply::Frames(read) = asked_as(world, reader, &frames) else {
+        panic!("Frames answers frames")
+    };
+    let whole = super::frames(&world.chain, thread);
+    let read = read.items.into_iter().map(|frame| frame.body);
+    read.zip(whole).map(|(read, whole)| read == whole).collect()
+}
+
+#[test]
+fn work_asked_in_public_is_read_by_all_and_a_late_end_of_private_work_takes_what_follows_with_it() {
+    let (world, thread) = mixed();
+    assert_eq!(seen(&world, BO, thread), SEEN_BY_ALL);
+    assert_eq!(seen(&world, ADA, thread), [true; 14]);
+    assert_eq!(seen(&world, &key_of(world.agent), thread), [true; 14]);
+    assert_eq!(words_in(&read_by(&world, BO, thread)), [""; 0]);
+}
+
+/// Leaves a conversation as an earlier build kept it, which noted nothing of who reads it.
+fn unnoted(chain: &MockChain, thread: u64) {
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let rows = PRIVATE_FROM.scan(&exec, PRIVATE_FROM.prefix_of(&thread));
+    for (row, _) in rows.unwrap() {
+        PRIVATE_FROM.remove(&exec, &row);
+    }
+    PRIVATE_WORK.remove(&exec, &thread);
+    HANDOFF_FROM.remove(&exec, &thread);
+}
+
+fn walked(chain: &MockChain) {
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    store::REACHED.remove(&exec, &WALK.to_owned());
+    upgraded(chain);
+}
+
+#[test]
+fn the_walk_notes_the_work_of_private_conversations_kept_before() {
+    let (world, thread) = mixed();
+    let chain = &world.chain;
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    unnoted(chain, thread);
+    let topic = json!({ "topic": TOPIC });
+    crate::state::TOPICS.put(&exec, &thread, &TOPIC.to_owned());
+    let says_topic = turn(vec![uses("topic", "thread_topic", topic)]);
+    kept(chain, thread, vec![says_topic, said(ANSWER)]);
+    assert!(words_in(&read_by(&world, BO, thread)).contains(&TOPIC));
+
+    walked(chain);
+    assert!(TOPIC_SET.has(&exec, &thread));
+    assert_eq!(seen(&world, BO, thread)[..14], SEEN_BY_ALL);
+    assert_eq!(words_in(&read_by(&world, BO, thread)), [""; 0]);
+    let later = heard(&world, "general", "Hello again.");
+    kept(chain, thread, vec![later, said("Hello.")]);
+    assert_eq!(seen(&world, BO, thread)[14..], [false, false, true, true]);
+}
+
+#[test]
+fn frames_kept_while_the_walk_is_at_a_conversation_are_noted_by_it() {
+    let (world, thread) = mixed();
+    let chain = &world.chain;
+    unnoted(chain, thread);
+    let page = |after| {
+        let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        crate::private_work::note_page(&exec, after, 4).unwrap()
+    };
+    let mut after = page(None);
+    assert!(after.is_some());
+    let later = heard(&world, "general", "Hello again.");
+    kept(chain, thread, vec![later, said("Hello.")]);
+    while after.is_some() {
+        after = page(after);
+    }
+    let general = heard(&world, "general", "Bye.");
+    kept(chain, thread, vec![general, said("Bye.")]);
+    let read = seen(&world, BO, thread);
+    assert_eq!(read[..14], SEEN_BY_ALL);
+    assert_eq!(read[14..], [true; 4]);
+}
+
+#[test]
+fn frames_older_code_kept_in_between_are_noted_when_the_walk_begins_again() {
+    let (world, thread) = mixed();
+    let chain = &world.chain;
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let room = chat::dm_channel_id(world.ada, world.agent);
+    let noted = PRIVATE_WORK.get(&run(), &thread).unwrap().unwrap();
+    PRIVATE_WORK.remove(&run(), &thread);
+    let bodies = vec![
+        heard(&world, "general", "Hello again."),
+        said("Hello."),
+        heard(&world, &room, ASK),
+        said(ANSWER),
+    ];
+    kept(chain, thread, bodies);
+    PRIVATE_WORK.put(&run(), &thread, &noted);
+
+    moves::begin_again(&run(), crate::upgrade::MOVES, WALK);
+    let reached = || store::REACHED.get(&run(), &WALK.to_owned()).unwrap();
+    while reached() != Some(store::MoveReached::End) {
+        chain.submit(signed(BO), PROGRAM, &Op::CarryOn).unwrap();
+    }
+    let read = seen(&world, BO, thread);
+    assert_eq!(read[..14], SEEN_BY_ALL);
+    assert_eq!(read[14..], [true, true, false, false]);
+}
+
+#[test]
+fn a_fork_keeps_who_reads_each_frame_it_copies() {
+    let (world, thread) = mixed();
+    let chain = &world.chain;
+    chain.at(40, 40_000);
+    let fork = Op::ForkThread { agent: world.agent };
+    let output = chain.submit(signed(ADA), PROGRAM, &fork).unwrap();
+    let forked: u64 = abi::decode(&output).unwrap();
+    assert_ne!(forked, thread);
+    assert_eq!(seen(&world, BO, forked), SEEN_BY_ALL);
+}
+
+#[test]
+fn private_words_handed_on_or_posted_from_public_work_are_seen_by_their_own_people() {
+    let (world, private) = mixed();
+    let chain = &world.chain;
+    let room = chat::dm_channel_id(world.ada, world.agent);
+    super::public_activity::bind(&world);
+    let work = world.threads()[0].id;
+    assert_ne!(work, private);
+    let handed = |height, text: &str| Body::Harness {
+        notice: HarnessNotice::Handed {
+            from: private,
+            place: None,
+            height,
+            text: text.into(),
+        },
+    };
+    let posts = |at: &str, text: &str| json!({ "at": room_at(at), "text": text });
+    let calls = json!({ "calls": [
+        { "tool": "post", "input": posts("general", "The build is green.") },
+        { "tool": "post", "input": posts(&room, ANSWER) },
+    ] });
+    let bodies = vec![
+        handed(13, "Build it."),
+        said("On it."),
+        handed(10, NOTE),
+        turn(vec![uses("both", "gather", calls)]),
+    ];
+    kept(chain, work, bodies);
+    assert_eq!(seen(&world, BO, work), [true, true, false, false]);
+    assert_eq!(seen(&world, ADA, work), [true; 4]);
+    let read = read_by(&world, BO, work);
+    assert_eq!(words_in(&read), [""; 0]);
+    assert!(read.contains("The build is green."));
+}
+
+#[test]
+fn a_reply_that_forms_is_seen_by_who_reads_the_place_it_posts_to() {
+    let world = world();
+    let chain = &world.chain;
+    let room = alone(&world);
+    let thread = world.opened("m1", "When is the release?", Some(WINDOW));
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let forms = |input: &str| {
+        let mut partial = Partial::new(Wire::Harness);
+        partial.said = vec![
+            Said::Text("Let me say so.".into()),
+            Said::ToolUse {
+                id: "forming".into(),
+                name: "post".into(),
+                input: input.into(),
+            },
+        ];
+        crate::replies::fresh(&exec, thread, &partial).unwrap();
+        let read = |reader: &[u8]| {
+            let Reply::Partial(read) = asked_as(&world, reader, &Query::Partial { thread }) else {
+                panic!("Partial answers the forming reply")
+            };
+            read.is_some()
+        };
+        (read(ADA), read(BO))
+    };
+    let to = |at: &str| {
+        let place = json!({ "at": room_at(at) }).to_string();
+        format!(
+            "{},\"text\":\"Ask for",
+            place.trim_end_matches('}').to_owned() + "}}"
+        )
+    };
+    assert_eq!(forms(&to("general")), (true, true));
+    assert_eq!(forms(&to(&room)), (true, false));
+    assert_eq!(forms("{\"at\":{\"resource\""), (true, true));
+    assert_eq!(forms("{\"text\":\"Ask for"), (false, false));
+}
+
+#[test]
+fn a_conversation_first_asked_in_private_is_read_by_all_where_it_is_asked_in_public() {
+    let world = world();
+    let chain = &world.chain;
+    let room = alone(&world);
+    world.post(ADA, &room, "ask", ASK);
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    chain.at(3, 0);
+    let answer = json!([{ "type": "text", "text": ANSWER }]);
+    model_says(chain, answer, "end_turn");
+    let row = &world.threads()[0];
+    assert!(!row.place.is_empty(), "it names where it first heard");
+    let asked = heard(&world, "general", "When is the release?");
+    kept(chain, row.id, vec![asked, said("Thursday.")]);
+
+    let public = row.frames as usize;
+    let told = seen(&world, BO, row.id);
+    assert_eq!(told[public..], [true, true]);
+    assert_eq!(words_in(&read_by(&world, BO, row.id)), [""; 0]);
+    unnoted(chain, row.id);
+    walked(chain);
+    assert_eq!(seen(&world, BO, row.id), told);
+}
+
+#[test]
+fn a_conversation_bound_in_public_is_read_by_all_but_what_it_was_asked_in_private() {
+    let (world, _) = mixed();
+    let chain = &world.chain;
+    let room = chat::dm_channel_id(world.ada, world.agent);
+    super::public_activity::bind(&world);
+    let work = world.threads()[0].id;
+    let story = vec![
+        heard(&world, "general", "Build it."),
+        said("On it."),
+        heard(&world, &room, ASK),
+        said(ANSWER),
+        heard(&world, "general", "Thanks."),
+        said("Welcome."),
+    ];
+    kept(chain, work, story);
+    let told = [true, true, false, false, true, true];
+    assert_eq!(seen(&world, BO, work), told);
+    unnoted(chain, work);
+    assert_ne!(seen(&world, BO, work), told);
+    walked(chain);
+    assert_eq!(seen(&world, BO, work), told);
+}
+
+#[test]
+fn a_handoff_is_read_by_who_reads_the_conversation_it_was_written_in() {
+    let world = world();
+    let chain = &world.chain;
+    let private = alone(&world);
+    room(&world, "j-w");
+    world.post(ADA, &private, "ask", ASK);
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    let opener = world.threads()[0].id;
+    chain.at(3, 0);
+    let opens = json!({ "channel": "j-w", "handoff": NOTE });
+    model_says(
+        chain,
+        json!([tool_use("work", "open_work", opens)]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "work");
+    let work = thread_at(chain, world.agent, &in_room("j-w").key()).unwrap();
+    chain.at(5, 0);
+    kept(chain, work, vec![said("On it.")]);
+
+    let agents_key = key_of(world.agent);
+    let is_kept_apart = || {
+        for reader in [ADA, agents_key.as_slice()] {
+            assert!(read_by(&world, reader, work).contains(NOTE));
+        }
+        let read = read_by(&world, BO, work);
+        assert_eq!(words_in(&read), [""; 0]);
+        assert!(read.contains("On it."));
+    };
+    is_kept_apart();
+    let close = Op::Close { thread: work };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    is_kept_apart();
+    unnoted(chain, opener);
+    unnoted(chain, work);
+    assert!(read_by(&world, BO, work).contains(NOTE));
+    walked(chain);
+    is_kept_apart();
+}
+
+#[test]
+fn the_walk_finds_where_a_handoff_was_written_by_the_word_that_its_work_closed() {
+    let (world, private) = mixed();
+    let chain = &world.chain;
+    super::public_activity::bind(&world);
+    let work = world.threads()[0].id;
+    let handoff = Body::Post {
+        author: Principal::Account(world.agent),
+        text: NOTE.into(),
+    };
+    kept(chain, work, vec![handoff, said("On it.")]);
+    assert_eq!(seen(&world, BO, work), [true, true]);
+    chain.at(20, 20_000);
+    let closed = Body::Harness {
+        notice: HarnessNotice::WorkClosed {
+            conversation: work,
+            place: None,
+            height: 20,
+            topic: None,
+        },
+    };
+    kept(chain, private, vec![closed]);
+    unnoted(chain, private);
+    walked(chain);
+    assert_eq!(seen(&world, BO, work), [false, true]);
+    assert_eq!(seen(&world, ADA, work), [true, true]);
+}
+
+#[test]
+fn an_agent_that_manages_is_told_of_each_message_its_agent_dropped_where_it_was_said() {
+    let world = world();
+    let chain = &world.chain;
+    manager_only(&world);
+    let create = identity::Op::CreateAgent {
+        name: "Chief".into(),
+    };
+    let chief = number(identity_op(chain, ADA, create).unwrap());
+    scripted(chain, chief, CONFIG);
+    let hand_over = identity::Op::SetManager {
+        account: world.agent,
+        manager: chief,
+    };
+    identity_op(chain, ADA, hand_over).unwrap();
+    let hers = alone(&world);
+    let open = chat::Op::CreateDmChannel {
+        counterpart: world.agent,
+        name: "direct".into(),
+    };
+    chain.submit(signed(BO), chat::PROGRAM, &open).unwrap();
+    let his = chat::dm_channel_id(world.bo, world.agent);
+    world.post(ADA, &hers, "d1", ASK);
+    world.post(BO, &his, "d2", "The spare key is under the mat.");
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let turn_failed = "thread 1: its turn failed".to_owned();
+    crate::resume::queue_report(&exec, chief, 1, turn_failed).unwrap();
+    chain.at(3, 0);
+
+    let asked = Query::Threads {
+        agent: chief,
+        page: PageRequest::every(),
+    };
+    let Reply::Threads(threads) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Threads answers conversations")
+    };
+    let told = threads.items[0].id;
+    let read = |reader: &[u8]| {
+        let told_as = seen(&world, reader, told).into_iter();
+        let bodies = frames(chain, told).into_iter().zip(told_as);
+        let heard =
+            bodies.filter(|(body, _)| matches!(body, Body::Post { .. } | Body::Heard { .. }));
+        heard.map(|(_, is_seen)| is_seen).collect::<Vec<_>>()
+    };
+    let each_first_in_its_room = "neither takes the other's place, though both have one number";
+    assert_eq!(read(ADA), [true, true, false], "{each_first_in_its_room}");
+    assert_eq!(read(BO), [true, false, true], "{each_first_in_its_room}");
+    assert!(crate::state::DROPPED_AT.all(&exec).unwrap().is_empty());
+}
+
+#[test]
+fn a_run_booked_in_no_conversation_is_read_by_its_agent_alone() {
+    let (world, _) = mixed();
+    let chain = &world.chain;
+    super::public_activity::bind(&world);
+    let thread = world.threads()[0].id;
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let booking = Booking {
+        entry: 77,
+        agent: world.agent,
+        thread: None,
+        booked: 3,
+        height: 9,
+        target: chat::PROGRAM.into(),
+        payload: NOTE.into(),
+        ran: Some(Ran {
+            height: 9,
+            failed: false,
+            text: ANSWER.into(),
+        }),
+    };
+    crate::state::BOOKINGS.put(&exec, &77, &booking);
+    crate::state::BOOKED.insert(&exec, &(world.agent, 77));
+    let ran = Body::Harness {
+        notice: HarnessNotice::Ran {
+            entry: 77,
+            booked: 3,
+            height: 9,
+            target: chat::PROGRAM.into(),
+            failed: false,
+            answer: ANSWER.into(),
+        },
+    };
+    kept(chain, thread, vec![ran, said("It ran.")]);
+    assert_eq!(seen(&world, BO, thread), [false, true]);
+    assert_eq!(words_in(&read_by(&world, BO, thread)), [""; 0]);
+    let own = read_by(&world, &key_of(world.agent), thread);
+    for word in [NOTE, ANSWER] {
+        assert!(own.contains(word), "{word}");
+    }
+}

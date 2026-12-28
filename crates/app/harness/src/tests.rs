@@ -93,6 +93,7 @@ mod service_tools;
 mod services;
 mod sessions;
 mod set_for;
+mod sight;
 mod single_conversation;
 mod spliced;
 mod stale;

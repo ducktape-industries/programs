@@ -228,11 +228,13 @@ fn keeps_no_one(ctx: &QueryCtx, program: &str) -> Result<(), Error> {
 
 pub(crate) fn carried_by(
     ctx: &QueryCtx,
+    sight: &crate::sight::Sight,
     thread: u64,
     call: String,
     page: &PageRequest,
 ) -> Result<PageResponse<CarriedOp>, Error> {
+    let seen = sight.of_conversation(thread);
     CARRIED
-        .range_of(ctx, &(thread, call), page)?
-        .try_map(|(_, row)| Ok(row))
+        .range_of(ctx, &(thread, call.clone()), page)?
+        .try_map(|(_, row)| seen.carried(&call, row))
 }

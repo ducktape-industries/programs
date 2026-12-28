@@ -966,7 +966,7 @@ fn client_of(
     }
 }
 
-fn spot(
+pub(crate) fn spot(
     ctx: &QueryCtx,
     reader: AccountNumber,
     resource: conversations_contract::Resource,
@@ -1231,18 +1231,17 @@ impl Told<'_> {
         }
     }
 
-    fn source(&self) -> (String, String, String, u64) {
+    fn source(&self) -> (String, String, String) {
         match self {
             Told::Attributed(change) => {
                 let Source { program, object } = &change.source;
                 let (kind, id) = (object.kind().to_owned(), object.id().to_owned());
-                (program.clone(), kind, id, change.seq)
+                (program.clone(), kind, id)
             }
             Told::Posted(row) => (
                 conversations_contract::PROGRAM.to_owned(),
                 conversations_contract::attributed::MESSAGE.to_owned(),
                 row.message_id.clone(),
-                row.seq,
             ),
         }
     }
@@ -1255,6 +1254,32 @@ impl Told<'_> {
     }
 }
 
+/// What `by` tells an agent about a place, heard as a notice there.
+pub(crate) fn notice_at(
+    ctx: &QueryCtx,
+    place: Spot,
+    by: &Principal,
+    text: String,
+) -> Result<Body, Error> {
+    let threads = takes_threads(ctx, &place.resource.program)?;
+    let envelope = Envelope {
+        author: by.clone(),
+        name: bare_name(ctx, by),
+        client: None,
+        why: HeardWhy::Notice,
+        place,
+        seq: None,
+        thread: None,
+        threads,
+        text,
+        names: None,
+    };
+    let via = Via::Heard;
+    Ok(Body::Heard {
+        items: vec![HeardInput { envelope, via }],
+    })
+}
+
 pub(crate) fn start_given(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
@@ -1264,25 +1289,8 @@ pub(crate) fn start_given(
     text: String,
 ) -> Result<(), Error> {
     let post = conversations_contract::Address::of(resource.clone());
-    let threads = takes_threads(ctx, &resource.program)?;
-    let envelope = Envelope {
-        author: by.clone(),
-        name: bare_name(ctx, by),
-        client: None,
-        why: HeardWhy::Notice,
-        place: spot(ctx, thread.agent, resource, Some(post)),
-        seq: None,
-        thread: None,
-        threads,
-        text,
-        names: None,
-    };
-    let body = Body::Heard {
-        items: vec![HeardInput {
-            envelope,
-            via: Via::Heard,
-        }],
-    };
+    let place = spot(ctx, thread.agent, resource, Some(post));
+    let body = notice_at(ctx, place, by, text)?;
     crate::turns::say_from_activity(ctx, thread, body, Vec::new(), Some(heard_at))?;
     THREADS.put(ctx, &thread.id, thread);
     resume::heard(ctx, thread.id)
@@ -1451,7 +1459,7 @@ fn dropped(
         // there is left without a notice, or each such message would add one
         Heard::Thread | Heard::Agents | Heard::Turn => return Ok((None, None)),
     };
-    let (program, kind, id, seq) = told.source();
+    let (program, kind, id) = told.source();
     let from = from_whom(ctx, actor);
     let mut text = format!(
         "dropped {what} from {from} ({program} {kind} {id}): this agent doesn't answer it (identity: Hears)"
@@ -1475,7 +1483,8 @@ fn dropped(
             row.seq,
             crate::voices::text(ctx, agent.number, &row)?
         );
-        resume::dropped(ctx, agent.manager, agent.number, seq, line);
+        let at = crate::rooms::address(&row)?.resource;
+        resume::dropped(ctx, (agent.manager, agent.number), at, line)?;
         let manager = agent.manager;
         reported = Some(manager);
         text.push_str(&format!(

@@ -5,6 +5,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::moments::{MOMENTS, STEPS};
+use crate::private_work::{HANDOFF_FROM, PRIVATE_FROM, PRIVATE_WORK, TOPIC_SET};
 use crate::respelled::{RESPELLING, Respelling};
 use crate::resumed_lines::{WITHDRAW_DONE, WITHDRAWN};
 use crate::state::{
@@ -19,6 +20,12 @@ const IN_BLOBS: &[Table] = &[FRAMES.tables()[0], HELD.blob_ids_table(), LIVE.tab
 const IN_RUNS: &[Table] = &[FRAMES.tables()[2]];
 const COPIED: &[&str] = &["inherited-tally/", "inherited-tally-at"];
 const PLACES_PASSED: &[&str] = &["relined/next", "taken-over"];
+const NOTED_AS_PRIVATE: &[Table] = &[
+    PRIVATE_FROM.table(),
+    PRIVATE_WORK.table(),
+    TOPIC_SET.table(),
+    HANDOFF_FROM.table(),
+];
 const NOTED_AS_KEPT: &[Table] = &[MOMENTS.packs_table(), STEPS.packs_table()];
 
 pub(crate) const MOVES: &[Move] = &[
@@ -154,6 +161,11 @@ pub(crate) const MOVES: &[Move] = &[
         crate::moments::note_page(ctx, after, 64)
     })
     .into(NOTED_AS_KEPT),
+    Move::new(crate::private_work::WALK, |ctx, after| {
+        crate::private_work::note_page(ctx, after, 64)
+    })
+    .into(NOTED_AS_PRIVATE)
+    .clearing(&[PRIVATE_FROM.table(), PRIVATE_WORK.table()]),
     Move::new("frames in runs", |ctx, after| {
         crate::transcript::gather_page(ctx, after, 96)
     })

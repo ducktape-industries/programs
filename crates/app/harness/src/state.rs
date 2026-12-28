@@ -113,7 +113,13 @@ pub(crate) const COMPACTION_GAVE_UP: Set<u64> = Set::new("compaction-gave-up/");
 pub const RETRY_SINCE: Map<u64, u64> = Map::new("retry-since/");
 pub const REPORTS: Map<(AccountNumber, u64), String> = Map::new("report/");
 pub const REPORTING: Set<AccountNumber> = Set::new("reporting/");
+/// The messages an agent dropped that its manager is still to be told of: by manager, agent and turn.
 pub const DROPPED: Map<(AccountNumber, AccountNumber, u64), String> = Map::new("report-dropped/");
+/// Where each of those messages was said.
+pub(crate) const DROPPED_AT: Map<
+    (AccountNumber, AccountNumber, u64),
+    conversations_contract::Resource,
+> = Map::new("report-dropped-at/");
 // a thread whose general input waits out its agent's `settle`, and the wake-up that ends it
 pub const COUNT: Item<u64> = Item::new("count");
 pub const WATCHES: crate::recode::Watches = crate::recode::Watches::new("watched/");
@@ -371,6 +377,10 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::moments::MOMENTS.packs_table(),
     crate::moments::STEPS.table(),
     crate::moments::STEPS.packs_table(),
+    crate::private_work::PRIVATE_FROM.table(),
+    crate::private_work::PRIVATE_WORK.table(),
+    crate::private_work::TOPIC_SET.table(),
+    crate::private_work::HANDOFF_FROM.table(),
     POST_PLACES.table(),
     CALLS.table(),
     CALLS.packs_table(),
@@ -407,6 +417,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::unbooked::REPORTS.table(),
     REPORTS.table(),
     DROPPED.table(),
+    DROPPED_AT.table(),
     COUNT.table(),
     WATCHES.table(),
     CUT_WATCHES.table(),

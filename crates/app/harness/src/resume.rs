@@ -3,6 +3,7 @@
 //! streamed whole, waits again on a call or stream still held, and reruns, fails or asks again.
 use ::program::{BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, QueryCtx, all, code};
 use ::program::{unexpected_reply, wrong_state};
+use conversations_contract::Resource;
 use egress_contract::http;
 use identity_contract::AccountNumber;
 use scheduler_contract::When;
@@ -14,8 +15,8 @@ use crate::conversations::conversation;
 use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
-    ASKED, AWAITED, Awaited, CURRENT, CUT_WATCHES, DROPPED, MODEL_ASKS, MODEL_FAILURES, PARTIALS,
-    REPORTING, REPORTS, RETRIES, Retry, Streamed, THREADS, WATCHES,
+    ASKED, AWAITED, Awaited, CURRENT, CUT_WATCHES, DROPPED, DROPPED_AT, MODEL_ASKS, MODEL_FAILURES,
+    PARTIALS, REPORTING, REPORTS, RETRIES, Retry, Streamed, THREADS, WATCHES,
 };
 use crate::threads::{ModelAsk, Streaming, streams, unlisten};
 use crate::turns::{append, conclude, converse, give_up, say, settle};
@@ -653,14 +654,21 @@ pub(crate) fn queue_failure_report(
     queue_report(ctx, row.manager, row.id, line)
 }
 
+/// Queues a message an agent dropped behind those its manager is still to be told of. A message's
+/// number counts within its own room, so the queue numbers them itself.
 pub(crate) fn dropped(
     ctx: &ExecCtx,
-    manager: AccountNumber,
-    agent: AccountNumber,
-    seq: u64,
+    (manager, agent): (AccountNumber, AccountNumber),
+    at: Resource,
     line: String,
-) {
-    DROPPED.put(ctx, &(manager, agent, seq), &line);
+) -> Result<(), Error> {
+    let newest = DROPPED.prefix_of(&(manager, agent)).reverse().limit(1);
+    let last = DROPPED.scan(ctx, newest)?.pop();
+    let turn = last.map_or(0, |((_, _, turn), _)| turn + 1);
+    let message = (manager, agent, turn);
+    DROPPED.put(ctx, &message, &line);
+    DROPPED_AT.put(ctx, &message, &at);
+    Ok(())
 }
 
 pub(crate) async fn book_report(ctx: &Ctx, manager: AccountNumber) {
@@ -778,39 +786,47 @@ pub(crate) async fn report(ctx: Ctx, manager: AccountNumber) -> Result<(), Error
     REPORTING.remove(&ctx, &manager);
     let reports = REPORTS.scan(&ctx, REPORTS.prefix_of(&manager))?;
     let dropped = DROPPED.scan(&ctx, DROPPED.prefix_of(&manager))?;
-    let mut parts = Vec::new();
-    if !reports.is_empty() {
-        let mut lines = Vec::new();
-        for (_, line) in &reports {
-            lines.push(format!("- {line}"));
-        }
+    if reports.is_empty() && dropped.is_empty() {
+        return Ok(());
+    }
+    let turns = (!reports.is_empty()).then(|| {
+        let lines: Vec<String> = reports
+            .iter()
+            .map(|(_, line)| format!("- {line}"))
+            .collect();
         let turns = match lines.len() {
             1 => "a turn".to_owned(),
             count => format!("{count} turns"),
         };
-        parts.push(format!("harness reports {turns}:\n{}", lines.join("\n")));
-    }
-    for (_, line) in &dropped {
-        parts.push(format!("harness reports: {line}"));
-    }
-    if parts.is_empty() {
-        return Ok(());
-    }
-    let text = parts.join("\n\n");
+        format!("harness reports {turns}:\n{}", lines.join("\n"))
+    });
+    let messages = dropped
+        .iter()
+        .map(|(key, line)| (key, format!("harness reports: {line}")));
     if let Some(agent) = running(&ctx, manager)? {
         let mut row = conversation(&ctx, &agent, "")?;
         let author = own_account(&ctx)?;
-        say(&ctx, &mut row, Body::Post { author, text })?;
-        THREADS.put(&ctx, &row.id, &row);
-        for (key, _) in reports {
-            REPORTS.remove(&ctx, &key);
+        if let Some(text) = turns {
+            let author = author.clone();
+            say(&ctx, &mut row, Body::Post { author, text })?;
         }
-        for (key, _) in dropped {
-            DROPPED.remove(&ctx, &key);
+        for (key, text) in messages {
+            let told = told_of(&ctx, key, &author, text)?;
+            say(&ctx, &mut row, told)?;
+        }
+        THREADS.put(&ctx, &row.id, &row);
+        for (key, _) in &reports {
+            REPORTS.remove(&ctx, key);
+        }
+        for (key, _) in &dropped {
+            DROPPED.remove(&ctx, key);
+            DROPPED_AT.remove(&ctx, key);
         }
         converse(&ctx, row.id).await;
         return Ok(());
     }
+    let parts = turns.into_iter().chain(messages.map(|(_, text)| text));
+    let text = parts.collect::<Vec<_>>().join("\n\n");
     if report_in_chat(&ctx, manager, text).await.is_err() {
         return Ok(());
     }
@@ -821,8 +837,26 @@ pub(crate) async fn report(ctx: Ctx, manager: AccountNumber) -> Result<(), Error
     }
     for (key, _) in dropped {
         DROPPED.remove(&ctx, &key);
+        DROPPED_AT.remove(&ctx, &key);
     }
     Ok(())
+}
+
+/// A message an agent dropped, told to the agent that manages it at the place it was said, so it is
+/// read by whom that place lets in.
+fn told_of(
+    ctx: &QueryCtx,
+    message: &(AccountNumber, AccountNumber, u64),
+    author: &Principal,
+    text: String,
+) -> Result<Body, Error> {
+    let author = author.clone();
+    let Some(at) = DROPPED_AT.get(ctx, message)? else {
+        return Ok(Body::Post { author, text });
+    };
+    let (manager, _, _) = *message;
+    let place = crate::agents::spot(ctx, manager, at, None);
+    crate::agents::notice_at(ctx, place, &author, text)
 }
 
 async fn report_in_chat(ctx: &Ctx, manager: AccountNumber, text: String) -> Result<(), Error> {

@@ -77,6 +77,12 @@ pub use wire::{
 
 pub const PROGRAM: &str = "ducktape-industries/harness";
 
+/// What a reader is told in place of the words of a conversation its place does not let them read.
+pub const SAID_PRIVATELY: &str =
+    "Said in a private conversation, and shown only to the people in it.";
+/// What a reader is told an agent does now in such a conversation.
+pub const WORKS_PRIVATELY: &str = "working in a private conversation";
+
 pub fn owned_key(agent: AccountNumber) -> Vec<u8> {
     state::CONVERSATIONS.key(&agent)
 }
@@ -1534,13 +1540,13 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Frames(PageResponse<Frame>))]
-    #[tool_query(description = "A conversation's frames in order: posts heard, turns with what the model said and its tool calls, results, notices.", example = examples::frames)]
+    #[tool_query(description = "A conversation's frames in order: posts heard, turns with what the model said and its tool calls, results, notices. What was said in a private conversation (a direct room, a quickchat), and what the agent says and does for it, is told to its people and to the agent alone: anyone else is answered every frame, with one line in place of its words.", example = examples::frames)]
     Frames { thread: u64, page: PageRequest },
     #[ask(Reply::Held(Vec<Body>))]
-    #[tool_query(description = "The inputs a conversation holds behind its running loop.", example = examples::held)]
+    #[tool_query(description = "The inputs a conversation holds behind its running loop. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::held)]
     Held { thread: u64 },
     #[ask(Reply::Calls(PageResponse<CallRow>))]
-    #[tool_query(description = "A conversation's tool calls with their state.", example = examples::calls)]
+    #[tool_query(description = "A conversation's tool calls with their state. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::calls)]
     Calls { thread: u64, page: PageRequest },
     #[ask(Reply::Tools(Vec<ToolInfo>))]
     #[tool_query(description = "Every tool harness offers its models: name, description, input schema and whether it writes.", example = examples::tools)]
@@ -1552,11 +1558,11 @@ pub enum Query {
     #[tool_query(description = "The inputs left out of a conversation's model view because the request was too long, by frame.", example = examples::withheld)]
     Withheld { thread: u64 } = 10,
     #[ask(Reply::Partial(Option<Partial>))]
-    #[tool_query(description = "The reply a model is streaming into a conversation now, or null.", example = examples::partial)]
+    #[tool_query(description = "The reply a model is streaming into a conversation now, or null. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::partial)]
     Partial { thread: u64 },
     /// the line the thread's agent last set with `thread_topic`, if it set one
     #[ask(Reply::Topic(Option<String>))]
-    #[tool_query(description = "The line a conversation's agent last set with thread_topic, or null.", example = examples::topic)]
+    #[tool_query(description = "The line a conversation's agent last set with thread_topic, or null. Null too for a reader who may not read the private conversation (a direct room, a quickchat) it was set in.", example = examples::topic)]
     Topic { thread: u64 },
     #[ask(Reply::Threads(PageResponse<ThreadRow>))]
     #[tool_query(description = "An agent's conversations bound to a place, by place: one bound to several comes once for each, whole. BoundPlaces names the places of one, and Sessions lists each conversation once.", example = examples::bound)]
@@ -1568,23 +1574,23 @@ pub enum Query {
     #[tool_query(description = "A conversation's token and cost tally so far.", example = examples::tally)]
     Tally { thread: u64 },
     #[ask(Reply::Frames(PageResponse<Frame>))]
-    #[tool_query(description = "A conversation's frames from seq from on.", example = examples::frames_from)]
+    #[tool_query(description = "A conversation's frames from seq from on. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::frames_from)]
     FramesFrom {
         thread: u64,
         from: u64,
         page: PageRequest,
     },
     #[ask(Reply::Call(Option<CallRow>))]
-    #[tool_query(description = "One tool call of a conversation, by its id, or null.", example = examples::call)]
+    #[tool_query(description = "One tool call of a conversation, by its id, or null. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::call)]
     Call { thread: u64, call: String },
     #[ask(Reply::Bookings(PageResponse<Booking>))]
-    #[tool_query(description = "The runs an agent booked. One booked for a time (BookAt) that waits still has the block it was booked in as its height: BookedFor says its time.", example = examples::bookings)]
+    #[tool_query(description = "The runs an agent booked. One booked for a time (BookAt) that waits still has the block it was booked in as its height: BookedFor says its time. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::bookings)]
     Bookings {
         agent: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Booking(Option<Booking>))]
-    #[tool_query(description = "One booked run by entry, and what it did once it ran, or null.", example = examples::booking)]
+    #[tool_query(description = "One booked run by entry, and what it did once it ran, or null. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::booking)]
     Booking { entry: u64 },
     #[ask(Reply::Agent(Option<AgentSetup>))]
     #[tool_query(description = "Agent, with the system prompt left out: what a list of agents needs of each.", example = examples::card)]
@@ -1817,7 +1823,7 @@ pub enum Query {
         page: PageRequest,
     } = 87,
     #[ask(Reply::PartialSince(Option<PartialDelta>))]
-    #[tool_query(description = "The reply a model is streaming into a conversation after what a reader holds: the reply's number, its head without text and a page of the text pieces after after, each block's first piece marked starts; every piece when after is null or names an earlier reply. grown_partial folds an answer onto what the reader holds. null when no reply streams.", example = examples::partial_since)]
+    #[tool_query(description = "The reply a model is streaming into a conversation after what a reader holds: the reply's number, its head without text and a page of the text pieces after after, each block's first piece marked starts; every piece when after is null or names an earlier reply. grown_partial folds an answer onto what the reader holds. null when no reply streams. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::partial_since)]
     PartialSince {
         thread: u64,
         after: Option<PieceAt>,
@@ -1831,7 +1837,7 @@ pub enum Query {
     },
     #[ask(Reply::Carried(PageResponse<CarriedOp>))]
     #[tool_query(
-        description = "The ops the command of a workspace call sent as its agent, under the conversation's tool call that routed the call (thread and call), oldest first, a page at a time: each one's block, the workspace call, its program and op, and what it answered or why it was refused. Anyone may.", example = examples::carried
+        description = "The ops the command of a workspace call sent as its agent, under the conversation's tool call that routed the call (thread and call), oldest first, a page at a time: each one's block, the workspace call, its program and op, and what it answered or why it was refused. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::carried
     )]
     Carried {
         thread: u64,
@@ -1914,13 +1920,13 @@ pub enum Query {
         limit: Option<u64>,
     },
     #[ask(Reply::TurnsNow(Vec<Open<TurnNow>>))]
-    #[tool_query(description = "What each conversation asked is doing in its current turn, in conversation order: how many tools it has called, what the one it called last does, in the words its tool gives itself (a tool file's `doing`, or what its workspace or compute step does) or by its name when it gives none, and the kind of act that tool's call is, read off what the tool sends: looks (it only reads), writes (it changes something) or runs (it runs work on a computer), and null for a tool that is none of them, such as gather, and the name of the icon its tool says for itself, null for one that says none. One whose turn is over while a call it made still streams answers what that call does, with tools 0. A conversation that has called no tool this turn and has none streaming is left out. Anyone may.", example = examples::turns_now)]
+    #[tool_query(description = "What each conversation asked is doing in its current turn, in conversation order: how many tools it has called, what the one it called last does, in the words its tool gives itself (a tool file's `doing`, or what its workspace or compute step does) or by its name when it gives none, and the kind of act that tool's call is, read off what the tool sends: looks (it only reads), writes (it changes something) or runs (it runs work on a computer), and null for a tool that is none of them, such as gather, and the name of the icon its tool says for itself, null for one that says none. One whose turn is over while a call it made still streams answers what that call does, with tools 0. A conversation that has called no tool this turn and has none streaming is left out. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::turns_now)]
     TurnsNow { conversations: Vec<u64> },
     #[ask(Reply::Drafts(Vec<Open<Draft>>))]
-    #[tool_query(description = "The post each conversation asked is writing, as Working shows it, without the part of its text the reader holds: in conversation order, the place it answers, the id of the message it becomes once posted, and its text from byte from on. Name the message and how many bytes of its text are held: from is that many when the post is still the one held, and 0 when it is another or nothing is held. A conversation writing no post is left out. Anyone may.", example = examples::drafts)]
+    #[tool_query(description = "The post each conversation asked is writing, as Working shows it, without the part of its text the reader holds: in conversation order, the place it answers, the id of the message it becomes once posted, and its text from byte from on. Name the message and how many bytes of its text are held: from is that many when the post is still the one held, and 0 when it is another or nothing is held. A conversation writing no post is left out. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::drafts)]
     Drafts { held: Vec<DraftHeld> },
     #[ask(Reply::HeldInputs(PageRows<Body>))]
-    #[tool_query(description = "The inputs a conversation holds behind its running loop, in the order they came, a page at a time.", example = examples::held_inputs)]
+    #[tool_query(description = "The inputs a conversation holds behind its running loop, in the order they came, a page at a time. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::held_inputs)]
     HeldInputs { thread: u64, page: PageRequest },
     #[ask(Reply::WithheldFrames(PageRows<WithheldFrame>))]
     #[tool_query(description = "The inputs left out of a conversation's model view because the request was too long, by frame, a page at a time.", example = examples::withheld_frames)]
@@ -1932,7 +1938,7 @@ pub enum Query {
     #[tool_query(description = "One conversation's row of FinalErrors: why its model asks go unanswered, and null while they are answered.", example = examples::final_error)]
     FinalError { thread: u64 },
     #[ask(Reply::Gists(PageResponse<Open<Gist>>))]
-    #[tool_query(description = "A conversation's frames from seq from on as a person follows its work, a page at a time: who said what to it, and at which places a post answers it (one posted at any of them answers it, and none is named where no answer is owed), each call it made in the words its tool gives itself with the kind of act it is, what it posted and where, where a turn ended with nothing it called left to answer and the words it ended on, which calls came back or were refused, and the duck:// links a call that writes answered. No tool input, no result and no private model text; what it does for its own affairs (its topic and bookings) is left out, so a frame may tell nothing. FramesFrom answers the same frames whole. Anyone may.", example = examples::gists)]
+    #[tool_query(description = "A conversation's frames from seq from on as a person follows its work, a page at a time: who said what to it, and at which places a post answers it (one posted at any of them answers it, and none is named where no answer is owed), each call it made in the words its tool gives itself with the kind of act it is, what it posted and where, where a turn ended with nothing it called left to answer and the words it ended on, which calls came back or were refused, and the duck:// links a call that writes answered. No tool input, no result and no private model text; what it does for its own affairs (its topic and bookings) is left out, so a frame may tell nothing. FramesFrom answers the same frames whole. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::gists)]
     Gists {
         thread: u64,
         from: u64,
@@ -1942,7 +1948,7 @@ pub enum Query {
     #[tool_query(description = "What a program answers a query the command of a bash call asks while it runs, read as the agent whose call it is: call is workspace's open call, and query is written as network_query writes one. harness gives workspace the prefix of this query as the call's reads, and answers it with the bytes of workspace's CarriedAnswer, not with a Reply. Only the node that call runs on may ask, by its own key, and only until the call ends; that key signs for every program placed on the node, so each of them may.", example = examples::command_reads)]
     CommandReads { read: workspace::CarriedQuery },
     #[ask(Reply::GistsBetween(PageRows<(u32, Open<Gist>)>))]
-    #[tool_query(description = "What led to each post named, as Gists tells a frame: for each stretch in the order asked, its number from 0 with the gists of its conversation's frames, newest first, from the frame that made the post to (or from where the conversation stands now, when to is null) back to where since begins it: the frame of the earlier post it names (the time that post was made, where another conversation made it), or the first frame at or after a time in ms, a page at a time. A frame that makes calls also tells how each ended, as far as that is known now, where the frame that says so came after the stretch. A stretch whose post is not one of that conversation's answers nothing. Anyone may.", example = examples::gists_between)]
+    #[tool_query(description = "What led to each post named, as Gists tells a frame: for each stretch in the order asked, its number from 0 with the gists of its conversation's frames, newest first, from the frame that made the post to (or from where the conversation stands now, when to is null) back to where since begins it: the frame of the earlier post it names (the time that post was made, where another conversation made it), or the first frame at or after a time in ms, a page at a time. A frame that makes calls also tells how each ended, as far as that is known now, where the frame that says so came after the stretch. A stretch whose post is not one of that conversation's answers nothing. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::gists_between)]
     GistsBetween {
         stretches: Vec<Stretch>,
         page: PageRequest,
@@ -1997,7 +2003,7 @@ pub enum Query {
         agents: Vec<AccountNumber>,
     },
     #[ask(Reply::Moments(WhenNoted<PageRows<Open<Moment>>>))]
-    #[tool_query(description = "What a person follows a conversation by, newest first and a page at a time: the frames in which somebody said something to it (asked), it posted (posted), a call of it that writes answered duck:// links (made), a call of it was refused (refused, with what each did and why) or its turn ended on words it said nowhere else (ended), each told as Gists tells it, with its time; StepsAt says how many steps it had taken by one. kinds names the kinds wanted, every one where it names none. A post that was refused is told as refused alone, so a page may hold fewer than asked for and still have next. Read this in place of Gists for what a long conversation comes to: it reads those frames and no others. not_yet, never an empty page, for a conversation whose older frames harness has still to note, which it does by itself after an upgrade; Gists reads those meanwhile. Anyone may.", example = examples::moments)]
+    #[tool_query(description = "What a person follows a conversation by, newest first and a page at a time: the frames in which somebody said something to it (asked), it posted (posted), a call of it that writes answered duck:// links (made), a call of it was refused (refused, with what each did and why) or its turn ended on words it said nowhere else (ended), each told as Gists tells it, with its time; StepsAt says how many steps it had taken by one. kinds names the kinds wanted, every one where it names none. A post that was refused is told as refused alone, so a page may hold fewer than asked for and still have next. Read this in place of Gists for what a long conversation comes to: it reads those frames and no others. not_yet, never an empty page, for a conversation whose older frames harness has still to note, which it does by itself after an upgrade; Gists reads those meanwhile. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::moments)]
     Moments {
         thread: u64,
         kinds: Vec<MomentKind>,
@@ -2007,7 +2013,7 @@ pub enum Query {
     #[tool_query(description = "How far a conversation had come by each of these times in ms, in the order asked: how many steps it had taken and the last frame by then that took one (0 before its first): one call it made is a step, a refused one too, each call of a gather by itself, and what it does for its own affairs (its topic and bookings) is none. The steps between two times are the difference of their two counts, and lie in the frames after the one's and up to the other's, which Gists reads. not_yet, never a count that leaves some out, for a conversation whose older frames harness has still to note, which it does by itself after an upgrade. Anyone may.", example = examples::steps_at)]
     StepsAt { thread: u64, times: Vec<u64> },
     #[ask(Reply::CallEnd(WhenNoted<Option<Frame>>))]
-    #[tool_query(description = "The frame that says how one tool call of a conversation ended, by the call's id: what came back, or why it was refused. A call that streams or was answered late ends many frames after the one that made it, and this finds that frame at once. Null for a call that has not ended or is not there, and for a good end harness kept quiet, which Call's state tells; not_yet where the frame may be among older ones harness has still to note, which it does by itself after an upgrade. Anyone may.", example = examples::call_end)]
+    #[tool_query(description = "The frame that says how one tool call of a conversation ended, by the call's id: what came back, or why it was refused. A call that streams or was answered late ends many frames after the one that made it, and this finds that frame at once. Null for a call that has not ended or is not there, and for a good end harness kept quiet, which Call's state tells; not_yet where the frame may be among older ones harness has still to note, which it does by itself after an upgrade. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::call_end)]
     CallEnd { thread: u64, call: String },
     #[ask(Reply::LinkGlances(::store::glance::Glances))]
     #[tool_query(description = "What stands now, for whoever reads it, at what a reader's links name, a page at a time: with an empty path, the agents at work, as AtWork says who works, as the few words that fit beside this program's name, whether a person's hand is wanted (due), something goes on (works) or neither (rests), and the accounts the words count; null for every other path and when there is nothing to say. An omitted limit returns one reference.", example = examples::link_glances)]

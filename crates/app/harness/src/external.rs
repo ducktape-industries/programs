@@ -55,6 +55,11 @@ pub(crate) fn set_up(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Lis
     }))
 }
 
+pub(crate) fn begun(ctx: &ExecCtx, row: &ThreadRow) {
+    EXTERNAL.insert(ctx, &row.id);
+    EXTERNAL_AGENTS.insert(ctx, &row.agent);
+}
+
 pub(crate) fn open_external(
     ctx: &ExecCtx,
     number: AccountNumber,
@@ -73,8 +78,6 @@ pub(crate) fn open_external(
     row.last_time = ctx.env().time;
     THREADS.put(ctx, &row.id, &row);
     TALLIES.put(ctx, &row.id, &Tally::default());
-    EXTERNAL.insert(ctx, &row.id);
-    EXTERNAL_AGENTS.insert(ctx, &number);
     let has_topic = !topic.is_empty();
     if has_topic {
         TOPICS.put(ctx, &row.id, &topic);

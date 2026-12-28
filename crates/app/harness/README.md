@@ -92,7 +92,10 @@ each is about.
 | say who else may do these | `ClaimConversations`, and right after it, in the same request, ownership's `AmendItem` with the key `ClaimKey` answers |
 | see what was done in one, step by step | `Gists`, or `Frames` for every word |
 
-Anyone may open a conversation for an agent and read all of them. `Hand` and `open_work` are the
+Anyone may open a conversation for an agent and read all of them, but for what was said in private: work
+asked in a direct room or a quickchat is told to the people in it and to the agent, and everyone else is
+told that it went on, with one line where its words are ("Who reads what an agent does", below). The chain
+holds the words unsealed, so nothing that must stay secret goes there. `Hand` and `open_work` are the
 agent's own, and `ClaimConversations` its manager's alone. The others are for the agent, its manager
 and the members of the network's owners group; anyone else asks one of them, through approvals.
 
@@ -1171,9 +1174,11 @@ own, with its author and place, so an agent told of a post hears what it says.
 A direct message from an author it doesn't hear reaches none of the agent's conversations:
 its canonical conversation gets a notice naming who wrote and where, and the message's
 text goes to the agent's manager in harness's manager report (`Report`, booked for the next
-block as turn reports are, so a block's dropped messages reach the manager as one):
-into the manager's current conversation when harness runs the manager, else as a chat
-notice in the manager's direct room with harness.
+block as turn reports are, so a block's dropped messages reach the manager together):
+into the manager's current conversation when harness runs the manager, else as one chat
+notice in the manager's direct room with harness. An agent that manages hears each dropped
+message by itself, from harness, as a notice at the room it was said in, so it is read by whom
+that room lets in, and the turns reported beside them as one post.
 A mention or direct message from an author it doesn't hear is told to that author too: the
 agent posts a failed chat notice (kind `delivery`) in the message's thread concerning its
 author, so a tag the agent never takes is never silent. A notice chat refuses (a members-only
@@ -2156,6 +2161,56 @@ of the wait wakes the agent (a task of its own and `await`, under "Later, and wh
 `KeptAtWork { agent }` answers the number, how many have work in hand now, and which conversation was
 told and when.
 
+## Who reads what an agent does
+
+Harness's queries answer anyone, and tell each reader the words they may read. Whose a place is to read is
+said by the program that keeps it (conversations' `Access`: `Readers::Anyone`, or the `Peers` of a direct
+room, a quickchat or a page of a Personal Workspace), and work an agent does for what was said there is read
+by the same people (`src/private_work.rs` notes which work that is, `src/sight.rs` tells it). Harness adds no
+reader of its own: not the agent's manager, not the network's owners, and two agents in a direct room have
+it to themselves too. An agent reads all of its own conversations, and the chain itself reads everything.
+Anyone else is told that the work went on: where, since when, with which tools and how many tokens, which
+calls came back and which were refused. In place of every word stands `SAID_PRIVATELY`, and of what an agent
+does now `WORKS_PRIVATELY`. A frame is told that way in its own shape (`Seen::frame`), and `Gists`,
+`GistsBetween`, `Moments` and `CallEnd` are read from the frame so told, so none can say more than another.
+A topic is left out, a booked run's payload is empty, and `Partial`, `PartialSince` and `Drafts` answer as
+if nothing formed. A reader with no account is told what everyone may read.
+
+This keeps words off a screen and makes none of them secret. The chain holds them unsealed: a frame, a call
+and a post are in the blocks and in a node's store for whoever reads those, and four queries answer bytes for
+a machine and no screen, to whoever asks them (`Tool`, `Replied`, `Look`, `CommandReads`).
+
+Work belongs to what woke the agent. A frame that wakes it at rest says where it was asked, and what it then
+says and does belongs there until its turn ends with nothing to come (`Toolbox::ends`). What is said to it
+in private in the middle of other work makes the rest of that work private, since one turn answers both. A
+call's end belongs where the call was made, however much later it comes, and so do a run it booked and the
+end of work it started. A summary belongs to every private place its conversation ever worked for. A
+conversation opened bound to a private place, or kept outside harness at one, works for it alone. One no
+place was given has none of its own, though its row names the first it heard at. Four things are judged by
+themselves, whatever work they are in: each message heard, by the place it was said in; a post, by the place
+it goes to; words from another conversation of the agent (`Handed`, the handoff of `open_work`, the topic of
+`WorkClosed`), by that conversation; and a booked run with what it did, by the conversation it was booked in.
+A run booked in none is read by its agent alone. So words the agent chose to hand to the conversation of a
+public task are hidden there, and the work done for them is not.
+
+`private-from/` keeps those places by conversation, block and frame, a row only where they change, so one
+read says of a frame, a call, a booking or a topic (`topic-set/`, the block it was set at) which work it
+is; `private-work/` keeps whom a conversation works for now, written as that changes and not at each frame,
+and `handoff-from/` which conversation each work conversation was opened from, for as long as its frames are
+kept. Who may read a
+place is asked anew by each query, since a room's people change. A walk (`work of private conversations
+noted`) notes the frames kept before, the conversation opened last first. Of one opened bound where everyone
+reads it takes only what the conversation was asked (`Moments`' index) up to the first thing asked in
+private, and every frame from there; of any other, every frame. So work such a conversation did for private
+work elsewhere, told to it by a notice and never asked of it, stays as it was. Until the walk reaches a
+conversation, what was heard and posted in private is already told by place, but the agent's own words
+between are answered as before. On a network that went back to older code and took this one again it clears
+`private-from/` and `private-work/` first and notes every conversation anew, since nothing says which frames
+the older code kept in between.
+
+What an agent reads or repeats in work asked in public is that work's: a tool's result that quotes a direct
+room, or a message sent there by `network_call`, is told to everyone.
+
 ## What was done, step by step
 
 `Gists { thread, from, page }` answers the frames `FramesFrom` does as a person follows the work
@@ -2163,7 +2218,7 @@ told and when.
 `TurnsNow` gives it, a `gather` as the calls it holds, what it posted and where, where a turn ended and
 the words it ended on, which calls came back or were refused, and the duck:// links a call that writes
 answered, each once and under the id its program runs under now (`runs_as`), which is what the work has
-made so far. No tool input, no result and no private text crosses, and what the agent does for its own
+made so far. No tool input, no result and no model text but the words a turn ends on crosses, and what the agent does for its own
 affairs (its topic and bookings) is left out, so a reader can
 go back over a long piece of work to the ask that began it. The words are the tools' of today, whenever
 the call was made. Those of a tool file come of its text alone, so they are found in what a model call

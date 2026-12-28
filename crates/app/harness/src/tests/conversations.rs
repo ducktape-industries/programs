@@ -19,7 +19,7 @@ fn current(chain: &MockChain, agent: AccountNumber) -> Option<u64> {
     setup.current
 }
 
-fn thread_at(chain: &MockChain, agent: AccountNumber, place: &str) -> Option<u64> {
+pub(super) fn thread_at(chain: &MockChain, agent: AccountNumber, place: &str) -> Option<u64> {
     let asked = Query::ThreadAt {
         agent,
         place: place.into(),

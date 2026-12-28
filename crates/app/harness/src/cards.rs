@@ -9,7 +9,7 @@ use store::{PageRequest, PageResponse, PageRows};
 
 use crate::agents::{card, every_harnessed, harnessed_agent, unprompted};
 use crate::external::EXTERNAL_AGENTS;
-use crate::queries::topic;
+use crate::sight::Sight;
 use crate::{
     AgentCard, AgentNow, AgentSetup, Configured, ListedSetup, Spoken, ThreadRow, sessions,
     under_way,
@@ -23,8 +23,12 @@ enum Resumes {
     Kept(Option<Vec<u8>>),
 }
 
-pub(crate) fn cards(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<AgentCard>, Error> {
-    every(ctx, "cards", page)?.try_map(|number| agent_card(ctx, number))
+pub(crate) fn cards(
+    ctx: &QueryCtx,
+    sight: &Sight,
+    page: &PageRequest,
+) -> Result<PageResponse<AgentCard>, Error> {
+    every(ctx, "cards", page)?.try_map(|number| agent_card(ctx, sight, number))
 }
 
 pub(crate) fn agents(ctx: &QueryCtx, page: &PageRequest) -> Result<PageRows<AccountNumber>, Error> {
@@ -46,28 +50,32 @@ pub(crate) fn setups(
     })
 }
 
-pub(crate) fn now(ctx: &QueryCtx, agent: AccountNumber) -> Result<Open<AgentNow>, Error> {
+pub(crate) fn now(
+    ctx: &QueryCtx,
+    sight: &Sight,
+    agent: AccountNumber,
+) -> Result<Open<AgentNow>, Error> {
     Ok(Open::of(&AgentNow {
         last_time: sessions::moved(ctx, agent)?,
-        newest: newest(ctx, agent)?,
-        asking: asking(ctx, agent)?,
+        newest: newest(ctx, sight, agent)?,
+        asking: asking(ctx, sight, agent)?,
         under_way: under_way::under_way_of(ctx, agent)?,
     }))
 }
 
-fn newest(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<Spoken>, Error> {
+fn newest(ctx: &QueryCtx, sight: &Sight, agent: AccountNumber) -> Result<Option<Spoken>, Error> {
     let newest = sessions::newest(ctx, agent)?;
-    newest.map(|thread| spoken(ctx, thread)).transpose()
+    newest.map(|thread| spoken(sight, thread)).transpose()
 }
 
-fn asking(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<Spoken>, Error> {
+fn asking(ctx: &QueryCtx, sight: &Sight, agent: AccountNumber) -> Result<Vec<Spoken>, Error> {
     let asking = sessions::asking(ctx, agent)?.into_iter();
-    asking.map(|thread| spoken(ctx, thread)).collect()
+    asking.map(|thread| spoken(sight, thread)).collect()
 }
 
-fn spoken(ctx: &QueryCtx, thread: ThreadRow) -> Result<Spoken, Error> {
+fn spoken(sight: &Sight, thread: ThreadRow) -> Result<Spoken, Error> {
     Ok(Spoken {
-        topic: topic(ctx, thread.id)?,
+        topic: sight.topic(thread.id)?,
         thread,
     })
 }
@@ -110,23 +118,32 @@ fn every(
     Ok(listing.page(numbers, next))
 }
 
-pub(crate) fn one(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Box<AgentCard>>, Error> {
+pub(crate) fn one(
+    ctx: &QueryCtx,
+    sight: &Sight,
+    number: AccountNumber,
+) -> Result<Option<Box<AgentCard>>, Error> {
     match card(ctx, number)? {
-        Some(setup) => Ok(Some(Box::new(drawn(ctx, number, setup)?))),
+        Some(setup) => Ok(Some(Box::new(drawn(ctx, sight, number, setup)?))),
         None => Ok(None),
     }
 }
 
-fn agent_card(ctx: &QueryCtx, number: AccountNumber) -> Result<AgentCard, Error> {
+fn agent_card(ctx: &QueryCtx, sight: &Sight, number: AccountNumber) -> Result<AgentCard, Error> {
     let setup = card(ctx, number)?.ok_or_else(|| {
         not_found(format!(
             "account {number} is no agent harness runs: an agent is a program account whose script calls harness (identity SetScript) with its settings file"
         ))
     })?;
-    drawn(ctx, number, setup)
+    drawn(ctx, sight, number, setup)
 }
 
-fn drawn(ctx: &QueryCtx, number: AccountNumber, setup: AgentSetup) -> Result<AgentCard, Error> {
+fn drawn(
+    ctx: &QueryCtx,
+    sight: &Sight,
+    number: AccountNumber,
+    setup: AgentSetup,
+) -> Result<AgentCard, Error> {
     let open = sessions::open(ctx, number)?;
     let serving = match &setup.configured {
         Configured::Provided { provider, .. } => Some(crate::turns::ready(ctx, provider)?),
@@ -136,8 +153,8 @@ fn drawn(ctx: &QueryCtx, number: AccountNumber, setup: AgentSetup) -> Result<Age
         open,
         closed: sessions::opened_by(ctx, number)?.saturating_sub(open),
         last_time: sessions::moved(ctx, number)?.unwrap_or(0),
-        newest: newest(ctx, number)?,
-        asking: asking(ctx, number)?,
+        newest: newest(ctx, sight, number)?,
+        asking: asking(ctx, sight, number)?,
         serving,
         setup,
     })

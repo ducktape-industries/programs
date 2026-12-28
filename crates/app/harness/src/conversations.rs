@@ -240,6 +240,10 @@ pub(crate) fn open(
     };
     COUNT.put(ctx, &id);
     let harness_runs_it = !matches!(opening, Opening::External);
+    if !harness_runs_it {
+        crate::external::begun(ctx, &row);
+    }
+    crate::private_work::begun(ctx, &row);
     if harness_runs_it {
         crate::kept::opened(ctx, agent, id)?;
     }
@@ -558,6 +562,7 @@ pub(crate) fn open_work(
     let at = place.clone();
     let mut row = bound_anew(ctx, &agent, place)?;
     WORK.put(ctx, &row.id, &from);
+    crate::private_work::HANDOFF_FROM.put(ctx, &row.id, &from);
     crate::owed::to_work(ctx, from, row.id, &at)?;
     let author = Principal::Account(by);
     crate::turns::say(
@@ -1283,6 +1288,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
         }
     }
     crate::moments::copied(ctx, row, &frames);
+    crate::private_work::copied(ctx, from.id, row, &frames)?;
     FRAMES.settle(ctx, row.id, cut)?;
     crate::pictures::forked(ctx, from.id, row.id, &frames)?;
     crate::asked_with::copied(ctx, from.id, row.id, cut)?;

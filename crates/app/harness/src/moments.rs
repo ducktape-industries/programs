@@ -2,12 +2,13 @@
 //! noted as each frame is kept. What a moment says stays in its frame, told as `Gists` tells it.
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, Order, QueryCtx, Range, invalid};
+use ::program::{Error, ExecCtx, QueryCtx, Range, invalid};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Map, Set};
 
 use crate::gists::Toolbox;
+use crate::sight::Sight;
 use crate::state::{CALL_ENDS, FRAMES, THREADS};
 use crate::threads::Part;
 use crate::{
@@ -107,25 +108,19 @@ pub(crate) fn note_page(
     after: Option<Vec<u8>>,
     limit: u64,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let mut noted_from = after.unwrap_or_else(|| THREADS.before_all());
-    let threads = THREADS.page(ctx, Some(&noted_from), Order::Descending, limit)?;
-    let has_more = threads.len() as u64 == limit;
-    let mut left = limit;
-    for (id, row) in threads {
-        let noted = NOTED.get(ctx, &id)?.unwrap_or_default();
-        let every = FRAMES.prefix_of(&id);
-        let unnoted = Range::new(FRAMES.key(&(id, noted.through + 1)), every.end);
-        let frames = FRAMES.scan(ctx, unnoted.limit(left))?;
-        if !frames.is_empty() {
-            note_each(ctx, &row, noted, frames.iter().map(|(_, frame)| frame));
-        }
-        left -= frames.len() as u64;
-        if left == 0 {
-            return Ok(Some(noted_from));
-        }
-        noted_from = THREADS.key(&id);
-    }
-    Ok(has_more.then_some(noted_from))
+    let noted = |row: &ThreadRow| -> Result<Noted, Error> {
+        Ok(NOTED.get(ctx, &row.id)?.unwrap_or_default())
+    };
+    crate::transcript::unnoted_page(
+        ctx,
+        after,
+        limit,
+        |row, limit| FRAMES.after(ctx, row.id, noted(row)?.through, limit),
+        |row, frames| {
+            note_each(ctx, row, noted(row)?, frames);
+            Ok(())
+        },
+    )
 }
 
 pub(crate) fn when_noted<T>(
@@ -133,12 +128,36 @@ pub(crate) fn when_noted<T>(
     thread: u64,
     answer: impl FnOnce() -> Result<T, Error>,
 ) -> Result<WhenNoted<T>, Error> {
-    let frames = THREADS.get(ctx, &thread)?.map_or(0, |row| row.frames);
-    let noted = NOTED.get(ctx, &thread)?.unwrap_or_default();
-    match noted.through < frames {
-        true => Ok(WhenNoted::NotYet),
-        false => Ok(WhenNoted::Noted(answer()?)),
+    let row = THREADS.get(ctx, &thread)?;
+    match row.map_or(Ok(true), |row| are_noted(ctx, &row))? {
+        true => Ok(WhenNoted::Noted(answer()?)),
+        false => Ok(WhenNoted::NotYet),
     }
+}
+
+pub(crate) fn are_noted(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
+    let noted = NOTED.get(ctx, &row.id)?.unwrap_or_default();
+    Ok(noted.through >= row.frames)
+}
+
+/// The next frames after this one that ask the conversation something, the oldest first.
+pub(crate) fn asked_after(
+    ctx: &QueryCtx,
+    thread: u64,
+    seq: u64,
+    limit: u64,
+) -> Result<Vec<Frame>, Error> {
+    let kind = MomentKind::Asked as u8;
+    let time = FRAMES
+        .get(ctx, &(thread, seq))?
+        .map_or(0, |frame| frame.time);
+    let next = MOMENTS.key(&(thread, kind, time, seq + 1));
+    let next = Range::new(next, MOMENTS.prefix_of(&(thread, kind)).end);
+    let mut frames = Vec::new();
+    for (_, _, _, seq) in MOMENTS.scan(ctx, next.limit(limit))? {
+        frames.extend(FRAMES.get(ctx, &(thread, seq))?);
+    }
+    Ok(frames)
 }
 
 fn steps_at(ctx: &QueryCtx, thread: u64, time: u64) -> Result<StepsBy, Error> {
@@ -180,6 +199,7 @@ fn newest(
 
 pub(crate) fn moments(
     ctx: &QueryCtx,
+    sight: &Sight,
     thread: u64,
     kinds: &[MomentKind],
     page: &PageRequest,
@@ -198,12 +218,13 @@ pub(crate) fn moments(
         found.pop();
     }
     let next = found.last().filter(|_| is_more).map(abi::encode);
-    let mut toolbox = Toolbox::of(ctx, thread)?;
+    let mut toolbox = Toolbox::of(ctx, sight, thread)?;
     let mut moments = Vec::new();
     for (time, seq) in found {
         let Some(frame) = FRAMES.get(ctx, &(thread, seq))? else {
             continue;
         };
+        let frame = toolbox.seen(frame)?;
         let refused = match kinds.contains(&MomentKind::Refused) {
             true => toolbox.refused(&frame.body)?,
             false => Vec::new(),

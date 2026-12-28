@@ -30,6 +30,10 @@ pub(crate) fn posts(tool: &str) -> bool {
 }
 pub(crate) use chat::{Destination, destination, message_id};
 
+pub(crate) const SETS_TOPIC: &str = <thread::Topic as Tool>::NAME;
+pub(crate) const OPENS_WORK: &str = <thread::Work as Tool>::NAME;
+pub(crate) use thread::work_opened;
+
 use ::program::{
     BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, invalid, unexpected_reply,
 };
