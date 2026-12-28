@@ -188,7 +188,7 @@ impl Sidebar {
 
     fn is_an_open_folder(&self, row: &str) -> bool {
         let folder = resources::folder_of(row).map(Holder::Folder);
-        folder.is_some_and(|folder| self.opened.contains(&folder))
+        folder.is_some_and(|folder| self.is_unfolded(&folder))
     }
 
     fn stands_open(&self, row: &str) -> bool {

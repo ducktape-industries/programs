@@ -2559,12 +2559,13 @@ fn chat_rooms(rooms: &[&str]) -> view::methods::FolderListing {
 }
 
 #[test]
-fn workspace_draws_the_shared_folders_folded_and_reads_no_programs_list() {
+fn workspace_draws_what_sits_at_its_top_unfolded_and_reads_no_programs_list() {
     use view::methods::{WatchSlotFolderListed, WatchSlotListed};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
+    tree.put(Parent::Folder(1), folder(2, "releases"));
+    tree.put(Parent::Folder(2), filed("chat/infra", Parent::Folder(2)));
     tree.put(Parent::Top, filed("chat/notes", Parent::Top));
     tree.ungrouped.borrow_mut().push("chat/general".to_owned());
     shared(&cx, &tree);
@@ -2589,8 +2590,12 @@ fn workspace_draws_the_shared_folders_folded_and_reads_no_programs_list() {
         "an entry filed at the top sits under the folders"
     );
     assert!(
+        cx.find("folder-2").is_some(),
+        "a folder at the top starts unfolded"
+    );
+    assert!(
         cx.find("filed-chat/infra").is_none(),
-        "a folder starts folded"
+        "and one inside it folded"
     );
     assert!(
         cx.find("head-ungrouped").is_none(),
@@ -2601,13 +2606,13 @@ fn workspace_draws_the_shared_folders_folded_and_reads_no_programs_list() {
         "a room nothing files stays out of Workspace"
     );
 
-    cx.simulate_click("folder-1");
+    cx.simulate_click("folder-2");
     cx.run_until_parked();
     assert!(
         cx.find("filed-chat/infra").is_some(),
         "a folder unfolds in place"
     );
-    assert!(view.read(|sidebar| sidebar.opened.contains(&Holder::Folder(1))));
+    assert!(view.read(|sidebar| sidebar.opened.contains(&Holder::Folder(2))));
 
     tree.refile("chat/general", Parent::Top);
     node.moved();
@@ -3067,13 +3072,13 @@ fn an_entry_folds_only_when_something_is_filed_under_it() {
         cx.find("filed-chat/notes-folds").is_none(),
         "a resource nothing is filed under has none"
     );
-    assert!(cx.find(&format!("filed-{sub}")).is_none());
-    cx.simulate_click(&format!("filed-{page}-folds"));
-    cx.run_until_parked();
     assert!(
         cx.find(&format!("filed-{sub}")).is_some(),
         "its sub-page shows one step in"
     );
+    cx.simulate_click(&format!("filed-{page}-folds"));
+    cx.run_until_parked();
+    assert!(cx.find(&format!("filed-{sub}")).is_none());
 }
 
 #[test]
@@ -3328,10 +3333,6 @@ fn an_entry_moved_between_two_open_folders_while(held: Parent, drawn_while_held:
     cx.host().never::<Asked<Programs>>();
     cx.open::<Sidebar>();
     cx.run_until_parked();
-    cx.simulate_click("folder-1");
-    cx.run_until_parked();
-    cx.simulate_click("folder-2");
-    cx.run_until_parked();
     assert!(drawn_after(&cx, "first-folder", "moved-room"));
     assert!(drawn_after(&cx, "moved-room", "second-folder"));
 
@@ -3506,8 +3507,6 @@ fn a_line_let_go_stays_there_until_hierarchy_is_read_to_have_moved_it() {
     cx.host().never::<Submit<Hierarchy>>();
     cx.open::<Sidebar>();
     cx.run_until_parked();
-    cx.simulate_click("folder-2");
-    cx.run_until_parked();
     cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
     cx.simulate_bounds("bounds-folder-2", (0., 80.), (200., 40.));
     cx.simulate_bounds("bounds-filed-chat/infra", (0., 120.), (200., 40.));
@@ -3633,12 +3632,7 @@ fn an_entry_is_never_let_go_under_itself() {
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
-    let view = cx.open::<Sidebar>();
-    cx.run_until_parked();
-    cx.update(&view, |sidebar, _, cx| {
-        sidebar.fold_held(Holder::Entry(page.to_owned()), true, cx);
-        cx.notify();
-    });
+    cx.open::<Sidebar>();
     cx.run_until_parked();
     let (page, sub) = (format!("filed-{page}"), format!("filed-{sub}"));
     assert!(cx.find(&sub).is_some());
@@ -3698,8 +3692,6 @@ fn a_line_let_go_on_the_bottom_of_an_unfolded_folder_goes_first_inside_it() {
     cx.host().never::<Submit<Hierarchy>>();
     cx.host().never::<Asked<Programs>>();
     cx.open::<Sidebar>();
-    cx.run_until_parked();
-    cx.simulate_click("folder-1");
     cx.run_until_parked();
     assert!(cx.find("filed-chat/infra").is_some());
     cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
@@ -4190,8 +4182,6 @@ fn workspace_stands_as_it_was_left_when_the_reader_comes_back_from_resources() {
     workspace_host(&cx, &tree);
     cx.open::<Sidebar>();
     cx.run_until_parked();
-    cx.simulate_click("folder-1");
-    cx.run_until_parked();
     cx.simulate_click("mode-resources");
     cx.run_until_parked();
     assert!(cx.find("folder-1").is_none(), "Resources draws no folders");
@@ -4211,8 +4201,6 @@ fn the_folds_left_open_come_back_when_the_sidebar_is_built_again() {
     let mut first = TestAppContext::new();
     workspace_host(&first, &tree);
     first.open::<Sidebar>();
-    first.run_until_parked();
-    first.simulate_click("folder-1");
     first.run_until_parked();
     first.simulate_click("folder-2");
     first.run_until_parked();
@@ -4242,16 +4230,78 @@ fn the_folds_left_open_come_back_when_the_sidebar_is_built_again() {
 }
 
 #[test]
+fn what_the_reader_folds_at_the_top_stays_folded_when_the_sidebar_is_built_again() {
+    let page = "@ducktape-industries/pages/7";
+    let under_page = Parent::Entry(page.to_owned());
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
+    tree.put(Parent::Top, filed(page, Parent::Top));
+    tree.put(under_page.clone(), filed("chat/notes", under_page));
+    let shown = |cx: &TestAppContext| {
+        ["infra", "notes"].map(|room| cx.find(&format!("filed-chat/{room}")).is_some())
+    };
+    let presses = ["folder-1".to_owned(), format!("filed-{page}-folds")];
+    let mut cx = TestAppContext::new();
+    workspace_host(&cx, &tree);
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    for left in [false, true] {
+        assert_eq!(shown(&cx), [!left; 2]);
+        for press in &presses {
+            cx.simulate_click(press);
+            cx.run_until_parked();
+        }
+        assert_eq!(shown(&cx), [left; 2]);
+        cx = on_the_same_device(&cx, &tree);
+        cx.open::<Sidebar>();
+        cx.run_until_parked();
+        assert_eq!(shown(&cx), [left; 2], "as it was left");
+    }
+}
+
+#[test]
+fn a_device_that_kept_only_what_it_unfolded_finds_the_top_unfolded_and_keeps_the_rest() {
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Folder(1), folder(2, "unfolded before"));
+    tree.put(Parent::Folder(1), folder(3, "never touched"));
+    tree.put(Parent::Folder(2), filed("chat/infra", Parent::Folder(2)));
+    tree.put(Parent::Folder(3), filed("chat/notes", Parent::Folder(3)));
+    let mut cx = TestAppContext::new();
+    workspace_host(&cx, &tree);
+    cx.host().keep("shape/mode", &Mode::Workspace);
+    cx.host()
+        .keep("shape/held/010200000000000000", &Holder::Folder(2));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    assert!(cx.find("filed-chat/infra").is_some());
+    assert!(cx.find("filed-chat/notes").is_none());
+}
+
+#[test]
+fn a_direct_room_that_holds_something_starts_folded() {
+    let room = Parent::Entry("chat/dm-7-9".to_owned());
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.personal.borrow_mut().push("chat/dm-7-9".to_owned());
+    tree.put(room.clone(), filed("chat/notes", room));
+    workspace_host(&cx, &tree);
+    seated_in_workspace(&mut cx);
+    assert!(cx.find("filed-chat/dm-7-9-folds").is_some());
+    assert!(cx.find("filed-chat/notes").is_none());
+}
+
+#[test]
 fn a_fold_kept_for_a_folder_gone_since_reads_nothing() {
     let then = Rc::new(Tree::default());
     then.put(Parent::Top, folder(1, "tf"));
-    then.put(Parent::Top, folder(9, "old"));
+    then.put(Parent::Folder(1), folder(9, "old"));
     let mut first = TestAppContext::new();
     workspace_host(&first, &then);
     first.open::<Sidebar>();
     first.run_until_parked();
     first.simulate_click("folder-9");
-    first.simulate_click("folder-1");
     first.run_until_parked();
 
     let now = Rc::new(Tree::default());
@@ -4344,13 +4394,18 @@ fn desks_fold_and_height_come_back_when_the_sidebar_is_built_again() {
 fn a_sidebar_swapped_in_from_before_keeps_its_folds_and_the_store_takes_them() {
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
+    tree.put(Parent::Folder(1), folder(2, "releases"));
+    tree.put(Parent::Folder(2), filed("chat/infra", Parent::Folder(2)));
+    tree.put(Parent::Top, folder(3, "old"));
+    tree.put(Parent::Folder(3), filed("chat/notes", Parent::Folder(3)));
     let mut first = TestAppContext::new();
     workspace_host(&first, &tree);
     first.open::<Sidebar>();
     first.run_until_parked();
-    first.simulate_click("folder-1");
-    first.run_until_parked();
+    for pressed in ["folder-2", "folder-3"] {
+        first.simulate_click(pressed);
+        first.run_until_parked();
+    }
     let state = first.snapshot().expect("the sidebar's state");
 
     let mut swapped = TestAppContext::new();
@@ -4363,6 +4418,7 @@ fn a_sidebar_swapped_in_from_before_keeps_its_folds_and_the_store_takes_them() {
         swapped.find("filed-chat/infra").is_some(),
         "a store holding no shape yet leaves the folds the view holds"
     );
+    assert!(swapped.find("filed-chat/notes").is_none());
 
     let mut again = on_the_same_device(&swapped, &tree);
     again.open::<Sidebar>();
@@ -4371,6 +4427,7 @@ fn a_sidebar_swapped_in_from_before_keeps_its_folds_and_the_store_takes_them() {
         again.find("filed-chat/infra").is_some(),
         "and keeps them, so the next sidebar built unfolds them"
     );
+    assert!(again.find("filed-chat/notes").is_none());
 }
 
 #[test]
@@ -4398,8 +4455,6 @@ fn a_sidebar_built_with_no_node_reached_shows_the_workspace_it_last_showed() {
     titled.send(SlotListed {
         programs: vec!["chat".into()],
     });
-    before.run_until_parked();
-    before.simulate_click("folder-1");
     before.run_until_parked();
     titles.send(Titles {
         rows: vec![ListRow {
@@ -4842,8 +4897,6 @@ fn a_line_let_go_out_of_a_personal_workspace_leaves_only_once_its_owner_says_so(
         "a Personal Workspace wears its lock"
     );
     assert!(cx.find("folder-2-kept").is_none());
-    cx.simulate_click("folder-1");
-    cx.run_until_parked();
     cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
     cx.simulate_bounds("bounds-filed-chat/notes", (0., 80.), (200., 40.));
     cx.simulate_bounds("bounds-folder-2", (0., 120.), (200., 40.));
@@ -5654,7 +5707,7 @@ fn rooms_drawn(cx: &TestAppContext, of: u32) -> u32 {
     (0..of).filter(drawn).count() as u32
 }
 
-/// A folder of three pages of rooms, with a line after it at the top.
+/// A folder of three pages of rooms, folded, with a line after it at the top.
 struct LongFolder {
     cx: TestAppContext,
     tree: Rc<Tree>,
@@ -5671,6 +5724,8 @@ fn long_folder(stands: bool) -> LongFolder {
         let _ = cx.host().stand::<Hierarchy>();
     }
     let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    cx.simulate_click("folder-1");
     cx.run_until_parked();
     let fits = cx.update(&view, |_, _, cx| crate::fits(cx));
     for at in 0..3 * fits {

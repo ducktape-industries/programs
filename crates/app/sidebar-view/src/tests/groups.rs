@@ -86,9 +86,7 @@ fn a_row_is_carried_by_the_address_its_press_opens() {
 
 #[test]
 fn a_row_opened_after_a_group_stands_beside_it_as_a_line_beside_a_workspace_folder_does() {
-    let Workspace { mut cx, .. } = three_put_together_and_two_opened_after();
-    cx.simulate_click("folder-1");
-    cx.run_until_parked();
+    let Workspace { cx, .. } = three_put_together_and_two_opened_after();
     let (beside, inside) = (
         inset(&cx, "filed-chat/general"),
         inset(&cx, "filed-chat/infra"),

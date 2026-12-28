@@ -1,5 +1,5 @@
 //! The sidebar's own shape in the view's store, apart per device, network and account: the way picked,
-//! what is left unfolded in Workspace and Resources, Desk's fold and height and what it stood as,
+//! what was unfolded or folded in Workspace and Resources, Desk's fold and height and what it stood as,
 //! whether what waits on the reader is unfolded, the apps last opened and what Workspace's entries were
 //! called. Read once as the view starts or a new account is seated.
 use std::collections::BTreeSet;
@@ -21,6 +21,7 @@ const STOOD: &str = "shape/stood";
 const RECENT: &str = "shape/recent";
 const KNOWN: &str = "shape/known";
 const HELD: &str = "shape/held/";
+const CLOSED: &str = "shape/closed/";
 const NODE: &str = "shape/node/";
 
 /// What the store answered for the shape: the shape it keeps, no shape kept yet, or no answer.
@@ -35,6 +36,7 @@ pub(crate) enum Read {
 pub(crate) struct Shape {
     pub(crate) mode: Mode,
     pub(crate) opened: BTreeSet<Holder>,
+    pub(crate) closed: BTreeSet<Holder>,
     pub(crate) unfolded: BTreeSet<Node>,
     pub(crate) desk_folded: bool,
     pub(crate) desk_height: Option<f32>,
@@ -59,6 +61,10 @@ impl Shape {
                 .await
                 .into_values()
                 .collect(),
+            closed: kept_under::<Holder>(store, CLOSED)
+                .await
+                .into_values()
+                .collect(),
             unfolded: kept_under::<Node>(store, NODE)
                 .await
                 .into_values()
@@ -76,6 +82,9 @@ impl Shape {
         keep_mode(store, self.mode);
         for holder in &self.opened {
             keep_held(store, holder, true);
+        }
+        for holder in &self.closed {
+            keep_held(store, holder, false);
         }
         for node in &self.unfolded {
             keep_node(store, node, true);
@@ -103,6 +112,7 @@ pub(crate) fn keep_mode(store: &Store, mode: Mode) {
 
 pub(crate) fn keep_held(store: &Store, holder: &Holder, unfolded: bool) {
     keep_one(store, HELD, holder, unfolded);
+    keep_one(store, CLOSED, holder, !unfolded);
 }
 
 pub(crate) fn keep_node(store: &Store, node: &Node, unfolded: bool) {

@@ -235,7 +235,7 @@ impl Sidebar {
 
     fn step_left(&mut self, spot: &Spot, cx: &mut Context<Self>) {
         let node = (self.node_of(spot)).filter(|node| self.unfolded.contains(node));
-        let holder = (self.held_of(spot)).filter(|holder| self.opened.contains(holder));
+        let holder = (self.held_of(spot)).filter(|holder| self.is_unfolded(holder));
         let closed = match (spot, node, holder) {
             (Spot::Group(group), ..) => Some(self.fold_group(group, true, cx)),
             (_, Some(node), _) => Some(self.fold_node(node, false, cx)),

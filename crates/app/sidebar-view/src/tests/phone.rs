@@ -137,16 +137,18 @@ fn every_place_it_names_on_its_manifest_is_one_it_turns_to() {
 }
 
 #[test]
-fn a_tapped_folder_unfolds_and_its_line_is_not_left_raised() {
+fn a_tapped_folder_folds_and_unfolds_and_its_line_is_not_left_raised() {
     let tree = Tree::default();
     tree.put(Parent::Top, folder(1, "tf"));
     tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
     let Workspace { mut cx, .. } = under_a_finger(sharing(tree));
     turned_to(&mut cx, "workspace");
     let ground = cx.style("folder-1").background.clone();
-    tap(&mut cx, "folder-1");
-    assert!(cx.find("filed-chat/infra").is_some(), "{:?}", cx.texts());
-    assert_eq!(cx.style("folder-1").background, ground);
+    for unfolded in [false, true] {
+        tap(&mut cx, "folder-1");
+        assert_eq!(cx.find("filed-chat/infra").is_some(), unfolded);
+        assert_eq!(cx.style("folder-1").background, ground);
+    }
 }
 
 #[test]

@@ -314,10 +314,6 @@ fn open(state: &str) -> TestAppContext {
         cx.host().stream::<HostRoute>().send(desk);
         cx.run_until_parked();
     }
-    if place == "workspace" {
-        cx.simulate_click("folder-1");
-        cx.run_until_parked();
-    }
     if state == "list" {
         let levels = cx.host().stream::<view::methods::SlotFolderList>();
         cx.simulate_click("app-chat");

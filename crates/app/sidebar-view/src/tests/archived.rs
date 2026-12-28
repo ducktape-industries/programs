@@ -71,7 +71,7 @@ fn is_marked(cx: &TestAppContext, room: &str) -> bool {
     cx.find(&format!("filed-chat/{room}-archived")).is_some()
 }
 
-fn unfold(cx: &mut TestAppContext, room: &str) {
+fn press_the_fold(cx: &mut TestAppContext, room: &str) {
     cx.simulate_click(&format!("filed-chat/{room}-folds"));
     cx.run_until_parked();
 }
@@ -84,14 +84,12 @@ fn an_archived_room_stands_while_a_page_is_under_it_and_goes_with_the_last_one()
         let cx = &mut started.cx;
         assert_eq!(
             rooms_drawn(cx),
-            ["general", "halo"],
+            ["general", "halo", "run"],
             "a room with nothing alive under it is gone"
         );
         assert!(is_marked(cx, "halo") & !is_marked(cx, "general"));
-        unfold(cx, "halo");
-        assert_eq!(rooms_drawn(cx), ["general", "halo", "run"]);
         assert!(!page_is_drawn(cx));
-        unfold(cx, "run");
+        press_the_fold(cx, "run");
         assert!(page_is_drawn(cx), "it is found where it was filed");
 
         tree.refile(PAGE, Parent::Top);
@@ -109,6 +107,7 @@ fn a_room_keeps_its_row_from_being_archived_until_what_it_holds_is_read() {
         put_under(&tree, "halo", PAGE);
         let mut started = started_over(&tree, touch, &[]);
         assert!(is_drawn(&started.cx, "halo") & !is_marked(&started.cx, "halo"));
+        press_the_fold(&mut started.cx, "halo");
         started.cx.host().never::<Asked<Hierarchy>>();
         chat_tells_what_it_is_asked(&mut started, &["halo"]);
         assert!(is_drawn(&started.cx, "halo"), "what it holds is not read");
@@ -124,7 +123,7 @@ fn a_sidebar_that_starts_again_draws_the_archived_rooms_it_drew_last() {
         let tree = a_page_two_rooms_deep_and_a_room_that_holds_only_a_room();
         let first = started_over(&tree, touch, &ALL_BUT_GENERAL);
         let again = Started::on(on_the_same_device(&first.cx, &tree), touch);
-        assert_eq!(rooms_drawn(&again.cx), ["general", "halo"]);
+        assert_eq!(rooms_drawn(&again.cx), ["general", "halo", "run"]);
         assert!(is_marked(&again.cx, "halo"), "no notifier is heard yet");
     }
 }
@@ -186,6 +185,6 @@ fn an_archived_room_filed_nowhere_stands_in_resources_while_a_page_is_under_it()
     chat_tells_what_it_is_asked(&mut started, &["halo", "closed"]);
     let cx = &mut started.cx;
     assert_eq!(rooms_drawn(cx), ["general", "halo"]);
-    unfold(cx, "halo");
+    press_the_fold(cx, "halo");
     assert!(page_is_drawn(cx));
 }

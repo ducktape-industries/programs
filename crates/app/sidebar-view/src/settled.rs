@@ -79,7 +79,11 @@ impl Sidebar {
         let stamps = match step {
             Step::Judging => vec![open, self.desk.rows.unread.stamp()],
             Step::Lists | Step::Workspace => {
-                let folds = [self.opened.stamp(), self.unfolded.stamp()];
+                let folds = [
+                    self.opened.stamp(),
+                    self.closed.stamp(),
+                    self.unfolded.stamp(),
+                ];
                 let own = match step {
                     Step::Lists => vec![followed],
                     _ => vec![levels, moved, self.ended.stamp()],

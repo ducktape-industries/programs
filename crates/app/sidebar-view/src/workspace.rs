@@ -1,6 +1,6 @@
-//! Workspace: the network's one hierarchy as the sidebar shows it, the same for everyone, then the
-//! reader's own direct rooms; each level unfolded on this device is read live from hierarchy, as is
-//! each program's Ungrouped that Resources shows. Dropping a row files it, moves it or unfiles it.
+//! Workspace: the network's one hierarchy as the sidebar shows it, then the reader's direct rooms. What
+//! sits at its top starts unfolded and all else folded, until the reader folds or unfolds it on this
+//! device; each level unfolded is read live, as is each program's Ungrouped that Resources shows.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -145,6 +145,10 @@ impl Held {
         (self.holds.ready()).is_some_and(|holding| holding.contains(address))
     }
 
+    fn is_read_with_what_its_entries_hold(&self) -> bool {
+        (self.shown()).is_some_and(|rows| rows.entries().is_empty() | self.holds.ready().is_some())
+    }
+
     fn lists(&self) -> bool {
         self.shown().is_some_and(|rows| !rows.page.items.is_empty())
     }
@@ -200,7 +204,7 @@ impl Workspace {
     }
 
     pub(crate) fn is_read(&self) -> bool {
-        self.levels.values().all(|level| level.shown().is_some())
+        (self.levels.values()).all(Held::is_read_with_what_its_entries_hold)
     }
 
     pub(crate) fn begins(&mut self) -> u64 {
@@ -322,9 +326,29 @@ impl Sidebar {
         let let_go_here = (self.workspace.moved.iter()).filter(|moved| moved.into == *holder);
         for row in (rows.page.items.iter()).chain(let_go_here.map(|moved| &moved.row)) {
             let inner = as_holder(row);
-            if self.opened.contains(&inner) | self.stands_by_what_it_holds(level, row) {
+            let is_open = self.is_open_in(holder, &inner) & self.may_hold(level, row);
+            let was_opened = self.opened.contains(&inner);
+            if was_opened | is_open | self.stands_by_what_it_holds(level, row) {
                 self.wanted_under(&inner, wanted);
             }
+        }
+    }
+
+    fn is_open_in(&self, level: &Holder, child: &Holder) -> bool {
+        let starts_open = *level == Holder::Top;
+        self.opened.contains(child) | (starts_open & !self.closed.contains(child))
+    }
+
+    pub(crate) fn is_unfolded(&self, child: &Holder) -> bool {
+        let drawn_under = self.drawn_under();
+        let level = drawn_under.get(child);
+        level.is_some_and(|level| self.is_open_in(level, child))
+    }
+
+    fn may_hold(&self, level: &Held, row: &Row) -> bool {
+        match row {
+            Row::Entry(address) => self.holds(level, address),
+            Row::Folder(_) => true,
         }
     }
 
@@ -661,7 +685,7 @@ impl Sidebar {
     }
 
     pub(crate) fn toggle_held(&mut self, holder: Holder, cx: &mut Context<Self>) {
-        let unfolded = !self.opened.contains(&holder);
+        let unfolded = !self.is_unfolded(&holder);
         self.fold_held(holder, unfolded, cx);
     }
 
@@ -671,11 +695,14 @@ impl Sidebar {
         unfolded: bool,
         cx: &mut Context<Self>,
     ) -> bool {
-        let changed = match unfolded {
-            true => self.opened.insert(holder.clone()),
-            false => self.opened.remove(&holder),
-        };
+        let changed = self.is_unfolded(&holder) != unfolded;
         if changed {
+            let (now, before) = match unfolded {
+                true => (&mut self.opened, &mut self.closed),
+                false => (&mut self.closed, &mut self.opened),
+            };
+            before.remove(&holder);
+            now.insert(holder.clone());
             self.carrying.rest();
             shape::keep_held(&cx.store(), &holder, unfolded);
             cx.notify();
@@ -791,7 +818,7 @@ impl Sidebar {
             match row {
                 Row::Folder(folder) => {
                     let inner = Holder::Folder(folder.id);
-                    let unfolded = self.opened.contains(&inner);
+                    let unfolded = self.is_open_in(holder, &inner);
                     let folder_line = Line::Folder {
                         folder: folder.id,
                         name: folder.name.clone(),
@@ -803,7 +830,9 @@ impl Sidebar {
                         self.held_lines(&inner, depth + 1, drawn_under, lines);
                     }
                 }
-                Row::Entry(address) => self.entry_line(level, address, depth, drawn_under, lines),
+                Row::Entry(address) => {
+                    self.entry_line((holder, level), address, depth, drawn_under, lines)
+                }
             }
         }
         self.naming_line(holder, depth, lines);
@@ -827,7 +856,7 @@ impl Sidebar {
 
     fn entry_line(
         &self,
-        level: &Held,
+        (holder, level): (&Holder, &Held),
         address: &str,
         depth: usize,
         drawn_under: &DrawnUnder,
@@ -845,7 +874,7 @@ impl Sidebar {
         };
         let inner = Holder::Entry(address.to_owned());
         let holds = self.holds(level, address);
-        let unfolded = holds & self.opened.contains(&inner);
+        let unfolded = holds & self.is_open_in(holder, &inner);
         let ended = self.has_ended(&program, &item);
         lines.push((
             depth,

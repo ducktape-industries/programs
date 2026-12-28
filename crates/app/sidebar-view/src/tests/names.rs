@@ -118,8 +118,6 @@ fn an_unfolded_folder_and_a_trail_wait_for_the_names_and_never_say_an_id() {
     tree.put(harbor.clone(), filed("chat/notes", harbor));
     let mut held = Named::by("pages", tree);
     held.shows(&[(1, "chat", "notes")]);
-    held.cx.simulate_click("folder-1");
-    held.cx.run_until_parked();
 
     let reads = |held: &Named| held.cx.find("held-end-Folder(1)").is_some();
     let drawn = |held: &Named| {
@@ -437,6 +435,37 @@ fn a_sidebar_that_starts_again_draws_each_row_at_once_as_its_program_told_it_las
         ];
         assert_eq!(again.rooms_called(), told_since, "what it tells now stands");
     }
+}
+
+#[test]
+fn a_name_kept_for_what_is_under_a_row_outlasts_a_start_not_yet_told_what_the_row_holds() {
+    let under = Parent::Entry("chat/qa".to_owned());
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, filed("chat/qa", Parent::Top));
+    tree.put(under.clone(), filed("chat/closed", under));
+    let cx = TestAppContext::new();
+    workspace_host(&cx, &tree);
+    let mut first = Started::on(cx, false);
+    first.hears_chats_notifier();
+    first.tells(&[("qa", "#qa"), ("closed", "#closed")], &[]);
+    let both = [
+        ("chat/closed", "#closed".to_owned()),
+        ("chat/qa", "#qa".to_owned()),
+    ];
+    assert_eq!(first.rooms_called(), both);
+
+    let cx = on_the_same_device(&first.cx, &tree);
+    let answering = tree.clone();
+    (cx.host()).handle_or_hold::<Asked<Hierarchy>>(move |asked| match asked {
+        hierarchy::Query::Holds { .. } => None,
+        asked => Some(Ok(answering.answer(asked))),
+    });
+    let mut again = Started::on(cx, false);
+    assert_eq!(again.rooms_called(), both[1..]);
+    shared(&again.cx, &tree);
+    again.cx.host().answer_held::<Asked<Hierarchy>>();
+    again.cx.run_until_parked();
+    assert_eq!(again.rooms_called(), both, "before any notifier is heard");
 }
 
 #[test]

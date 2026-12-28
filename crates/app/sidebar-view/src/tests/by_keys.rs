@@ -99,8 +99,6 @@ fn keys_carry_a_line_of_workspace_into_a_folder() {
     use view::methods::Submit;
     let Workspace { mut cx, view, .. } = three_put_together_and_two_opened_after();
     cx.host().never::<Submit<Hierarchy>>();
-    cx.simulate_click("folder-1");
-    cx.run_until_parked();
     cx.simulate_focus(LIST);
     press(&mut cx, LIST, "end");
     let line = Spot::Filed("chat/general".to_owned());

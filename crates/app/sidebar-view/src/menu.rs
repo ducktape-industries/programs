@@ -457,7 +457,6 @@ impl Sidebar {
                 self.start_naming(Naming::Describe(folder), said, window, cx);
             }
             (Offer::Delete, Target::Folder(Some(folder))) => {
-                self.fold_held(Holder::Folder(folder), false, cx);
                 self.send_op(Op::DeleteFolder { folder }, cx);
                 self.focus_list(list, window);
             }
@@ -677,7 +676,7 @@ impl Sidebar {
         match naming {
             Naming::NewFolder(None) | Naming::NewKept => shows_workspace,
             Naming::NewFolder(Some(parent)) => {
-                shows(parent) & self.opened.contains(&Holder::Folder(*parent))
+                shows(parent) & self.is_unfolded(&Holder::Folder(*parent))
             }
             Naming::Rename(folder) | Naming::Describe(folder) => shows(folder),
             Naming::Group(_) | Naming::NewGroup(_) => false,

@@ -487,14 +487,15 @@ The device store keeps four kinds of key:
   (above): set as it joins an account that has a Desk, or once it has caught up from its own.
 - `shape/…`: the sidebar's own shape, which every sidebar built anew (an app launch, another
   network, another account seated) reads back once as it starts: `shape/mode` the way picked below
-  the picker, `shape/held/<hex>` each Workspace folder or entry left unfolded and
-  `shape/node/<hex>` each Resources group, or a program's Ungrouped in its list, left unfolded (the hex
+  the picker, `shape/held/<hex>` each Workspace folder or entry the user last unfolded,
+  `shape/closed/<hex>` each one they last folded and `shape/node/<hex>` each Resources group, or a program's Ungrouped in its list, left unfolded (the hex
   of its borsh), `shape/desk-folded` while Desk is folded, `shape/desk-height` the height set for it,
   `shape/waits-unfolded` while what waits on the reader is unfolded and `shape/recent` the apps last opened
   from Resources. Each is written as the user changes
   it. `shape/known` is no choice of theirs: for each entry of the levels Workspace shows, the title its
   program told last, or that it has none, and whether it had ended. It is written whole as one of
-  these moves once every level shown is read, so it holds what is drawn and no more, and each entry
+  these moves once every level shown is read and hierarchy has said which of its entries hold something,
+  so it holds what is drawn and no more, and each entry
   goes by it until its program tells it here. Nor is `shape/stood`: how many lines Desk held and the
   folder each of its rows named, once nothing more was on its way to it. A kept fold whose folder or entry is gone reads nothing: a level is read only under one that
   shows. Where the store answers that no `shape/mode` is kept yet (a new account or device, or a
@@ -592,8 +593,10 @@ shows as one line at the top:
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
   `Level` read for as many lines as the column fits, that many more each time it is scrolled near
   where it goes on, and a row two shown levels both hold is drawn only under the one hierarchy
-  read at the later block; folders and entries start folded, and which ones the user unfolded is
-  kept in the store, per device, network and account. Once shown, its levels stay read while Resources
+  read at the later block. What sits at the top starts unfolded and all else folded, until the user
+  folds or unfolds it: their last word on each folder or entry is kept in the store, per device, network
+  and account, and holds wherever it is moved. What an entry at the top holds is read once `Holds` says that
+  it holds something. Once shown, its levels stay read while Resources
   is, so it stands as it was left when the reader comes back. Direct Messages follows: the reader's own
   direct rooms, one standing `Personal` read for the seated account, newest first, shown at once and never filed in the shared tree.
   Its head shows for every seated account, with no room under it as with many, and a read that

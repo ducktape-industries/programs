@@ -84,6 +84,8 @@ pub struct Sidebar {
     #[serde(default)]
     opened: Stamped<BTreeSet<Holder>>,
     #[serde(default)]
+    closed: Stamped<BTreeSet<Holder>>,
+    #[serde(default)]
     unfolded: Stamped<BTreeSet<Node>>,
     #[serde(default)]
     desk_folded: bool,
@@ -738,7 +740,8 @@ impl Sidebar {
 
     fn shaped(&mut self, shape: Shape) {
         self.mode = self.phone.mode().unwrap_or(shape.mode);
-        (self.opened, self.unfolded) = (shape.opened.into(), shape.unfolded.into());
+        (self.opened, self.closed) = (shape.opened.into(), shape.closed.into());
+        self.unfolded = shape.unfolded.into();
         (self.desk_folded, self.desk_height) = (shape.desk_folded, shape.desk_height);
         self.waits_unfolded = shape.waits_unfolded;
         self.stood = shape.stood;
@@ -752,6 +755,7 @@ impl Sidebar {
         Shape {
             mode: self.mode,
             opened: (*self.opened).clone(),
+            closed: (*self.closed).clone(),
             unfolded: (*self.unfolded).clone(),
             desk_folded: self.desk_folded,
             desk_height: self.desk_height,
