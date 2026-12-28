@@ -293,6 +293,49 @@ fn a_released_code_is_founded_in_place_of_the_one_built_beside_it() {
 }
 
 #[test]
+fn what_runs_from_the_first_block_has_to_be_among_the_released_codes() {
+    let made = tempfile::tempdir().unwrap();
+    let [built_in, config, here, released, out] =
+        ["built", "config", "here", "released", "out"].map(|name| made.path().join(name));
+    for folder in [&built_in, &config, &here, &released.join("bells")] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    built(&built_in);
+    let source = Source {
+        repo: "bells".into(),
+        commit: COMMIT.into(),
+    };
+    let bell = Built::read(&built_in, "bell", None, false).unwrap();
+    let code = bell.pack(Some(&source)).unwrap();
+    fs::write(here.join("bell.wasm"), &code).unwrap();
+    fs::write(
+        config.join("founding.toml"),
+        "[[programs]]\nid = \"bells/bell\"\ncode = \"bell.wasm\"\n",
+    )
+    .unwrap();
+    fs::write(
+        config.join("catalog.toml"),
+        "[[programs]]\nid = \"bells/bell\"\ntitle = \"Bell\"\nsummary = \"rings\"\n",
+    )
+    .unwrap();
+    let found = |released: Option<&Path>| {
+        let codes = pack::Codes {
+            built: &here,
+            packed: &[],
+            released,
+        };
+        pack::found(&config, codes, &out)
+    };
+
+    found(None).unwrap();
+    let refused = found(Some(&released)).unwrap_err();
+    assert!(refused.to_string().contains("bells/bell"), "{refused}");
+
+    fs::write(released.join("bells/bell.wasm"), &code).unwrap();
+    found(Some(&released)).unwrap();
+}
+
+#[test]
 fn an_offer_packed_elsewhere_is_left_out_with_no_packed_folder_and_refused_with_one_that_lacks_it()
 {
     let made = tempfile::tempdir().unwrap();

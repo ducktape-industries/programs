@@ -432,7 +432,9 @@ where it names grants. It refuses code that names no commit it was built from.
 `make wasm-founding RELEASED=<dir>` founds the codes a release channel holds: `<dir>/<id>.wasm` stands in
 place of the one built from this checkout. A pack that recommends a network needs it, because an automatic
 channel replaces only code that channel numbered (`ducktape-industries/release`, Following): founded from
-codes nobody released, a network would hold every update for a person. Whoever releases the pack brings
+codes nobody released, a network would hold each program's releases until a person lets one in. So one that founding.toml
+runs and `<dir>` lacks is refused by name: it goes out on that channel before a pack founds it. One that
+Software only offers is packed from this checkout where `<dir>` lacks it. Whoever releases the pack brings
 the newest of the recommended network's `stable` there, so an op the founding procedure sends has to be
 released on that channel before a pack is made that sends it.
 `make wasm-founding ANCHORS=<file>` names the networks whoever publishes the pack recommends: this

@@ -1,7 +1,8 @@
 //! `found [--released RELEASED] CONFIG OUT BUILT [PACKED...]`: writes the founding CONFIG names into OUT,
 //! each program and view it offers taken from RELEASED where that folder holds it by its id, then from
 //! BUILT, or from the first PACKED folder that holds it where its catalog says it is packed elsewhere.
-//! With no PACKED those are left out; with one, a missing one is refused.
+//! With no PACKED those are left out; with one, a missing one is refused, and so is one founding.toml
+//! runs that RELEASED lacks.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

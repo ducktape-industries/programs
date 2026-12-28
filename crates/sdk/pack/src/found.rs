@@ -2,7 +2,8 @@
 //! and whatever else it carries) and the packed code of each program and view it offers: `built` holds
 //! its own repository's, `packed` those its catalog says are packed elsewhere, and `released` those a
 //! release channel holds, named by id, each of which stands in place of the other two: a network
-//! founded with them can follow that channel, which replaces only code it numbered. Each names the
+//! founded with them can follow that channel, which replaces only code it numbered, so with `released`
+//! a founding that runs code from the first block which is not among them is refused. Each names the
 //! commit it was built from: a program founded without one could be replaced by code of any origin.
 //! What a program needs beside it, what its node code is granted and the roles it fills, its own code
 //! states.
@@ -50,7 +51,11 @@ pub fn found(config: &Path, codes: Codes, out: &Path) -> Result<()> {
     let (founding, catalog) = (text(FOUNDING)?, text(CATALOG)?);
     let mut held = BTreeMap::new();
     let mut stated = Vec::new();
-    for offer in catalog::offers(&catalog)? {
+    let offers = catalog::offers(&catalog)?;
+    if let Some(channel) = codes.released {
+        numbered(&founding, &offers, channel)?;
+    }
+    for offer in offers {
         let Some(path) = codes.of(&offer) else {
             continue;
         };
@@ -80,6 +85,32 @@ pub fn found(config: &Path, codes: Codes, out: &Path) -> Result<()> {
     }
     fs::write(out.join(CATALOG), written)?;
     Ok(())
+}
+
+fn numbered(founding: &str, offers: &[Offer], channel: &Path) -> Result<()> {
+    let founding: Table = toml::from_str(founding)?;
+    let named = |list: &str, key: &str| -> Vec<String> {
+        let rows = founding.get(list).and_then(Value::as_array);
+        let rows = rows.into_iter().flatten();
+        let names = rows.filter_map(|row| row.get(key)?.as_str());
+        names.map(str::to_owned).collect()
+    };
+    let run = [named("programs", "id"), named("blobs", "name")].concat();
+    let lacking: Vec<&str> = offers
+        .iter()
+        .map(|offer| offer.id.as_str())
+        .filter(|id| run.iter().any(|run| run == id))
+        .filter(|id| !channel.join(format!("{id}.wasm")).is_file())
+        .collect();
+    if lacking.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{} holds no code of {}: a network founded so would hold its releases until a person lets one in. Release it on that channel first, or take it out of {FOUNDING}",
+        channel.display(),
+        lacking.join(", ")
+    )
+    .into())
 }
 
 fn checked(offer: &Offer, code: &[u8]) -> Result<()> {
