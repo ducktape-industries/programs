@@ -100,14 +100,15 @@ fn a_name_that_is_neither_is_refused_by_that_name() {
 }
 
 #[test]
-fn a_page_of_repositories_gives_both_steps_that_set_a_computer_up_as_the_guide_has_them() {
+fn a_page_of_repositories_gives_the_steps_that_set_a_computer_up_as_the_guide_has_them() {
     let sandbox = founded_under_ownership();
     let page = read(&sandbox, ToolQuery::Repos(ReposArgs { cursor: None })).unwrap();
     let said = page["on_a_computer"].as_str().unwrap();
     let guide = include_str!("../README.md");
     for step in [
-        "chmod 755 ducktape; ln -sf ducktape git-remote-duck; ln -sf ducktape git-duck",
-        "git duck login <node-url>",
+        "rm -f git-remote-duck git-duck",
+        "chmod 755 git-remote-duck; ln -sf git-remote-duck git-duck",
+        "git config --global duck.<network>.node <node-url>",
     ] {
         assert!(said.contains(step), "{said}");
         assert!(guide.contains(step), "{step}");

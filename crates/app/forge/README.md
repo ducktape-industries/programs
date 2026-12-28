@@ -11,12 +11,14 @@ only.
 
 ## A repository on a person's computer
 
-A person works on a repository with ordinary git over its `duck://` link, `duck://<network>/<this program's id>/<repo>`. git reads such a link through `git-remote-duck`, which is the `ducktape` binary under another name and does not come with git, so a computer is set up once:
+A person works on a repository with ordinary git over its `duck://` link, `duck://<network>/<this program's id>/<repo>`. git reads such a link through `git-remote-duck`, a small program that does not come with git, so a computer is set up once:
 
-1. Put `ducktape` on `PATH` with two links to it, `git-remote-duck` and `git-duck`. `https://dl.ducktape.industries/ducktape/release.json` names the stable binary of each platform and its sha256. In the folder that holds it: `chmod 755 ducktape; ln -sf ducktape git-remote-duck; ln -sf ducktape git-duck`.
-2. `git duck login <node-url>`, with the address of a node of this network, such as the one the person's app opens it at. It tells git where the network answers, makes this computer a key of its own and prints a code, which the person types in the app on a device already on their account, under add another device. Pushes are then that account's. Clone and fetch need no key: `git duck login --read-only <node-url>` is enough for them. A computer whose app runs a node of the network clones with no login.
+1. Put `git-remote-duck` in a folder on `PATH`. In that folder run `rm -f git-remote-duck git-duck` first: on a computer set up before, both may be links to `ducktape`, and a download saved under such a name is written into `ducktape` itself. Then save there, as `git-remote-duck`, the file `https://dl.ducktape.industries/ducktape/release.json` names under `git` for the computer's platform, with its sha256, and run `chmod 755 git-remote-duck; ln -sf git-remote-duck git-duck`. On a computer that has `ducktape`, two links to it with those names do the same.
+2. Only where the person's Ducktape app isn't on this computer, as on a server: `git config --global duck.<network>.node <node-url>`, with the address of a node of this network. Where it is, git reaches every network the app is on through it, while the app is open.
 
-Then `git clone <link>`, and `git push` sends commits back, straight to the branch where the account may push (`Access` says whose list that is). Someone who may not push makes a repository of their own with `git duck create <name>`, pushes there, and opens a change in the first one from that commit's id. `git duck status` names each network git knows, its node, and the account this computer's key is on.
+Clone and fetch need no key while the network answers anyone. The first `git push`, or the first clone on a network that answers its own accounts alone, makes this computer a key of its own, shows a code and waits: the person types it in the app on a device already on their account, under Add a device…, and approves the key there, and git goes on by itself. Pushes are then that account's.
+
+Then `git clone <link>`, and `git push` sends commits back, straight to the branch where the account may push (`Access` says whose list that is). Someone who may not push makes a repository of their own with `git duck create <name>`, pushes there, and opens a change in the first one from that commit's id. In the repository, `git duck status` names its network, the node git reaches it through, and the account this computer's key is on.
 
 ## Decisions in one screen
 
