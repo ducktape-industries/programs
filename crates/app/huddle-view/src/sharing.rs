@@ -1,6 +1,7 @@
 //! Sharing a screen in a call: your own screen's piece, sent while you share it and drawn over
-//! the stage while no one else's is, and the screen someone else shares, drawn over it whole or as
-//! close as you look at it (`closer`), with what each one points at (`pointing`) over either.
+//! the stage once a picture of it has come and while no one else's is, and the screen someone else
+//! shares, drawn over it whole or as close as you look at it (`closer`), with what each one points
+//! at (`pointing`) over either.
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
@@ -16,7 +17,7 @@ pub(crate) fn mark(view: &Huddle, side: Rems) -> Stateful<Div> {
 
 pub(crate) fn yours_shown(view: &Huddle) -> bool {
     let someones = view.call.as_ref().and_then(Call::shown_screen);
-    view.sharing && view.screen_track().is_some() && someones.is_none()
+    view.sharing && view.shared && view.screen_track().is_some() && someones.is_none()
 }
 
 pub(crate) fn own_screen(view: &Huddle, cx: &mut Context<Huddle>) -> Option<view::Screen> {

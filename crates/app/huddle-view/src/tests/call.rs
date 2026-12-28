@@ -882,7 +882,8 @@ fn muted_in_a_call_you_stay_in_it_and_leave_leaves_it() {
 }
 
 /// Sharing alone, you see your own screen on the stage, said to be yours, and
-/// your tile beside it; stopping takes both away.
+/// your tile beside it; stopping takes both away. While the system still asks
+/// you which screen, nothing says you share one.
 #[test]
 fn your_shared_screen_fills_the_stage_while_you_share() {
     let mut line = line(false);
@@ -898,9 +899,11 @@ fn your_shared_screen_fills_the_stage_while_you_share() {
     assert!(line.cx.find("huddle-sharing-yours").is_none());
     line.cx.simulate_click("huddle-share");
     line.cx.run_until_parked();
+    assert!(line.pieces().screen.is_some());
+    assert!(line.cx.find("huddle-sharing-yours").is_none());
+    line.tell("huddle-own-screen", up());
     assert!(line.cx.find("huddle-sharing-yours").is_some());
     assert!(line.cx.find("huddle-tile-you").is_some());
-    assert!(line.pieces().screen.is_some());
     line.cx.simulate_click("huddle-share");
     line.cx.run_until_parked();
     assert!(line.cx.find("huddle-sharing-yours").is_none());

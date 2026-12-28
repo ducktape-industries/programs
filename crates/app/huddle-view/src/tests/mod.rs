@@ -727,6 +727,15 @@ fn the_speaker_test_chimes() {
     assert!(disabled(&cx, "huddle-record"), "one sound at a time");
 }
 
+/// A speaker with a long name ("Apple Virtual Sound Device") is cut in
+/// its picker: Test beside it stays in the column.
+#[test]
+fn a_long_speakers_name_leaves_test_its_place() {
+    let (cx, ..) = opened();
+    let least = cx.style("huddle-pick-speaker-at").min_size.width;
+    assert_eq!(view::testing::drawn_px(least), Some(0.));
+}
+
 /// Test works while muted (the microphone let go) and while the
 /// microphone is in trouble: the host's answer ends "Playing", and its
 /// refusal is said under the speaker.

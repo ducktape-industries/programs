@@ -642,7 +642,8 @@ fn field(label: &'static str, control: impl IntoElement, theme: &Theme) -> Div {
 }
 
 /// One device's picker: its glyph, the device, a caret; it opens the
-/// device's menu under itself (press, Enter, Space or ↓).
+/// device's menu under itself (press, Enter, Space or ↓). A long name is
+/// cut before what stands beside the picker loses its place.
 fn picker(
     view: &Huddle,
     kind: Kind,
@@ -693,7 +694,7 @@ fn picker(
         .child(design::icon(icon, design::rem(14.)))
         .child(div().flex_1().min_w(px(0.)).truncate().child(name))
         .child(design::icon(CARET, design::rem(12.)).text_color(theme.muted));
-    anchor(id, button, cx).w_full()
+    anchor(id, button, cx).w_full().min_w(px(0.))
 }
 
 /// `control` in a sensor named after the menu's `opener`: where layout
