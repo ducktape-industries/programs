@@ -446,6 +446,10 @@ fn enrolls((key, row): (Vec<u8>, Vec<u8>)) -> Vec<Row> {
 }
 
 fn alerts(record: &str, seq: u64, ends: Option<u64>) {
+    tells(record, seq, ends, Strength::Alert);
+}
+
+fn tells(record: &str, seq: u64, ends: Option<u64>, strength: Strength) {
     let change = Change {
         seq,
         source: Source {
@@ -467,8 +471,7 @@ fn alerts(record: &str, seq: u64, ends: Option<u64>) {
     ON.with_borrow_mut(|node| {
         node.put(record, SEQ.key(), abi::encode(&seq));
         node.put(record, CHANGES.key(&seq), abi::encode(&change));
-        let strength = abi::encode(&Strength::Alert);
-        node.put(record, NOTICES.key(&(ADA, seq)), strength);
+        node.put(record, NOTICES.key(&(ADA, seq)), abi::encode(&strength));
         if let Some(added) = ends {
             node.put(record, ENDS.key(&seq), abi::encode(&added));
         }
@@ -576,6 +579,19 @@ fn an_alert_carries_what_its_notice_says_and_goes_without_where_push_is_not_told
     assert_eq!(sent(), [notice(1), notice(2), notice(3)]);
     let said = ON.with_borrow(|node| node.said.clone());
     assert_eq!(said, [Some(says), None, None]);
+}
+
+#[test]
+fn a_ring_nobody_is_named_in_carries_what_its_program_says_of_it() {
+    let chain = started();
+    hears(&chain, changed(ENROLLED, enrolls(phone(1, 1)))).unwrap();
+    tells(RECORD, 1, None, Strength::Ring);
+    let says = says();
+    ON.with_borrow_mut(|node| node.says = Some(Some(says.clone())));
+    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    assert_eq!(sent(), [(1, 1, What::Ring { by: None })]);
+    let said = ON.with_borrow(|node| node.said.clone());
+    assert_eq!(said, [Some(says)]);
 }
 
 #[test]

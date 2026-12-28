@@ -103,7 +103,7 @@ and what to do:
 - `Notice`: show it, as `says` has it. A phone woken for a notice has seconds to show it and may have no way
   to its network just then, so what the notice says comes with it.
 - `Ring { by }`: someone is waiting now. `by` names the caller, because a phone must name one before it
-  can ask anything.
+  can ask anything. Where no account rings it is none, and the phone says the title `says` has.
 - `Over { added }`: the notice or ring that change `added` told is over, or its person saw it on another
   device. Take it down.
 
@@ -119,7 +119,7 @@ none, and the device reads the notice from its own network (`Told` there), where
   that has nothing left to say of the notice;
 - it does not fit once its text is cut, or holds a message said sealed that does not fit whole, since what is
   sealed cannot be cut;
-- the sender was built before letters said it.
+- the sender was built before letters said it, or before a ring's did.
 
 `Letter::open` answers none where the letter is another key's, and `Unread` where it is this device's
 but in a shape it does not know, so a phone says that something came from that network rather than

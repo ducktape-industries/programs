@@ -333,8 +333,8 @@ async fn says(ctx: &Ctx, change: u64) -> Option<Says> {
 async fn told(ctx: &Ctx, enrolled: &Enrolled, change: u64, due: &Due) -> Result<Told, Error> {
     let told = Told::new(enrolled.holder.clone(), change, what(ctx, due).await?);
     let says = match due {
-        Due::Notice => says(ctx, change).await,
-        Due::Ring { .. } | Due::Over { .. } => None,
+        Due::Notice | Due::Ring { .. } => says(ctx, change).await,
+        Due::Over { .. } => None,
     };
     Ok(match says {
         Some(says) => told.saying(says),
