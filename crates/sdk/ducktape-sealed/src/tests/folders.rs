@@ -117,7 +117,7 @@ fn a_computer_added_later_opens_the_folder_once_another_hands_it_the_key() {
     let chain = network();
     let ada = Computer::new(&chain, LAPTOP);
     ada.put("plan.md", "Nine o'clock", false).unwrap();
-    joins(&chain, (ADA, LAPTOP), PHONE, Scheme::Ed25519);
+    joins(&chain, (ADA, LAPTOP), PHONE);
     let phone = Computer::new(&chain, PHONE);
     assert!(matches!(phone.get("plan.md"), Err(Stop::KeyAsked(_))));
     ada.list("").unwrap();

@@ -25,6 +25,7 @@ pub mod said;
 pub mod standings;
 mod starting;
 mod table;
+mod walk;
 
 sentence::sentences!();
 
@@ -37,3 +38,4 @@ pub use reached::{MoveReached, REACHED};
 pub use renamed::{Name, Renamed};
 pub use starting::{Starting, starting};
 pub use table::{Batch, Item, Kind, Map, Owned, Row, Set, Shrunk, placed_row};
+pub use walk::{Rows, all_pages};

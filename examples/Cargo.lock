@@ -295,6 +295,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "file-type"
+version = "0.1.0"
+
+[[package]]
 name = "form_urlencoded"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1424,6 +1428,7 @@ dependencies = [
  "design",
  "ducklink",
  "error",
+ "file-type",
  "futures",
  "identity-contract",
  "ownership-contract",

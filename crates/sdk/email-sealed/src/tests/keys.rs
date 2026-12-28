@@ -21,9 +21,9 @@ fn secret(of: u8) -> [u8; mail::sealing::KEY] {
     [of; mail::sealing::KEY]
 }
 
-/// A group at `epoch` whose leaves came in at the epochs `added` names.
-fn group(epoch: u64, added: &[u64]) -> Group {
+fn group(epoch: u64, brought_in_by_commits_at: &[u64]) -> Group {
     let leaf = |added: &u64| {
+        assert!(*added < epoch, "a commit moves its group on");
         Some(Leaf {
             device: vec![*added as u8],
             account: MINA,
@@ -35,7 +35,7 @@ fn group(epoch: u64, added: &[u64]) -> Group {
     Group {
         group_id: conversations_contract::group_id(b"net", &place(MAILBOX)),
         epoch,
-        leaves: added.iter().map(leaf).collect(),
+        leaves: brought_in_by_commits_at.iter().map(leaf).collect(),
         behind: false,
         seated: Vec::new(),
     }
@@ -184,18 +184,18 @@ fn a_mailbox_with_no_key_yet_has_had_no_secret() {
 
 #[test]
 fn a_standing_key_everybody_holds_owes_nothing() {
-    let keyed = mailbox(Taking::Mail, Some(key(1, 7, 4, 1)));
-    let held = [ring(4, MINA, 1, &[(1, 7)])];
+    let keyed = mailbox(Taking::Mail, Some(key(1, 7, 4, 2)));
+    let held = [ring(4, MINA, 2, &[(1, 7)])];
     assert_eq!(
-        next(JUN, &keyed, Some(&group(1, &[0, 1])), IN_GROUP, &held),
+        next(JUN, &keyed, Some(&group(2, &[0, 1])), IN_GROUP, &held),
         None
     );
 }
 
 #[test]
-fn a_key_is_handed_on_to_a_device_that_came_after_it_by_one_that_opens_it() {
+fn a_key_is_handed_on_to_a_device_that_came_by_the_very_next_commit_by_one_that_opens_it() {
     let keyed = mailbox(Taking::Mail, Some(key(1, 7, 4, 1)));
-    let joined = group(2, &[0, 2]);
+    let joined = group(2, &[0, 1]);
     let held = [ring(4, MINA, 1, &[(1, 7)])];
     let hand_on = Act::HandOn { at: (0, 2) };
     assert_eq!(
@@ -227,7 +227,7 @@ fn a_message_that_holds_another_secret_is_not_the_key_it_was_named_for() {
     let keyed = mailbox(Taking::Mail, Some(key(1, 7, 4, 1)));
     let wrong = [ring(4, MINA, 1, &[(1, 8)])];
     assert_eq!(
-        next(JUN, &keyed, Some(&group(2, &[0, 2])), IN_GROUP, &wrong),
+        next(JUN, &keyed, Some(&group(2, &[0, 1])), IN_GROUP, &wrong),
         None
     );
     assert!(!opens(&wrong[0].secrets, &key(1, 7, 4, 1)));

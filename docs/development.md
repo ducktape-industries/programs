@@ -26,7 +26,7 @@ every program here, writes what each one's code carries, and says which of them
 a founding seats and offers. `crates/sdk/program-parts` links the one program its
 feature names and writes what that one's code carries, for a deploy.
 `crates/sdk/ducktape-sealed` is a command of a person's own computer: it opens
-their encrypted rooms and folders by the libraries the views open them by, so it
+their encrypted rooms, folders and mail by the libraries the views open them by, so it
 stands beside those, and core's release ships it beside `ducktape`, which links
 no crate of this repository.
 

@@ -3014,6 +3014,7 @@ dependencies = [
  "curve25519-dalek-derive",
  "digest 0.10.7",
  "fiat-crypto 0.2.9",
+ "rand_core 0.6.4",
  "rustc_version 0.4.1",
  "subtle",
  "zeroize",
@@ -3175,6 +3176,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "device-code"
+version = "0.1.0"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=d83b38657a4c16a320a4b11a8b23fde0daa9c166#d83b38657a4c16a320a4b11a8b23fde0daa9c166"
+dependencies = [
+ "abi",
+ "chacha20poly1305 0.10.1",
+ "hex",
+ "rand 0.8.8",
+ "rand_chacha 0.3.1",
+ "sha2 0.10.9",
+ "spake2",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "dialoguer"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3312,7 +3328,12 @@ dependencies = [
  "dialoguer",
  "ducklink",
  "ducktape-home",
+ "egress",
+ "email",
+ "email-contract",
+ "email-sealed",
  "error",
+ "file-type",
  "files",
  "files-contract",
  "files-sealed",
@@ -3321,9 +3342,11 @@ dependencies = [
  "halo",
  "hkdf 0.12.4",
  "identity",
+ "identity-client",
  "identity-contract",
  "keyscheme",
  "keystore",
+ "mail",
  "mls-keys",
  "mls-member",
  "mls-view",
@@ -3335,8 +3358,10 @@ dependencies = [
  "programs-contract",
  "scheduler",
  "sha2 0.10.9",
+ "store",
  "tempfile",
  "tokio",
+ "valset",
  "zeroize",
 ]
 
@@ -3601,6 +3626,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "email-sealed"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "conversations-contract",
+ "conversations-sealed",
+ "email-contract",
+ "error",
+ "futures",
+ "mail",
+ "mls-check",
+ "mls-view",
+ "program",
+ "sha2 0.10.9",
+ "store",
+]
+
+[[package]]
 name = "email-view"
 version = "0.1.0"
 dependencies = [
@@ -3612,12 +3655,11 @@ dependencies = [
  "egress",
  "email",
  "email-contract",
- "futures",
+ "email-sealed",
  "halo",
  "identity-contract",
  "mail",
  "markdown",
- "mls-check",
  "mls-view",
  "ownership",
  "ownership-contract",
@@ -3929,6 +3971,10 @@ dependencies = [
  "unicode-normalization",
  "view",
 ]
+
+[[package]]
+name = "file-type"
+version = "0.1.0"
 
 [[package]]
 name = "files"
@@ -6111,6 +6157,25 @@ dependencies = [
  "store",
  "subscriptions-contract",
  "valset-contract",
+]
+
+[[package]]
+name = "identity-client"
+version = "0.1.0"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=d83b38657a4c16a320a4b11a8b23fde0daa9c166#d83b38657a4c16a320a4b11a8b23fde0daa9c166"
+dependencies = [
+ "abi",
+ "borsh-json",
+ "chain-frame",
+ "device-code",
+ "futures",
+ "hex",
+ "keyscheme",
+ "node-client",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -11254,6 +11319,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "spake2"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c5482afe85a0b6ce956c945401598dbc527593c77ba51d0a87a586938b1b893a"
+dependencies = [
+ "curve25519-dalek 4.1.3",
+ "hkdf 0.12.4",
+ "rand_core 0.6.4",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "speech"
 version = "0.1.0"
 dependencies = [
@@ -12956,6 +13033,7 @@ dependencies = [
  "design",
  "ducklink",
  "error",
+ "file-type",
  "futures",
  "identity-contract",
  "node-wire",

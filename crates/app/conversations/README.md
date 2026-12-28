@@ -922,7 +922,8 @@ This is all a client needs to read and write a sealed room, whoever wrote it: ev
 a query of a program, and what stays on the device is the keys. The app's views and the command
 `ducktape-sealed` (`crates/sdk/ducktape-sealed`) are such clients, over the same libraries
 (`crates/lib/mls-member`, `crates/sdk/mls-view`, `crates/sdk/conversations-sealed`,
-`crates/sdk/chat-sealed`), and neither has a way in that another lacks.
+`crates/sdk/chat-sealed`, and `crates/sdk/email-sealed` for a mailbox's), and neither has a way in that
+another lacks.
 
 conversations is the Delivery Service: it keeps the group's commits, Welcomes, KeyPackages and posts,
 and checks their framing and the leaf table. chat, whose room it is, says who reads it and what its
@@ -931,7 +932,7 @@ Every device does its own crypto; the clients named here do it with openmls 0.9.
 (`crates/vendor/openmls`).
 
 An address of email has a sealed conversation too, whose readers email names and whose posts carry the
-address's keys alone (email's guide, A mailbox's key); what stands below of a room holds for it.
+address's keys alone (email's guide, A client of a mailbox); what stands below of a room holds for it.
 
 ### What it guarantees
 
@@ -1395,7 +1396,11 @@ devices. Only the device's entry (step 1) goes by the id the program runs under 
    epoch (`MlsSealed`) before the commit that leaves it, and archive each epoch as it is entered. What
    lies before the device joined opens from the account's rows (`Archived`), and what lies before MLS from
    `Sealed` and `Wraps`. A device that cannot open a Welcome or hear a commit adopts the newest state its
-   account archived at or below the room's epoch, and reads on from it.
+   account archived at or below the room's epoch, and reads on from it. The leaf in that state is bound to an
+   emulation epoch such a device never registered, so MLS opens it no post there until a commit of its own binds
+   the leaf anew. It opens those posts as it opens what lies before it joined, from the state an epoch was entered
+   with and the emulation epoch's shared state beside it. An epoch it entered itself it opens from the state it keeps,
+   which the network may not have yet.
 6. **Post.** Read the room on. Commit first where it is Behind, where a reader who can be added holds no
    leaf, or where the account's leaf stands on an earlier key; `LeafKeys` names the key the room checks
    each account's leaf against. An account's own leaf comes in by a commit of the device's leaf, which

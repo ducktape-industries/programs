@@ -47,6 +47,8 @@ unicode-segmentation = "1"
 qrcodegen = "1.8.0"
 # the in-progress mark's frames, encoded as a GIF the host plays (design::in_progress)
 words = { path = "../../lib/words" }
+# the media type an upload is named with (`file_preview`)
+file-type = { path = "../../lib/file-type" }
 # the layout engine gpui runs (testing::laid)
 taffy = { version = "0.15.0", default-features = false, features = ["std", "taffy_tree", "flexbox", "block_layout", "content_size"], optional = true }
 

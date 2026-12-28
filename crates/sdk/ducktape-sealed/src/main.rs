@@ -1,4 +1,4 @@
-//! `ducktape-sealed`: a person's encrypted rooms and folders from a terminal. This computer is one
+//! `ducktape-sealed`: a person's encrypted rooms, folders and mail from a terminal. This computer is one
 //! more device of their account, on the workspace's wallet key, and reads and writes by the
 //! libraries the views use; no app has to be here, and none is looked for.
 use clap::Parser as _;
@@ -6,7 +6,9 @@ use clap::Parser as _;
 mod cli;
 mod folders;
 mod hand;
+mod mail;
 mod net;
+mod paper;
 mod person;
 mod rooms;
 mod shelf;

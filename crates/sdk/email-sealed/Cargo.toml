@@ -1,0 +1,25 @@
+[package]
+name = "email-sealed"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# email's mailboxes with no screen, over conversations-sealed's groups: the sealed conversation each
+# has, what its key is owed and how that is paid, its mails opened and its letters sealed, for any
+# client that holds a device's member (email-view and ducktape-sealed are two).
+[dependencies]
+abi.workspace = true
+conversations-contract = { path = "../../app/conversations/contract" }
+conversations-sealed = { path = "../conversations-sealed" }
+email-contract = { path = "../../app/email/contract" }
+error = { path = "../error" }
+futures.workspace = true
+mail = { path = "../../lib/mail" }
+mls-check = { path = "../../lib/mls-check" }
+mls-view = { path = "../mls-view" }
+program = { path = "../program" }
+store = { path = "../store" }
+
+[dev-dependencies]
+sha2.workspace = true

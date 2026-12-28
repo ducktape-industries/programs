@@ -2,6 +2,8 @@
 use std::fmt;
 
 use chat_sealed::{Awaits, Unsent};
+use email_contract::{MailId, ThreadId};
+use email_sealed::{Unread, Unsealed};
 use error::Error;
 use files_sealed::Stands;
 
@@ -24,6 +26,11 @@ pub enum Stop {
     EncryptedAlready(String),
     NotAllPeople(String),
     NothingToSay,
+    /// New recovery words were made, and nobody has seen them.
+    WordsUnshown(Error),
+    WordsOfNoAccount,
+    /// The words are not those of this account, which the wallet's key is on.
+    NotItsWords(u64),
     NoFilesAcross,
     NoFile {
         message: u64,
@@ -54,6 +61,22 @@ pub enum Stop {
         folder: String,
         stands: Stands,
     },
+    NoSuchAddress(String),
+    NotYourAddress(String),
+    NoSuchThread(ThreadId),
+    NoSuchMail(MailId),
+    NoSuchFile {
+        mail: MailId,
+        number: usize,
+    },
+    /// What the person wrote for one that a letter goes to.
+    NoAddress(String),
+    NoOneToWriteTo,
+    /// The mail that was to be answered, or whose file was asked for.
+    Unread(Unread),
+    Unsealed(Unsealed),
+    /// The letter went out from this address, and no answer says whether it is there.
+    LetterMayHaveGone(String),
 }
 
 impl From<Error> for Stop {
@@ -77,7 +100,8 @@ impl fmt::Display for Stop {
             ),
             Stop::OnNoAccount => f.write_str(
                 "this wallet's key is on no account, so it opens nothing; `ducktape device join` \
-                 puts this computer on yours",
+                 puts this computer on yours, and so does `ducktape-sealed recover` with your \
+                 recovery words where no device of yours is left",
             ),
             Stop::NotAPerson(account) => write!(
                 f,
@@ -107,6 +131,19 @@ impl fmt::Display for Stop {
                  seated in it, while everyone seated is a person"
             ),
             Stop::NothingToSay => f.write_str("there is nothing to send"),
+            Stop::WordsUnshown(error) => write!(
+                f,
+                "your new recovery words were not shown: {}. Run `ducktape-sealed recovery-words` \
+                 again, and it goes on with the same ones",
+                error.message
+            ),
+            Stop::WordsOfNoAccount => {
+                f.write_str("no account on this network has those recovery words")
+            }
+            Stop::NotItsWords(account) => write!(
+                f,
+                "those are not the recovery words of account {account}, which this wallet's key is on"
+            ),
             Stop::NoFilesAcross => f.write_str(
                 "nothing was sent: a file does not go to a person of another network yet; send the \
                  words alone",
@@ -116,8 +153,8 @@ impl fmt::Display for Stop {
                 "message {message} brings no file {file} that opens on this computer"
             ),
             Stop::WordsOpenNothing => f.write_str(
-                "those words open nothing here: they are not this account's recovery words, or no \
-                 device of yours sealed anything to them",
+                "this computer is on your account, but no device of yours sealed anything to those \
+                 words, so they open nothing that was said before",
             ),
             Stop::Waits(awaits) => waits(awaits, f),
             Stop::Unsent(unsent) => unsaid(unsent, f),
@@ -180,6 +217,28 @@ impl fmt::Display for Stop {
                  place"
             ),
             Stop::Shut { folder, stands } => shut(folder, stands, f),
+            Stop::NoSuchAddress(address) => write!(f, "there is no address {address} here"),
+            Stop::NotYourAddress(address) => write!(
+                f,
+                "you do not read {address}; an owner of the network says who does"
+            ),
+            Stop::NoSuchThread(thread) => write!(f, "there is no thread {thread}"),
+            Stop::NoSuchMail(mail) => write!(f, "there is no mail {mail}"),
+            Stop::NoSuchFile { mail, number } => {
+                write!(f, "no file {number} came with mail {mail}")
+            }
+            Stop::NoAddress(written) => {
+                write!(f, "{written} is no mail address; nothing was sent")
+            }
+            Stop::NoOneToWriteTo => f.write_str("say whom it goes to with --to"),
+            Stop::Unread(unread) => unopened(unread, f),
+            Stop::Unsealed(unsealed) => self::unsealed(unsealed, f),
+            Stop::LetterMayHaveGone(address) => write!(
+                f,
+                "no answer came back, so the letter may be on its way or not: look with \
+                 `ducktape-sealed mail list {}` before you send it again",
+                typed(address)
+            ),
         }
     }
 }
@@ -249,5 +308,37 @@ fn shut(folder: &str, stands: &Stands, f: &mut fmt::Formatter<'_>) -> fmt::Resul
              start-again {}` starts another in its place",
             typed(folder)
         ),
+    }
+}
+
+fn unopened(unread: &Unread, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match unread {
+        Unread::Shut => f.write_str(
+            "that mail does not open on this computer yet: open Email in the app on another device \
+             of yours, or run `ducktape-sealed mail keys` there, and then try again",
+        ),
+        Unread::NoMail => f.write_str("what came there is not written as a mail"),
+        Unread::Failed(error) => f.write_str(&error.message),
+    }
+}
+
+fn unsealed(unsealed: &Unsealed, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    f.write_str("nothing was sent: ")?;
+    match unsealed {
+        Unsealed::NoKey => f.write_str(
+            "the address has no key yet, and this computer could not make it; a device that already \
+             opens the address can",
+        ),
+        Unsealed::NoCarrier(domain) => write!(
+            f,
+            "nothing carries mail for {domain}; an owner of the network connects a domain"
+        ),
+        Unsealed::TooLarge => f.write_str("it takes more than 25 MB, which no mail server takes"),
+        Unsealed::Shut => f.write_str("this computer does not open that letter"),
+        Unsealed::OnItsWay => f.write_str(
+            "that letter is on its way or went out already, and would arrive twice",
+        ),
+        Unsealed::NotSealed => f.write_str("it could not be sealed"),
+        Unsealed::Failed(error) => f.write_str(&error.message),
     }
 }

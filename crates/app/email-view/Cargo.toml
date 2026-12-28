@@ -20,13 +20,13 @@ conversations-contract = { path = "../conversations/contract" }
 conversations-sealed = { path = "../../sdk/conversations-sealed", features = ["view"] }
 ducklink = { workspace = true }
 email-contract = { path = "../email/contract" }
-futures.workspace = true
+# a mailbox's key, its mails opened and its letters sealed
+email-sealed = { path = "../../sdk/email-sealed" }
 # whom a mailbox may be opened to: the people of this network
 identity-contract = { path = "../../system/identity/contract" }
 mail = { path = "../../lib/mail" }
 # a mail's words, drawn with the web addresses in them as links
 markdown = { path = "../../sdk/markdown" }
-mls-check = { path = "../../lib/mls-check" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 # whether the reader is one of the network's owners, who open mailboxes and say who reads them
 ownership-contract = { path = "../../system/ownership/contract" }

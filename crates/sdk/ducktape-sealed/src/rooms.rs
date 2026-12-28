@@ -19,12 +19,12 @@ use futures::{StreamExt as _, TryStreamExt as _, stream};
 use identity_contract::Kind;
 use mls_view::{Device as _, Store as _, ready};
 
-use crate::hand::{ByHand, Hand, Source};
+use crate::hand::{ByHand, Hand, InRooms, Source};
 use crate::net::Net;
 use crate::person::{Person, face_of};
 use crate::stop::Stop;
 
-const PAGE: u64 = 200;
+pub const PAGE: u64 = 200;
 
 /// The type a file goes with, which leaves it to whoever shows the file to tell it by its name.
 const BYTES: &str = "application/octet-stream";
@@ -86,7 +86,7 @@ impl<N: Net> Person<N> {
         let Ok(other) = named.parse::<u64>() else {
             return Ok(named.to_owned());
         };
-        let face = face_of(&self.hand.net, other).await?.ok_or(Stop::Newer)?;
+        let face = face_of(&*self.hand.net, other).await?.ok_or(Stop::Newer)?;
         match face.kind {
             Kind::Program { .. } | Kind::System(_) => Err(Stop::NotEncrypted(named.to_owned())),
             Kind::Foreign { .. } | Kind::User => {
@@ -116,10 +116,10 @@ impl<N: Net> Person<N> {
     /// This device among the account's. `writes` when the person sends something now: a device its
     /// siblings have not let in yet then starts the account's next group itself, and one that only
     /// reads waits for them.
-    async fn enters_its_rooms(&self, writes: bool) -> Result<(), Stop> {
+    pub async fn enters_its_rooms(&self, writes: bool) -> Result<(), Stop> {
         let (hand, me) = (&self.hand, self.account);
         let held = ready(hand, &self.rooms, me).await?;
-        self.takes_its_place(&held).await?;
+        self.takes_its_place(hand, &held).await?;
         if !chat_sealed::enter(hand, &self.rooms, me, &hand.key, writes).await? {
             hand.log(
                 "this computer is not among your devices in your encrypted conversations yet. Open \
@@ -140,7 +140,7 @@ impl<N: Net> Person<N> {
             .is_some())
     }
 
-    async fn names(&self, accounts: BTreeSet<u64>) -> Result<BTreeMap<u64, String>, Stop> {
+    pub async fn names(&self, accounts: BTreeSet<u64>) -> Result<BTreeMap<u64, String>, Stop> {
         let asked = identity_contract::ask::Faces {
             accounts: accounts.into_iter().collect(),
         };
@@ -200,7 +200,7 @@ impl<N: Net> Person<N> {
         before_groups: bool,
     ) -> Result<Option<(ChannelRow, bool)>, Stop> {
         let is_sealed = before_groups
-            || conversations_sealed::group::<Rooms<ByHand<N>>>(&self.hand, &room.id)
+            || conversations_sealed::group::<Rooms<ByHand<N, InRooms>>>(&self.hand, &room.id)
                 .await?
                 .is_some();
         let listed = is_sealed || self.seals_with_its_first_message(&room.id).await?;
@@ -222,7 +222,7 @@ impl<N: Net> Person<N> {
     }
 
     /// The conversation a person names, and how it stands, for one who only looks.
-    async fn looked_at(&self, named: &str) -> Result<(String, Read<ByHand<N>>), Stop> {
+    async fn looked_at(&self, named: &str) -> Result<(String, Read<ByHand<N, InRooms>>), Stop> {
         let channel = self.conversation(named).await?;
         self.enters_its_rooms(false).await?;
         if !self.holds(&channel).await? {
@@ -303,7 +303,7 @@ impl<N: Net> Person<N> {
     /// What each of these messages says, of those that open on this computer.
     async fn opened(
         &self,
-        seal: RoomSeal<ByHand<N>>,
+        seal: RoomSeal<ByHand<N, InRooms>>,
         seqs: &[u64],
     ) -> Result<BTreeMap<u64, Unsealed>, Stop> {
         let (hand, channel) = (&self.hand, seal.channel.clone());
@@ -442,38 +442,6 @@ impl<N: Net> Person<N> {
         matches!(shown, Ok(Some(_)))
     }
 
-    /// Opens what the account's devices sealed to its recovery words, for a person none of whose
-    /// devices are left to let this one in.
-    pub async fn recovers(&self, words: &[u8; 32]) -> Result<(), Stop> {
-        let key = keystore::kind::Kind::MlDsa65.signer(words).public_key();
-        let mut seals = Vec::new();
-        let mut after = None;
-        loop {
-            let asked = identity_contract::ask::RecoverySeals {
-                key: key.clone(),
-                page: identity_contract::PageRequest::resume(after, PAGE),
-            };
-            let page = self.hand.query(asked).await?;
-            seals.extend(page.items);
-            match page.next {
-                Some(next) => after = Some(next),
-                None => break,
-            }
-        }
-        let words = mls_view::recovery::Words::of(words);
-        let mut opened = words.open(self.hand.shelf.chain(), self.account, &seals);
-        let program = chat_contract::PROGRAM.into();
-        let kept_as = self.hand.query(ask::KeptAs { program }).await?;
-        let opened = opened.remove(&kept_as).unwrap_or_default();
-        if opened.is_empty() {
-            return Err(Stop::WordsOpenNothing);
-        }
-        self.hand.keep_recovered(&opened)?;
-        self.enters_its_rooms(true).await?;
-        chat_sealed::send_archives(&self.hand, &self.rooms, self.account).await?;
-        Ok(())
-    }
-
     pub async fn encrypt(&self, channel: &str) -> Result<(), Stop> {
         let (hand, slot, me) = (&self.hand, &self.rooms, self.account);
         if chat_contract::is_direct(channel) {
@@ -483,7 +451,7 @@ impl<N: Net> Person<N> {
             return Err(Stop::NoSuchConversation(channel.to_owned()));
         }
         self.enters_its_rooms(true).await?;
-        if chat_sealed::is_sealed::<ByHand<N>>(hand, channel).await? {
+        if chat_sealed::is_sealed::<ByHand<N, InRooms>>(hand, channel).await? {
             return Err(Stop::EncryptedAlready(channel.to_owned()));
         }
         if !chat_sealed::seals_as_a_group(hand, slot, channel, me).await? {
@@ -506,7 +474,7 @@ fn unsent(sent: Sent, named: &str) -> Stop {
     }
 }
 
-fn named_by(names: &BTreeMap<u64, String>, account: u64) -> String {
+pub fn named_by(names: &BTreeMap<u64, String>, account: u64) -> String {
     let name = names.get(&account).cloned();
     name.unwrap_or_else(|| format!("account {account}"))
 }

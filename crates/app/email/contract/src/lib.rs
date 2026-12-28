@@ -84,7 +84,7 @@ pub enum Standing {
     Taken,
     /// The carrier's mail system accepted it.
     Sent { at: Stamp },
-    /// The carrier's mail system refused it: why, sealed as the letter is (`Seal::why`).
+    /// The carrier's mail system refused it: why, sealed as the letter is (`What::Why`).
     Refused { why: Vec<u8> },
     /// It has not gone out: the carrier could not be reached, or holds other keys than the ones the
     /// letter was sealed to.
@@ -142,17 +142,17 @@ impl Thread {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Email inside the network: addresses on a domain of the network's own, such as support@example.org, whose mail its readers read and answer together. Use it to open an address and say who reads it, to see what mail came to one, when and how an answer went out, and to connect a domain. The mails themselves are sealed: only the devices of an address's readers open them, so an agent sees who reads an address and that a mail came or an answer went, never what one says. Asked to help with a mail, have a reader copy what matters into the conversation. A carrier, a mail server outside, seals each mail as it arrives and hands it over at this program's halo door, and takes each letter there to send it. Each address has a conversation at mailbox/<n>, sealed to its readers, through which its key reaches their devices. Its guide has the steps: ## Connect a domain."
+    "Email inside the network: addresses on a domain of the network's own, such as support@example.org, whose mail its readers read and answer together. Use it to open an address and say who reads it, to see what mail came to one, when and how an answer went out, and to connect a domain. The mails themselves are sealed: only the devices of an address's readers open them, so an agent sees who reads an address and that a mail came or an answer went, never what one says. Asked to help with a mail, have a reader copy what matters into the conversation. A carrier, a mail server outside, seals each mail as it arrives and hands it over at this program's halo door, and takes each letter there to send it. Each address has a conversation at mailbox/<n>, sealed to its readers, through which its key reaches their devices. Its guide has the steps: ## Connect a domain, and ## A client of a mailbox to read and answer without the app."
 )]
 pub enum Op {
     #[tool_op(ends = at_once, description = "Say which carrier brings a domain's mail in and takes its letters out: the egress service that reaches it (register its address there first), and the two public keys it printed when it was set up, signs (Ed25519) and opens (X-Wing). A domain connected already takes the new one in place: a letter still waiting was sealed to the old keys, so it comes back as not sent and its writer sends it again. A member of the network's owners group.", example = examples::connect)]
     Connect { carrier: Carrier },
-    #[tool_op(ends = at_once, description = "Open an address on a connected domain and name the people who read it and answer from it. Each is a person: a sealed mailbox has no agent among its readers. Mail comes in once the app of one of them has run and made its key. Returns the mailbox's number. A member of the network's owners group.", returns = u64, example = examples::open)]
+    #[tool_op(ends = at_once, description = "Open an address on a connected domain and name the people who read it and answer from it. Each is a person: a sealed mailbox has no agent among its readers. Mail comes in once a device of one of them has made its key: the app does it as they open Email, and the command ducktape-sealed mail keys at a terminal. Returns the mailbox's number. A member of the network's owners group.", returns = u64, example = examples::open)]
     Open {
         address: String,
         readers: Vec<AccountNumber>,
     },
-    #[tool_op(ends = at_once, description = "Say who reads a mailbox from now on, the whole list. Whoever joins reads everything that came before too. Whoever leaves opens nothing that comes after, so mail waits at its sender's server until the app of a reader who stays has made the next key. A member of the network's owners group.", example = examples::set_readers)]
+    #[tool_op(ends = at_once, description = "Say who reads a mailbox from now on, the whole list. Whoever joins reads everything that came before too. Whoever leaves opens nothing that comes after, so mail waits at its sender's server until a device of a reader who stays has made the next key, the same way as the first. A member of the network's owners group.", example = examples::set_readers)]
     SetReaders {
         mailbox: MailboxId,
         readers: Vec<AccountNumber>,

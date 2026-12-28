@@ -11,6 +11,8 @@ pub use seal::recovery::{RANDOM, SCHEME};
 
 pub const SECRET: &str = "recovery/opened";
 
+pub const LABEL_ON_THE_ACCOUNT: &str = "Recovery key";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Opened {
     pub generation: u64,

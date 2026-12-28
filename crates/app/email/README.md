@@ -1,9 +1,13 @@
 # email
 
 Email read and written inside the network. An address such as `support@example.org` is a mailbox: the
-people an owner of the network named read what comes to it and answer from it together, in the app's
-Email (`crates/app/email-view`). Every mail is sealed to the devices of those readers before it reaches
-the network, with no setting to turn that off, and so is every letter they write.
+people an owner of the network named read what comes to it and answer from it together. Every mail is
+sealed to the devices of those readers before it reaches the network, with no setting to turn that off,
+and so is every letter they write.
+
+The app's Email (`crates/app/email-view`) and the command `ducktape-sealed mail`
+(`crates/sdk/ducktape-sealed`) are two clients of it, and neither has a way in that the other lacks.
+`## A client of a mailbox` is all that a third one needs.
 
 A mail server outside, the domain's carrier, brings mail in and takes letters out. email names none:
 whatever speaks what `## Build a carrier` says is one, and the one kept here, `cloudflare/`, is a
@@ -38,8 +42,9 @@ Worker up again once the plan has changed: it keeps the limit it was put up with
 3. The way to it. The account that is to own the name sends egress `Register`, `Endpoint` with the
    Worker's address as `base`, and `Servers` (egress's guide, § Give an outside system a name).
 4. `Connect` with the domain, that service, and the two keys as the Worker's own address showed them.
-5. `Open` with the address and its readers, each a person. One of them opens Email in their app, which
-   makes the mailbox's key; until then mail waits at its sender.
+5. `Open` with the address and its readers, each a person. A device of one of them makes the mailbox's
+   key: the app does as they open Email in it, and `ducktape-sealed mail keys` does at a terminal. Until
+   then mail waits at its sender.
 6. At Cloudflare, turn Email Sending on for the domain. It adds records of its own at `cf-bounce`. Where the
    domain has no DMARC record it adds one of `p=reject` too, and then mail another service sends as the
    domain is refused everywhere: if one may, put `v=DMARC1; p=none;` at `_dmarc` first. Turn the domain's
@@ -49,7 +54,8 @@ Worker up again once the plan has changed: it keeps the limit it was put up with
    same conversation.
 
 A key changes with `Connect` again: letters that wait then come back as not sent, since they were sealed
-to the old keys, and `Send again` in the app seals them to the new ones.
+to the old keys. A reader sends each on its way again, sealed to the new ones: `Send again` in the app,
+`ducktape-sealed mail again` at a terminal.
 
 ## Who sees what
 
@@ -62,10 +68,10 @@ to the old keys, and `Send again` in the app seals them to the new ones.
   went and how large it was, who wrote a letter, how far it got, and who archived, deleted or saw what.
 - A reader who joins opens everything that came before. One who leaves keeps what their devices opened
   and opens nothing that comes after.
-- What a mail says is a stranger's words. The app shows them as text, fetches nothing a mail names, and says
+- What a mail says is a stranger's words. A client shows them as text, fetches nothing a mail names, and says
   where the domain of the address it shows as the sender's does not vouch for the mail. A link's address
-  is written out after its words, and an `https` one opens where it is pressed. The marks that turn the direction
-  of writing are left out, so what opens is what is read.
+  is written out after its words, and in the app an `https` one opens where it is pressed. The marks that turn
+  the direction of writing are left out, so what opens is what is read.
 - The node with the door opens no mail. One that was changed to cheat could still give the carrier a key of
   its own, and open what comes from then on, or hand it as this mailbox's a letter nobody here wrote. So
   place the door on a computer you trust with the domain's name.
@@ -78,7 +84,7 @@ readers like any sealed room's, with every earlier one beside it (`contract/src/
 each device a reader has, one added years later too, opens every mail through what conversations keeps for
 sealed rooms, and email has no group of its own.
 
-- The app of a reader makes the key, posts the message, and once a block carries it sends `SetKey` naming
+- A device of a reader makes the key, posts the message, and once a block carries it sends `SetKey` naming
   it. `SetKey` is refused unless that message stands there, from the same account, at the group's current
   epoch, with no departure the group has yet to commit: so mail is never taken under a key nobody holds.
 - `Taking` says whether a mailbox takes mail. Once an account or a device that was given the key has gone,
@@ -89,7 +95,9 @@ sealed rooms, and email has no group of its own.
 - A secret that was posted and never named is no key of the mailbox. Somebody who left between the two may hold
   it, so the next key is always drawn anew.
 
-A view signs nothing while it is closed, so a new key waits for a reader to open Email.
+Nothing but a device of a reader can make a key, so the next one waits until one of them looks: the app
+does while Email is open in it, and every `ducktape-sealed mail` command that opens an address does first.
+What such a device looks for is under `### What a mailbox is owed`.
 
 ## A mail that comes
 
@@ -108,7 +116,7 @@ A mail belongs to the thread its headers name. Every letter of a thread carries 
 by tags of the Message-IDs it refers to, which the carrier keys, so none can be read or guessed off the
 chain. Anything else begins a thread.
 
-A letter answers whoever wrote the mail, or whoever its `Reply-To` names. The app shows who else a mail went to,
+A letter answers whoever wrote the mail, or whoever its `Reply-To` names. A client shows who else a mail went to,
 and leaves them out of the answer until its reader says that they get it too.
 
 `Delete` takes a thread out at once, and `SetReaders` whoever leaves. The mails of a long thread, and the notices
@@ -138,22 +146,143 @@ itself, since no mail system says whether it sent one already: a reader does, wi
 the next attempt. A new code of the program cuts off the requests that were open, so it tells the carrier
 again of each letter that waits and marks each taken one `Unknown`.
 
+## A client of a mailbox
+
+What a reader's device does to read an address and answer from it, with frames and queries alone. The two clients
+here do it over one library, `crates/sdk/email-sealed`. One written without it keeps these steps and the forms
+under `## Seal a mail`.
+
+A client signs with a signing key of the reader's account. A mailbox's conversation is a sealed room, so the key is
+also one of the account's devices there, and what conversations' guide says of a room holds (A sealed room's
+protocol: What a client does, Every form), with these of the mailbox's own:
+
+- The resource is the program `ducktape-industries/email`, the kind `mailbox` and the mailbox's number as its id, so
+  the place of the first is `ducktape-industries/email mailbox 1`. Devices publish their entry and KeyPackages for
+  `ducktape-industries/email`.
+- Who reads it is the mailbox's `readers`.
+- Each post carries one `Keyring` and nothing else: `u64 mailbox`, then a list of `u32 number, 32 bytes secret` in
+  ascending order. It is one paragraph whose text is those bytes in hex. Any message id that no other post has will
+  do. The clients here write `key-` and 16 random bytes in hex.
+
+### The keys a device has
+
+`Mailboxes` answers the addresses an account reads, each with its `key` and its `taking`. For one of them, ask
+conversations for every post (`MlsSealed`), open each, and pass over one that does not open or is no `Keyring` of this
+mailbox. Of all the secrets in the others, keep
+
+- each of a number below `key.n`, and
+- of the number `key.n` the one whose public half is `key.public`.
+
+There may be two secrets of one earlier number, since two devices may have posted at once: try both. What is left
+was posted and not named. Once the group has moved on from that post's epoch it is never named or handed on, since
+somebody who left may hold it.
+
+### What a mailbox is owed
+
+A mailbox takes mail only while its key stands. So a client looks for what is owed before it reads or writes there,
+does the first of these that holds, and looks again until none does:
+
+1. `Group` answers none: seal the conversation (`SealGroup`).
+2. The device is in no group there, and no leaf is left whose device could let it in: start the group again
+   (`RestartGroup`).
+3. The group is `Behind`, or a leaf is missing or stands for someone who is gone: `Commit`.
+4. `taking` is `Mail`, the device has the secret of `key`, and another device still lacks something: a leaf's `added`
+   is `key.epoch` or above (the commit that brings a leaf in is made at that epoch, and its device reads from the next
+   one on), the group's generation is not `key.generation`, or the post `key.post` lacks a number this device has. Post
+   all the secrets it has, and send `SetKey` with the same `public` and the new post.
+5. `taking` is `NotYet` or `NewKeyOwed`: draw 32 random bytes, post them beside all the secrets it has as the number
+   `key.n + 1`, or 1 for the first, and send `SetKey` with their public half and that post.
+
+`SetKey` names a post by its seq, which only a block fixes, and is refused once the group has moved on from the epoch
+the post was sealed at. Where this account has already posted what 4 or 5 asks for at the group's current generation and
+epoch, name that post and make no other: so a client that was cut off between the two goes on where it was.
+
+Every device of every reader goes by this one list, so the first to come does it for all of them. One that was as
+quick is refused, looks again and finds nothing owed. A device that is not in its account's device group yet does none
+of it. One that is not in the mailbox's group yet does none from 3 on: it waits for a device that is, and until 4 is done
+for it, mail sealed to a key it lacks stays shut.
+
+### Read
+
+1. `Threads` lists an inbox or an archive, each thread with its newest mail, and `Mails` answers a thread's, oldest first.
+2. Unwrap a mail's content key from `sealed.content` with the secret of number `sealed.key`. It opens
+   `sealed.envelope`, which is all that a list shows, so a list fetches no body.
+3. For the body, read each blob of `sealed.body` from a node, open them in that order and join them. In a mail whose
+   `way` is `In` that is the mail as it arrived, and in one that went `Out` a `Letter`. The same key opens why a
+   letter was `Refused`.
+4. Once the newest mail that came was shown, send `Seen` with its number (`newest_in`), so the notice goes. Do not where it
+   did not open.
+
+### Write
+
+1. Write the `Letter`, `from` the mailbox's address, or no carrier sends it. An answer goes `to` whom the mail's
+   `Reply-To` names, else to whoever wrote it. Its `answers` is the mail's Message-ID, and its `refers` the ones that mail
+   refers to with that Message-ID after them. In a thread where no mail came yet it goes to whom the newest letter went,
+   and its `answers` is none. The mail it answers is the one its writer read: another that came to the thread meanwhile
+   changes nobody it goes to.
+2. Seal it to the mailbox's `key` as it stands, and its content key to `opens` of the address's domain too (`Carriers`).
+3. Put each part of the body on the network as a blob of kind `mail` (the blobs program's `Put`), then send `Send` with
+   the thread it belongs to, or none for a new one. It answers the letter's number.
+4. Where no answer came, the letter may have been kept: look for its `sealed.id` among the newest mails before you tell
+   anyone that it did not go. The same `Send` again is safe too, since a letter is kept once under its id.
+5. A letter that is `Refused`, `NotTaken` or `Unknown` goes once more only where its reader asks: `SendAgain`, with the
+   content key wrapped to `opens` as it is now. One that is `Waiting` or `Taken` is still going, and would arrive twice.
+
 ## Seal a mail
 
-Scheme `ducktape-email/1` (`contract/src/sealed.rs` holds the shapes, `crates/lib/mail` the code). Every value
-is borsh.
+Scheme `ducktape-email/1` (`contract/src/sealed.rs` holds the shapes, `crates/lib/mail` the code). What a carrier seals
+and what a client seals have these same forms.
 
-- A mail has an id of 32 bytes and a random content key of 32.
-- `Bound { scheme, network, program, address, mail, what }` is what each seal is bound to: `network` the
-  network's name (`pond` of `duck://pond-1a2b3c4d`), `address` in lower case, `mail` the id, and `what` the piece.
-- The content key is wrapped to the mailbox's key with HPKE base mode over X-Wing, HKDF-SHA256 and
-  ChaCha20-Poly1305, its `info` the bytes of `Bound` with `ToMailbox { key }` (`crates/lib/seal/src/hybrid.rs`). A
-  letter's is wrapped to the carrier's key too, with `ToCarrier`.
-- Everything else is XChaCha20-Poly1305 under the content key, its associated data the bytes of `Bound`, its nonce
-  the bytes of `what` followed by zeros: `Envelope` for what a list shows, at most `ENVELOPE` bytes sealed;
-  `Body { part }` for each `PART` bytes of the body, each sealed part one blob of kind `mail`; `Why { attempt }`
-  for why a letter was refused.
-- The body of a mail that came is the mail byte for byte as it arrived. The body of a letter is a `Letter`.
+Every value is borsh: integers are little-endian, `text` and `bytes` are a u32 length and then the bytes, a list is a u32
+count and then its items, and an `option` is the byte 0, or 1 and then the value. `net` is the network's name, the part of
+its chain id before the salt: `pond` of `pond-1a2b3c4d`.
+
+- A mail has an `id` of 32 bytes and a content key of 32 random ones. A letter's id is random too.
+- *What* a seal holds is one of these:
+
+  | What | Its bytes |
+  |---|---|
+  | `ToMailbox { key }`, the content key wrapped to the mailbox | the byte 0, `u32 key` |
+  | `ToCarrier`, the content key wrapped to the carrier | the byte 1 |
+  | `Envelope` | the byte 2 |
+  | `Body { part }`, a part of the body, counted from 0 | the byte 3, `u32 part` |
+  | `Why { attempt }`, why a letter was refused | the byte 4, `u32 attempt` |
+
+- *Bound* is what each seal is bound to: `text "ducktape-email/1", bytes net, text "ducktape-industries/email", text
+  address, 32 bytes id`, and the bytes of *what*. The address is in lower case.
+- *Wrapped to a key* is HPKE (RFC 9180) in base mode over X-Wing (X25519 and ML-KEM-768 together, IETF's
+  draft-connolly-cfrg-xwing-kem), HKDF-SHA256 and ChaCha20-Poly1305: KEM 0x647a, KDF 0x0001, AEAD 0x0003. Its `info` is the
+  *bound*, and it has no associated data. What comes out is X-Wing's ciphertext of 1,120 bytes, then the 48 of the content
+  key sealed. A secret half is X-Wing's 32-byte seed, and a public half 1,216 bytes (`crates/lib/seal/src/hybrid.rs`).
+- *Sealed under the content key* is XChaCha20-Poly1305, its associated data the *bound* and its nonce the bytes of
+  *what* and then zeros up to 24. The nonce is not written, since a content key seals each piece once.
+- `sealed.envelope` is an `Envelope` so sealed, at most 16,384 bytes: `person from`, the byte 0 where the domain of
+  `from` vouches for it, 1 where nothing does and 2 for a letter written here, `list of person to`, `text subject`,
+  `text first_words`, at most 200 characters, and `u32 files`, how many come with it. A `person` is `text name, text
+  address`. Each text in it is cut to 1,024 bytes, and people are left off the end of `to` until it fits.
+- The body is cut in parts of 1,048,560 bytes, each sealed into a blob of kind `mail`. Whole it is at most 26,214,400 bytes.
+  The body of a mail that came is the mail byte for byte as it arrived.
+- The body of a letter is a `Letter`: `person from, list of person to, list of person cc, text subject, text text, option
+  text answers, list of text refers`, then a list of files, each `text name, text content_type, bytes`. Message-IDs stand
+  without their angle brackets.
+
+### A worked example
+
+A client can check itself against these bytes, all in hex. On the network `pond`, mailbox 1 is `support@example.org`. The
+secret half of its key 1 is 32 bytes of `02`.
+
+- Its conversation's group id: `04000000706f6e64230000006475636b746170652d696e64757374726965732f656d61696c206d61696c626f782031`
+- The text of the post that carries the key: `010000000000000001000000010000000202020202020202020202020202020202020202020202020202020202020202`
+- The SHA-256 of the key's public half: `01eba7f63ebe3bde984385c499280859aac9a8c403804fe47ebbf31982d74353`
+
+A letter from there to Mina Park at `mina@example.com` says "It is in your account." under the subject "Re: Invoice", and
+answers the mail `a1@example.com`. Its id is 32 bytes of `01` and its content key 32 bytes of `03`.
+
+- The *bound* of its content key as it is wrapped to the mailbox: `100000006475636b746170652d656d61696c2f3104000000706f6e64190000006475636b746170652d696e64757374726965732f656d61696c13000000737570706f7274406578616d706c652e6f726701010101010101010101010101010101010101010101010101010101010101010001000000`
+- The SHA-256 of the wrapped key, with 64 bytes of `04` as what X-Wing's encapsulation draws:
+  `ec0b505ef8268a34dcc43a949d2f8e71d3cc9b585ebddb891dcdf5bec832576c`
+- `sealed.envelope`: `416649ec8eab425db0ce5e95d137921b50fa2f3b89198c597117463bab4f40bb6e7af000004c23ae06f469af1fa96f413ecba78b03fa0afc0511edf601dcde6c6405431d1763f90c977fbbdd3184b8edaf53cf092c37ac356a206373f7e8a0299a618852be7444c4133ec37b29ba3638f707b2b3afd7dc0faf7f62f868ce`
+- The one part of its body: `20279cf4b1233b5c050b1ea667f71811dc1cf08205f6b090f94e1e681879d197e46c282a898610fd8c5d143ae075462d7e5ceb307a32cbf92c2ea2fb64960b8360c2d61e5d6cf176cacc30c72650cae562e3176eba379b5e61a09a6c6f613b2d1c92cb2f4b33c175701458e5b4f6ac828cc733f4ae176407b685f0cd0ce1cbb609e563b1de5676047fa77eaa54af4726ccd5c25151b5f8ff1941cfe40c5d2951514cf5262be8f4cfb623`
 
 ## Build a carrier
 

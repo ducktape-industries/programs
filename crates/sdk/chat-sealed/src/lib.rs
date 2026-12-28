@@ -1,13 +1,12 @@
 //! chat's sealed rooms on any device: which rooms seal and who reads them (`Rooms`), what one stands
 //! at (`read_room`), its posts opened (`shown`), and the order a post is sent in (`send`). What holds
-//! the device's member and sends its ops is the client's own (`Holder`).
+//! the device's member and sends its ops is the client's own (conversations-sealed's `Holder`).
 use std::marker::PhantomData;
 
 use chat_contract::PageRequest;
 use conversations_contract::{Op, Resource};
-use conversations_sealed::{Client, Crossing, Readers, Sealed, Words};
+use conversations_sealed::{Client, Crossing, Holder, Readers, Sealed, Words};
 use error::Error;
-use mls_keys::Keys;
 use mls_view::Device;
 
 mod opening;
@@ -23,29 +22,6 @@ pub use reading::{
     seal_room, seals_as_a_group, send_archives, settled,
 };
 pub use sending::{Awaits, Route, Sent, Through, Unsent, seal_for, send};
-
-/// Where a client keeps its device's member of chat's rooms, and how its ops go out.
-pub trait Holder: 'static {
-    type Host: Device;
-    type Kept;
-    type Keys<'a>: Keys
-    where
-        Self: 'a;
-
-    fn words() -> Words;
-    fn open(
-        host: &Self::Host,
-        chain: Vec<u8>,
-        account: u64,
-    ) -> impl Future<Output = Result<Self::Kept, Error>>;
-    fn keys<'a>(host: &'a Self::Host, kept: &'a Self::Kept) -> Self::Keys<'a>;
-    fn submit(host: &Self::Host, op: Op) -> impl Future<Output = conversations_sealed::Sent>;
-    fn landed<T>(
-        host: &Self::Host,
-        op: Op,
-        shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
-    ) -> impl Future<Output = Result<Option<T>, Error>>;
-}
 
 /// chat's rooms as conversations-sealed's client reads them.
 pub struct Rooms<S>(PhantomData<S>);

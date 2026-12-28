@@ -30,7 +30,8 @@
 #                   the canvas view and chat's cards), both-edits (one text out
 #                   of two people's edits, for the program that keeps it),
 #                   mail (a mail sealed, and one that came read, for
-#                   email's view and its carrier),
+#                   email's readers' devices and its carrier),
+#                   file-type (the media type a file goes out with),
 #                   storage-words (what a program speaks to be a kind of storage)
 #                   and storage-kind (such a program less what is its own)
 #
@@ -141,6 +142,7 @@ tokio = { version = "1", features = ["rt", "net", "time"] }
 chain-frame = { git = "duck://duckpond-725bcad1/forge/core", rev = "d83b38657a4c16a320a4b11a8b23fde0daa9c166" }
 ducktape-home = { git = "duck://duckpond-725bcad1/forge/core", rev = "d83b38657a4c16a320a4b11a8b23fde0daa9c166" }
 keystore = { git = "duck://duckpond-725bcad1/forge/core", rev = "d83b38657a4c16a320a4b11a8b23fde0daa9c166" }
+identity-client = { git = "duck://duckpond-725bcad1/forge/core", rev = "d83b38657a4c16a320a4b11a8b23fde0daa9c166" }
 node-client = { git = "duck://duckpond-725bcad1/forge/core", rev = "d83b38657a4c16a320a4b11a8b23fde0daa9c166" }
 node-home = { git = "duck://duckpond-725bcad1/forge/core", rev = "d83b38657a4c16a320a4b11a8b23fde0daa9c166" }
 # The markdown crate's parser (its `parse` feature): CommonMark + GFM, no HTML

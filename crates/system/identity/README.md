@@ -396,13 +396,56 @@ anything sealed after the commit that follows:
   left what they opened before it holds a leaf, and identity cannot tell it from one that was not.
   The cost is one more commit of the group when such a key leaves.
 
+### Making the words
+
+Two ops put new words on an account, both signed by the key the words make. They go one after the other and never
+as one `$bulk`, whose sender is fixed before its first step: the words' key acts as the account only once it is on it.
+
+1. Draw 16 random bytes: they are the 12 words, and the words make the key (below). Keep them, sealed, where a run
+   that is cut off finds them again. Until somebody has read them no one else can use that key, and nobody can tell it
+   from one whose paper lies in a drawer.
+2. Ask `Generation { key }` of the words' key, and have a key of the account sign the consent for it (below).
+3. Sign `AddKey { scheme: ml_dsa65, label: "Recovery key", consent }` with the words' key. The label is for people
+   who read the account's keys; no program reads it.
+4. Sign `PublishRecoveryKey { scheme: "hpke-x-wing-06", sealing_key }` with the words' key. This is what makes the
+   key a recovery key, and `RecoveryKeys` is where to look for one.
+5. Show the words, once, and only then forget them.
+6. The account's devices leave the words what opens its messages, each as it next keeps its device group: they seal to
+   whatever `RecoveryKeysToSeal` names. A client that is such a device does it now. While `RecoverySeals { key }` holds
+   nothing, the words bring a device back and open no message.
+
+Either op sent again changes nothing. So a client whose answer was lost, or that was cut off, takes the words it kept and
+sends both again, and never draws others. What it finds says how far it came:
+
+- `OfKey` of the words' key is null: nothing landed.
+- It is the account, and `RecoveryKeys` does not list the key: step 4 is left. Until it lands no device seals to the
+  words. Whoever has them can still send it, however much later.
+- `RecoveryKeys` lists the key: only showing the words is left.
+
+New words leave older ones as they are: each set is a key of its own, and works until `RemoveKey` takes that key off.
+
+### Coming back by the words
+
+A device whose key is on no account comes onto the one the words are of with the roles turned round. `OfKey` of the
+words' key names the account, the words' key signs the consent for the device's key, and the device's key signs `AddKey`,
+labelled as a person would know the device by. Nobody else has to be there. The rest is conversations' guide, "The recovery
+words": which seals the device opens, and how it goes on from them. A paper from before ML-DSA-65 keys may stand on its account as
+the Ed25519 key of the same secret; where `OfKey` of the first is null, that one consents as well. If it published no sealing
+key, nothing is sealed to it: the device is back on the account, and what was said before stays shut.
+
 ### What is sealed to one, byte by byte
 
 `text` and `bytes` are a u32 length and then the bytes, and every integer is little-endian.
 
 - **The words** are BIP-39's English list. 24 of them are the secret's 32 bytes themselves; 12 hold 16 random
   bytes, and the secret is 32 bytes of HKDF-SHA256 of those with no salt and the info
-  `ducktape-keystore/12-words/v1`. The secret is the seed of the signing key that stands on the account.
+  `ducktape-keystore/12-words/v1`.
+- **The key** that stands on the account is ML-DSA-65's (FIPS 204), made from the secret as its seed.
+- **The consent** is the signature of the consenting key, by its own scheme, over the byte 25, the 25 bytes
+  `ducktape:identity:consent` and then `bytes net, u8 scheme, bytes key, u64 generation, u64 account, u64 expires_at`:
+  `net` as in a seal, the scheme (0 for Ed25519, 5 for ML-DSA-65) and the bytes of the key that joins. ML-DSA-65 signs with
+  an empty context. `expires_at` is `u64::MAX`, since a consent ends with the key that signed it and with the
+  generation of the one it names.
 - **The sealing key** is X-Wing's (X25519 and ML-KEM-768 together, `draft-connolly-cfrg-xwing-kem-06`), 1,216 bytes:
   its private key is 32 bytes of HKDF-SHA256 of the secret with no salt and the info
   `ducktape-seal/recovery/v1/x-wing`.
@@ -411,7 +454,13 @@ anything sealed after the commit that follows:
   no associated data, and the info is `text "ducktape-seal/recovery/v1", bytes net, text program, u64 account,
   u64 generation, u64 epoch`, `net` being the network's name without its salt: `pond` of `pond-1a2b3c4d`.
 
-A client can check itself here. A secret of 32 bytes of `07` has a sealing key whose SHA-256 is
+A client can check itself here. 16 random bytes that are all 0 are the words `abandon`, eleven times, and `about`. Their
+secret is `e860a3f0183ee89c8d1c630b81da17d42fc531b3febc3363ae9b8be51e17768f`, and the SHA-256 of their ML-DSA-65
+public key is `1da8d777ffe44510867978a880932188d56b3ed55fee1c386535780a6214e915`. What a consent for that key signs after the
+26 bytes of its name, onto account 1 of the network `pond` at generation 0, has the SHA-256
+`34f07202ec5e287e2d23c17eb716da1fc1430a31bce6383099fbd52375c0734e`.
+
+A secret of 32 bytes of `07` has a sealing key whose SHA-256 is
 `4c10216f8c57546cd20afaa8ed8be4f483809fd2b1161e74b694688380cd0719`. For account 1 of the network `pond`, its program
 `ducktape-industries/chat`, generation 0 and epoch 4, the info in hex is
 

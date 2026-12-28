@@ -1,8 +1,7 @@
-//! This device's MLS member of chat's sealed rooms, as chat-sealed's `Holder`: the app host keeps it,
-//! and the view signs, sends and sees its ops land.
-use chat_sealed::Holder;
+//! This device's MLS member of chat's sealed rooms, as conversations-sealed's `Holder`: the app
+//! host keeps it, and the view signs, sends and sees its ops land.
 use conversations_contract::Op;
-use conversations_sealed::{Sent, Words};
+use conversations_sealed::{Holder, Sent, Words};
 use mls_view::mls_keys;
 use view::prelude::*;
 

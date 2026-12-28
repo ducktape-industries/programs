@@ -1,6 +1,7 @@
 //! The open thread: each of its mails, folded to a line or opened in full, how far each letter got,
 //! and the box an answer is written in.
 use email_contract::{Mail, MailId, Person, Sender, Standing, Way};
+use email_sealed::{Held, also_sent_to};
 use markdown::{Block, OnLink};
 use view::design::placeholder::{Lead, ROWS};
 use view::design::{self, Tone};
@@ -10,8 +11,7 @@ use view::{Div, Stateful};
 
 use super::{Cx, Look, coming, framed, icon_button, quiet, refused, verb, write};
 use crate::opens::{Opened, Picture};
-use crate::read::Held;
-use crate::talk::{Body, Talk, also_sent_to};
+use crate::talk::{Body, Talk};
 use crate::{Email, words};
 
 const PICTURE_ROOM: (f32, f32) = (420., 320.);

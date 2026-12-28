@@ -1248,6 +1248,30 @@ fn a_person_who_lost_every_device_reads_every_old_message_and_writes_on_by_their
 }
 
 #[test]
+fn a_post_of_an_epoch_no_lost_device_entered_opens_the_first_time_it_is_read_by_the_words() {
+    let chain = network();
+    let laptop = Hand::new(&chain, ADA, LAPTOP);
+    let desk = Hand::new(&chain, BO, DESK);
+    assert!(laptop.open_chat() && desk.open_chat());
+    write_words_down(&chain);
+    assert!(laptop.open_chat());
+    laptop.seal();
+    laptop.say("hello").unwrap();
+    let epoch = || {
+        let group = block_on(group::<Rooms>(&desk.machine, DM));
+        group.unwrap().unwrap().epoch
+    };
+    let entered = epoch();
+    drop(laptop);
+    desk.say("hi").unwrap();
+    assert!(epoch() > entered, "the desk moved the room on as it joined");
+
+    let phone = joined_by_the_words(&chain, PHONE);
+    assert!(phone.press());
+    assert_eq!(phone.reads(), ["hello", "hi"]);
+}
+
+#[test]
 fn the_words_open_what_was_sealed_in_every_group_the_accounts_devices_started() {
     let (chain, laptop, desk) = talking();
     write_words_down(&chain);

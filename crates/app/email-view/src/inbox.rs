@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 
 use email_contract::{Envelope, MailId, MailboxId, Thread};
+use email_sealed::Opens;
 use view::Paged;
 use view::prelude::*;
 
-use crate::opens::Opens;
 use crate::read;
 
 pub(crate) struct Inbox {

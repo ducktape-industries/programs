@@ -191,7 +191,7 @@ impl<N: Net> Person<N> {
     /// This device among those the groups' folders are sealed to.
     async fn member(&self) -> Result<Rc<Held<Hand<N>>>, Stop> {
         let held = ready(&self.hand, &self.folders.slot, self.account).await?;
-        self.takes_its_place(&held).await?;
+        self.takes_its_place(&self.hand, &held).await?;
         enroll(&self.hand, &held, &self.hand.key).await?;
         Ok(held)
     }

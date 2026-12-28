@@ -4,12 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use email_contract::{Envelope, Letter, Mail, MailId, MailboxId, Op, Person, ThreadId, Way};
-use mail::reading::Read;
+use email_sealed::{Answered, Held, Opens};
 use view::prelude::*;
 
 use crate::draft::Draft;
-use crate::opens::{Opened, Opens};
-use crate::read::{self, Held};
+use crate::opens::{self, Opened};
 use crate::send;
 
 pub(crate) enum Body {
@@ -41,15 +40,6 @@ pub(crate) struct Talk {
     follows: Option<MailId>,
 }
 
-/// Whom an answer goes to, who else is on the mail it answers, and what it answers.
-struct Answered {
-    to: Vec<Person>,
-    others: Vec<Person>,
-    subject: String,
-    answers: Option<String>,
-    refers: Vec<String>,
-}
-
 /// Whom an answer goes to: what its first one is called, everybody it goes to, and who else is on the
 /// mail it answers, whom it leaves out until its reader says so.
 pub(crate) struct Whom {
@@ -62,67 +52,6 @@ pub(crate) struct Whom {
 fn turn(mails: &mut BTreeSet<MailId>, mail: MailId) {
     if !mails.remove(&mail) {
         mails.insert(mail);
-    }
-}
-
-fn answer_subject(subject: &str) -> String {
-    let is_an_answer = subject
-        .get(..3)
-        .is_some_and(|re| re.eq_ignore_ascii_case("re:"));
-    match is_an_answer {
-        true => subject.to_owned(),
-        false => as_is!("Re: {subject}", subject = subject),
-    }
-}
-
-/// The people of `named`, each address once, but those at an address in `known`.
-fn beside(known: &[&str], named: &[Person]) -> Vec<Person> {
-    let mut beside: Vec<Person> = Vec::new();
-    for person in named {
-        let is_it = |address: &str| address.eq_ignore_ascii_case(&person.address);
-        let was_named = beside.iter().any(|one| is_it(&one.address));
-        let is_known = known.iter().any(|one| is_it(one));
-        if !(was_named | is_known) {
-            beside.push(person.clone());
-        }
-    }
-    beside
-}
-
-/// Whom else than `ours` a mail went to.
-pub(crate) fn also_sent_to(read: &Read, ours: &str) -> Vec<Person> {
-    beside(&[ours], &[&read.to[..], &read.cc].concat())
-}
-
-impl Answered {
-    fn of(mail: &Mail, opened: &Opened, ours: &str) -> Answered {
-        let read = &opened.read;
-        let mut refers = read.refers.clone();
-        let subject = answer_subject(&read.subject);
-        match mail.way {
-            Way::In => {
-                refers.extend(read.id.clone());
-                let to = match read.reply_to.is_empty() {
-                    true => vec![read.from.clone()],
-                    false => read.reply_to.clone(),
-                };
-                let known: Vec<&str> = to.iter().map(|person| person.address.as_str()).collect();
-                Answered {
-                    others: beside(&known, &also_sent_to(read, ours)),
-                    to,
-                    subject,
-                    answers: read.id.clone(),
-                    refers,
-                }
-            }
-            Way::Out { .. } => Answered {
-                to: read.to.clone(),
-                others: read.cc.clone(),
-                subject,
-                answers: None,
-                refers,
-            },
-        }
     }
 }
 
@@ -159,7 +88,10 @@ impl Talk {
         cx.reread_then(
             self,
             |talk| &mut talk.held,
-            |talk, reading| read::thread(reading.host(), talk.thread, talk.me),
+            |talk, reading| {
+                let (host, thread, me) = (reading.host(), talk.thread, talk.me);
+                async move { email_sealed::thread(&host, thread, me).await }
+            },
             Self::read,
             Self::landed,
         );
@@ -270,22 +202,25 @@ impl Talk {
 
     fn read_body(&mut self, mail: Mail, opens: Opens, cx: &mut Context<Self>) {
         let id = mail.id;
-        let reading = cx.hear(opens.body(cx.host(), mail), move |talk, read, cx| {
-            let body = match read {
-                Ok(opened) => Body::Read(Rc::new(opened)),
-                Err(refusal) => {
-                    cx.host().log(format!("mail {id} did not open: {refusal}"));
-                    Body::Unread(refusal)
+        let reading = cx.hear(
+            opens::body(cx.host(), opens, mail),
+            move |talk, read, cx| {
+                let body = match read {
+                    Ok(opened) => Body::Read(Rc::new(opened)),
+                    Err(refusal) => {
+                        cx.host().log(format!("mail {id} did not open: {refusal}"));
+                        Body::Unread(refusal)
+                    }
+                };
+                talk.bodies.insert(id, body);
+                if talk.follows == Some(id) {
+                    talk.follows = None;
+                    talk.scroll.scroll_to_bottom();
                 }
-            };
-            talk.bodies.insert(id, body);
-            if talk.follows == Some(id) {
-                talk.follows = None;
-                talk.scroll.scroll_to_bottom();
-            }
-            talk.see(cx);
-            cx.notify();
-        });
+                talk.see(cx);
+                cx.notify();
+            },
+        );
         self.bodies.insert(id, Body::Reading(reading));
     }
 
@@ -327,7 +262,7 @@ impl Talk {
     pub(crate) fn answers_whom(&self, ours: &str) -> Option<Whom> {
         let mail = self.thread()?.answered()?;
         let opened = self.opened(mail.id)?;
-        let Answered { to, others, .. } = Answered::of(mail, opened, ours);
+        let Answered { to, others, .. } = Answered::of(mail, &opened.read, ours);
         let first = to.first()?;
         let goes_elsewhere = mail.way == Way::In && first.address != opened.read.from.address;
         let called = match goes_elsewhere {
@@ -341,23 +276,9 @@ impl Talk {
         let mail = self.thread().and_then(Held::answered);
         let opened = mail.and_then(|mail| Some((mail, self.opened(mail.id)?)));
         let (mail, opened) = opened.ok_or(say!(mail_you_are_answering_is))?;
-        let answered = Answered::of(mail, opened, from);
-        Ok(Letter {
-            from: Person {
-                name: String::new(),
-                address: from.to_owned(),
-            },
-            to: answered.to,
-            cc: match draft.goes_to(&answered.others) {
-                true => answered.others,
-                false => Vec::new(),
-            },
-            subject: answered.subject,
-            text: draft.text.text(),
-            answers: answered.answers,
-            refers: answered.refers,
-            files: draft.files.clone(),
-        })
+        let answered = Answered::of(mail, &opened.read, from);
+        let to_others = draft.goes_to(&answered.others);
+        Ok(answered.letter(from, to_others, draft.text.text(), draft.files.clone()))
     }
 
     pub(crate) fn asks_to_delete(&mut self, asks: bool, cx: &mut Context<Self>) {

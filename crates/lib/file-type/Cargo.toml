@@ -1,0 +1,8 @@
+[package]
+name = "file-type"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The media type a file is sent with, for whoever puts one with a message or a letter: a view, and a
+# command with no screen.

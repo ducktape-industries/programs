@@ -5,9 +5,9 @@ version.workspace = true
 license.workspace = true
 publish = false
 
-# A person's encrypted rooms and folders from a terminal, with no app: one more device of their
+# A person's encrypted rooms, folders and mail from a terminal, with no app: one more device of their
 # account, on the workspace's wallet key, which reads and writes by the libraries the views use
-# (chat-sealed, files-sealed). core's release ships it beside `ducktape`.
+# (chat-sealed, files-sealed, email-sealed). core's release ships it beside `ducktape`.
 [dependencies]
 abi.workspace = true
 blob.workspace = true
@@ -22,15 +22,20 @@ conversations-sealed = { path = "../conversations-sealed" }
 dialoguer.workspace = true
 ducklink.workspace = true
 ducktape-home.workspace = true
+email-contract = { path = "../../app/email/contract" }
+email-sealed = { path = "../email-sealed" }
 error = { path = "../error" }
+file-type = { path = "../../lib/file-type" }
 files-contract = { path = "../../app/files/contract" }
 files-sealed = { path = "../files-sealed", features = ["personal"] }
 futures.workspace = true
 getrandom.workspace = true
 hkdf.workspace = true
+identity-client.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
 keyscheme.workspace = true
 keystore.workspace = true
+mail = { path = "../../lib/mail" }
 mls-keys = { path = "../mls-keys" }
 mls-member = { path = "../../lib/mls-member" }
 mls-view = { path = "../mls-view" }
@@ -38,7 +43,9 @@ node-client.workspace = true
 node-home.workspace = true
 node-wire.workspace = true
 program = { path = "../program" }
+programs-contract = { path = "../../system/programs/contract" }
 sha2.workspace = true
+store = { path = "../store" }
 tempfile.workspace = true
 tokio.workspace = true
 zeroize.workspace = true
@@ -48,9 +55,11 @@ access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 chat = { path = "../../app/chat" }
 conversations = { path = "../../app/conversations" }
+egress = { path = "../../app/egress" }
+email = { path = "../../app/email" }
 files = { path = "../../app/files" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
-programs-contract = { path = "../../system/programs/contract" }
 scheduler = { path = "../../system/scheduler" }
+valset = { path = "../../system/valset" }

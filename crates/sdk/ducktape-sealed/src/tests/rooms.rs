@@ -4,18 +4,15 @@ use chat_sealed::Awaits;
 use super::*;
 use crate::rooms::Listed;
 
-const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon \
-                     abandon abandon about";
-
-fn words<const N: usize>(said: [&str; N]) -> Vec<Said> {
+pub fn words<const N: usize>(said: [&str; N]) -> Vec<Said> {
     said.map(|said| Said::Words(said.to_owned())).to_vec()
 }
 
-fn talking() -> (Rc<MockChain>, Computer, Computer) {
+pub fn talking() -> (Rc<MockChain>, Computer, Computer) {
     talking_on(network())
 }
 
-fn talking_on(chain: Rc<MockChain>) -> (Rc<MockChain>, Computer, Computer) {
+pub fn talking_on(chain: Rc<MockChain>) -> (Rc<MockChain>, Computer, Computer) {
     let ada = Computer::new(&chain, LAPTOP);
     let bo = Computer::new(&chain, DESK);
     let early = ada.post("2", "Are you there?");
@@ -90,7 +87,7 @@ fn a_conversation_nobody_spoke_in_yet_is_listed_as_encrypted_from_its_first_mess
 #[test]
 fn a_computer_added_later_reads_what_was_said_before_once_another_lets_it_in() {
     let (chain, ada, bo) = talking();
-    joins(&chain, (ADA, LAPTOP), PHONE, Scheme::Ed25519);
+    joins(&chain, (ADA, LAPTOP), PHONE);
     let phone = Computer::new(&chain, PHONE);
     assert_eq!(phone.read("2").unwrap(), [Said::Unopened, Said::Unopened]);
     ada.read("2").unwrap();
@@ -107,7 +104,7 @@ fn a_computer_added_later_reads_what_was_said_before_once_another_lets_it_in() {
 #[test]
 fn a_computer_taken_off_the_account_reads_and_sends_nothing() {
     let (chain, ada, bo) = talking();
-    joins(&chain, (ADA, LAPTOP), PHONE, Scheme::Ed25519);
+    joins(&chain, (ADA, LAPTOP), PHONE);
     let phone = Computer::new(&chain, PHONE);
     phone.read("2").unwrap();
     ada.read("2").unwrap();
@@ -123,13 +120,13 @@ fn a_computer_taken_off_the_account_reads_and_sends_nothing() {
 #[test]
 fn a_key_that_moved_to_another_account_reads_what_that_one_was_let_into() {
     let (chain, ada, bo) = talking();
-    joins(&chain, (ADA, LAPTOP), PHONE, Scheme::Ed25519);
+    joins(&chain, (ADA, LAPTOP), PHONE);
     let phone = Computer::new(&chain, PHONE);
     phone.read("2").unwrap();
     ada.read("2").unwrap();
     phone.read("2").unwrap();
     leaves(&chain, PHONE);
-    joins(&chain, (BO, DESK), PHONE, Scheme::Ed25519);
+    joins(&chain, (BO, DESK), PHONE);
     phone.read("1").unwrap();
     bo.read("1").unwrap();
 
@@ -143,9 +140,9 @@ fn a_key_that_moved_to_another_account_reads_what_that_one_was_let_into() {
 #[test]
 fn a_message_whose_answer_was_lost_is_looked_for_and_never_said_not_to_have_gone() {
     let (_chain, mut ada, bo) = talking();
-    ada.loses = Loses::Answer;
+    ada.loses = Loses::TheAnswerTo(Sends::Words);
     ada.post("2", "Bring the map").unwrap();
-    ada.loses = Loses::Message;
+    ada.loses = Loses::TheOp(Sends::Words);
     let lost = ada.post("2", "And the tent");
     assert!(matches!(lost, Err(Stop::MayHaveGone(_))));
     ada.loses = Loses::Nothing;
@@ -210,41 +207,4 @@ fn a_members_only_room_is_encrypted_and_its_people_talk_in_it() {
     };
     assert_eq!(spoken(&ada), said);
     assert_eq!(spoken(&bo), said);
-}
-
-#[test]
-fn recovery_words_open_everything_where_no_device_is_left_to_let_a_new_one_in() {
-    recovers_on(network());
-}
-
-#[test]
-fn recovery_words_open_everything_where_chat_ran_under_another_name_before() {
-    recovers_on(network_where(true));
-}
-
-fn recovers_on(chain: Rc<MockChain>) {
-    let (chain, ada, bo) = talking_on(chain);
-    let seed = keystore::userkey::seed_of_mnemonic(WORDS).unwrap();
-    let paper = keystore::kind::Kind::MlDsa65.signer(&seed).public_key();
-    joins(&chain, (ADA, LAPTOP), &paper, Scheme::MlDsa65);
-    let publish = identity::Op::PublishRecoveryKey {
-        scheme: mls_view::recovery::SCHEME.into(),
-        sealing_key: mls_view::recovery::Words::of(&seed).sealing_key(),
-    };
-    (chain.submit(signed(&paper), identity::PROGRAM, &publish)).unwrap();
-    ada.read("2").unwrap();
-    drop(ada);
-
-    joins(&chain, (ADA, &paper), PHONE, Scheme::Ed25519);
-    let phone = Computer::new(&chain, PHONE);
-    let recover = |words: &[u8; 32]| block_on(phone.person().unwrap().recovers(words));
-    assert!(matches!(recover(&[7; 32]), Err(Stop::WordsOpenNothing)));
-    recover(&seed).unwrap();
-    assert_eq!(
-        phone.read("2").unwrap(),
-        words(["See you at 9", "On my way"])
-    );
-    phone.post("2", "Back again").unwrap();
-    let last = bo.read("1").unwrap().pop().unwrap();
-    assert_eq!(last, Said::Words("Back again".into()));
 }

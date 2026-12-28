@@ -74,6 +74,19 @@ pub(crate) async fn keep<C: Client>(
     keys.read_to(mark, epoch + 1).await
 }
 
+async fn kept_here<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    named: &str,
+    epoch: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let label = item(named, epoch);
+    match host.kept(&label).await? {
+        Some(sealed) => held.keys(host).open(label, sealed).await,
+        None => Ok(None),
+    }
+}
+
 async fn let_go<C: Client>(
     host: &C::Host,
     held: &Held<C>,
@@ -131,12 +144,7 @@ async fn send_one<C: Client>(
     epoch: u64,
 ) -> Result<bool, Error> {
     let keys = held.keys(host);
-    let mine = item(named, epoch);
-    let opened = match host.kept(&mine).await? {
-        Some(sealed) => keys.open(mine, sealed).await?,
-        None => None,
-    };
-    let Some(snapshot) = opened else {
+    let Some(snapshot) = kept_here(host, held, named, epoch).await? else {
         host.log(&format!(
             "archive: {named} at epoch {epoch} does not open under this device's own key"
         ));
@@ -295,17 +303,30 @@ impl History {
     }
 }
 
+async fn state_at<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    named: &str,
+    epoch: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let kept = kept_here(host, held, named, epoch).await?;
+    if kept.is_some() {
+        return Ok(kept);
+    }
+    let archived = rows(host, held, named, epoch, 1).await?;
+    match archived.into_iter().find(|row| row.epoch == epoch) {
+        Some(row) => opened(host, held, named, &row).await,
+        None => Ok(None),
+    }
+}
+
 async fn past<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     named: &str,
     epoch: u64,
 ) -> Result<Option<Past>, Error> {
-    let kept = rows(host, held, named, epoch, 1).await?;
-    let Some(row) = kept.into_iter().find(|row| row.epoch == epoch) else {
-        return Ok(None);
-    };
-    let Some(snapshot) = opened(host, held, named, &row).await? else {
+    let Some(snapshot) = state_at(host, held, named, epoch).await? else {
         return Ok(None);
     };
     let mut past = Past::open(&snapshot).map_err(refused)?;

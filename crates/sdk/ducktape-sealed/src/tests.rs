@@ -1,17 +1,22 @@
-//! People at computers with no app, over the real identity, conversations, chat, files and ownership
-//! on one chain founded as a network is. Every command opens its shelf anew, as the program does.
+//! People at computers with no app, over the real identity, conversations, chat, files, email and
+//! ownership on one chain founded as a network is. Every command opens its shelf anew, as the program does.
 mod folders;
+mod mail;
 mod message_files;
+mod paper;
 mod rooms;
 mod shelf;
 mod shown;
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use error::Error;
 use files::paths::{Owner, Root};
 use files_contract::BlobId;
 use futures::executor::block_on;
+use keyscheme::{KeyScheme, Signer};
+use keystore::kind::Kind;
 use program::{ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme};
 use programs_contract as programs;
 use tempfile::TempDir;
@@ -26,57 +31,93 @@ use crate::stop::Stop;
 const NETWORK: &str = "net";
 const CHAT_BEFORE: &str = "chat";
 const NOW: u64 = 1_800_000_000_000;
+
 const LAPTOP: &[u8] = &[0xa1; 32];
 const PHONE: &[u8] = &[0xa2; 32];
+const TABLET: &[u8] = &[0xa3; 32];
 const DESK: &[u8] = &[0xb1; 32];
 const ADA: u64 = 1;
 const BO: u64 = 2;
 
-fn signed(key: &[u8]) -> Origin {
-    Origin::Signed(key.to_vec())
+fn wallet(seed: &[u8]) -> Arc<dyn Signer> {
+    Kind::Ed25519.signer(seed.try_into().unwrap())
 }
 
-/// What the line to the node loses of a message sent over it.
+fn signed(seed: &[u8]) -> Origin {
+    signed_by(&*wallet(seed))
+}
+
+fn signed_by(signer: &dyn Signer) -> Origin {
+    Origin::Signed(signer.public_key())
+}
+
+/// The ops a person waits on, which the line to the node may lose.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sends {
+    Words,
+    Letter,
+    AddKey,
+    PublishRecoveryKey,
+}
+
+/// What the line to the node loses.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Loses {
     Nothing,
-    Answer,
-    Message,
+    TheAnswerTo(Sends),
+    TheOp(Sends),
 }
 
 struct Near {
     chain: Rc<MockChain>,
-    key: Vec<u8>,
+    signer: Arc<dyn Signer>,
     loses: Loses,
 }
 
-fn is_a_message(program: &str, op: &[u8]) -> bool {
-    use conversations::Op;
-    let op = (program == conversations::PROGRAM).then(|| abi::decode::<Op>(op));
-    matches!(
-        op,
-        Some(Ok(Op::PostMls { .. }
-            | Op::PostAccountMls { .. }
-            | Op::PostMlsFiles { .. }))
-    )
+fn sends(program: &str, op: &[u8]) -> Option<Sends> {
+    if program == conversations::PROGRAM {
+        return match abi::decode(op) {
+            Ok(conversations::Op::PostMls { .. }) => Some(Sends::Words),
+            Ok(conversations::Op::PostAccountMls { .. }) => Some(Sends::Words),
+            Ok(conversations::Op::PostMlsFiles { .. }) => Some(Sends::Words),
+            _ => None,
+        };
+    }
+    if program == email::PROGRAM {
+        return match abi::decode(op) {
+            Ok(email::Op::Send { .. }) => Some(Sends::Letter),
+            _ => None,
+        };
+    }
+    if program == identity::PROGRAM {
+        return match abi::decode(op) {
+            Ok(identity::Op::AddKey { .. }) => Some(Sends::AddKey),
+            Ok(identity::Op::PublishRecoveryKey { .. }) => Some(Sends::PublishRecoveryKey),
+            _ => None,
+        };
+    }
+    None
 }
 
 impl Net for Near {
-    async fn ask(&self, program: &str, query: Vec<u8>) -> Result<Vec<u8>, Error> {
-        (self.chain).query_bytes_as(signed(&self.key), program, &query)
+    fn signer(&self) -> &dyn Signer {
+        &*self.signer
     }
 
-    async fn send(&self, program: &str, op: Vec<u8>) -> Landed {
-        let loses = match is_a_message(program, &op) {
-            true => self.loses,
-            false => Loses::Nothing,
-        };
+    async fn ask(&self, program: &str, query: Vec<u8>) -> Result<Vec<u8>, Error> {
+        (self.chain).query_bytes_as(signed_by(&*self.signer), program, &query)
+    }
+
+    async fn send_as(&self, signer: &dyn Signer, program: &str, op: Vec<u8>) -> Landed {
+        let sent = sends(program, &op);
+        let loses_op = sent.is_some_and(|sent| self.loses == Loses::TheOp(sent));
+        let loses_answer = sent.is_some_and(|sent| self.loses == Loses::TheAnswerTo(sent));
         let lost = Error::new("node_failed", "the line went down");
-        if loses == Loses::Message {
+        if loses_op {
             return Landed::Unknown(lost);
         }
-        match (self.chain).submit_raw(signed(&self.key), program, op) {
-            Ok(_) if loses == Loses::Answer => Landed::Unknown(lost),
+        match (self.chain).submit_raw(signed_by(signer), program, op) {
+            Ok(_) if loses_answer => Landed::Unknown(lost),
             Ok(output) => Landed::Applied(output),
             Err(refusal) => Landed::Refused(refusal),
         }
@@ -119,19 +160,23 @@ impl Computer {
         }
     }
 
+    fn near(&self, signer: Arc<dyn Signer>) -> Near {
+        Near {
+            chain: self.chain.clone(),
+            signer,
+            loses: self.loses,
+        }
+    }
+
     fn person(&self) -> Result<Person<Near>, Stop> {
         let seed = self.key.try_into().unwrap();
         let folder = self.home.path().join("ada.sealed");
         let alone = || panic!("no other command runs");
-        let near = Near {
-            chain: self.chain.clone(),
-            key: self.key.to_vec(),
-            loses: self.loses,
-        };
+        let near = self.near(wallet(self.key));
         let shelf = |account| Shelf::open(folder, NETWORK.into(), account, &seed, alone);
         let again = self.again;
         let takes_over = Box::new(move || again);
-        block_on(Person::of(near, self.key.to_vec(), shelf, takes_over))
+        block_on(Person::of(near, shelf, takes_over))
     }
 
     fn read(&self, conversation: &str) -> Result<Vec<Said>, Stop> {
@@ -195,10 +240,10 @@ impl Computer {
     }
 }
 
-/// The network's roster as files asks it: which folders the chain alone writes.
-struct Roster;
+/// The network's roster: which folders the chain alone writes, and whether Email runs here.
+struct Roster<const RUNS_EMAIL: bool>;
 
-impl Program for Roster {
+impl<const RUNS_EMAIL: bool> Program for Roster<RUNS_EMAIL> {
     const NAME: &'static str = programs::PROGRAM;
     type Op = programs::Op;
     type Query = programs::Query;
@@ -220,6 +265,7 @@ impl Program for Roster {
             true => abi::encode(&roots()),
             false => Vec::new(),
         };
+        let runs = RUNS_EMAIL || program != email::PROGRAM;
         let entry = programs::Entry {
             program,
             code: BlobId::Sha256([0; 32]),
@@ -227,7 +273,7 @@ impl Program for Roster {
         };
         Ok(programs::Reply::Program {
             height: ctx.env().height,
-            entry: Some(entry),
+            entry: runs.then_some(entry),
         })
     }
 }
@@ -247,15 +293,27 @@ fn roots() -> Vec<Root> {
     ]
 }
 
-fn network() -> Rc<MockChain> {
-    network_where(false)
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Founded {
+    Whole,
+    WithChatRenamedSince,
+    WithoutEmail,
 }
 
-fn network_where(chat_was_renamed: bool) -> Rc<MockChain> {
+fn network() -> Rc<MockChain> {
+    network_founded(Founded::Whole)
+}
+
+fn network_founded(how: Founded) -> Rc<MockChain> {
+    let runs_email = how != Founded::WithoutEmail;
     let roles = MockHost::roles_with(chat::ROLE, chat::PROGRAM);
     let mut chain = MockChain::founded(roles);
-    chain.seat::<Roster>(programs::PROGRAM);
+    match runs_email {
+        true => chain.seat::<Roster<true>>(programs::PROGRAM),
+        false => chain.seat::<Roster<false>>(programs::PROGRAM),
+    };
     chain.seat::<identity::Identity>(identity::PROGRAM);
+    chain.seat::<valset::Valset>(valset::PROGRAM);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
@@ -264,13 +322,33 @@ fn network_where(chat_was_renamed: bool) -> Rc<MockChain> {
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<chat::Chat>(chat::PROGRAM);
     chain.seat::<files::Files>(files::PROGRAM);
-    for program in [identity::PROGRAM, conversations::PROGRAM, files::PROGRAM] {
+    chain.seat_awaiting::<egress::Egress>(egress::PROGRAM);
+    let mut founded = vec![
+        access::PROGRAM,
+        ownership::PROGRAM,
+        conversations::PROGRAM,
+        chat::PROGRAM,
+        files::PROGRAM,
+        egress::PROGRAM,
+    ];
+    let mut sealing = vec![conversations::PROGRAM, files::PROGRAM];
+    if runs_email {
+        chain.seat_awaiting::<email::Email>(email::PROGRAM);
+        founded.push(email::PROGRAM);
+        sealing.push(email::PROGRAM);
+    }
+    for program in sealing {
         let host = chain.host(program);
         host.borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
     }
+    let consents = chain.host(identity::PROGRAM);
+    consents.borrow_mut().verifier = Some(Box::new(|scheme, key, namespace, said, proof| {
+        let scheme = KeyScheme::from_scheme(scheme);
+        scheme.is_some_and(|scheme| scheme.verify(key, namespace, said, proof))
+    }));
     chain.init(identity::PROGRAM, &()).unwrap();
     chain.at(2, NOW);
-    if chat_was_renamed {
+    if how == Founded::WithChatRenamedSince {
         chain.rename(CHAT_BEFORE, chat::PROGRAM).unwrap();
     }
     for (key, name) in [(LAPTOP, "Ada"), (DESK, "Bo")] {
@@ -280,16 +358,9 @@ fn network_where(chat_was_renamed: bool) -> Rc<MockChain> {
         };
         (chain.submit(signed(key), identity::PROGRAM, &create)).unwrap();
     }
-    let founded = [
-        access::PROGRAM,
-        ownership::PROGRAM,
-        conversations::PROGRAM,
-        chat::PROGRAM,
-        files::PROGRAM,
-    ];
-    for program in founded {
+    for program in &founded {
         let register = abi::kernel::identity::Ask::RegisterProgram {
-            program: program.into(),
+            program: (*program).into(),
         };
         (chain.kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))).unwrap();
     }
@@ -300,25 +371,26 @@ fn network_where(chat_was_renamed: bool) -> Rc<MockChain> {
 }
 
 /// Puts `key` on the account, as `ducktape device join` does.
-fn joins(chain: &MockChain, (account, by): (u64, &[u8]), key: &[u8], scheme: Scheme) {
-    let consent = identity::Consent {
-        key: by.to_vec(),
-        account,
-        expires_at: NOW + 1000,
-        proof: b"consent".to_vec(),
+fn joins(chain: &Rc<MockChain>, (account, by): (u64, &[u8]), key: &[u8]) {
+    let by = Near {
+        chain: chain.clone(),
+        signer: wallet(by),
+        loses: Loses::Nothing,
     };
-    let add = identity::Op::AddKey {
-        scheme,
-        label: Some("Phone".into()),
-        consent,
-    };
-    (chain.submit(signed(key), identity::PROGRAM, &add)).unwrap();
+    let place = (NETWORK, account);
+    block_on(crate::paper::puts_on_account(
+        &by,
+        &*wallet(key),
+        place,
+        "Phone".into(),
+    ))
+    .unwrap();
 }
 
 fn leaves(chain: &MockChain, key: &[u8]) {
     let remove = identity::Op::RemoveKey {
         account: ADA,
-        key: key.to_vec(),
+        key: wallet(key).public_key(),
     };
     (chain.submit(signed(LAPTOP), identity::PROGRAM, &remove)).unwrap();
 }

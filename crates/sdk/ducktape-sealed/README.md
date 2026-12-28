@@ -1,8 +1,8 @@
 # ducktape-sealed
 
-A person's encrypted rooms and folders from a terminal, on the wallet key that `ducktape` keeps for a workspace.
-It is one more device of the account: `ducktape device join` lets it in, and taking its key off the account ends
-what it reads. It needs no app and looks for none.
+A person's encrypted rooms, folders and mail from a terminal, on the wallet key that `ducktape` keeps for a workspace.
+It is one more device of the account: `ducktape device join` lets it in, or `ducktape-sealed recover` with the account's
+recovery words, and taking its key off the account ends what it reads. It needs no app and looks for none.
 
 `ducktape get FOLDER` puts it beside `ducktape`: core's release builds it from this repository's `main`, in the
 `command` profile, and names it for `get`. `ducktape-sealed --help` lists the commands. This file says what is behind
@@ -11,14 +11,19 @@ them.
 ## Where each part is
 
 - What a client owes the network, and every byte of it, is the programs' to say: conversations' guide (A sealed
-  room's protocol), files' (A sealed folder, byte by byte) and identity's (Recovery keys).
+  room's protocol), files' (A sealed folder, byte by byte), email's (A client of a mailbox) and identity's (Recovery
+  keys).
 - The steps themselves are libraries the views use too: `chat-sealed` and `conversations-sealed` for rooms,
-  `files-sealed` for folders, `mls-view` and `mls-keys` under both. Nothing of the protocol is written here. A
-  step that only one of the two clients has belongs in those libraries.
+  `files-sealed` for folders, `email-sealed` over `conversations-sealed` for mail, `mls-view` and `mls-keys` under all
+  of them. Nothing of how a room, a folder or a mail is sealed is written here. A step that only one of the two clients
+  has belongs in those libraries.
+- `paper.rs` is the account's recovery words: making them, and coming back by them. It sends what identity's guide
+  asks of a client there (Making the words, Coming back by the words), since the keys that sign and consent in it are
+  the client's own.
 - Here are the four things a client has of its own: what it asks, sends, puts and gets (`net.rs`, over the workspace's node), where
   it keeps its state (`shelf.rs`), how the libraries reach the two (`hand.rs`), and what a person types and
-  reads (`cli.rs`, `stop.rs`). `person.rs` is the device on its account; `rooms.rs` and `folders.rs` are what the
-  commands do.
+  reads (`cli.rs`, `cli/mail.rs`, `stop.rs`). `person.rs` is the device on its account; `rooms.rs`, `folders.rs` and
+  `mail.rs` are what the commands do.
 
 ## What it keeps
 
@@ -26,6 +31,14 @@ The keys and MLS state of this device lie beside the wallet key's file, in a fol
 `.sealed`. Every record is sealed under a key derived from the wallet's seed, so the wallet's password opens it, and
 each file's name is a hash that tells neither the room nor the folder. Losing the folder loses this device's keys and
 nothing of what the account's other devices read.
+
+The wallet key is a device of its own in each program that seals: one for rooms, one for folders, one for mail. Each has
+its own keys, device group and records here (`Hand::for_mail` names the mail's apart), so a computer let into the rooms has
+still to be let into the mail.
+
+New recovery words lie there too, from before their key goes on the account until they were printed whole. A run that was
+cut off, or could not print, leaves them, and the next `recovery-words` goes on with the same ones and prints them. Then
+they are kept nowhere, and the run after that makes new ones. Words that `recover` reads are never kept.
 
 A wallet key can be used on two networks, and can leave one account and join another. What is kept is apart for each of
 them: an account's uploads and device groups are counted from their own start, so what was read of one says nothing of
@@ -39,10 +52,16 @@ belongs to is sent, so a command cut off at any moment goes on where it was in t
 - **It ends.** A message that cannot be sealed yet, because the other person has no device that reads one, fails with
   the reason and is kept nowhere. The app keeps it and sends it later. One whose answer was lost on the way is looked for
   by its id, and where that shows nothing the command says that it may have gone, never that it did not.
+- **Recovery words are printed last.** Nothing here goes on once the command ended, so it puts them on the account and has
+  it answer first, where the app shows them at the press and adds them behind it. Neither asks for them back, and each
+  shows them once. They go to stdout alone, so they can go to a printer, and what to do with them to stderr. This
+  computer leaves them what opens the account's messages and mail where it is in the rooms and in the mail already; it takes
+  no place in either for that, and says so where the words do not open all of it yet.
 - **Only some commands are the person's press.** `post`, `encrypt` and `recover` let this computer into the account's rooms
-  by themselves. `read` does not: started so, a computer's first look would begin a new generation of the account's
-  device group, and what was said before would open only once each older device came by. It says instead what to run
-  on another device, which then lets this one in with everything that came before.
+  by themselves, and `mail answer`, `mail write`, `mail again`, `mail keys` and `recover` into its mail. `read` does not,
+  nor do `mail list`, `mail read` and `mail file`: started so, a computer's first look would begin a new generation of the
+  account's device group, and what was said before would open only once each older device came by. They say instead what to
+  run on another device, which then lets this one in with everything that came before.
 - **It takes no other client's place.** One wallet key has one place in a room's group. Where another client has it, the
   command stops and says how this computer gets a key of its own; `--again` takes the place, for a computer whose data
   was erased. An account's own folder opens on both once each holds its key, which any other device of the account
@@ -51,14 +70,25 @@ belongs to is sent, so a command cut off at any moment goes on where it was in t
 - **It sends nothing in the clear.** `post` to a conversation that is not encrypted is refused, and so is `put` under a
   folder that is not. A change in a group's folder is public in its message, so one without `--message` says only that it
   is a sealed change, and one in the account's own folder takes no message.
+- **It looks after an address's key only as it runs.** An address takes no mail from the moment somebody who held its key
+  left until a reader's device makes the next one. The app does so while Email is open in it. Here every `mail`
+  command that opens an address does it first, and `mail keys` does it for all of them. `mail addresses` only asks,
+  and says which address waits.
+- **An answer names the mail it answers**, by the number `mail read` shows, since a thread takes in others between the
+  reading and the answer. The app shows whom an answer goes to beside its box instead.
+- **A letter is sent once.** One whose answer was lost on the way is looked for by its id, and where that shows nothing
+  the command says that it may have gone. `mail again` sends one on its way once more that did not go, or that nobody can
+  tell of, and refuses one that is still going. Nothing else sends anything twice.
+- **What a stranger wrote is printed as text.** No control character of a mail reaches the terminal, a picture it would
+  have fetched is counted and left out, and `mail file` never names a file here after what its sender called it.
 - **It names no type for a file it sends** (`post --file`), and whoever shows the file tells it by its name.
   `read` lists a message's files under its words by number, and `fetch` writes one here or prints it. The files are
   put once the conversation is known to take the message, so one that cannot go leaves nothing on the network.
 - It edits no message, which no client does in a sealed room.
 
-What it puts on the network, a message's files or a folder's, is this account's own to keep until the op that
-names it lands. The command then ends that custody itself (blobs' `Taken`), as the app does, so the bytes go
-with the message or the file they are of.
+What it puts on the network, a message's files, a folder's or a sealed letter, is this account's own to keep until the op
+that names it lands. The command then ends that custody itself (blobs' `Taken`), as the app does, so the bytes go
+with the message, the file or the letter they are of.
 
 `encrypt-folder` makes the folder where nothing stands and guards it where it keeps no guard of its own. These and the seal are
 one act, so a refused one leaves the folder and who writes there as they were. `start-again` on a group's folder starts a new
@@ -67,5 +97,5 @@ one in its place. Either folder is on its maker's default policy, so its maker a
 
 ## Tests
 
-`src/tests` runs people at computers with no app, over the real identity, conversations, chat, files and ownership on one
-chain. Every command opens its folder anew, as the program does.
+`src/tests` runs people at computers with no app, over the real identity, conversations, chat, files, email and ownership
+on one chain, where the test is the mail server outside. Every command opens its folder anew, as the program does.

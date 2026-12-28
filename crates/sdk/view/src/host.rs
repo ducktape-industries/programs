@@ -32,6 +32,8 @@ pub type Answer = Result<Vec<u8>, Error>;
 
 pub use error::Error;
 
+pub use ::store::{Rows as Page, all_pages};
+
 /// The host answered and the bytes are not what this view expected — a decode
 /// failure on OUR side, not a refusal anyone authored. One token in one place,
 /// so `.map_err(host::malformed)` reads the same in every view.
@@ -145,61 +147,6 @@ pub(crate) struct Press(Rc<Cell<bool>>);
 
 pub(crate) fn unexpected_reply_variant() -> Error {
     malformed("the program answered another question".into())
-}
-
-/// One page of a cursored listing: its rows and the cursor of the page after.
-pub type Page<T> = (Vec<T>, Option<Vec<u8>>);
-
-/// Reads a cursored listing whole: asks page after page from the first
-/// (`ask(None)`), feeding each `next` back, until the listing ends. Nothing
-/// here bounds how many pages that is: each page is a host round trip and
-/// so a tick of its own, with its own fuel, and the rows gather in the
-/// view's memory until the last one lands. Fit for a list that is whole by
-/// nature (a roster, a settings list): one a screen searches, counts or
-/// draws all of. A history is a [`Paged`](crate::Paged), which reads the
-/// pages its list shows.
-///
-/// A program that rewrites its listing refuses a cursor it handed out
-/// before the write as `stale` (`error::code::STALE`). The listing is then
-/// read from its first page again, as a [`Paged`](crate::Paged) does; any
-/// other refusal is the answer.
-pub async fn all_pages<T, F: Future<Output = Result<Page<T>, Error>>>(
-    ask: impl FnMut(Option<Vec<u8>>) -> F,
-) -> Result<Vec<T>, Error> {
-    let (Landed::Next((rows, _)) | Landed::Again((rows, _))) = walk(ask, usize::MAX, None).await?;
-    Ok(rows)
-}
-
-pub(crate) enum Landed<T> {
-    Next(Page<T>),
-    Again(Page<T>),
-}
-
-pub(crate) async fn walk<T, F: Future<Output = Result<Page<T>, Error>>>(
-    mut ask: impl FnMut(Option<Vec<u8>>) -> F,
-    pages: usize,
-    mut after: Option<Vec<u8>>,
-) -> Result<Landed<T>, Error> {
-    let mut alone = after.is_some();
-    let (mut rows, mut read) = (Vec::new(), 0);
-    loop {
-        let cursored = after.is_some();
-        match ask(after).await {
-            Err(refusal) if cursored && refusal.code == ::error::code::STALE => {
-                (rows, read, after, alone) = (Vec::new(), 0, None, false);
-            }
-            Err(refusal) => return Err(refusal),
-            Ok(page) if alone => return Ok(Landed::Next(page)),
-            Ok((more, next)) => {
-                rows.extend(more);
-                read += 1;
-                if read >= pages || next.is_none() {
-                    return Ok(Landed::Again((rows, next)));
-                }
-                after = next;
-            }
-        }
-    }
 }
 
 struct Slot {

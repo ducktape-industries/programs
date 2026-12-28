@@ -1,6 +1,7 @@
 //! A letter as it is written, before anything of it leaves this device: an answer under its thread,
 //! or a new letter with whom it goes to.
 use email_contract::{File, LARGEST, Letter, Op, Person, ThreadId};
+use email_sealed::{people, written};
 use mail::reading::Read;
 use serde::{Deserialize, Serialize};
 use view::file_preview::content_type;
@@ -33,44 +34,6 @@ pub(crate) struct Draft {
     /// The letter sent last and its op, while nobody knows whether a block took it.
     #[serde(skip)]
     pub(crate) in_doubt: Option<(Letter, Op)>,
-}
-
-fn written(person: &Person) -> String {
-    let Person { name, address } = person;
-    match (name.is_empty(), name.contains(parts_people)) {
-        (true, _) => address.clone(),
-        (false, true) => format!("\"{name}\" <{address}>"),
-        (false, false) => format!("{name} <{address}>"),
-    }
-}
-
-fn parts_people(c: char) -> bool {
-    matches!(c, ',' | ';' | '\n')
-}
-
-/// Whom a line names: addresses, or names with an address in angle brackets, between commas. The
-/// error is the first piece that is no address.
-pub(crate) fn people(line: &str) -> Result<Vec<Person>, String> {
-    let mut is_quoted = false;
-    let pieces = line.split(|c: char| {
-        is_quoted ^= c == '"';
-        !is_quoted && parts_people(c)
-    });
-    let pieces = pieces.map(str::trim);
-    let named = |piece: &str| {
-        let (name, address) = match piece.strip_suffix('>').and_then(|it| it.rsplit_once('<')) {
-            Some((name, address)) => (name.trim().trim_matches('"').trim(), address.trim()),
-            None => ("", piece),
-        };
-        let person = Person {
-            name: name.to_owned(),
-            address: address.to_owned(),
-        };
-        let is_an_address = email_contract::address(address).is_some();
-        is_an_address.then_some(person).ok_or(piece.to_owned())
-    };
-    let pieces = pieces.filter(|piece| !piece.is_empty());
-    pieces.map(named).collect()
 }
 
 /// The files picked, read whole, where a letter that holds `put` bytes of others has room for them.
@@ -177,22 +140,6 @@ mod tests {
             name: name.to_owned(),
             address: address.to_owned(),
         }
-    }
-
-    #[test]
-    fn a_line_names_people_by_address_or_by_name_and_address() {
-        let line =
-            "mina@example.com; Mina Park <mina@example.org>, \"Lee, Jun\" <jun@example.org>,";
-        let named = vec![
-            person("", "mina@example.com"),
-            person("Mina Park", "mina@example.org"),
-            person("Lee, Jun", "jun@example.org"),
-        ];
-        assert_eq!(people(line), Ok(named.clone()));
-        let again: Vec<String> = named.iter().map(written).collect();
-        assert_eq!(people(&again.join(", ")), Ok(named));
-        assert_eq!(people(" "), Ok(Vec::new()));
-        assert_eq!(people("mina"), Err("mina".to_owned()));
     }
 
     #[test]

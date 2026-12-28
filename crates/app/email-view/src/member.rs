@@ -1,22 +1,22 @@
-//! This device's member of the sealed conversation each mailbox has, through which the mailbox's key
-//! reaches its readers' devices: email's `conversations_sealed::Client`.
-use conversations_contract::{Op, Resource};
-use conversations_sealed::{Client, Crossing, Readers, Sent, Words};
-use email_contract::{MAILBOX, MailboxId, PROGRAM};
+//! This device's member of the sealed conversation each mailbox has, as email-sealed's `Mailer`: the
+//! app host keeps it, and the view signs, sends and sees its ops land.
+use conversations_contract::Op;
+use conversations_sealed::{Holder, Sent, Words};
+use email_contract::{BODY, BlobId, PROGRAM};
+use email_sealed::Mailer;
 use mls_view::mls_keys;
+use view::methods::{BlobBody, NewBlob, PutBlobs};
+use view::pictures::read_blob;
 use view::prelude::{Error, Host};
 
-pub(crate) struct Mailboxes;
+use crate::send;
 
-pub(crate) type Slot = mls_view::Slot<conversations_sealed::Sealed<Mailboxes>>;
-pub(crate) type Held = conversations_sealed::Held<Mailboxes>;
+pub(crate) struct InApp;
 
-pub(crate) fn place(mailbox: MailboxId) -> String {
-    email_contract::resource(PROGRAM, mailbox).key()
-}
+pub(crate) type Mailboxes = email_sealed::Mailboxes<InApp>;
+pub(crate) type Slot = email_sealed::Slot<InApp>;
 
-impl Client for Mailboxes {
-    const PROGRAM: &'static str = PROGRAM;
+impl Holder for InApp {
     type Host = Host;
     type Kept = mls_keys::Hosted;
     type Keys<'a> = mls_keys::Asked<mls_keys::Hosted>;
@@ -38,43 +38,6 @@ impl Client for Mailboxes {
         mls_keys::Asked(kept.clone())
     }
 
-    fn room_group_id(chain: &[u8], place: &str) -> Vec<u8> {
-        conversations_contract::group_id(chain, place)
-    }
-
-    fn resource(place: &str) -> Resource {
-        Resource::of_key(place).unwrap_or_else(|| Resource::new(PROGRAM, MAILBOX, place))
-    }
-
-    fn place(resource: &Resource) -> String {
-        resource.key()
-    }
-
-    async fn readers(host: &Host, place: &str) -> Result<Readers, Error> {
-        let Ok(mailbox) = Self::resource(place).id.parse() else {
-            return Ok(Readers::default());
-        };
-        let asked = email_contract::ask::Mailbox { mailbox };
-        let mailbox = host.query(asked).await?.and_then(|mailbox| mailbox.read());
-        Ok(Readers {
-            accounts: mailbox.map(|mailbox| mailbox.readers),
-            direct: false,
-            archived: false,
-        })
-    }
-
-    fn between_networks(_place: &str) -> bool {
-        false
-    }
-
-    fn id_there(_message_id: &str) -> Option<&str> {
-        None
-    }
-
-    async fn crossing(_host: &Host, _place: &str) -> Result<Crossing, Error> {
-        Ok(Crossing::Closed)
-    }
-
     async fn submit(host: &Host, op: Op) -> Sent {
         conversations_sealed::submit(
             host,
@@ -91,5 +54,24 @@ impl Client for Mailboxes {
         shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
     ) -> Result<Option<T>, Error> {
         conversations_sealed::landed(host, op, shown).await
+    }
+}
+
+impl Mailer for InApp {
+    async fn tell(host: &Host, op: email_contract::Op) -> Result<(), Error> {
+        send::unasked(host, op).await
+    }
+
+    async fn put(host: &Host, parts: Vec<Vec<u8>>) -> Result<(), Error> {
+        let blobs = parts.into_iter().map(|part| NewBlob {
+            kind: BODY.to_owned(),
+            body: BlobBody::Bytes(part),
+        });
+        let blobs = blobs.collect();
+        host.put(PutBlobs { blobs }).await.map(drop)
+    }
+
+    async fn part(host: &Host, part: &BlobId) -> Result<Vec<u8>, Error> {
+        read_blob(host, part).await
     }
 }

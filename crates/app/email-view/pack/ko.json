@@ -359,13 +359,13 @@
     "This device can't open this mail.",
     "이 기기에서는 이 메일을 열 수 없습니다."
   ],
-  "this_device_gave_too_few": [
-    "This device gave too few random bytes.",
-    "이 기기가 준 난수가 모자랍니다."
-  ],
   "this_device_waits_for_another": [
     "This device waits for another one of yours to let it open this address.",
     "내 다른 기기에서 이 주소를 열게 해 주기를 기다리는 중입니다."
+  ],
+  "this_letter_is_on_its": [
+    "This letter is on its way, or went out already.",
+    "이 메일은 보내는 중이거나 이미 보냈습니다."
   ],
   "this_mail_did_not_open": [
     "This mail did not open",

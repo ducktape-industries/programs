@@ -1,13 +1,15 @@
-//! This command line as the libraries' device: its secrets and its member lie on the shelf, its
+//! This command line as the libraries' device: its secrets and its members lie on the shelf, its
 //! randomness is the computer's, and its ops go out signed by the wallet key.
 use std::cell::RefCell;
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::marker::PhantomData;
+use std::rc::Rc;
 
 use abi::bulk::{self, Bulk, Step};
-use chat_sealed::{Holder, Rooms};
-use conversations_sealed::{Sealed, Sent, Words};
+use chat_sealed::Rooms;
+use conversations_sealed::{Client, Holder, Sealed, Sent, Words};
+use email_sealed::{Mailboxes, Mailer};
 use error::Error;
 use files_contract::{BlobId, SealedState};
 use files_sealed::{FilesHost, Plain, SecretHost, WriteHost};
@@ -19,10 +21,13 @@ use program::{Ask, Interface};
 use crate::net::{Landed, Net};
 use crate::shelf::Shelf;
 
+/// One program's hold of this device: a wallet key is a device of its own in each program, so what
+/// each keeps lies apart on the shelf, by what stands before its names.
 pub struct Hand<N> {
-    pub net: N,
-    pub shelf: Shelf,
+    pub net: Rc<N>,
+    pub shelf: Rc<Shelf>,
     pub key: Vec<u8>,
+    keeps_under: &'static str,
     /// The blobs put since an op that names them landed.
     pub put: RefCell<Vec<BlobId>>,
 }
@@ -53,6 +58,30 @@ fn as_one(ops: &[files_contract::Op]) -> (&'static str, Vec<u8>) {
 }
 
 impl<N: Net> Hand<N> {
+    pub fn of(net: N, shelf: Shelf, key: Vec<u8>) -> Self {
+        Self {
+            net: Rc::new(net),
+            shelf: Rc::new(shelf),
+            key,
+            keeps_under: "",
+            put: Default::default(),
+        }
+    }
+
+    pub fn for_mail(&self) -> Self {
+        Self {
+            net: self.net.clone(),
+            shelf: self.shelf.clone(),
+            key: self.key.clone(),
+            keeps_under: "mail ",
+            put: Default::default(),
+        }
+    }
+
+    fn name(&self, kind: &str, name: &str) -> String {
+        format!("{}{kind}{name}", self.keeps_under)
+    }
+
     pub async fn landed_as_one(
         &self,
         ops: &[files_contract::Op],
@@ -81,7 +110,8 @@ impl<N: Net> Hand<N> {
     }
 
     pub fn keep_recovered(&self, opened: &[Opened]) -> Result<(), Error> {
-        self.shelf.keep(recovery::SECRET, &abi::encode(&opened))
+        let name = self.name("", recovery::SECRET);
+        self.shelf.keep(&name, &abi::encode(&opened))
     }
 }
 
@@ -96,7 +126,7 @@ impl<N: Net> Store for Hand<N> {
     }
 
     async fn secret(&self, name: &str) -> Result<[u8; 32], Error> {
-        let name = format!("secret {name}");
+        let name = self.name("secret ", name);
         if let Some(kept) = self.shelf.kept(&name)? {
             let other_length = |_| Error::new("device_store", "a kept secret has another length");
             return kept.try_into().map_err(other_length);
@@ -107,15 +137,15 @@ impl<N: Net> Store for Hand<N> {
     }
 
     async fn kept(&self, name: &str) -> Result<Option<Vec<u8>>, Error> {
-        self.shelf.kept(&format!("kept {name}"))
+        self.shelf.kept(&self.name("kept ", name))
     }
 
     async fn keep(&self, name: &str, value: Vec<u8>) -> Result<(), Error> {
-        self.shelf.keep(&format!("kept {name}"), &value)
+        self.shelf.keep(&self.name("kept ", name), &value)
     }
 
     async fn remove(&self, name: &str) -> Result<(), Error> {
-        self.shelf.remove(&format!("kept {name}"))
+        self.shelf.remove(&self.name("kept ", name))
     }
 
     async fn shares_turns(&self) -> bool {
@@ -144,11 +174,11 @@ impl<N: Net> Device for Hand<N> {
     }
 
     async fn query<A: Ask + 'static>(&self, ask: A) -> Result<A::Reply, Error> {
-        asked(&self.net, ask).await
+        asked(&*self.net, ask).await
     }
 
     async fn recovered(&self) -> Result<Vec<Opened>, Error> {
-        let Some(kept) = self.shelf.kept(recovery::SECRET)? else {
+        let Some(kept) = self.shelf.kept(&self.name("", recovery::SECRET))? else {
             return Ok(Vec::new());
         };
         abi::decode(&kept).map_err(program::kernel::error_from)
@@ -168,11 +198,11 @@ impl<N: Net> FilesHost for Hand<N> {
 
 impl<N: Net> SecretHost for Hand<N> {
     async fn secret_at(&self, name: &str) -> Result<Option<Vec<u8>>, Error> {
-        self.shelf.kept(&format!("folder {name}"))
+        self.shelf.kept(&self.name("folder ", name))
     }
 
     async fn keep_secret(&self, name: &str, value: Option<Vec<u8>>) -> Result<(), Error> {
-        let name = format!("folder {name}");
+        let name = self.name("folder ", name);
         match value {
             Some(value) => self.shelf.keep(&name, &value),
             None => self.shelf.remove(&name),
@@ -243,32 +273,57 @@ impl<N: Net> Plain<Hand<N>> for Source {
     }
 }
 
-/// This device's member of chat's rooms, kept on the shelf.
-pub struct ByHand<N>(PhantomData<N>);
+/// A program whose sealed conversations this device is in, and the words its member stops in.
+pub trait Converses: 'static {
+    type Over<S: Holder>: Client;
+    const WORDS: Words;
+}
 
-const ROOMS: Names = Names {
+pub struct InRooms;
+
+impl Converses for InRooms {
+    type Over<S: Holder> = Rooms<S>;
+    const WORDS: Words = Words {
+        unopened: "this message does not open on this device",
+        waits: "this device has not joined this conversation yet",
+        not_live: "this device's key is not on the network yet",
+        not_landed: "no block took this conversation's encryption in time",
+    };
+}
+
+pub struct InMail;
+
+impl Converses for InMail {
+    type Over<S: Holder> = Mailboxes<S>;
+    const WORDS: Words = Words {
+        unopened: "this mail does not open on this device",
+        waits: "this device waits for another of yours to let it open this address",
+        not_live: "this device's key is not on the network yet",
+        not_landed: "no block took this address's encryption in time",
+    };
+}
+
+/// This device's member of one program's conversations, kept on the shelf.
+pub struct ByHand<N, P>(PhantomData<(N, P)>);
+
+const MEMBER: Names = Names {
     device_secret: "rooms/device",
     state_key: "rooms/key",
     state: "rooms/state",
 };
 
-impl<N: Net> Holder for ByHand<N> {
+impl<N: Net, P: Converses> Holder for ByHand<N, P> {
     type Host = Hand<N>;
     type Kept = Kept;
     type Keys<'a> = KeptAt<'a, Hand<N>>;
 
     fn words() -> Words {
-        Words {
-            unopened: "this message does not open on this device",
-            waits: "this device has not joined this conversation yet",
-            not_live: "this device's key is not on the network yet",
-            not_landed: "no block took this conversation's encryption in time",
-        }
+        P::WORDS
     }
 
     async fn open(host: &Hand<N>, chain: Vec<u8>, account: u64) -> Result<Kept, Error> {
-        let group_id = <Sealed<Rooms<Self>> as Program>::group_id;
-        Kept::open(host, ROOMS, chain, account, group_id).await
+        let group_id = <Sealed<P::Over<Self>> as Program>::group_id;
+        Kept::open(host, MEMBER, chain, account, group_id).await
     }
 
     fn keys<'a>(host: &'a Hand<N>, kept: &'a Kept) -> KeptAt<'a, Hand<N>> {
@@ -291,5 +346,24 @@ impl<N: Net> Holder for ByHand<N> {
     ) -> Result<Option<T>, Error> {
         let sent = (host.net).send(conversations_contract::PROGRAM, abi::encode(&op));
         seen(sent.await, shown).await
+    }
+}
+
+impl<N: Net> Mailer for ByHand<N, InMail> {
+    async fn tell(host: &Hand<N>, op: email_contract::Op) -> Result<(), Error> {
+        let sent = (host.net).send(email_contract::PROGRAM, abi::encode(&op));
+        sent.await.applied().map(drop)
+    }
+
+    async fn put(host: &Hand<N>, parts: Vec<Vec<u8>>) -> Result<(), Error> {
+        for part in parts {
+            let id = host.net.put(email_contract::BODY, part).await?;
+            host.put.borrow_mut().push(id);
+        }
+        Ok(())
+    }
+
+    async fn part(host: &Hand<N>, part: &BlobId) -> Result<Vec<u8>, Error> {
+        host.net.get(*part).await
     }
 }

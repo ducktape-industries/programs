@@ -1,5 +1,5 @@
-//! The network as this device reaches it: what it asks, what it sends and waits for, and the blobs it
-//! puts and gets. `Node` is one over a node's HTTP API, each question and frame signed by the wallet key.
+//! The network as one key of an account reaches it: what it asks, what it sends and waits for, and the
+//! blobs it puts and gets. `Node` is one over a node's HTTP API, each question and frame signed by its key.
 use std::sync::Arc;
 
 use abi::chain::Layer;
@@ -32,8 +32,19 @@ impl Landed {
 }
 
 pub trait Net: 'static {
+    fn signer(&self) -> &dyn Signer;
     fn ask(&self, program: &str, query: Vec<u8>) -> impl Future<Output = Result<Vec<u8>, Error>>;
-    fn send(&self, program: &str, op: Vec<u8>) -> impl Future<Output = Landed>;
+    fn send_as(
+        &self,
+        signer: &dyn Signer,
+        program: &str,
+        op: Vec<u8>,
+    ) -> impl Future<Output = Landed>;
+
+    fn send(&self, program: &str, op: Vec<u8>) -> impl Future<Output = Landed> {
+        self.send_as(self.signer(), program, op)
+    }
+
     fn put(&self, kind: &str, body: Vec<u8>) -> impl Future<Output = Result<BlobId, Error>>;
     fn get(&self, id: BlobId) -> impl Future<Output = Result<Vec<u8>, Error>>;
     /// Ends this account's own custody of blobs it put that a program holds by now.
@@ -81,11 +92,16 @@ impl Node {
         Ok((status, keeps))
     }
 
-    fn signed(&self, status: &Status, program: &str, op: Vec<u8>) -> Result<Frame, Error> {
+    fn signed(
+        signer: &dyn Signer,
+        status: &Status,
+        program: &str,
+        op: Vec<u8>,
+    ) -> Result<Frame, Error> {
         let salt = getrandom::u64().map_err(|error| Error::new("no_randomness", error.to_string()));
         Ok(Frame::sign_as(
             CLIENT,
-            &self.key,
+            signer,
             status.network.as_bytes(),
             status.anchor(),
             Some(salt?),
@@ -123,14 +139,18 @@ fn ended(landed: Result<(u64, Receipt), node_client::Error>) -> Landed {
 }
 
 impl Net for Node {
+    fn signer(&self) -> &dyn Signer {
+        &*self.key
+    }
+
     async fn ask(&self, program: &str, query: Vec<u8>) -> Result<Vec<u8>, Error> {
         let asked = self.client.ask(Layer::Confirmed, program, query);
         asked.await.map_err(failed)
     }
 
-    async fn send(&self, program: &str, op: Vec<u8>) -> Landed {
+    async fn send_as(&self, signer: &dyn Signer, program: &str, op: Vec<u8>) -> Landed {
         let signed = match self.client.status().await.map_err(failed) {
-            Ok(status) => self.signed(&status, program, op),
+            Ok(status) => Self::signed(signer, &status, program, op),
             Err(error) => Err(error),
         };
         match signed {
@@ -146,7 +166,7 @@ impl Net for Node {
         let id = entry.id;
         let (status, keeps) = self.blobs().await?;
         let op = blob::contract::Op::Put { blobs: vec![entry] };
-        let frame = self.signed(&status, &keeps, abi::encode(&op))?;
+        let frame = Self::signed(&*self.key, &status, &keeps, abi::encode(&op))?;
         let landed = self.client.land_framed(&frame, vec![framed]).await;
         ended(landed).applied().map(|_| id)
     }

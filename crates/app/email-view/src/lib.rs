@@ -1,8 +1,8 @@
 //! Email: mail at the network's own addresses, read and answered by the people of each. What comes
-//! and what goes is opened and sealed on this device alone, with the key it keeps of each address
-//! (`keys.rs`), which reaches it through the address's sealed conversation (`member.rs`).
+//! and what goes is opened and sealed on this device alone (email-sealed), with the key it keeps of
+//! each address (`keys.rs`), which reaches it through the address's sealed conversation (`member.rs`).
 
-#[macro_use(as_is, say)]
+#[macro_use(say)]
 extern crate view as _;
 
 mod draft;
@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 
 use conversations_sealed::Entering;
 use email_contract::{Letter, MailId, Mailbox, MailboxId, Op, Person, ThreadId};
+use email_sealed::Opens;
 use mls_view::ready;
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found, Principal};
@@ -34,8 +35,7 @@ use view::prelude::*;
 use draft::Draft;
 use inbox::Inbox;
 use keys::Keeper;
-use member::{Mailboxes, Slot};
-use opens::Opens;
+use member::{InApp, Mailboxes, Slot};
 use people::Picking;
 use read::Addresses;
 use route::Route;
@@ -321,10 +321,8 @@ impl Email {
             return;
         };
         let (host, slot) = (cx.host(), self.slot.clone());
-        let entering = async move {
-            let held = ready(&host, &slot, me).await?;
-            conversations_sealed::keep_account::<Mailboxes>(&host, &held, &signer, by_hand).await
-        };
+        let entering =
+            async move { email_sealed::enter::<InApp>(&host, &slot, me, &signer, by_hand).await };
         cx.land(entering, move |view, kept, cx| {
             view.entered(me, kept, by_hand, cx)
         })
@@ -375,14 +373,10 @@ impl Email {
 
     fn opens(&self, mailbox: MailboxId) -> Option<Opens> {
         let chain = &self.reader.as_ref()?.chain;
-        let address = self.mailbox(mailbox)?.address.clone();
+        let address = &self.mailbox(mailbox)?.address;
         let keeper = self.keepers.get(&mailbox)?.get();
         let secrets = keeper.stands.as_ref()?.secrets.clone();
-        Some(Opens {
-            network: mls_view::network(chain).into_bytes(),
-            address,
-            secrets,
-        })
+        Some(Opens::of(chain, address, secrets))
     }
 
     fn key_moved(&mut self, mailbox: MailboxId, cx: &mut Context<Self>) {
@@ -621,8 +615,7 @@ impl Email {
             (Some(talk), Some(_)) => talk.get().answer(from, draft),
             _ => draft.letter(from),
         }?;
-        let says_nothing = letter.text.trim().is_empty() && letter.files.is_empty();
-        match says_nothing {
+        match email_sealed::says_nothing(&letter.text, &letter.files) {
             true => Err(say!(write_something_first).to_owned()),
             false => Ok((self.route.thread().or(draft.thread), letter)),
         }
