@@ -1564,7 +1564,7 @@ rather than rerunning child tools or silently discarding successful siblings.
 
 Chat reads harness's sanitized projection (`Marks`, `PostedWork`) for the chat input's place and
 any forming public `post` destination. Rows are identified by conversation, not
-agent, and report preparing, answering or tools from the existing loop and call state. Only a public
+agent, and report preparing, retrying, answering or tools from the existing loop and call state. Only a public
 `post` contributes answer text; model text, thinking, tool arguments and results are not included.
 Within a permanent binding, a heard notice supplies its display destination;
 held inputs change that destination only when consumed. The queries accept page limits and cursors.
@@ -2085,10 +2085,13 @@ op: a reply that carries its bytes (`Image`) fails the call naming it.
 
 ## Who works now
 
-`PostedWork { channel, thread, page }` is available to anyone and selects only active
-conversations in the exact channel timeline (`thread: None`) or thread before applying
-the page limit: waiting, retrying, stopped, held and off-place conversations do not consume its output
-page. Each item is the conversation's public answer text with at most one running tool, and the latest
+`PostedWork { channel, thread, page }` is available to anyone and selects only conversations in the
+middle of a turn (`public_activity::mid_turn`) in the exact channel timeline (`thread: None`) or thread
+before applying the page limit: waiting, stopped, held and off-place conversations do not consume its
+output page. One whose ask failed and is asked again by itself (`Retrying`) is in the middle of its turn
+however long that goes on: what it was asked is still to be answered, and the place it was asked in is
+where a person looks for why. It is not at work, though, so `AtWork` leaves it out. Each item is the
+conversation's public answer text with at most one running tool, and the latest
 successfully written post's message id in that exact place, or
 null before a post succeeds, and `posting`, the id of the `post` call writing
 that place's answer now (its tool use's id while the input streams), or null when
@@ -2099,10 +2102,10 @@ published.
 
 `Marks { at, page }` is available to anyone and answers who works now at one conversation,
 named by its conversations address (a message anchor in it is dropped), in it or in any thread
-under it: the same active-only selection as `PostedWork`, over every place in that conversation
+under it: the same selection as `PostedWork`, over every place in that conversation
 rather than one. Each item is the conversation, its agent, the place it answers (a thread's
 root is the message answered; none answers the conversation itself), its state (Answering while
-a post is being written, else Preparing or Tools; Held where a conversation busy elsewhere
+a post is being written, else Preparing, Retrying or Tools; Held where a conversation busy elsewhere
 holds input said there, which it reads once its turn settles: one item for each place it holds
 input from, kept apart from where it works (`HELD_MARKS`, and `HELD_PARTS` for a part's
 resource), and left out only at the place its turn works; they follow the working items in the

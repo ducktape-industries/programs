@@ -1650,7 +1650,7 @@ pub enum Query {
     )]
     ModelChange { thread: u64 },
     #[ask(Reply::PostedWork(PageResponse<PostedWork>))]
-    #[tool_query(description = "Current public work and its latest successful post identity in one chat place: thinking or the current running tool and public answer text. Only active conversations in this channel and optional thread are selected before paging; no private model text, tool inputs or results.", example = examples::posted_work)]
+    #[tool_query(description = "Current public work and its latest successful post identity in one chat place: thinking, asking its model again or the current running tool, and public answer text. Only conversations in the middle of a turn in this channel and optional thread are selected before paging; no private model text, tool inputs or results.", example = examples::posted_work)]
     PostedWork {
         channel: String,
         thread: Option<u64>,
@@ -1811,13 +1811,13 @@ pub enum Query {
         page: PageRequest,
     } = 83,
     #[ask(Reply::Marks(PageResponse<Mark>))]
-    #[tool_query(description = "Working's rows without the post's text: who is working now at one conversation, in it or in any thread under it, each active conversation's agent, the place it answers and whether it is preparing, running a tool or writing a post. A block that only grows a post's text moves none of them.", example = examples::marks)]
+    #[tool_query(description = "Working's rows without the post's text: who is in the middle of a turn at one conversation, in it or in any thread under it, each such conversation's agent, the place it answers and whether it is preparing, asking its model again after an ask that failed, running a tool or writing a post. A block that only grows a post's text moves none of them.", example = examples::marks)]
     Marks {
         at: ::conversations_contract::Address,
         page: PageRequest,
     } = 85,
     #[ask(Reply::Marks(PageResponse<Mark>))]
-    #[tool_query(description = "Marks's rows for the parts of one resource: who is working now at each part, every part at once, in part order.", example = examples::marks_in_parts)]
+    #[tool_query(description = "Marks's rows for the parts of one resource: who is in the middle of a turn at each part, every part at once, in part order.", example = examples::marks_in_parts)]
     MarksInParts {
         resource: ::conversations_contract::Resource,
         page: PageRequest,

@@ -225,10 +225,11 @@ fn a_whole_reply_to_a_streamed_request_is_read_as_today() {
             "the model answered 429, rate_limit_error: Slow down; harness asks the model again at block 4 (attempt 1)"
         ]
     );
-    assert!(
-        super::public_activity::shown(chain).is_empty(),
-        "one that waits to ask again is not at work"
-    );
+    let [mark] = &super::public_activity::shown(chain)[..] else {
+        panic!("one that waits to ask again is still to answer")
+    };
+    assert_eq!(mark.conversation, thread);
+    assert_eq!(mark.state, ActivityState::Retrying);
 }
 
 #[test]

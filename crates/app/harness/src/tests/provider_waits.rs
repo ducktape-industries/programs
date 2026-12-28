@@ -1,5 +1,7 @@
-//! Which conversations wait for an account of their provider, in each way its accounts can be out, and
-//! that what was asked is answered once one is back, asked again by nobody.
+//! Which conversations wait for an account of their provider, in each way its accounts can be out, that
+//! the place each was asked in lists it all that while, and that what was asked is answered once one is
+//! back, asked again by nobody.
+use super::public_activity::shown;
 use super::*;
 
 fn waits_on(chain: &MockChain, conversation: u64) -> Option<String> {
@@ -10,6 +12,9 @@ fn waits_on(chain: &MockChain, conversation: u64) -> Option<String> {
     };
     let wait = waits.first()?.read().expect("a wait reads");
     assert_eq!(wait.conversation, conversation);
+    let marks = shown(chain);
+    let is_listed = marks.iter().any(|mark| mark.conversation == conversation);
+    assert!(is_listed, "it waits and Marks leaves it out: {marks:?}");
     Some(wait.provider)
 }
 
@@ -70,18 +75,23 @@ fn a_question_asked_of_a_provider_with_no_account_waits_and_is_answered_once_one
     let chain = &world.chain;
     holds_account(chain, SERVICE, ACCOUNT, true);
     let thread = world.mention("m1", "hello");
-    chain.at(2, 0);
-    assert_eq!(waits_on(chain, thread).as_deref(), Some(SERVICE));
+    let past_its_quick_retries = 2..=8;
+    for height in past_its_quick_retries {
+        chain.at(height, 0);
+        let waits = waits_on(chain, thread);
+        assert_eq!(waits.as_deref(), Some(SERVICE), "at block {height}");
+    }
     assert!(stands_still(chain).out.is_empty());
     holds_account(chain, SERVICE, ACCOUNT, false);
-    let mut height = 2;
+    let a_minute_on = 60_000;
+    let mut height = 8;
     while called(chain).is_empty() {
         height += 1;
         assert!(height < 20, "it asks again by itself");
-        chain.at(height, 0);
+        chain.at(height, a_minute_on);
     }
     learn(chain, Some(WINDOW));
-    chain.at(height + 1, 0);
+    chain.at(height + 1, a_minute_on);
     is_answered(chain, thread);
 }
 

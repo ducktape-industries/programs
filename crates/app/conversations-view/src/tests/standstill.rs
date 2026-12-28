@@ -167,16 +167,21 @@ fn cases() -> Vec<Case> {
 
 #[test]
 fn the_line_says_why_nobody_answers_and_its_press_opens_what_ends_it() {
-    for (touch, full_width) in [(false, false), (false, true), (true, false), (true, true)] {
-        for case in cases() {
-            let works = waiting(&[2], case.still);
-            let (mut cx, _view) = opened_with(&works, touch, full_width);
-            assert_eq!(says(&cx, LINE), [case.said.as_str(), case.step]);
-            cx.simulate_click(STEP);
-            cx.run_until_parked();
-            let link = ducklink::mint(&session().chain_id, PROGRAM, case.opens);
-            let opened = cx.host().visited(LinkPlace::Beside);
-            assert_eq!(opened, link.into_iter().collect::<Vec<_>>());
+    let model_holds_the_ask = ActivityState::Preparing;
+    let harness_asks_again = ActivityState::Retrying;
+    for state in [model_holds_the_ask, harness_asks_again] {
+        for (touch, full_width) in [(false, false), (false, true), (true, false), (true, true)] {
+            for case in cases() {
+                let works = waiting(&[2], case.still);
+                works.marks.borrow_mut()[0].state = state.clone();
+                let (mut cx, _view) = opened_with(&works, touch, full_width);
+                assert_eq!(says(&cx, LINE), [case.said.as_str(), case.step]);
+                cx.simulate_click(STEP);
+                cx.run_until_parked();
+                let link = ducklink::mint(&session().chain_id, PROGRAM, case.opens);
+                let opened = cx.host().visited(LinkPlace::Beside);
+                assert_eq!(opened, link.into_iter().collect::<Vec<_>>());
+            }
         }
     }
 }

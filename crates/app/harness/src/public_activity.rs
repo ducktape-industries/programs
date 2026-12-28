@@ -524,11 +524,12 @@ fn current(
     Ok(listing.reply(rows))
 }
 
-fn at_work(activity: &Activity) -> bool {
-    matches!(
-        activity.state,
-        ActivityState::Preparing | ActivityState::Answering
-    ) || activity.state == ActivityState::Tools && !activity.tools.items.is_empty()
+fn mid_turn(activity: &Activity) -> bool {
+    match activity.state {
+        ActivityState::Preparing | ActivityState::Retrying | ActivityState::Answering => true,
+        ActivityState::Tools => !activity.tools.items.is_empty(),
+        ActivityState::Waiting | ActivityState::Stopped | ActivityState::Held => false,
+    }
 }
 
 pub(crate) fn posted_work(
@@ -562,7 +563,7 @@ fn working_now(
     let Some((activity, posting)) = projected(ctx, conversation, at, read)? else {
         return Ok(None);
     };
-    Ok(at_work(&activity).then_some((activity, posting)))
+    Ok(mid_turn(&activity).then_some((activity, posting)))
 }
 
 fn mark(activity: Activity) -> Mark {
@@ -651,7 +652,7 @@ pub(crate) fn marks_in_parts(
             let Some((activity, _)) = projected(ctx, conversation, at, Text::Left)? else {
                 continue;
             };
-            if !at_work(&activity) {
+            if !mid_turn(&activity) {
                 continue;
             }
             let key = parts.key(&(whole.clone(), part, conversation));
