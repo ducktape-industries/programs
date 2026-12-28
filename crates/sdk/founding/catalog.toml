@@ -179,11 +179,6 @@ title = "Ranking"
 summary = "picks the relevant few out of many, for agents that search"
 
 [[programs]]
-id = "ducktape-industries/feeds"
-title = "Feeds"
-summary = "follows what happens at services outside the network"
-
-[[programs]]
 id = "ducktape-industries/transcripts"
 title = "Voice to text"
 summary = "writes down what a voice message says"
@@ -276,6 +271,10 @@ summary = "a board of strokes and connected shapes for people and agents to edit
 # Each program built here that a founder is not offered, and why. The build refuses one that is
 # neither offered nor here. A network that runs without one adds it like any program: its code put
 # and scheduled through the programs role (docs/ducktape-for-self-improvement.md, section 9).
+
+[[left_out]]
+id = "ducktape-industries/feeds"
+why = "it reads services outside the network and its code is not released yet; once it is, it is an entry above, and founding.toml founds it"
 
 [[left_out]]
 id = "ducktape-industries/huddle"
