@@ -2468,27 +2468,23 @@ fn a_markdown_file_draws_as_its_document_and_a_relative_link_opens_its_file() {
 }
 
 #[test]
-fn a_markdown_file_offers_edit_in_pages_only_while_pages_runs() {
-    let net = with_guide();
+fn a_markdown_file_drawn_as_its_document_is_edited_as_its_text() {
     for touch in [false, true] {
+        let net = with_guide();
         let mut cx = opened_as(&net, on_a_chain(&net), touch);
         (cx.host().stream::<HostRoute>()).send("home/dev/docs/guide.md".into());
         cx.run_until_parked();
         assert!(cx.find("files-markdown-0-h").is_some(), "{:?}", cx.texts());
-        assert!(cx.find("files-edit-in-pages").is_none(), "{:?}", cx.texts());
-        cx.host().runs(&[crate::actions::PAGES]);
-        cx.run_until_parked();
-        let said = cx.texts();
-        let in_the_row = said
-            .windows(2)
-            .any(|two| two == ["Download", "Edit in Pages"]);
-        assert_eq!(in_the_row, !touch, "{said:?}");
-        cx.simulate_click("files-edit-in-pages");
-        cx.run_until_parked();
-        assert_eq!(cx.host().visited(methods::LinkPlace::Here).len(), 1);
-        cx.host().runs(&[]);
-        cx.run_until_parked();
-        assert!(cx.find("files-edit-in-pages").is_none(), "{:?}", cx.texts());
+        if touch {
+            cx.simulate_click("files/actions");
+            cx.run_until_parked();
+        }
+        begin(&mut cx, "edit");
+        assert_eq!(cx.field_text("files/write/text").as_deref(), Some(GUIDE));
+        cx.simulate_input("files/write/text", "# Guide\n\nRead it twice.\n");
+        commit_form(&mut cx);
+        assert!(cx.find("files-markdown-0-h").is_some(), "{:?}", cx.texts());
+        assert!(shows(&cx, "Read it twice."), "{:?}", cx.texts());
     }
 }
 

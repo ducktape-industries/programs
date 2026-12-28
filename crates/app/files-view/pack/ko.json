@@ -143,10 +143,6 @@
     "Downloaded {name}",
     "{name, particle, 을/를} 내려받았습니다"
   ],
-  "edit_in_pages": [
-    "Edit in Pages",
-    "‘페이지’에서 수정"
-  ],
   "edit_text": [
     "Edit text",
     "텍스트 수정"

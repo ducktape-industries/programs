@@ -83,7 +83,6 @@ impl View for Files {
         self.follow_accounts(cx);
         self.watch(cx);
         self.hear_what_frames_it(cx);
-        cx.follow_running(self, actions::PAGES, |view| &mut view.edits_in, |_, _| {});
         self.learn_hosted(cx);
         self.read_all(cx);
         cx.observe_self(Self::settle).detach();

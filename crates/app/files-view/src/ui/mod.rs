@@ -483,8 +483,6 @@ pub(crate) fn refused(name: &str, refusal: &Error, cx: Cx, k: &Kit) -> AnyElemen
         .into_any_element()
 }
 
-const EDIT_IN_PAGES: &str = "files-edit-in-pages";
-
 fn actions(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<Div> {
     let buttons = action_buttons(view, path, cx, k);
     if buttons.is_empty() {
@@ -503,20 +501,6 @@ fn actions(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<Div> {
 
 fn action_buttons(view: &Files, path: &str, cx: Cx, k: &Kit) -> Vec<AnyElement> {
     let save = download("files/save", view, path, cx, k).map(IntoElement::into_any_element);
-    let in_pages = view.is_edited_in_pages(path).then(|| {
-        let path = path.to_owned();
-        let edit = cx
-            .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));
-        design::button(
-            EDIT_IN_PAGES,
-            say!(edit_in_pages),
-            &k.ladder,
-            &k.theme,
-            edit,
-        )
-        .kind(design::Kind::Outline)
-        .into_any_element()
-    });
     let writes = view.offered(path).into_iter().map(|write| {
         let id = format!("files/begin/{}", write.slug());
         let (label, named) = (words::verb(&write), words::called_aloud(&write));
@@ -527,7 +511,7 @@ fn action_buttons(view: &Files, path: &str, cx: Cx, k: &Kit) -> Vec<AnyElement> 
             .named(named)
             .into_any_element()
     });
-    save.into_iter().chain(in_pages).chain(writes).collect()
+    save.into_iter().chain(writes).collect()
 }
 
 pub(crate) fn download(

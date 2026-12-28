@@ -27,15 +27,6 @@ pub(crate) fn links(path: &str, chain: &str, cx: &mut Context<Files>) -> markdow
 }
 
 pub(crate) const DONE: &str = "files-note";
-pub(crate) const PAGES: &str = "ducktape-industries/pages";
-
-pub(crate) fn in_pages(chain: &str, path: &str) -> Option<String> {
-    let tail: Vec<&str> = path
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .collect();
-    ducklink::mint(chain, PAGES, &tail)
-}
 
 pub(crate) fn link(chain: &str, path: &str) -> Option<String> {
     let tail: Vec<&str> = path
@@ -93,18 +84,6 @@ impl Files {
             pages.push(route);
         }
         self.goes_to(pages, false, cx);
-    }
-
-    pub(crate) fn is_edited_in_pages(&self, path: &str) -> bool {
-        let file = self.file_at(path);
-        let is_a_document = file.is_some_and(|file| file.doc.is_some());
-        is_a_document & self.edits_in.runs()
-    }
-
-    pub(crate) fn edit_in_pages(&mut self, path: &str, cx: &mut Context<Self>) {
-        if let Some(link) = in_pages(&self.chain, path) {
-            cx.host().open_link(&link);
-        }
     }
 
     pub(crate) fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {

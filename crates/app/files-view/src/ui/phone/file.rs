@@ -3,7 +3,6 @@
 //! or that it is neither; nearest Expo screen `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`.
 use std::sync::Arc;
 
-use crate::ui::EDIT_IN_PAGES;
 use files_contract::NodeRow;
 use view::Div;
 use view::design::space;
@@ -81,10 +80,7 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     let held = held(view, file, &entry.node, cx, k);
     let shown = match &entry.node {
         NodeRow::Symlink { .. } => design::section(&k.theme).child(held),
-        _ => div()
-            .p(space::BLOCK)
-            .children(edit_in_pages(view, file, cx, k))
-            .child(held),
+        _ => div().p(space::BLOCK).child(held),
     };
     shown.into_any_element()
 }
@@ -171,23 +167,6 @@ fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyEl
         .children(cut)
         .child(shown)
         .into_any_element()
-}
-
-fn edit_in_pages(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> Option<Div> {
-    if !view.is_edited_in_pages(&file.path) {
-        return None;
-    }
-    let path = file.path.clone();
-    let edit =
-        cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));
-    let edit = design::button(
-        EDIT_IN_PAGES,
-        say!(edit_in_pages),
-        &k.ladder,
-        &k.theme,
-        edit,
-    );
-    Some(div().pb(space::SM).child(edit.small()))
 }
 
 fn gone(path: &str, cx: Cx, k: &Kit) -> AnyElement {

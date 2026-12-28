@@ -4,14 +4,13 @@ use view::methods::{Framing, FramingGiven, HostRoute, LinkPlace};
 
 use super::desktop::{answers_held_reads, holds_reads};
 use super::*;
-use crate::actions::PAGES;
 use crate::words;
 
 const PHONE: (f32, f32) = (342., 281.);
 const WINDOW: (f32, f32) = (760., 300.);
 
 /// What stands around a file or a folder on its own screen, and what is drawn before one is opened.
-const THE_SCREENS_OWN: [&str; 18] = [
+const THE_SCREENS_OWN: [&str; 17] = [
     "files",
     "files-bar",
     "files-main",
@@ -24,7 +23,6 @@ const THE_SCREENS_OWN: [&str; 18] = [
     "files-file-title",
     "files-folder",
     "files-shown-as",
-    "files-edit-in-pages",
     "files-zoom-in",
     "files/save",
     "files/actions",
@@ -45,7 +43,6 @@ fn opened(net: &Network, size: (f32, f32), reads: impl Fn(&TestAppContext)) -> T
     reads(&cx);
     cx.host()
         .refuse::<HostRandom>("unsupported", "this host draws no keys");
-    cx.host().runs(&[PAGES]);
     let sessions = cx.host().stream::<HostSession>();
     let _ = cx.host().stream::<HostRoute>();
     let _ = cx.host().stream::<FramingGiven>();
