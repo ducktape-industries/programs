@@ -247,6 +247,10 @@ const NAMING: &str = "folder-naming";
 const LIST: &str = "sidebar-list";
 const DESK: &str = "sidebar-desk";
 const DESK_SHARE: f32 = 0.5;
+/// How many times sooner than what waits Desk gives way in a column too short for both.
+const DESK_YIELDS: f32 = 1000.;
+/// The rows Desk is never shorter than, which its head and one row are.
+const DESK_LEAST: f32 = 2.;
 const MENU: &str = "sidebar-menu";
 const LOOK: u64 = 1;
 

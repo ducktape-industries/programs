@@ -253,6 +253,41 @@ fn what_is_read_first_is_only_opened_and_opens_where_it_is_answered() {
 }
 
 #[test]
+fn a_press_on_its_words_opens_it_as_open_does_and_neither_folds_nor_answers() {
+    let waiting = || vec![a_task(1), asks(APPROVALS, 3, None)];
+    let mut under_a_finger = Waits::under_a_finger(waiting());
+    turned_to(&mut under_a_finger.cx, "desk");
+    for mut waits in [Waits::of(waiting()), under_a_finger] {
+        waits.cx.host().never::<NamedSubmit>();
+        waits.press("waits-head");
+        waits.press("wait-said");
+        assert_eq!(waits.told(), [1]);
+        assert!(waits.sent().is_empty());
+
+        waits.press("wait-answer");
+        waits.press("wait-said");
+        assert_eq!(waits.sent().len(), 1, "while its answer is on the way too");
+
+        waits.press(&head(APPROVALS, 3));
+        waits.press("wait-said");
+        assert_eq!(waits.told(), [3]);
+        let opened = [(TASK, 1), (TASK, 1), (APPROVALS, 3)]
+            .map(|(program, n)| format!("duck://testnet-0a1b2c3d/@{program}/{n}"));
+        assert_eq!(waits.cx.host().visited(LinkPlace::Here), opened);
+    }
+}
+
+#[test]
+fn words_that_lead_nowhere_take_no_press() {
+    let (program, row) = a_task(1);
+    let mut waits = Waits::of(vec![(program, PanelRow { link: None, ..row })]);
+    waits.press("waits-head");
+    assert_eq!(waits.told(), [1]);
+    assert!(!waits.stands("wait-open"));
+    assert!(waits.cx.interactivity("wait-said").on_click.is_none());
+}
+
+#[test]
 fn it_comes_and_goes_only_while_the_sidebar_is_left_alone_and_leaves_no_line_behind() {
     let mut waits = Waits::of(Vec::new());
     assert!(!waits.stands("waits-head"));
@@ -334,6 +369,36 @@ fn what_waits_is_said_in_korean() {
     waits.press("wait-answer");
     let given = ["Title", "Question", "whole", "tech", "Yes", "go", "ahead"];
     assert_eq!(waits.cx.left_in_english(&given), [""; 0]);
+}
+
+#[test]
+fn unfolded_it_takes_its_room_from_desk_which_leaves_the_list_three_rows() {
+    let row = view::design::POINTER.row;
+    for (state, left) in [("column-folded", 0.), ("column", 3.)] {
+        let mut cx = drawn(state);
+        let gives_way = |key: &str| cx.style(key).flex_shrink.unwrap();
+        assert!(
+            gives_way("sidebar-desk-group") >= 1000. * gives_way("waits"),
+            "{state}: Desk gives way before what waits does"
+        );
+        assert_eq!(
+            cx.style("sidebar-under-desk").flex_basis,
+            Some(view::Rems(row.0 * left).into()),
+            "{state}"
+        );
+
+        cx.simulate_resize(300., 800.);
+        cx.simulate_bounds("sidebar-desk-drawn", (0., 200.), (300., 300.));
+        cx.simulate_bounds("sidebar-desk-head-drawn", (0., 208.), (300., 28.));
+        cx.simulate_bounds("sidebar-modes-drawn", (0., 508.), (300., 40.));
+        cx.simulate_drag("sidebar-desk-edge", 0., 800.);
+        let most = 800. - 200. - 48. - left * f32::from(row.to_pixels(cx.rem_size()));
+        assert_eq!(
+            cx.style("sidebar-desk-group").size.height,
+            Some(view::px(most).into()),
+            "{state}: a drag takes Desk no further than what it leaves"
+        );
+    }
 }
 
 /// The canvas `asks-in-sidebar.grida` as the view draws it: folded, told, answered, and one that is

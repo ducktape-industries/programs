@@ -19,6 +19,8 @@ use crate::render::pressable;
 use crate::{Sidebar, shape, words};
 
 const SHARE: f32 = 0.4;
+/// The rows the list under Desk keeps while what waits is unfolded.
+const LIST_KEEPS: f32 = 3.;
 const TITLE_LINES: usize = 2;
 const CHANGED: Words = Words::new("Show what changed", "바뀐 내용 보기");
 const NOTHING: Words = Words::new("Nothing waits on you now", "답을 기다리는 일이 없습니다");
@@ -264,15 +266,28 @@ impl Sidebar {
         cx.notify();
     }
 
+    fn waits_show(&self) -> bool {
+        self.shape_is_read & !self.waits.drawn.is_empty()
+    }
+
+    /// The rows of the column that Desk leaves to the list under it.
+    pub(crate) fn rows_under_desk(&self) -> f32 {
+        match self.waits_show() & self.waits_unfolded {
+            true => LIST_KEEPS,
+            false => 0.,
+        }
+    }
+
     /// The line and what it unfolds to, or its place alone while nothing waits. On a computer that
-    /// scrolls within its share of the column; under a finger the whole page scrolls.
+    /// scrolls within its share of the column, which Desk makes room for; under a finger the whole
+    /// page scrolls.
     pub(crate) fn waits_line(
         &self,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let shows = self.shape_is_read & !self.waits.drawn.is_empty();
+        let shows = self.waits_show();
         let head = shows.then(|| self.waits_head(ladder, theme, cx));
         let rows = (shows & self.waits_unfolded).then(|| {
             let rows = self.waits.drawn.iter();
@@ -476,12 +491,23 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Div {
         let row = &waiting.row;
+        let link =
+            (row.link.as_deref()).and_then(|path| ducklink::on_chain(&self.reader.chain, path));
         let said = (!row.line.0.is_empty()).then(|| {
-            div()
-                .id("wait-said")
+            let words = div()
                 .text_type(ladder.body)
                 .text_color(theme.sidebar_foreground)
-                .child(row.line.0.clone())
+                .child(row.line.0.clone());
+            let said = under_the_lead(words, ladder).id("wait-said");
+            let Some(link) = link.clone() else {
+                return said;
+            };
+            let raised = theme.sidebar_raised;
+            let said = pressable(said, row.line.0.clone())
+                .hover(move |style| style.bg(raised))
+                .on_click(Self::opens(&link, cx))
+                .resource(link);
+            design::pressed_row(said, ladder)
         });
         let (is_out, refused) = match self.waits.given.get(id) {
             Some(Given::Sent { .. }) => (true, None),
@@ -511,13 +537,8 @@ impl Sidebar {
                 .busy(is_out)
                 .into_any_element()
         });
-        let link =
-            (row.link.as_deref()).and_then(|path| ducklink::on_chain(&self.reader.chain, path));
         let open = link.map(|link| {
-            let opened = link.clone();
-            let opens = cx.listener(move |view, _: &ClickEvent, _, cx| {
-                view.open(Some(opened.clone()), cx);
-            });
+            let opens = Self::opens(&link, cx);
             design::button("wait-open", words::OPEN, ladder, theme, opens)
                 .leads_to(Some(link))
                 .into_any_element()
@@ -539,20 +560,28 @@ impl Sidebar {
                 .child(said);
             design::alerted(said)
         });
-        let body = design::beside(div())
+        let presses = div()
+            .flex()
+            .flex_col()
+            .gap(space::SM)
+            .child(presses)
+            .children(refused);
+        div()
+            .w_full()
             .flex()
             .flex_col()
             .gap(space::SM)
             .pb(space::SM)
             .children(said)
-            .child(presses)
-            .children(refused);
-        in_columns(ladder)
-            .child(match ladder.touch {
-                true => div().flex_none().w(ROW_TILE),
-                false => design::lead(div()),
-            })
-            .child(body)
+            .child(under_the_lead(presses, ladder))
+    }
+
+    fn opens(
+        link: &str,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
+        let link = link.to_owned();
+        cx.listener(move |view, _: &ClickEvent, _, cx| view.open(Some(link.clone()), cx))
     }
 }
 
@@ -563,6 +592,14 @@ fn in_columns(ladder: &Ladder) -> Div {
         false => space::SM,
     };
     div().w_full().flex().items_start().gap(apart).px(space::SM)
+}
+
+fn under_the_lead(words: Div, ladder: &Ladder) -> Div {
+    let lead = match ladder.touch {
+        true => div().flex_none().w(ROW_TILE),
+        false => design::lead(div()),
+    };
+    in_columns(ladder).child(lead).child(design::beside(words))
 }
 
 fn on_the_first_line(ladder: &Ladder) -> Div {

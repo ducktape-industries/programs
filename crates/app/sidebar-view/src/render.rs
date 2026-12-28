@@ -56,7 +56,10 @@ impl Render for Sidebar {
             Mode::Resources => self.column_apps(&theme, &ladder, cx),
         };
         let list = scrolls(list).flex_1();
-        let body = design::carried_within(self, list, cx).flex_1();
+        let body = design::carried_within(self, list, cx)
+            .id("sidebar-under-desk")
+            .flex_1()
+            .flex_basis(Rems(ladder.row.0 * self.rows_under_desk()));
         let column = div()
             .id("sidebar")
             .role(view::Role::Group)
@@ -234,7 +237,9 @@ impl Sidebar {
         let desk = match self.desk_height {
             Some(height) => desk.h(view::px(height)),
             None => desk.max_h(relative(crate::DESK_SHARE)),
-        };
+        }
+        .min_h(Rems(ladder.row.0 * crate::DESK_LEAST))
+        .flex_shrink(crate::DESK_YIELDS);
         if let Some(shapes) = coming {
             let desk = desk.child(shapes.flex_initial().min_h_0().overflow_hidden());
             return vec![

@@ -202,15 +202,18 @@ Between Now and Desk stands what waits on the reader (`waits.rs`), while anythin
 much, in the words Tasks says it in. It is the notifications role's `Asks` for the account, one standing
 question, so whatever program registers such a list there is in it, and the view knows none of them by name:
 a row is its title, who asks and since when, beside its program's icon. A press on the line unfolds it where it
-stands, on a computer into at most two fifths of the column, which it scrolls within. It starts folded,
+stands, on a computer into at most two fifths of the column, which it scrolls within. That room comes from
+Desk, which gives way first, down to its head and one row, and leaves the list under it three rows; only a
+column too short for all three shortens what waits as well. It starts folded,
 and the device keeps how it was left.
 
 One of them is told whole, the first as it unfolds or whichever is pressed. Its words are never cut, since the
 button under them answers for the reader: where the row carries `press`, that button says the very words it
 answers with and sends the op the program put there to that program (`NamedSubmit`), and the next one is told.
 Where the row carries none, only Open stands there, as it does beside every answer; it opens where the question
-is answered. What was refused is said under the button, which can be pressed again. An answer its asker changed
-while it was being read is not swapped under the reader: the button asks to show what changed first.
+is answered, and so does a press on the words themselves. What was refused is said under the button, which can
+be pressed again. An answer its asker changed while it was being read is not swapped under the reader: the button
+asks to show what changed first.
 
 They come, go and change place only while the sidebar is left alone, as Now's room does. What the reader
 answered stays until then as one line that says so. While they are unfolded and on screen the view hears the
@@ -529,8 +532,8 @@ height and scrolls inside it past that. The line under it sets that height: pres
 follows the pointer (the host holds Desk at the drag once a height is set), and focused, up and down
 move it a step; the wheel over it moves nothing. Each grows or shrinks
 Desk from the height it is drawn at, never below its head and one row nor past the column less the
-line and the mode picker, and keeps the height set in the store; a column
-grown shorter than that height shrinks Desk to fit, and over Desk's rows the wheel scrolls them.
+line, the mode picker and, while what waits is unfolded, the list's three rows, and keeps the height set
+in the store; a column grown shorter than that height shrinks Desk to fit, and over Desk's rows the wheel scrolls them.
 Desk draws as many lines, heads and rows, as the column fits, and that many more each time it is scrolled near where
 they end (Scrolling on, below). A row raised to Desk while it is on screen comes in, and a row that
 moves or closes a gap slides to its new place, with the heads of the groups; rows scrolled to stand still.

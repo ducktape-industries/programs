@@ -229,11 +229,12 @@ impl Sidebar {
         let drawn = self.desk_drawn;
         let above = drawn.whole.top() - drawn.now.top();
         let below = drawn.modes.bottom() - drawn.whole.bottom();
-        let most = f32::from(column - above - below);
+        let least = f32::from(drawn.head.bottom() - drawn.whole.top() + row);
+        let most = f32::from(column - above - below - row * self.rows_under_desk()).max(least);
         let from = (self.desk_height).unwrap_or(f32::from(drawn.whole.size.height));
         DeskSpan {
             from: from.min(most),
-            least: f32::from(drawn.head.bottom() - drawn.whole.top() + row),
+            least,
             most,
         }
     }
