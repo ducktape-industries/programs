@@ -4,6 +4,7 @@
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::frame::out_of_sight;
 use crate::members::{Line, Seatable};
 use crate::ui::{Sides, button, empty_state};
 use crate::ui::{dialogs, notices, room, widget};
@@ -118,7 +119,7 @@ pub fn thread(
         )),
         None if chat.lists_topics(cx) => {
             let kept = chat.thread_frame_kept(cx);
-            pane.children(kept.map(|frame| div().hidden().child(frame)))
+            pane.children(kept.map(|frame| out_of_sight(frame.size_full())))
         }
         None => pane.child(empty_state(
             "chat-thread-empty",
@@ -135,11 +136,11 @@ pub(super) fn thread_kept(
     chat: &Chat,
     cx: &mut Context<Chat>,
 ) -> (Option<AnyElement>, Option<AnyElement>) {
-    let Some(pane) = chat.thread_out_of_sight(THREAD_PANE, cx) else {
+    let Some(pane) = chat.thread_kept(THREAD_PANE, cx) else {
         return (None, None);
     };
     let side = chat.layout.thread_pane();
-    let kept = Some(div().hidden().child(pane).into_any_element());
+    let kept = Some(out_of_sight(side.pane(pane)));
     match cx.measure(move |size| side.docks(size.width)) {
         true => (kept, None),
         false => (None, kept),

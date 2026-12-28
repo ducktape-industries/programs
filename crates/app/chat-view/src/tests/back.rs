@@ -525,7 +525,8 @@ fn on_the_phone_the_thread_and_details_pages_cover_the_rooms_frame_and_back_unco
 fn hidden_frame_link(cx: &TestAppContext, key: &str) -> Option<String> {
     fn within(node: &wire::Node, cx: &TestAppContext, key: &str, hidden: bool) -> Option<String> {
         let style = node.style().map(|style| &cx.styles()[style]);
-        let gone = style.is_some_and(|style| style.display == Some(wire::gpui::Display::None));
+        let gone =
+            style.is_some_and(|style| style.visibility == Some(wire::gpui::Visibility::Hidden));
         let hidden = hidden || gone;
         if let wire::Node::Embed { link, id, .. } = node {
             let named = format!("{id:?}").contains(key);
@@ -560,6 +561,34 @@ fn a_thread_closed_and_a_room_searched_over_or_closed_keep_their_frames_where_th
         assert_eq!(hidden_frame_link(&cx, "chat-room-frame"), room);
         assert_eq!(told_hidden(&cx, "chat-room-frame"), Some(true));
         assert_eq!(hidden_frame_link(&cx, "chat-thread-frame"), thread);
+    }
+}
+
+#[test]
+fn a_frame_kept_out_of_sight_lies_past_what_its_box_shows_and_is_as_wide_as_it_was() {
+    for touch in [false, true] {
+        let (mut cx, view) = boot(touch);
+        route_untaken(&mut cx, "general");
+        let width = if touch { 390. } else { 1280. };
+        let stands = |cx: &TestAppContext| {
+            let panes = cx.find("chat-root").expect("the panes are drawn");
+            let laid = view::testing::laid::laid(panes, cx.styles(), width);
+            let screen = laid.place("chat-root").expect("the screen stands");
+            let frame = laid.place("chat-room-frame").expect("the frame is kept");
+            (screen, frame)
+        };
+        let (_, shown) = stands(&cx);
+        cx.update(&view, |chat, _, cx| {
+            chat.close_room();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let (screen, kept) = stands(&cx);
+        assert!(
+            kept.top >= screen.bottom,
+            "touch {touch}: {kept:?} {screen:?}"
+        );
+        assert_eq!(kept.width(), shown.width(), "touch {touch}");
     }
 }
 

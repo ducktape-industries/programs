@@ -1,12 +1,15 @@
 //! A press by hand on a message leaves nothing behind: no lit row and no actions standing over it. The
 //! keys and a screen reader choose a message, whose actions then stay, and Shift takes several. A press
 //! on a link in its words opens the link.
+use super::debug::debug;
+use super::full_width::at_a_desk;
 use super::linear::reply;
+use super::linked::{NOW, Works};
 use super::threads::a_whole_page;
 use super::*;
 use conversations::{Block, Mark, Span};
 use view::methods::LinkPlace;
-use view::testing::drawn_px;
+use view::testing::laid::laid;
 
 const LIST: &str = "chat-message-list";
 
@@ -78,20 +81,43 @@ fn the_actions_only_the_pointer_shows_say_their_own_size() {
     }
 }
 
-/// A list cuts off what hangs over its top message.
+/// A list cuts off what hangs over its top message, and what stands under the actions cannot be pressed.
 #[test]
-fn the_actions_of_a_message_under_its_authors_name_stand_within_its_row() {
-    let (cx, view, _) = opened();
-    let messages = view.read(|chat| chat.messages(Pane::Timeline));
-    let mut named = messages.iter().filter(|message| message.stands_headed());
-    let first = named.next().expect("the first message says who wrote it");
-    for id in std::iter::once(first)
-        .chain(named)
-        .map(|message| &message.id)
-    {
-        let strip = cx.style(&format!("chat-message-{id}-actions"));
-        let top = drawn_px(strip.inset.top).expect("a top");
-        assert!(top >= 0., "{id}: {top}");
+fn the_actions_of_a_message_lie_on_its_authors_line_or_over_it_but_on_nothing_written_there() {
+    for full_width in [true, false] {
+        let works = Works::default();
+        let talk = Talk::new();
+        talk.rows.replace(vec![MsgRow {
+            time: NOW,
+            height: 6_027_538,
+            ..row(1, 8, "hello")
+        }]);
+        let (mut cx, _view) = at_a_desk(full_width, talk, |cx| works.serve(cx));
+        debug(&mut cx, true);
+        let drawn = cx
+            .find("chat-message-m1-row")
+            .expect("the message is drawn");
+        let mut stood = [false, false];
+        for width in (160..=720).step_by(4) {
+            let row = laid(drawn, cx.styles(), width as f32);
+            let place = |part: &str| {
+                let place = row.place(&format!("chat-message-m1-{part}"));
+                place.unwrap_or_else(|| panic!("no {part} at {width}"))
+            };
+            let (strip, around) = (place("actions"), place("row"));
+            assert_eq!(around.right - strip.right, 8., "at {width}");
+            let is_on_the_line = strip.bottom > place("header").top;
+            stood[usize::from(is_on_the_line)] = true;
+            for part in ["author", "time", "height"] {
+                let written = place(part);
+                let is_clear = match is_on_the_line {
+                    true => written.right <= strip.left && strip.top >= around.top,
+                    false => strip.bottom <= written.top,
+                };
+                assert!(is_clear, "{part} at {width}: {written:?} {strip:?}");
+            }
+        }
+        assert_eq!(stood, [true, true], "both are walked, {full_width}");
     }
 }
 

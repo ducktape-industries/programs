@@ -1,6 +1,7 @@
-//! A frame its embedder keeps out of sight (`Given::hidden`): it leaves its conversation, stands no
-//! question, plays nothing and draws nothing, for the host shows its last drawing as it comes back.
-//! Shown again, it opens the place a route named meanwhile, or the one it left.
+//! A frame its embedder puts away (`Given::hidden`). It stands as it was for as long as the host has
+//! it on the screen, as in the page that slides off a phone. Then it leaves its conversation, stands
+//! no question, plays nothing and draws nothing. Shown again, it opens the place a route named
+//! meanwhile, or the one it left.
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -11,6 +12,8 @@ pub(crate) enum Sight {
     #[default]
     Shown,
     Hidden(Option<Opens>),
+    /// Told to go, and still on the screen.
+    Leaving,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,10 +36,29 @@ impl Conversation {
 
     pub(crate) fn sighted(&mut self, hidden: bool, cx: &mut Context<Self>) {
         match (std::mem::take(&mut self.sight), hidden) {
-            (Sight::Shown, true) => self.sight = Sight::Hidden(self.leave_sight()),
+            (Sight::Shown, true) => self.sight = Sight::Leaving,
+            (Sight::Shown | Sight::Leaving, false) => {}
             (Sight::Hidden(opens), false) => self.come_into_sight(opens, cx),
-            (same, _) => self.sight = same,
+            (put_away, true) => self.sight = put_away,
         }
+        self.leaves_once_unseen();
+    }
+
+    pub(crate) fn leaves_once_unseen(&mut self) {
+        let is_gone = matches!(self.sight, Sight::Leaving) & !self.reads.visible;
+        if is_gone {
+            self.sight = Sight::Hidden(self.leave_sight());
+        }
+    }
+
+    pub(crate) fn is_put_away(&self) -> bool {
+        !matches!(self.sight, Sight::Shown)
+    }
+
+    /// A frame that was put away reads no other place before it is shown again.
+    pub(crate) fn opens_once_shown(&mut self, next: Opens) {
+        self.leave_sight();
+        self.sight = Sight::Hidden(Some(next));
     }
 
     fn leave_sight(&mut self) -> Option<Opens> {

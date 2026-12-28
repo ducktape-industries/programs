@@ -269,7 +269,8 @@ pub fn dm_pick(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let pick = chat.dm_pick.as_ref()?;
-    let choices = chat.dm_choices(&pick.query.text());
+    let listed = chat.dm_listed(&pick.query.text());
+    let choices = listed.as_deref().unwrap_or_default();
     let at = pick
         .cursor()
         .and_then(|peer| choices.iter().position(|choice| choice.peer == peer))
@@ -313,9 +314,12 @@ pub fn dm_pick(
                 .gap(design::space::LG)
                 .p(design::space::BLOCK)
                 .relative()
-                .child(first_of(chat, pick, &choices, cx))
+                .child(first_of(chat, pick, choices, cx))
                 .child(field)
-                .child(choices_list(chat, &choices, at, cx, theme, ladder))
+                .child(as_tall_as(
+                    pick.most,
+                    choices_list(chat, listed.as_deref(), at, cx, theme, ladder),
+                ))
                 .child(div().flex().justify_end().child(design::button(
                     "chat-dm-pick-cancel",
                     words::CANCEL,
@@ -342,9 +346,40 @@ pub(crate) fn first_of(chat: &Chat, pick: &DmPick, choices: &[DmChoice], cx: &Ap
     crate::heard::matched(chat, DM_PICK_FIELD, said, cx).into_any_element()
 }
 
+fn as_tall_as(people: usize, listed: AnyElement) -> AnyElement {
+    let row = design::size::CONTROL.0 + design::space::XXS.0;
+    let most = design::rem(f64::from(PEOPLE_READ));
+    let tall = view::Rems((row * people as f32).min(most.0));
+    let list = div().flex_1().min_w(px(0.)).min_h(px(0.));
+    div()
+        .flex_1()
+        .min_h(px(0.))
+        .overflow_hidden()
+        .flex()
+        .child(div().id("chat-dm-pick-room").flex_none().h(tall))
+        .child(list.flex().flex_col().child(listed))
+        .into_any_element()
+}
+
+fn people_coming(theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let reading = design::coming("chat-dm-pick-loading", words::LOADING_PEOPLE, ladder, theme);
+    let reading = reading.names(design::Lead::Face, design::placeholder::PAGE);
+    div()
+        .flex_1()
+        .min_h(px(0.))
+        .overflow_hidden()
+        .child(
+            div()
+                .id("chat-dm-pick-reading")
+                .h(px(PEOPLE_READ))
+                .child(reading.inset().build()),
+        )
+        .into_any_element()
+}
+
 fn choices_list(
     chat: &Chat,
-    choices: &[DmChoice],
+    listed: Option<&[DmChoice]>,
     at: usize,
     cx: &mut Context<Chat>,
     theme: &Theme,
@@ -365,21 +400,9 @@ fn choices_list(
         let refused = more_people(chat, Sides::Kept, cx, theme, ladder);
         return div().children(refused).into_any_element();
     }
-    if chat.people.is_loading() {
-        let reading = design::coming("chat-dm-pick-loading", words::LOADING_PEOPLE, ladder, theme);
-        let reading = reading.names(design::Lead::Face, design::placeholder::PAGE);
-        return div()
-            .flex_1()
-            .min_h(px(0.))
-            .overflow_hidden()
-            .child(
-                div()
-                    .id("chat-dm-pick-reading")
-                    .h(px(PEOPLE_READ))
-                    .child(reading.inset().build()),
-            )
-            .into_any_element();
-    }
+    let Some(choices) = listed else {
+        return people_coming(theme, ladder);
+    };
     if choices.is_empty() {
         return note("chat-dm-pick-none", words::NO_ONE_MATCHES.to_owned());
     }

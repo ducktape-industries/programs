@@ -15,6 +15,7 @@ use files::{BlobId, Change, Content};
 use std::collections::BTreeMap;
 use view::host::Error;
 use view::methods::{BlobGet, FilePick, FileShrink, OpPut, Picked, Putting};
+use view::testing::laid::laid;
 use view::wire::Node;
 use view::wire::gpui::Position;
 use view::{MouseButton, MouseDownEvent, Role, Toggled};
@@ -532,6 +533,23 @@ fn a_conversation_with_no_files_says_so_and_one_not_read_is_read_again_by_a_pres
             .handle::<Ask<::conversations::Conversations>>(move |query| Ok(talk.answer(query)));
         clicks(&mut cx, "chat-attach-more-retry");
         assert!(cx.find(&tile(&tape.0)).is_some());
+    }
+}
+
+/// The card stands on its foot over the button, so what is read into it moves all that is above.
+#[test]
+fn under_a_pointer_the_way_to_this_device_stands_under_what_the_card_reads() {
+    let tape = (picture(4, "tape.png"), FIRST);
+    let nothing = (Talk::new(), Kept::default());
+    for (at, talk) in [nothing, carrying(&[tape])].into_iter().enumerate() {
+        let (mut cx, view, _) = opened_on(talk, false);
+        opens_the_picker(&mut cx, &under(&view, None));
+        let card = cx.find("chat-attach-card").expect("the card is open");
+        let card = laid(card, cx.styles(), 400.);
+        let place = |key: &str| card.place(key).expect(key);
+        assert!(place("chat-attach-kept").bottom <= place(DEVICE).top);
+        let under_it = place("chat-attach-card").bottom - place(DEVICE).bottom;
+        assert_eq!(under_it, 9., "{at} files");
     }
 }
 

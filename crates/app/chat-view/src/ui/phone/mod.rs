@@ -3,6 +3,7 @@
 //! the stack through [`Chat::back`] on a page chat pushed, and is the window's on a page landed on.
 use view::prelude::*;
 
+use crate::frame::out_of_sight;
 use crate::words;
 use crate::{Chat, Page};
 use view::design::Ladder;
@@ -119,8 +120,8 @@ fn covered(
         covered.extend(chat.room_out_of_sight("chat-room-page", cx));
     }
     if !stacked(Page::Thread) {
-        let kept = chat.thread_out_of_sight("chat-thread-page", cx);
-        covered.extend(kept.map(|page| div().hidden().child(page).into_any_element()));
+        let kept = chat.thread_kept("chat-thread-page", cx);
+        covered.extend(kept.map(|page| out_of_sight(page.size_full())));
     }
     let Some(room) = &chat.room else {
         return covered;

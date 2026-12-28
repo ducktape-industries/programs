@@ -195,7 +195,7 @@ pub(super) fn unsent(
     }
 }
 
-pub(super) fn between(chat: &Conversation, message: &ChatMessage) -> Rems {
+pub(crate) fn between(chat: &Conversation, message: &ChatMessage) -> Rems {
     between_parts(chat, is_own(chat, message))
 }
 

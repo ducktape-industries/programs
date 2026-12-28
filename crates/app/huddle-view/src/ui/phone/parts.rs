@@ -140,10 +140,10 @@ pub(super) fn state_card(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let card = match view.camera_opening() {
-        true => opening(ladder),
-        false if view.troubled(Device::Camera) => trouble(view, cx, ladder, theme),
-        false => return None,
+    let card = match (view.trouble_said(Device::Camera), view.camera_opening()) {
+        (Some(state), _) => trouble(view, state, cx, ladder, theme),
+        (None, true) => opening(ladder),
+        (None, false) => return None,
     };
     Some(
         div()
@@ -207,11 +207,11 @@ fn opening(ladder: &Ladder) -> Stateful<Div> {
 /// it (its glyph, title and line), and what fixes it under them.
 fn trouble(
     view: &Huddle,
+    state: &MediaState,
     cx: &mut Context<Huddle>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let state = &view.camera_state;
     let (title, text) = words::phone_trouble(Device::Camera, state);
     let glyph = look::trouble_glyph(Device::Camera, &state.status);
     design::empty_state("huddle-camera-trouble", glyph, title, text, ladder, theme).child(
@@ -262,6 +262,7 @@ pub(super) fn fixes(
         .child(
             design::button(id("retry"), say!(try_again), ladder, theme, try_again)
                 .named(words::try_again(device))
+                .busy(view.is_tried_again(device))
                 .small(),
         )
         .when(view.can_do_without(device), |row| {

@@ -523,6 +523,7 @@ impl Quickchats {
     pub(crate) fn talk(&self) -> Option<view::Embed> {
         let given = conversations_contract::frame::Given {
             story: true,
+            compose: self.goes_on,
             inline: self.in_a_card,
             in_a_card: self.in_a_card,
             writes_to: (self.shown()).map(|shown| self.answers(shown.agent).unwrap_or_default()),

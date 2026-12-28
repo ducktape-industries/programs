@@ -242,9 +242,8 @@ fn knocks(
 }
 
 fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let mic_trouble = view
-        .troubled(Device::Microphone)
-        .then(|| mic_trouble(view, cx, ladder, theme));
+    let mic_trouble = view.trouble_said(Device::Microphone);
+    let mic_trouble = mic_trouble.map(|state| mic_trouble_card(view, state, cx, ladder, theme));
     let others = view
         .call
         .as_ref()
@@ -355,8 +354,9 @@ fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>, ladder: &Ladde
 }
 
 /// The microphone's trouble, in the danger tone over the stage: its line
-fn mic_trouble(
+fn mic_trouble_card(
     view: &Huddle,
+    state: &MediaState,
     cx: &mut Context<Huddle>,
     ladder: &Ladder,
     theme: &Theme,
@@ -376,7 +376,7 @@ fn mic_trouble(
             div()
                 .text_type(ladder.secondary)
                 .text_color(theme.danger)
-                .child(words::phone_line(Device::Microphone, &view.mic_state)),
+                .child(words::phone_line(Device::Microphone, state)),
         )
         .child(parts::fixes(view, Device::Microphone, cx, ladder, theme))
 }
@@ -395,7 +395,8 @@ fn tile(
     let off = view.camera_off;
     let speaking = view.speaking();
     let least = parts::least_picture(ladder, cx);
-    let ground = match alone && view.camera_placed() {
+    let troubled = view.trouble_said(Device::Camera).is_some();
+    let ground = match alone && view.camera_placed() && !troubled {
         true => black(),
         false => look::picture_ground(view, theme),
     };

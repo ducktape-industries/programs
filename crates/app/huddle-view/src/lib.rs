@@ -157,6 +157,10 @@ pub struct Huddle {
     #[serde(skip)]
     pub(crate) mic_state: MediaState,
     #[serde(skip)]
+    camera_tried: Option<MediaState>,
+    #[serde(skip)]
+    mic_tried: Option<MediaState>,
+    #[serde(skip)]
     pub(crate) screen_hosted: bool,
     #[serde(skip)]
     pub(crate) tells_pictures: bool,
@@ -429,24 +433,53 @@ impl Huddle {
     /// was refused or was busy. A pick the lists land without is let go
     /// then. The other device goes on as it was, so nothing asks for it.
     pub(crate) fn retry(&mut self, device: Device, cx: &mut Context<Self>) {
+        let said = self.trouble_said(device).cloned();
         self.starts_anew(device);
+        match device {
+            Device::Camera => self.camera_tried = said,
+            Device::Microphone => self.mic_tried = said,
+        }
         self.list(cx);
         cx.notify();
     }
 
     /// `device`'s piece a new one, what the last one told gone with it.
     pub(crate) fn starts_anew(&mut self, device: Device) {
+        self.forgets(device);
         match device {
-            Device::Camera => {
-                self.camera_attempt += 1;
-                self.camera_state = MediaState::default();
-            }
+            Device::Camera => self.camera_attempt += 1,
             Device::Microphone => {
                 self.mic_attempt += 1;
-                self.mic_state = MediaState::default();
                 self.recording_since = None;
             }
         }
+    }
+
+    fn forgets(&mut self, device: Device) {
+        let (state, tried) = match device {
+            Device::Camera => (&mut self.camera_state, &mut self.camera_tried),
+            Device::Microphone => (&mut self.mic_state, &mut self.mic_tried),
+        };
+        (*state, *tried) = (MediaState::default(), None);
+    }
+
+    /// The trouble the screen says of `device`: what its piece told, and while it is tried again
+    /// what the piece before told, until the new one answers. A device that fails again at once
+    /// then moves nothing.
+    pub(crate) fn trouble_said(&self, device: Device) -> Option<&MediaState> {
+        let (is_off, tried) = match device {
+            Device::Camera => (self.camera_off, &self.camera_tried),
+            Device::Microphone => (self.muted, &self.mic_tried),
+        };
+        let state = self.state(device);
+        let tried = tried.as_ref();
+        let tried = tried.filter(|_| state.status == MediaStatus::Starting);
+        let said = tried.or(Some(state).filter(|state| trouble(state)));
+        said.filter(|_| !is_off)
+    }
+
+    pub(crate) fn is_tried_again(&self, device: Device) -> bool {
+        self.trouble_said(device).is_some() && !self.troubled(device)
     }
 
     pub(crate) fn no_support(&self) -> bool {
@@ -536,7 +569,7 @@ impl Huddle {
     /// The system's page that lets a refused `device` back, where the host
     /// says its settings can: what Open Settings opens.
     pub(crate) fn settings_page(&self, device: Device) -> Option<Place> {
-        let state = self.state(device);
+        let state = self.trouble_said(device)?;
         let helps = state.status == MediaStatus::Denied && state.opens_settings;
         helps.then_some(match device {
             Device::Camera => Place::CameraSettings,
@@ -555,7 +588,9 @@ impl Huddle {
     /// Whether the person can join without `device`: the host found none,
     /// and they are on the check (in the room they have joined already).
     pub(crate) fn can_do_without(&self, device: Device) -> bool {
-        self.state(device).status == MediaStatus::NoDevice && self.screen == Screen::Check
+        let said = self.trouble_said(device);
+        let is_missing = said.is_some_and(|state| state.status == MediaStatus::NoDevice);
+        is_missing && self.screen == Screen::Check
     }
 
     /// `device` switched off, the camera off or the microphone muted: its
@@ -720,17 +755,17 @@ impl Huddle {
     /// did not start is off, so a press starts it anew.
     pub(crate) fn toggle_mute(&mut self, cx: &mut Context<Self>) {
         self.acted();
-        self.muted = !self.is_off(Device::Microphone);
+        let turns_off = !self.is_off(Device::Microphone);
+        match trouble(&self.mic_state) {
+            true => self.retry(Device::Microphone, cx),
+            // in a call the piece stays, muted: what it tells still holds
+            false if self.call.is_some() => {}
+            false => self.forgets(Device::Microphone),
+        }
+        self.muted = turns_off;
         self.monitor = false;
         self.recording_since = None;
-        self.telling.results.say(words::muted_now(self.muted));
-        if trouble(&self.mic_state) {
-            return self.retry(Device::Microphone, cx);
-        }
-        // in a call the piece stays, muted: what it tells still holds
-        if self.call.is_none() {
-            self.mic_state = MediaState::default();
-        }
+        self.telling.results.say(words::muted_now(turns_off));
         cx.notify();
     }
 
@@ -738,12 +773,13 @@ impl Huddle {
     /// not start is off, so a press starts it anew.
     pub(crate) fn toggle_camera(&mut self, cx: &mut Context<Self>) {
         self.acted();
-        self.camera_off = !self.is_off(Device::Camera);
-        self.telling.results.say(words::camera_now(self.camera_off));
-        if trouble(&self.camera_state) {
-            return self.retry(Device::Camera, cx);
+        let turns_off = !self.is_off(Device::Camera);
+        match trouble(&self.camera_state) {
+            true => self.retry(Device::Camera, cx),
+            false => self.forgets(Device::Camera),
         }
-        self.camera_state = MediaState::default();
+        self.camera_off = turns_off;
+        self.telling.results.say(words::camera_now(turns_off));
         cx.notify();
     }
 
@@ -988,7 +1024,7 @@ impl Huddle {
                 let is_another = self.camera != id;
                 self.camera = id;
                 if is_another {
-                    self.camera_state = MediaState::default();
+                    self.forgets(Device::Camera);
                 }
             }
             Kind::Microphone => {
@@ -996,7 +1032,7 @@ impl Huddle {
                 self.microphone = id;
                 self.monitor = false;
                 if is_another {
-                    self.mic_state = MediaState::default();
+                    self.forgets(Device::Microphone);
                     self.recording_since = None;
                 }
             }
@@ -1124,6 +1160,9 @@ impl Huddle {
     /// its row.
     pub(crate) fn heard_camera(&mut self, state: &MediaState, cx: &mut Context<Self>) {
         self.camera_state = state.clone();
+        if state.status != MediaStatus::Starting {
+            self.camera_tried = None;
+        }
         self.heard_own_track(&state.track, cx);
     }
 
@@ -1139,6 +1178,9 @@ impl Huddle {
             self.monitor = false;
         }
         self.mic_state = state.clone();
+        if state.status != MediaStatus::Starting {
+            self.mic_tried = None;
+        }
         self.heard_own_voice(&state.track, cx);
         self.count_seconds(cx);
     }

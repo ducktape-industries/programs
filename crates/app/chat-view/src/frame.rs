@@ -14,7 +14,7 @@ use conversations_contract::frame::{
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Stateful, relative};
 
 use crate::delivered::{Outcome, Screen, Waiting};
 use crate::posting::Sent;
@@ -116,6 +116,35 @@ fn unopened(seqs: &[u64]) -> SealedOpened {
     opened(seqs.iter().map(|seq| (*seq, None)).collect())
 }
 
+/// `pane`, kept for the place it shows next. It lies whole under the lower edge of a box that shows
+/// nothing past its edges: so the host finds it off the screen, once nothing that slides holds it any
+/// more, and tells the view in it. In a box of no display that view would keep the last answer it had.
+pub(crate) fn out_of_sight(pane: impl IntoElement) -> AnyElement {
+    let under_the_edge = div()
+        .absolute()
+        .top(relative(1.))
+        .left_0()
+        .size_full()
+        .flex()
+        .child(pane);
+    div()
+        .absolute()
+        .inset_0()
+        .overflow_hidden()
+        .invisible()
+        .child(under_the_edge)
+        .into_any_element()
+}
+
+fn kept(pane: &'static str, frame: view::Embed) -> Stateful<Div> {
+    div()
+        .id(pane)
+        .h_full()
+        .flex()
+        .flex_col()
+        .child(frame.flex_1().min_h(px(0.)).w_full())
+}
+
 impl Chat {
     pub(crate) fn frames_stand(&mut self, cx: &App) {
         let Some(room) = &self.room else { return };
@@ -132,20 +161,15 @@ impl Chat {
     ) -> Option<AnyElement> {
         let id = self.frames.room_stood.as_ref()?;
         let frame = self.frame_hidden("chat-room-frame", id, None, cx)?;
-        Some(
-            div()
-                .hidden()
-                .child(div().id(pane).child(frame))
-                .into_any_element(),
-        )
+        Some(out_of_sight(kept(pane, frame).size_full()))
     }
 
-    pub(crate) fn thread_out_of_sight(
+    pub(crate) fn thread_kept(
         &self,
         pane: &'static str,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
-        Some(div().id(pane).child(self.thread_frame_kept(cx)?))
+        Some(kept(pane, self.thread_frame_kept(cx)?))
     }
 
     /// The frame the last thread stood in, kept for the next one.

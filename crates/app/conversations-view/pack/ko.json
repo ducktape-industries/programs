@@ -1172,8 +1172,8 @@
     "녹음 중"
   ],
   "recording_is_gone_record_it": [
-    "The recording is gone. Record it again.",
-    "녹음한 내용이 사라졌습니다. 다시 녹음하세요."
+    "The recording is gone. Remove it and record it again.",
+    "녹음한 내용이 사라졌습니다. 이 녹음을 지우고 다시 녹음하세요."
   ],
   "recording_voice_message": [
     "Recording a voice message",

@@ -856,6 +856,7 @@ fn a_quickchat_opened_from_the_list_stands_under_its_title_while_it_is_read_agai
         cx.simulate_click("quickchat-row-7");
         cx.run_until_parked();
         stands_under(&cx, "Slow release build");
+        assert!(!talk_given(&cx).compose, "opened to be read");
     }
 }
 
@@ -876,6 +877,7 @@ fn a_question_just_asked_stands_under_its_first_line_while_its_quickchat_is_read
         cx.simulate_submit("quickchat-draft");
         cx.run_until_parked();
         stands_under(&cx, "why is it slow?");
+        assert!(talk_given(&cx).compose, "written on where it was asked");
     }
 }
 

@@ -15,7 +15,7 @@ use crate::people::{self, PEOPLE};
 use crate::sharing;
 use crate::shortcuts::{CAMERA, MICROPHONE};
 use crate::words::{self, Device};
-use crate::{Huddle, Kind, Menu, RECORD_SECONDS, Row, Screen, Which, trouble};
+use crate::{Huddle, Kind, Menu, RECORD_SECONDS, Row, Screen, Which};
 
 mod call;
 mod door;
@@ -114,7 +114,7 @@ enum Words {
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct BarContent {
     link: &'static str,
-    mic_retry: bool,
+    mic_trouble: Option<&'static str>,
     share: bool,
     people: usize,
     called_chars: usize,
@@ -126,7 +126,7 @@ fn bar_content(view: &Huddle) -> BarContent {
     let (_, _, link) = call::link_control(view);
     BarContent {
         link,
-        mic_retry: view.troubled(Device::Microphone),
+        mic_trouble: mic_trouble_said(view),
         share: view.screen_hosted,
         people: view.people_here(),
         called_chars: view.room_called().chars().count(),
@@ -135,6 +135,11 @@ fn bar_content(view: &Huddle) -> BarContent {
             .count(),
         pin_and_back: pin_and_back_shown(view),
     }
+}
+
+fn mic_trouble_said(view: &Huddle) -> Option<&'static str> {
+    let state = view.trouble_said(Device::Microphone)?;
+    Some(words::trouble(Device::Microphone, state).0)
 }
 
 /// A part of the room's bar whose width layout tells.
@@ -362,7 +367,7 @@ fn picture_width(width: f32, height: f32) -> f32 {
 /// says it is you, and a card when the camera is off or in trouble.
 fn preview(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
     let off = view.camera_off;
-    let troubled = view.troubled(Device::Camera);
+    let troubled = view.trouble_said(Device::Camera);
     let mut preview = div()
         .id("huddle-preview")
         .relative()
@@ -381,7 +386,7 @@ fn preview(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<D
     let mirrored = !view.unmirrored;
     preview
         // nothing to mirror with the camera off or in trouble
-        .child(mirror_toggle(mirrored, !off && !troubled, cx))
+        .child(mirror_toggle(mirrored, !off && troubled.is_none(), cx))
         .child(
             div()
                 .absolute()
@@ -394,7 +399,7 @@ fn preview(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<D
                 .child(mic_toggle(view, theme.danger, cx))
                 .child(camera_toggle(view, theme.danger, cx)),
         )
-        .children(troubled.then(|| state_card(view, Device::Camera, cx, theme)))
+        .children(troubled.map(|state| state_card(view, (Device::Camera, state), cx, theme)))
         .child(chip(view, off, theme))
 }
 
@@ -524,8 +529,9 @@ fn mirror_toggle(mirrored: bool, enabled: bool, cx: &mut Context<Huddle>) -> Sta
 /// "You" in the picture's corner, "· mirrored" while it is; the camera's
 /// opening said here while it opens.
 fn chip(view: &Huddle, off: bool, theme: &Theme) -> Div {
-    let opening = view.camera_opening();
-    let mirrored = !view.unmirrored && !off && !trouble(&view.camera_state);
+    let troubled = view.trouble_said(Device::Camera).is_some();
+    let opening = view.camera_opening() && !troubled;
+    let mirrored = !view.unmirrored && !off && !troubled;
     div()
         .absolute()
         .left(design::space::SM)
@@ -718,8 +724,8 @@ fn anchor(
 /// The microphone's level, drawn by the host in the bar's colour; with
 /// the microphone muted or in trouble, its line instead.
 fn meter(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> AnyElement {
-    if view.troubled(Device::Microphone) {
-        return mic_trouble(view, cx, theme).into_any_element();
+    if let Some(state) = view.trouble_said(Device::Microphone) {
+        return mic_trouble(view, state, cx, theme).into_any_element();
     }
     div()
         .id("huddle-meter")
@@ -742,9 +748,16 @@ fn meter(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> AnyElement {
 
 /// A microphone that is refused, missing, busy or gone: one line and
 /// what fixes it, where the meter was. The line carries the fix a refusal
-/// needs, and why the microphone went away when the host says.
-fn mic_trouble(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
-    let state = &view.mic_state;
+/// needs, and why the microphone went away when the host says. The piece of a microphone tried again
+/// stands in it unseen, to answer.
+fn mic_trouble(
+    view: &Huddle,
+    state: &MediaState,
+    cx: &mut Context<Huddle>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let is_tried = view.is_tried_again(Device::Microphone);
+    let piece = is_tried.then(|| mic_piece(view, cx).absolute().size(px(0.)));
     let (title, text) = words::trouble(Device::Microphone, state);
     let line = match state.status {
         MediaStatus::Denied | MediaStatus::Failed => format!("{title}. {text}"),
@@ -767,6 +780,7 @@ fn mic_trouble(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Statef
                 .child(div().flex_1().min_w(px(0.)).child(line)),
         )
         .child(actions(view, Device::Microphone, cx, theme))
+        .children(piece)
 }
 
 /// Test: the host's chime on the picked speaker; muted or with the
@@ -982,11 +996,10 @@ fn record_button(
 /// it. No ground of its own: the picture's box is raised behind it.
 fn state_card(
     view: &Huddle,
-    device: Device,
+    (device, state): (Device, &MediaState),
     cx: &mut Context<Huddle>,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let state = view.state(device);
     let (title, text) = words::trouble(device, state);
     div()
         .id("huddle-camera-trouble")
@@ -1057,6 +1070,7 @@ fn actions(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Them
         .child(
             design::button(id("retry"), say!(try_again), pointer, theme, try_again)
                 .named(words::try_again(device))
+                .busy(view.is_tried_again(device))
                 .kind(design::Kind::Outline),
         )
         .when(view.can_do_without(device), |row| {
@@ -1318,7 +1332,7 @@ fn tile(
     theme: &Theme,
 ) -> Stateful<Div> {
     let off = view.camera_off;
-    let troubled = view.troubled(Device::Camera);
+    let troubled = view.trouble_said(Device::Camera);
     let speaking = view.speaking();
     let mut tile = div()
         .id("huddle-tile-you")
@@ -1367,7 +1381,9 @@ fn tile(
         }
         Shown::Grid => {
             return tile
-                .children(troubled.then(|| state_card(view, Device::Camera, cx, theme)))
+                .children(
+                    troubled.map(|state| state_card(view, (Device::Camera, state), cx, theme)),
+                )
                 .child(
                     div()
                         .absolute()
@@ -1383,7 +1399,7 @@ fn tile(
     // between two equal sides, the chip's never narrower than the chip,
     // so in a float sized up to the room the line moves off it, wrapping
     // if it must
-    tile.children(troubled.then(|| state_card(view, Device::Camera, cx, theme)))
+    tile.children(troubled.map(|state| state_card(view, (Device::Camera, state), cx, theme)))
         .child(
             div()
                 .absolute()
@@ -1502,9 +1518,16 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
             false => design::space::MD,
         })
         .child(split(view, Device::Microphone, cx, theme))
-        .when(view.troubled(Device::Microphone), |controls| {
+        .when_some(mic_trouble_said(view), |controls, said| {
+            let said = div()
+                .id("huddle-mic-trouble")
+                .flex_none()
+                .text_size(design::text::CAPTION)
+                .text_color(theme.muted)
+                .child(said);
             controls
-                .children(worded.then(|| retry(Device::Microphone, cx, theme)))
+                .children(worded.then_some(said))
+                .children(worded.then(|| retry(view, Device::Microphone, cx, theme)))
                 .child(kept_off(Device::Microphone, cx, theme))
         })
         .child(split(view, Device::Camera, cx, theme))
@@ -1848,8 +1871,8 @@ fn said_over_the_strip(view: &Huddle, cx: &mut Context<Huddle>) -> Option<Div> {
     lines.extend(network.map(|line| call::network(view, line, cx)));
     let troubled = [Device::Camera, Device::Microphone]
         .into_iter()
-        .filter(|device| view.troubled(*device));
-    lines.extend(troubled.map(|device| trouble_line(view, device, cx)));
+        .filter_map(|device| Some((device, view.trouble_said(device)?)));
+    lines.extend(troubled.map(|said| trouble_line(view, said, cx)));
     lines.extend(no_call.then(|| {
         let line = glass_line("huddle-no-call");
         line.child(design::icon(NOTE, LINE_GLYPH))
@@ -1885,8 +1908,13 @@ fn glass_line(id: &'static str) -> Stateful<Div> {
         .text_size(design::text::CAPTION)
 }
 
-fn trouble_line(view: &Huddle, device: Device, cx: &mut Context<Huddle>) -> Stateful<Div> {
-    let state = view.state(device);
+fn trouble_line(
+    view: &Huddle,
+    (device, state): (Device, &MediaState),
+    cx: &mut Context<Huddle>,
+) -> Stateful<Div> {
+    let is_tried = view.is_tried_again(device);
+    let press = cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.retry(device, cx));
     let (title, _) = words::trouble(device, state);
     let (line, again, off) = match device {
         Device::Camera => (
@@ -1917,12 +1945,9 @@ fn trouble_line(view: &Huddle, device: Device, cx: &mut Context<Huddle>) -> Stat
                 .font_weight(FontWeight::MEDIUM)
                 .role(Role::Button)
                 .aria_label(words::try_again(device))
-                .focusable()
-                .on_click(
-                    cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| {
-                        view.retry(device, cx)
-                    }),
-                )
+                .aria_busy(is_tried)
+                .aria_disabled(is_tried)
+                .when(!is_tried, |again| again.focusable().on_click(press))
                 .child(say!(try_again)),
         )
         .child(line_close(off, words::keep_off(device)).on_click(keeps_off(device, cx)))
@@ -1944,7 +1969,12 @@ fn line_close(id: &'static str, name: impl Into<SharedString>) -> Stateful<Div> 
 }
 
 /// Try again, quiet: `device` opened again, the lists read again.
-fn retry(device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoElement {
+fn retry(
+    view: &Huddle,
+    device: Device,
+    cx: &mut Context<Huddle>,
+    theme: &Theme,
+) -> impl IntoElement {
     let id = match device {
         Device::Camera => "huddle-camera-retry",
         Device::Microphone => "huddle-microphone-retry",
@@ -1953,6 +1983,7 @@ fn retry(device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoEl
         cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.retry(device, cx));
     design::button(id, say!(try_again), &design::POINTER, theme, try_again)
         .named(words::try_again(device))
+        .busy(view.is_tried_again(device))
         .kind(design::Kind::Quiet)
 }
 
@@ -2008,9 +2039,8 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
         Device::Microphone => MIC,
         Device::Camera => VIDEO,
     };
-    let trouble = view
-        .troubled(device)
-        .then(|| words::trouble(device, view.state(device)).0);
+    let trouble = view.trouble_said(device);
+    let trouble = trouble.map(|state| words::trouble(device, state).0);
     let expanded = view.menu.is_some_and(|menu| menu.which == which);
     let drawn = div()
         .w(CARET_WIDTH)

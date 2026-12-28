@@ -124,6 +124,7 @@ impl Conversation {
             true => self.tell_refused_drafts_again(),
             false => self.reads.reset(),
         }
+        self.leaves_once_unseen();
         self.settle_account_drafts(cx);
         cx.notify();
     }

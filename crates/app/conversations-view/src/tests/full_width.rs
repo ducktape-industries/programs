@@ -775,6 +775,74 @@ fn what_a_fold_leaves_no_line_to_has_no_box_until_there_is_one() {
     }
 }
 
+#[test]
+fn a_lists_number_of_any_length_stands_on_one_line() {
+    for touch in [true, false] {
+        let works = Works::default();
+        let talk = Talk::new();
+        let item = |number: &str| paragraph(&format!("{number}. {}", "in order ".repeat(40)), None);
+        let numbers = ["7", "60", "1024"];
+        talk.rows.replace(vec![of(8, 1, numbers.map(item).into())]);
+        let (mut cx, _view) = drawn(true, page_wide(), talk, |cx| works.serve(cx));
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let row = view::testing::laid::laid(cx.node("chat-message-m1-row"), cx.styles(), 360.);
+        for number in numbers {
+            let marker = format!("{number}.");
+            let mut said = row.said().into_iter();
+            let said = said.find(|said| said.says == marker).expect("its number");
+            assert!(said.whole <= said.within.width(), "{touch}: {said:?}");
+        }
+    }
+}
+
+/// Between paragraphs there is a way that is no line, so a shut message ends where one of its lines does.
+#[test]
+fn a_shut_message_of_paragraphs_ends_under_a_whole_line() {
+    for touch in [true, false] {
+        let works = Works::default();
+        let talk = Talk::new();
+        let said = ["how it began", "what came of it", "what is left"];
+        let said = said.map(|text| paragraph(text, None));
+        talk.rows.replace(vec![of(7, 1, said.into())]);
+        let (mut cx, _view) = drawn(true, page_wide(), talk, |cx| works.serve(cx));
+        cx.simulate_touch(touch);
+        let given = Given {
+            full_width: true,
+            fold: true,
+            ..Given::default()
+        };
+        framed(&mut cx, &given);
+        let ladder = view::design::ladder(touch);
+        let line = drawn_px(Some(ladder.body.line_h().into())).expect("a line");
+        let between = drawn_px(Some(view::design::space::XXS.into())).expect("a way");
+        let measured = |cx: &mut TestAppContext, of: &str, height: f32| {
+            let sensor = format!("chat-message-m1-fold-0-{of}");
+            cx.simulate_bounds(&sensor, (0., 0.), (300., height));
+            cx.run_until_parked();
+        };
+        let ends_at = |cx: &TestAppContext| {
+            let height = cx.style("chat-message-m1-fold-0").max_size.height;
+            drawn_px(height).expect("it is shut")
+        };
+        let piece = |at: usize| format!("piece-{at}");
+        let ten_lines = ends_at(&cx);
+        assert!(cx.find("chat-message-m1-fold-0-piece-0").is_none());
+        let whole = 9. * line + 2. * between;
+        measured(&mut cx, "measure", whole);
+        assert_eq!(ends_at(&cx), ten_lines, "it stands whole");
+        measured(&mut cx, "measure", 23. * line + 2. * between);
+        measured(&mut cx, &piece(0), 2. * line);
+        measured(&mut cx, &piece(1), 20. * line);
+        let stands = ends_at(&cx);
+        let lines = (stands - between) / line;
+        assert!((lines - lines.round()).abs() < 0.05, "{touch}: {stands}");
+        let is_short_by = (ten_lines - stands) / line;
+        assert!((-0.05..1.5).contains(&is_short_by), "{touch}: {stands}");
+        assert!(cx.has_text("Show more"));
+    }
+}
+
 fn has_the_whole_width(cx: &TestAppContext, node: &Node, key: &str) -> bool {
     let style = |node: &Node| node.style().map(|id| &cx.styles()[id]);
     let whole = Some(view::relative(1.).into());

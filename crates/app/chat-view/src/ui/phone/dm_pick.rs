@@ -1,5 +1,5 @@
 //! New message, a page of its own: the search, then every account but the reader's, which a
-//! direct message may go to (`Chat::dm_choices`), a page at a time; a row, or the keyboard's
+//! direct message may go to (`Chat::dm_listed`), a page at a time; a row, or the keyboard's
 //! return on the first match, opens their room in this page's place.
 use view::prelude::*;
 
@@ -22,7 +22,8 @@ pub(super) fn screen(
     let Some(pick) = &chat.dm_pick else {
         return div().into_any_element();
     };
-    let choices = chat.dm_choices(&pick.query.text());
+    let listed = chat.dm_listed(&pick.query.text());
+    let choices = listed.as_deref().unwrap_or_default();
     design::page(
         "chat-dm-pick-page",
         words::NEW_MESSAGE,
@@ -30,9 +31,9 @@ pub(super) fn screen(
         ladder,
         theme,
     )
-    .child(crate::ui::dialogs::first_of(chat, pick, &choices, cx))
+    .child(crate::ui::dialogs::first_of(chat, pick, choices, cx))
     .child(field(pick, cx, theme, ladder))
-    .child(choices_list(chat, &choices, cx, theme, ladder))
+    .child(choices_list(chat, listed.as_deref(), cx, theme, ladder))
     .into_any_element()
 }
 
@@ -52,7 +53,7 @@ fn field(pick: &DmPick, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) 
 
 fn choices_list(
     chat: &Chat,
-    choices: &[DmChoice],
+    listed: Option<&[DmChoice]>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -66,13 +67,13 @@ fn choices_list(
         let refused = crate::ui::dialogs::more_people(chat, Sides::Reached, cx, theme, ladder);
         return div().children(refused).into_any_element();
     }
-    if chat.people.is_loading() {
+    let Some(choices) = listed else {
         let loading = words::LOADING_PEOPLE;
         return design::coming("chat-dm-pick-loading", loading, ladder, theme)
             .names(design::Lead::Face, design::placeholder::PAGE)
             .build()
             .into_any_element();
-    }
+    };
     if choices.is_empty() {
         return note("chat-dm-pick-none", words::NO_ONE_MATCHES).into_any_element();
     }

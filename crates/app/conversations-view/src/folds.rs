@@ -1,6 +1,7 @@
 //! A long message shut to its first lines until Show more: ten where its embedder folds long ones (`Given::fold`), whose
 //! cards, pictures, files, quotes and Details draw whole and count no line, a run of text left with none measured under the
-//! one over it; two in an unfolded run of agents' talk (`bursts`). And all a reader opened in place, which new code takes over.
+//! one over it; two in an unfolded run of agents' talk (`bursts`). The run the lines run out in ends under the last line that
+//! stands whole, so its pieces are measured one by one. And all a reader opened in place, which new code takes over.
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
@@ -15,11 +16,18 @@ use crate::{Conversation, Pane};
 const SHUT_TO_TEN_LINES: Rems = design::rem(64. / 3. * 10.);
 const SHUT_TO_TWO_LINES: Rems = design::rem(64. / 3. * 2.);
 
+/// How many of a run's pieces are measured: a shut message ends in one of them, as each has a line.
+const PIECES_MEASURED: usize = 10;
+
+/// How much of a line may be short of it, for lines laid out at whole pixels.
+const ROUNDED: f32 = 0.05;
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Folds {
     pub(crate) on: bool,
     heights: BTreeMap<String, Vec<u32>>,
+    pieces: BTreeMap<String, Vec<f32>>,
     open: BTreeSet<String>,
     opened: BTreeSet<String>,
     runs: Vec<RunFold>,
@@ -56,6 +64,8 @@ pub(crate) struct Fold {
     on: bool,
     heights: Vec<u32>,
     budget: u32,
+    /// The run the lines run out in, and how much of it stands.
+    ends: Option<(usize, u32)>,
     open: bool,
     found: bool,
     holds_more: bool,
@@ -137,8 +147,14 @@ impl Fold {
     }
 
     fn limit(&self, run: usize) -> Option<u32> {
-        let above: u32 = self.heights.iter().take(run).sum();
-        self.shut().then(|| self.budget.saturating_sub(above))
+        let ends = self.ends.filter(|(ends_in, _)| *ends_in == run);
+        let left = ends.map(|(_, stands)| stands);
+        let left = left.unwrap_or_else(|| left_for(run, &self.heights, self.budget));
+        self.shut().then_some(left)
+    }
+
+    fn ends_in(&self, run: usize) -> bool {
+        self.ends.is_some_and(|(ends_in, _)| ends_in == run)
     }
 
     fn shows_words_alone(&self) -> bool {
@@ -153,6 +169,38 @@ impl Fold {
             false => say!(show_more),
         })
     }
+}
+
+fn left_for(run: usize, heights: &[u32], budget: u32) -> u32 {
+    budget.saturating_sub(heights.iter().take(run).sum())
+}
+
+/// How much of `left` pieces so tall fill whole lines of, with `between` over each but the first. None while one that
+/// stands there is not measured.
+fn whole_lines(pieces: &[f32], left: f32, between: f32, line: f32) -> Option<f32> {
+    let (mut top, mut stands) = (0., 0.);
+    for height in pieces {
+        if *height <= 0. {
+            return None;
+        }
+        let lines = (height / line).round();
+        let over_them = height - lines * line;
+        let whole = ((left - top - over_them) / line + ROUNDED).floor();
+        if whole < lines {
+            let is_begun = whole >= 1.;
+            return Some(match is_begun {
+                true => top + over_them + whole * line,
+                false => stands,
+            });
+        }
+        stands = top + height;
+        top = stands + between;
+    }
+    Some(stands)
+}
+
+fn run_key(key: &str, run: usize) -> String {
+    format!("{key}/{run}")
 }
 
 fn key(pane: Pane, id: &str) -> String {
@@ -170,10 +218,23 @@ impl Conversation {
             true => SHUT_TO_TWO_LINES,
             false => SHUT_TO_TEN_LINES,
         };
+        let heights = self.folds.heights.get(&key).cloned().unwrap_or_default();
+        let budget = self.layout.pixels(shut_to).round() as u32;
+        let mut runs = heights.iter().enumerate();
+        let ends_in = runs.position(|(run, height)| *height > left_for(run, &heights, budget));
+        let ends = ends_in.map(|run| {
+            let left = left_for(run, &heights, budget);
+            let between = self.layout.pixels(crate::ui::full::between(self, message));
+            let line = self.layout.pixels(self.layout.ladder.body.line_h());
+            let pieces = self.folds.pieces.get(&run_key(&key, run));
+            let stands = pieces.and_then(|pieces| whole_lines(pieces, left as f32, between, line));
+            (run, stands.map_or(left, |stands| stands.round() as u32))
+        });
         Fold {
             on: self.folds.on || is_among_agents,
-            heights: self.folds.heights.get(&key).cloned().unwrap_or_default(),
-            budget: self.layout.pixels(shut_to).round() as u32,
+            heights,
+            budget,
+            ends,
             open: self.folds.open.contains(&key),
             found: self.find_current() == Some(message.seq),
             holds_more: is_among_agents
@@ -194,6 +255,24 @@ impl Conversation {
         heights.resize(runs, 0);
         if let Some(at) = heights.get_mut(run) {
             *at = height;
+        }
+        if changed {
+            cx.notify();
+        }
+    }
+
+    fn piece_measured(
+        &mut self,
+        run: String,
+        (at, pieces): (usize, usize),
+        height: f32,
+        cx: &mut Context<Self>,
+    ) {
+        let heights = self.folds.pieces.entry(run).or_default();
+        heights.resize(pieces, 0.);
+        let changed = heights.get(at) != Some(&height);
+        if let Some(was) = heights.get_mut(at) {
+            *was = height;
         }
         if changed {
             cx.notify();
@@ -256,11 +335,15 @@ pub(crate) fn body(
     let mut drawn: Vec<(Part, Div)> = Vec::new();
     let mut run = 0;
     for ((folds, part), pieces) in parts {
-        let pieces = column().children(pieces);
         if !folds {
-            drawn.push((part, pieces));
+            drawn.push((part, column().children(pieces)));
             continue;
         }
+        let pieces = match fold.ends_in(run) {
+            true => measured(pane, message, run, pieces, cx),
+            false => pieces,
+        };
+        let pieces = column().children(pieces);
         let has_no_line = fold.limit(run) == Some(0);
         let clip = clip(pane, message, &fold, (run, runs), pieces, cx);
         run += 1;
@@ -278,6 +361,31 @@ pub(crate) fn body(
     (drawn.into_iter())
         .map(|(part, seen)| (part, seen.into_any_element()))
         .collect()
+}
+
+fn measured(
+    pane: Pane,
+    message: &ChatMessage,
+    run: usize,
+    pieces: Vec<AnyElement>,
+    cx: &mut Context<Conversation>,
+) -> Vec<AnyElement> {
+    let key = run_key(&key(pane, &message.id), run);
+    let count = pieces.len().min(PIECES_MEASURED);
+    let mut pieces = pieces;
+    let unmeasured = pieces.split_off(count);
+    let measured = pieces.into_iter().enumerate().map(|(at, piece)| {
+        let key = key.clone();
+        let heard = cx.listener(
+            move |chat: &mut Conversation, bounds: &Bounds<Pixels>, _, cx| {
+                chat.piece_measured(key.clone(), (at, count), f32::from(bounds.size.height), cx);
+            },
+        );
+        let id = format!("chat-message-{}-fold-{run}-piece-{at}", message.id);
+        let piece = sensor(id, piece).flex_shrink_0().on_bounds(heard);
+        piece.into_any_element()
+    });
+    measured.chain(unmeasured).collect()
 }
 
 fn clip(
@@ -330,6 +438,19 @@ mod tests {
 
     fn press(folds: &mut Folds, run: RangeInclusive<u64>, opens: bool) {
         folds.press_run(ROOM.to_owned(), Pane::Timeline, run, opens);
+    }
+
+    #[test]
+    fn a_run_ends_under_the_last_line_that_stands_whole() {
+        let ends_at = |pieces: &[f32], left: f32| whole_lines(pieces, left, 4., 20.);
+        let list = [20., 40., 20., 20., 40.];
+        assert_eq!(ends_at(&list, 200.), Some(156.), "all of it");
+        assert_eq!(ends_at(&list, 140.), Some(136.), "a line of the last");
+        assert_eq!(ends_at(&list, 130.), Some(112.), "none of the last");
+        assert_eq!(ends_at(&[28., 40.], 60.), Some(52.), "under a heading");
+        assert_eq!(ends_at(&[28., 40.], 20.), Some(0.), "no line of it");
+        assert_eq!(ends_at(&[20., 0., 20.], 60.), None, "one is not measured");
+        assert_eq!(ends_at(&[80., 0.], 60.), Some(60.), "nor need it be");
     }
 
     #[test]

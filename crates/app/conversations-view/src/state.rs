@@ -678,6 +678,9 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) restarts_followed: Option<view::Task<()>>,
     pub(crate) messages: Loadable<Stamped<Vec<MsgRow>>>,
+    /// Its rows, or why they cannot be read, were on the screen already.
+    #[serde(skip)]
+    pub(crate) was_shown: bool,
     #[serde(default)]
     pub(crate) threads: crate::threads::Threads,
     #[serde(skip)]

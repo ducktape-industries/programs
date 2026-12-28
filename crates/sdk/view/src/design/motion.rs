@@ -256,7 +256,19 @@ pub fn shows_if_it_lasts() -> Motion {
     fades_from(0., at_once(READ_UNSEEN_MS))
 }
 
-/// The same over what stood there before, which nobody misses for a while.
+/// Over a place whose parts are read apart: its ground for as long as the signs of a read are unseen,
+/// so what is read by then stands there whole at once.
+pub fn comes_whole(id: impl Into<ElementId>, ground: Hsla) -> Stateful<Div> {
+    div()
+        .id(id)
+        .absolute()
+        .inset_0()
+        .bg(ground)
+        .opacity(0.)
+        .motion(fades_from(1., at_once(READ_UNSEEN_MS)))
+}
+
+/// `shows_if_it_lasts` over what stood there before, which nobody misses for a while.
 pub(crate) fn shows_over_what_stands() -> Motion {
     fades_from(0., at_once(HELD_UNSEEN_MS))
 }

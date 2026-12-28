@@ -9,7 +9,7 @@ use view::prelude::*;
 use crate::compose::Replying;
 use crate::queries::{self, OpenedThread, Page, Side};
 use crate::questions::Tail;
-use crate::sight::{Opens, Sight};
+use crate::sight::Opens;
 use crate::state::ThreadScroll;
 use crate::words;
 use crate::{Anchor, Conversation, Drawn, InThread, KeptThread, LeftRoom, Pane, Room, Thread};
@@ -349,8 +349,8 @@ impl Conversation {
             self.route_landing = None;
             return;
         }
-        if let Sight::Hidden(opens) = &mut self.sight {
-            *opens = Some(Opens::Routed { place, seq, thread });
+        if self.is_put_away() {
+            self.opens_once_shown(Opens::Routed { place, seq, thread });
             cx.notify();
             return;
         }
@@ -470,6 +470,7 @@ impl Conversation {
         let held = self.room.get_or_insert_default().rows_held();
         self.lets_its_rows_go(land);
         let room = room_of(self);
+        room.was_shown |= same & read;
         room.focused = None;
         cx.notify();
         if land > 0 {
@@ -673,7 +674,7 @@ impl Conversation {
                 }
                 self.enter(self.room_id(), Landing::Newest, cx);
             }
-            false => room_of(self).messages = Loadable::Failed(refusal),
+            false => room_of(self).refused(refusal),
         }
         self.landing_shown(landing.seq(), cx);
     }
@@ -743,7 +744,7 @@ impl Conversation {
                 room.messages = Loadable::Ready(rows.into());
                 room.settle();
             }
-            Err(refusal) => room.messages = Loadable::Failed(refusal),
+            Err(refusal) => room.refused(refusal),
         }
     }
 
@@ -2008,6 +2009,16 @@ impl Room {
         let target = is_aimed.then_some(self.target)?;
         let row = self.messages.ready()?.iter().find(|row| row.seq == target);
         Some(row.and_then(|row| row.thread).unwrap_or(target))
+    }
+
+    fn refused(&mut self, refusal: Error) {
+        self.messages = Loadable::Failed(refusal);
+        self.was_shown = true;
+    }
+
+    /// Nothing of the room was on the screen yet.
+    pub(crate) fn is_first_read(&self) -> bool {
+        self.messages.is_loading() & !self.was_shown
     }
 
     pub(crate) fn rows_held(&self) -> RowsHeld {

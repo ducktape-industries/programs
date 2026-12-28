@@ -267,13 +267,15 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   still lands on it. Left false, the frame enters as a room does: where the reader stood, else
   the newest. A card is no room: where a reader stands belongs to the pane that opens the place, so
   an `inline` frame opens at its newest whatever this says and keeps nowhere it was scrolled to.
-- `Given { hidden: true, .. }`: the embedder keeps the frame in its tree out of sight. The view
-  leaves its conversation (`sight.rs`): what it received stays, no question about it stands, a
-  gallery closes and what plays stops. It draws nothing meanwhile: the host shows that last drawing
-  for a moment as the frame comes back. Shown again, it opens the place a route named meanwhile,
-  or the conversation it left, where it stood. The host's own `host.visible` does not say this: a
-  frame under a hidden box keeps the answer it had. An embedder that only covers a frame it still
-  counts as open leaves this false, and the conversation stays live under the cover.
+- `Given { hidden: true, .. }`: the embedder puts the frame away and keeps it in its tree. The
+  frame stands as it was for as long as the host has it on the screen, as in the page that slides off
+  a phone, and leaves its conversation once `host.visible` says that it is not (`sight.rs`): what it
+  received stays, no question about it stands, a gallery closes and what plays stops, and it draws
+  nothing. Shown again, it opens the place a route named meanwhile, or the conversation it left, where
+  it stood. So the embedder keeps it where the host lays it out and finds it off the screen (chat's
+  `frame::out_of_sight`): under a box of no display it would keep the answer it had. An embedder that
+  only covers a frame it still counts as open leaves this false, and the conversation stays live under
+  the cover.
 - `Given { writes_to }`: whom the words written here go to, where the conversation is called something else (a
   quickchat is called by its question and written to its agent). The field asks for a message to them, and for
   nothing while the name is empty, which says the embedder is still reading it. Left out, the field names the
@@ -312,7 +314,9 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   not known, no message that names nobody folds. A message with replies stands whole over its thread, as a
   notice does. A run ends at a row the embedder supplies, at the unread mark and at a new day. Unfolded in
   place, its messages stand beside a line, each shut to two lines of its words; the rest of them and its cards,
-  files, quotes and Details stand behind its Show more (`folds.rs`).
+  files, quotes and Details stand behind its Show more (`folds.rs`). A shut message ends under a line of
+  its words, never through one: between its paragraphs there is a way that is no line, so the first pieces of
+  the run its lines run out in are measured one by one (`folds::whole_lines`).
 - What a reader opened or folded in place, a run, a long message, a link's card, Details, a story's steps, an
   embedder's row or the rest of a thread's foot, stands so until they press it again: over a room left and
   entered, and as new code takes the view's state over (`Folds`, and `Offers::chosen` for a card that asks the
@@ -365,7 +369,9 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   as far down as the screen reaches and a screenful above, a page at a time, and in one ask (`since`)
   down to an older row it opens on. While its message list has no place for a row (a tag none of the
   posts has) it asks for none. A place it opens shows its messages once the first page is answered, for a
-  row that came after them would move those already read (`has_yet_to_show_a_row`). On a new revision it
+  row that came after them would move those already read (`has_yet_to_show_a_row`). At a desk a place read for the
+  first time stands there whole at once: its ground covers it for as long as its placeholders are unseen
+  (`Room::is_first_read`, `design::comes_whole`). On a new revision it
   reads again from the top until a page reaches the newest place it had
   read, and replaces each row in place. New code goes on from the rows read, except where their room may be
   sealed, for its embedder's words lie in no snapshot either. An ask left without an answer is not repeated in that room before a new
@@ -1077,9 +1083,11 @@ stands out and not its line alone.
 
 A press by hand on a message chooses nothing (`press_message`): no row stays lit and no actions stay
 open. A desktop shows a message's actions while the pointer is over it, and a phone opens them for a
-finger held on it. Under its author's name they lie on that line, where nothing stands at its end, so the
-top message of a list shows them whole; a message without one has them half over the row above, clear of
-its first line of words. All a press leaves is where Shift starts to take messages from (`CopyRange`), which
+finger held on it. Where they lie follows from the message's own top line, so that they cover nothing
+written there (`with_the_strip`). Under its author's name they lie at the end of that line, and where the pane has no
+room for both beside each other, as in a narrow thread, they hang over it whole. A message without a
+name over it, the reader's own at full width among them, has them half over the row above, clear of its first
+line of words. Over the top message of a list stands its day, so what hangs there is not cut off. All a press leaves is where Shift starts to take messages from (`CopyRange`), which
 shows nothing and goes with the next press elsewhere. On a phone Enter, or a screen reader's press, opens
 the message's menu. On a desktop it chooses the message: its row lights and its actions stay, so the arrows
 reach them, until it is pressed again, or until Escape, an arrow to another message or a press by hand.

@@ -825,6 +825,15 @@ fn a_microphone_in_trouble_is_one_line_with_try_again() {
     assert!(cx.has_text("The microphone stopped. A phone call took the microphone."));
 }
 
+#[test]
+fn trouble_stays_said_until_a_device_tried_again_answers() {
+    let (mut cx, _ticks) = phone();
+    stays_said_until_it_answers(&mut cx);
+    cx.simulate_click("huddle-join");
+    cx.run_until_parked();
+    stays_said_until_it_answers(&mut cx);
+}
+
 /// A refused microphone offers Open Settings where the host says its
 /// settings can help, and opens exactly the microphone's page; Try again
 /// stays beside it (a grant there does not reopen the piece). On the

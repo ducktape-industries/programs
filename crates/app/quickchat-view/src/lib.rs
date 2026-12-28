@@ -94,6 +94,10 @@ impl Rename {
 #[serde(default)]
 pub struct Quickchats {
     opened: Option<u64>,
+    /// Whether the question that began it was asked here just now, so its conversation takes the
+    /// keyboard the question was typed with.
+    #[serde(skip)]
+    goes_on: bool,
     quickchat: Reread<Option<Shown>>,
     rename: Option<Rename>,
     told: Option<String>,
@@ -273,6 +277,7 @@ impl Quickchats {
     fn open_as(&mut self, quickchat: Option<u64>, known: Option<Shown>, cx: &mut Context<Self>) {
         if self.opened != quickchat {
             self.opened = quickchat;
+            self.goes_on = false;
             self.rename = None;
             self.told = None;
             self.choosing = false;
@@ -443,6 +448,7 @@ impl Quickchats {
                         named: title.map(|title| title.text),
                     };
                     self.open_as(Some(quickchat), Some(known), cx);
+                    self.goes_on = true;
                 }
             }
             Asked::Refused(why) if asker_is_here && self.opened.is_some() => {

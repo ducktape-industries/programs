@@ -404,8 +404,70 @@ fn try_again_does_not_ask_again_for_a_camera_that_went_away() {
     assert!(cx.has_text("The camera went away"));
     cx.simulate_click("huddle-camera-retry");
     cx.run_until_parked();
-    assert_eq!(camera_piece(&cx).unwrap().1, None);
+    let (key, device, ..) = camera_piece(&cx).unwrap();
+    assert_eq!(device, None);
+    cx.simulate_media_state(key, live("Front Camera"));
     assert!(!cx.has_text("The camera went away"));
+}
+
+type Tried = (fn(&TestAppContext) -> String, [&'static str; 3]);
+
+/// A device tried again has told nothing yet: what the one before told stays said until it answers,
+/// so one that fails again at once moves nothing.
+fn stays_said_until_it_answers(cx: &mut TestAppContext) {
+    let is_said = |cx: &TestAppContext, trouble: &str| {
+        let texts = cx.texts();
+        texts.iter().any(|said| said.starts_with(trouble))
+    };
+    let camera: Tried = (
+        |cx| camera_piece(cx).expect("a camera piece").0,
+        [
+            "The camera did not start",
+            "huddle-camera-retry",
+            "huddle-camera",
+        ],
+    );
+    let microphone: Tried = (
+        mic_key,
+        [
+            "The microphone did not start",
+            "huddle-microphone-retry",
+            "huddle-mic",
+        ],
+    );
+    for (piece, [trouble, retry, control]) in [camera, microphone] {
+        for _ in 0..2 {
+            let first = piece(cx);
+            cx.simulate_media_state(first.clone(), status(MediaStatus::Failed));
+            assert!(is_said(cx, trouble), "{:?}", cx.texts());
+            assert!(!cx.interactivity(retry).aria.busy);
+            cx.simulate_click(retry);
+            cx.run_until_parked();
+            assert_ne!(piece(cx), first, "a new piece");
+            assert!(is_said(cx, trouble), "{:?}", cx.texts());
+            assert!(cx.interactivity(retry).aria.busy);
+        }
+        cx.simulate_media_state(piece(cx), live("Built-in"));
+        assert!(!is_said(cx, trouble), "{:?}", cx.texts());
+        cx.simulate_media_state(piece(cx), status(MediaStatus::Failed));
+        cx.simulate_click(control);
+        cx.run_until_parked();
+        cx.simulate_click(control);
+        cx.run_until_parked();
+        assert!(!is_said(cx, trouble), "switched off, it is said no more");
+        cx.simulate_click(control);
+        cx.run_until_parked();
+        cx.simulate_media_state(piece(cx), live("Built-in"));
+    }
+}
+
+#[test]
+fn trouble_stays_said_until_a_device_tried_again_answers() {
+    let (mut cx, ..) = opened();
+    stays_said_until_it_answers(&mut cx);
+    cx.simulate_click("huddle-join");
+    cx.run_until_parked();
+    stays_said_until_it_answers(&mut cx);
 }
 
 /// A device that went away says why when the host knows (a call took

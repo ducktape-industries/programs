@@ -1,6 +1,7 @@
 //! The controls of a message's row in the order they are drawn: the cells the arrows step through
-//! after its words. A drawn control asks here whether the arrows are on it, a key which control a
-//! cell is.
+//! after its words. The action strip's come last wherever it lies, since it comes and goes and no
+//! other control may change its number by that. A drawn control asks here whether the arrows are on
+//! it, a key which control a cell is.
 use conversations_contract::frame::Slot;
 
 use crate::message::ChatMessage;

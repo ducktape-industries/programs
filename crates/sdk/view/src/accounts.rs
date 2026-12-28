@@ -422,6 +422,7 @@ pub struct Found {
     starts: Option<String>,
     pages: u64,
     faces: Vec<Face>,
+    last: Option<Vec<Face>>,
     /// The faces held are everyone the text typed finds, as they are once a shorter text found no
     /// more than it listed.
     whole: bool,
@@ -489,6 +490,13 @@ impl Found {
         &self.faces
     }
 
+    /// Whom the last answer listed, be it nobody, while the text typed finds none of them and is yet
+    /// to be answered: a list goes on showing them, so a letter typed does not empty it.
+    pub fn before(&self) -> Option<&[Face]> {
+        let last = self.last.as_deref();
+        last.filter(|_| self.is_loading())
+    }
+
     pub fn finds<'a>(&'a self, text: &str, names: &'a Names) -> Vec<&'a Face> {
         let numbered = text.trim().parse().ok().map(Principal::Account);
         let numbered = numbered.and_then(|number| names.face(&number));
@@ -552,6 +560,7 @@ fn ask_found<V: View>(
                 let faces: Vec<Face> = faces.collect();
                 of(view).meet(faces.iter().cloned());
                 let found = found(view);
+                found.last = Some(faces.clone());
                 (found.faces, found.more) = (faces, page.next.is_some());
                 (found.held, found.whole) = (page.items.len() as u64, page.next.is_none());
                 (found.landed, found.refused) = (true, None);
@@ -560,7 +569,7 @@ fn ask_found<V: View>(
                 cx.log_refused("the accounts found by name", &refusal);
                 let found = found(view);
                 (found.faces, found.held, found.more) = (Vec::new(), 0, false);
-                (found.landed, found.whole) = (false, false);
+                (found.landed, found.whole, found.last) = (false, false, None);
                 found.refused = Some(refusal);
             }
         }
@@ -920,9 +929,16 @@ mod tests {
             let door = cx.open::<Door>();
             let is_of = |text: &str| door.read(|door| door.found.is_of(text));
             let is_loading = || door.read(|door| door.found.is_loading());
+            let before = || {
+                door.read(|door| {
+                    let last = door.found.before()?.iter();
+                    Some(last.map(|face| face.number).collect::<Vec<_>>())
+                })
+            };
             look(&mut cx, &door, "a");
             assert_eq!(found(&door), [1, 3]);
             assert!(is_of("a"));
+            assert_eq!(before(), None, "answered");
             cx.host().never::<Identity>();
             look(&mut cx, &door, "al");
             assert_eq!(found(&door), [3], "cut: {is_cut}");
@@ -932,6 +948,7 @@ mod tests {
             assert_eq!((is_of("alz"), is_loading()), (!is_cut, is_cut));
             look(&mut cx, &door, "g");
             assert!(!is_of("g") && is_loading(), "another word finds others");
+            assert_eq!(before(), Some(vec![1, 3]), "whom the last answer listed");
         }
     }
 }

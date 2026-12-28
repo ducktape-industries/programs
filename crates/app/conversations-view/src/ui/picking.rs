@@ -1,5 +1,7 @@
-//! What the attach button opens, drawn: the row to this device's files over a grid of the files the
-//! conversation already has, in a card over the button under a pointer and in a sheet under a finger.
+//! What the attach button opens, drawn: the row to this device's files and a grid of the files the
+//! conversation already has. Under a finger it is a sheet with that row at its top. Under a pointer it
+//! is a card over the button that grows upwards as its files come, so there the row is at its foot,
+//! which stands still.
 use std::rc::Rc;
 
 use conversations_contract::AttachedIn;
@@ -26,12 +28,15 @@ const DETENTS: [f32; 2] = [0.6, 1.0];
 const TAKEN: Rems = design::rem(20.);
 const TAKEN_MARK: Rems = design::rem(13.);
 const NAMED: Rems = design::rem(22.);
+const COMING: usize = 1;
+const COMING_ON_A_PHONE: usize = 6;
 
 #[derive(Clone, Copy)]
 struct Fit {
     across: usize,
     side: Pixels,
     gap: Pixels,
+    coming: usize,
 }
 
 fn across(room: f32, side: f32, gap: f32, most: usize) -> usize {
@@ -76,6 +81,7 @@ fn card(
         across,
         side: px(side),
         gap: px(gap),
+        coming: COMING,
     };
     let grid = grid(chat, picking, &fit, cx, theme, ladder)
         .px(design::space::SM)
@@ -98,10 +104,10 @@ fn card(
         .child(design::icon("folder-open", ladder.icon_row).text_color(theme.muted))
         .child(words::FROM_THIS_DEVICE);
     let device = design::focus_shown(device, theme, |row| row);
-    let top = div()
+    let foot = div()
         .flex_none()
         .p(design::space::SM)
-        .border_b_1()
+        .border_t_1()
         .border_color(theme.border)
         .child(device);
     let card = div()
@@ -115,9 +121,9 @@ fn card(
         .text_type(ladder.body)
         .shadow_lg()
         .occlude()
-        .child(top)
         .child(heading(theme, ladder).px(design::space::SM))
-        .child(grid);
+        .child(grid)
+        .child(foot);
     let card = fitted(card, move |screen, style| {
         style.max_h(screen.height - px(margins))
     });
@@ -157,6 +163,7 @@ pub(super) fn sheet(
         across,
         side: px(((room - gaps) / across as f32).floor()),
         gap: px(gap),
+        coming: COMING_ON_A_PHONE,
     };
     let device = design::sheet_row(
         DEVICE,
@@ -229,7 +236,7 @@ fn grid(
         true => Some(
             design::coming("chat-attach-said", words::OPENING, ladder, theme)
                 .inset()
-                .names(design::Lead::Icon, 6)
+                .names(design::Lead::Icon, fit.coming)
                 .build(),
         ),
         false => {

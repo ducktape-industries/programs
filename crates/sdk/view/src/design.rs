@@ -151,10 +151,10 @@ pub use motion::{
     ARRIVE, CARRY, CHANGE, CROSS_IN, DRAWN_OUT, DROP, FOLD, GROW, KICK, LATCH, LEAVE, POP, PULSE,
     READ_UNSEEN_MS, SHUTS, SINK, STAGGER_MS, STROKE, TAP, TURN, WAKES, along, appears,
     appears_in_turn, arrives, arrives_from, carried, changes, comes_from, comes_once_open,
-    drop_mark, eases, face_goes_on, fades_from, fades_in, fold_mark, folds, goes_on, grows_in_turn,
-    joins, keeps_its_room, pops_in, pulses, reorders, ripples, rolled_line, rolled_words,
-    rolls_from, shows_if_it_lasts, sinks, slides, slides_in, sprung, stands, stands_as_tall,
-    swells, turns, unfolded,
+    comes_whole, drop_mark, eases, face_goes_on, fades_from, fades_in, fold_mark, folds, goes_on,
+    grows_in_turn, joins, keeps_its_room, pops_in, pulses, reorders, ripples, rolled_line,
+    rolled_words, rolls_from, shows_if_it_lasts, sinks, slides, slides_in, sprung, stands,
+    stands_as_tall, swells, turns, unfolded,
 };
 use motion::{COMES_OUT, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded, gives};
 pub(crate) use motion::{covers_what_is_unseen, shows_over_what_stands};

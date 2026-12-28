@@ -1570,8 +1570,11 @@ as the screen reaches, each whole under a key of its own, read again from the to
 place in the embedder's order of the oldest entry it read, meets the newest place the view read, and with
 `said_to`, whom the embedder knows a message there was put to though its words name nobody;
 `Given { writes_to }` names whom the words written there go to where the title does not, for the field to ask by;
-`Given { hidden }` says the embedder keeps the frame in its tree out of sight, and the view stands no
-question and draws nothing until it is shown again; `Given { full_width }` gives words the whole width of its pane;
+`Given { hidden }` says the embedder puts the frame away and keeps it in its tree: the view stands as it was for as
+long as the host has it on the screen, as in a page that slides off, and once `host.visible` says that it is off, it
+stands no question and draws nothing until it is shown again. So the embedder keeps such a frame laid out at its size
+where the host finds it off the screen, as past the edge of a box that clips it. In a box of no display the host never
+lays it out and tells it nothing, and the conversation stays live there; `Given { full_width }` gives words the whole width of its pane;
 `Given { topics }` (`Topics { open }`) lays a room out as the list of its topics, a row each, `open` the root of the
 thread the embedder shows beside it, or none, where the view then asks for one (`ThreadOpen::unasked`);
 `Given { story }` says the conversation is one agent's own work told to one reader, so the view draws

@@ -279,7 +279,7 @@
     "recent": "Recent",
     "record_voice_message": "Record a voice message",
     "recording": "Recording",
-    "recording_is_gone_record_it": "The recording is gone. Record it again.",
+    "recording_is_gone_record_it": "The recording is gone. Remove it and record it again.",
     "recording_voice_message": "Recording a voice message",
     "remove_from_saved": "Remove from saved",
     "remove_name": "Remove {name}",

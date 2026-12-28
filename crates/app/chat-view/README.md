@@ -162,8 +162,10 @@ which is English whoever reads.
   (`Frames::room_stood`, `Frames::thread_stood`, set by `Chat::settle`): out of sight, under
   the same ids, at the place it last stood. A frame that leaves the tree loses its view, and with it
   everything conversations-view received, so the next room or thread only moves the frame to another
-  address. chat tells such a frame it is out of sight (`Given::hidden`), and it asks the node nothing
-  until it is shown. A page the phone's stack still holds is open under the page over it, so its
+  address. It lies whole under the edge of a box that shows nothing past its edges
+  (`frame::out_of_sight`), where the host finds it off the screen. chat tells such a frame it is put
+  away (`Given::hidden`): it stands as it was while a page that slides off the phone still shows it, and
+  then asks the node nothing until it is shown. A page the phone's stack still holds is open under the page over it, so its
   frame is told nothing and stays live. Another reader starts with neither.
 - Back (`history.rs`) is the window's, which the host keeps across every view: chat names its place
   as it settles (the open room, the thread beside it and the visit's number, or the Inbox; none is

@@ -77,7 +77,10 @@ pub fn render(
         .child(above)
         .child(body)
         .child(foot);
+    let ground = chat.grounds(Pane::Timeline, theme).0;
+    let comes = (room.is_first_read()).then(|| design::comes_whole("chat-room-comes", ground));
     pane.children(lit(chat, Pane::Timeline, theme))
+        .children(comes)
 }
 
 fn above(

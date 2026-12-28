@@ -260,10 +260,8 @@ impl Shared {
         })
     }
 }
-/// How far the action strip hangs over the row above its message. Under a name it lies on that line,
-/// where nothing is written at its end, so the top message of a list shows it whole; without one it
-/// hangs half over, clear of the first line of words.
-const STRIP_OVER_A_NAME: Rems = design::rem(4.);
+/// How far the action strip hangs over the row above a message with no name over its words: half over,
+/// clear of their first line.
 const STRIP_OVER_WORDS: Rems = design::rem(13.);
 const RUN_GAP: Rems = design::space::SM;
 const HEADED_TOP: Rems = design::space::XXS;
@@ -346,6 +344,13 @@ pub fn card(
         .gap(UNDER_HEAD);
     let took = message.took.head;
     let head = (id.as_str(), "head");
+    let standing = !message.pending && !message.deleted;
+    let strip = standing.then(|| action_strip(chat, &message, pane, &cells, cx, theme));
+    let (in_the_names_line, over_the_words) = match message.stands_headed() && !is_own {
+        true => (strip, None),
+        false => (None, strip),
+    };
+    let edge = full::edge_or(chat, pane, EDGE);
     let (face, margin, words) = match (is_full, is_own) {
         (false, _) => {
             let look = Head::of(chat, pane, ladder).face;
@@ -361,6 +366,7 @@ pub fn card(
             };
             let header = message.show_author.then(|| {
                 let header = header(chat, (&message, None), pane, &cells, cx, theme, ladder);
+                let header = with_the_strip(header, in_the_names_line, edge);
                 taken(took, head, (HEAD_TAKES, UNDER_HEAD), header)
             });
             let said = super::below::said(chat, &message, pane, said, theme);
@@ -372,6 +378,7 @@ pub fn card(
                 let face = avatar((&message, worn), look, None, pane, &cells, cx, theme);
                 let named = (&message, Some(face));
                 let header = header(chat, named, pane, &cells, cx, theme, ladder);
+                let header = with_the_strip(header, in_the_names_line, edge);
                 taken(took, head, (FULL_HEAD_TAKES, UNDER_HEAD), header)
             });
             let margin = gutter.map(|mark| full::margin(&id, mark, ladder));
@@ -401,7 +408,7 @@ pub fn card(
         .relative()
         .flex()
         .gap(design::space::MD)
-        .px(full::edge_or(chat, pane, EDGE))
+        .px(edge)
         .pt(match message.stands_headed() {
             true => HEADED_TOP,
             false => design::space::HAIR,
@@ -421,13 +428,16 @@ pub fn card(
         .children(face)
         .child(words.children(under))
         .children(margin);
-    let standing = !message.pending && !message.deleted;
-    let strip = standing.then(|| action_strip(chat, &message, pane, &cells, cx, theme));
+    let gap = gap(chat, &message, pane);
+    let strip = over_the_words.map(|strip| {
+        let top = gap - STRIP_OVER_WORDS;
+        strip.drawn.top(top).right(design::space::SM)
+    });
     let body = div()
         .id(format!("chat-message-{id}-body"))
         .relative()
         .w_full()
-        .pt(gap(chat, &message, pane))
+        .pt(gap)
         .child(card)
         .children(strip);
     body.into_any_element()
@@ -694,6 +704,30 @@ pub(super) fn still_face(
     design::network_badge(face, network, look.side, theme).into_any_element()
 }
 
+struct Strip {
+    drawn: Stateful<Div>,
+    width: Rems,
+}
+
+/// A name's line that ends with the message's actions. What is written there is never under them:
+/// where the pane has no room for both on one line, they hang over it.
+fn with_the_strip(header: AnyElement, strip: Option<Strip>, edge: Rems) -> AnyElement {
+    let Some(Strip { drawn, width }) = strip else {
+        return header;
+    };
+    let past_the_words = design::space::SM - edge;
+    let strip = drawn.bottom(px(0.)).right(past_the_words);
+    div()
+        .w_full()
+        .flex()
+        .flex_wrap_reverse()
+        .justify_end()
+        .items_start()
+        .child(div().flex_auto().min_w(px(0.)).child(header))
+        .child(div().relative().flex_none().w(width).h(px(0.)).child(strip))
+        .into_any_element()
+}
+
 fn action_strip(
     chat: &Conversation,
     message: &ChatMessage,
@@ -701,20 +735,14 @@ fn action_strip(
     cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
-) -> AnyElement {
+) -> Strip {
     let (id, seq) = (&message.id, message.seq);
     let reacts = chat.offered(pane, seq).react;
     let strip_hover = hovers((pane, seq), true, cx);
     let shows = chat.strip_shows(pane, seq);
-    let overhang = match message.stands_headed() {
-        true => STRIP_OVER_A_NAME,
-        false => STRIP_OVER_WORDS,
-    };
     let actions = div()
         .id(format!("chat-message-{id}-actions"))
         .absolute()
-        .right(design::space::SM)
-        .top(gap(chat, message, pane) - overhang)
         .bg(theme.background)
         .border_1()
         .border_color(theme.border)
@@ -833,11 +861,9 @@ fn action_strip(
     });
     let buttons = [thread, Some(thumbs_up), react, save, more];
     let buttons: Vec<_> = buttons.into_iter().flatten().collect();
-    actions
-        .w(design::size::ROW * buttons.len() as f32)
-        .h(px(STRIP_HEIGHT))
-        .children(buttons)
-        .into_any_element()
+    let width = design::size::ROW * buttons.len() as f32;
+    let drawn = actions.w(width).h(px(STRIP_HEIGHT)).children(buttons);
+    Strip { drawn, width }
 }
 
 fn said(
@@ -1729,7 +1755,9 @@ fn block_view(
                 .gap(design::space::SM)
                 .child(
                     div()
+                        .flex_none()
                         .min_w(LIST_MARKER)
+                        .whitespace_nowrap()
                         .text_color(theme.muted)
                         .child(match marker {
                             conversations_contract::ListMarker::Bullet => "•".to_owned(),

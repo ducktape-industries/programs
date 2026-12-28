@@ -286,10 +286,19 @@ fn block_view(
                 .id(format!("{id}-item"))
                 .flex()
                 .pl(design::space::XS)
-                .child(div().w(MARKER).flex_none().child(match marker {
-                    conversations_contract::ListMarker::Bullet => "•".to_owned(),
-                    conversations_contract::ListMarker::Ordered(number) => format!("{number}."),
-                }))
+                .child(
+                    div()
+                        .flex_none()
+                        .min_w(MARKER)
+                        .pr(design::space::XXS)
+                        .whitespace_nowrap()
+                        .child(match marker {
+                            conversations_contract::ListMarker::Bullet => "•".to_owned(),
+                            conversations_contract::ListMarker::Ordered(number) => {
+                                format!("{number}.")
+                            }
+                        }),
+                )
                 .child(div().flex_1().min_w(px(0.)).child(said_runs(
                     chat,
                     id.into(),

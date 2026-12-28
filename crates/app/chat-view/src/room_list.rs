@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::ChannelInfo;
 use chat_contract::Principal;
+use identity_contract::Face;
 use view::accounts::Found;
 use view::prelude::*;
 
@@ -221,9 +222,13 @@ impl Chat {
             |chat| &mut chat.people,
             |chat| &mut chat.accounts,
         );
+        let mine = self.my_account();
+        let found = self.people.faces().iter();
+        let listed = found.filter(|face| Some(face.number) != mine).count();
         let Some(pick) = &mut self.dm_pick else {
             return;
         };
+        pick.most = pick.most.max(listed);
         let is_out = self.people.is_out(&text);
         let entered = (pick.entered).take_if(|entered| !is_out | (*entered != text));
         if entered == Some(text) {
@@ -236,12 +241,26 @@ impl Chat {
     }
 
     pub(crate) fn dm_choices(&self, query: &str) -> Vec<DmChoice> {
+        self.choices_of(self.people.finds(query, self.names()))
+    }
+
+    /// Whom New message lists: those `query` finds, and until it is known whether it finds anyone,
+    /// those listed before it was typed. None before anyone was ever read.
+    pub(crate) fn dm_listed(&self, query: &str) -> Option<Vec<DmChoice>> {
+        let found = self.dm_choices(query);
+        let is_known = !found.is_empty() | !self.people.is_loading();
+        match is_known {
+            true => Some(found),
+            false => Some(self.choices_of(self.people.before()?)),
+        }
+    }
+
+    fn choices_of<'a>(&self, faces: impl IntoIterator<Item = &'a Face>) -> Vec<DmChoice> {
         let Some(mine) = self.my_account() else {
             return Vec::new();
         };
         let names = self.names();
-        let found = self.people.finds(query, names).into_iter();
-        let others = found.filter(|face| face.number != mine);
+        let others = faces.into_iter().filter(|face| face.number != mine);
         let choice = |peer: Principal| DmChoice {
             name: names.spoken(&peer),
             agent: crate::names::agent(names, &peer),

@@ -200,7 +200,9 @@ fn item(
         .child(
             div()
                 .id(id(format!("{key}-marker")))
+                .flex_none()
                 .min_w(LIST_MARKER_W)
+                .whitespace_nowrap()
                 .role(Role::ListMarker)
                 .text_color(theme.muted)
                 .font_family(design::fonts::FAMILY_MONO)

@@ -159,6 +159,43 @@ fn new_message_is_as_tall_while_it_reads_the_people_as_a_screenful_of_them() {
     assert!(cx.find("chat-dm-pick-10").is_some(), "{:?}", cx.texts());
 }
 
+/// What a letter typed finds is said some pictures later: until then the last answer stays, be it
+/// people or nobody.
+#[test]
+fn new_message_shows_what_it_last_found_until_the_text_typed_is_answered() {
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
+    cx.simulate_click("chat-sidebar-new-dm");
+    let typed = |cx: &mut TestAppContext, text: &str, shown: [&str; 2]| {
+        for (is_answered, shown) in [false, true].into_iter().zip(shown) {
+            match is_answered {
+                false => {
+                    cx.host().never::<Ask<Identity>>();
+                    search(cx, &view, text);
+                }
+                true => {
+                    knowing(cx, roster());
+                    cx.host().answer_held::<Ask<Identity>>();
+                    cx.run_until_parked();
+                }
+            }
+            for one in ["chat-dm-pick-9", "chat-dm-pick-10", "chat-dm-pick-none"] {
+                assert_eq!(cx.find(one).is_some(), one == shown, "{text}: {one}");
+            }
+            assert!(cx.find("chat-dm-pick-reading").is_none(), "{text}");
+        }
+    };
+    knowing(&cx, roster());
+    let height = |cx: &TestAppContext| cx.style("chat-dm-pick-room").size.height;
+    let opened_as_tall = height(&cx);
+    assert!(view::testing::drawn_px(opened_as_tall).is_some_and(|tall| tall > 0.));
+    search(&mut cx, &view, "ad");
+    typed(&mut cx, "forge", ["chat-dm-pick-10", "chat-dm-pick-9"]);
+    typed(&mut cx, "zz", ["chat-dm-pick-9", "chat-dm-pick-none"]);
+    typed(&mut cx, "ada", ["chat-dm-pick-none", "chat-dm-pick-10"]);
+    assert_eq!(height(&cx), opened_as_tall, "fewer found move nothing");
+}
+
 #[test]
 fn new_message_lists_every_account_but_the_reader() {
     let (mut cx, view) = opened();

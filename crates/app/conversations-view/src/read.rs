@@ -203,6 +203,12 @@ impl Conversation {
         };
         self.framed = !framing.given.is_empty() || framing.hears;
         self.frame_layout = framing.layout;
+        if given.hidden {
+            self.framing = Some(framing);
+            self.sighted(true, cx);
+            cx.notify();
+            return;
+        }
         self.closable = framing.hears && given.close_only;
         self.composer_keyboard = self.composer_keyboard.framed(given.compose);
         self.to_write.asked = given.write;
@@ -213,9 +219,7 @@ impl Conversation {
         self.reads.boundary = given.entry.unwrap_or(0);
         self.folds.on = given.fold;
         self.asked_full_width = given.full_width;
-        if !given.hidden {
-            self.lists_topics(given.topics, cx);
-        }
+        self.lists_topics(given.topics, cx);
         self.lays(self.layout.ladder);
         self.tag = given.tag;
         self.offered.given = given.accessories;
@@ -232,7 +236,7 @@ impl Conversation {
         self.writes_to = given.writes_to;
         self.hosted.given(given.rows);
         self.framing = Some(framing);
-        self.sighted(given.hidden, cx);
+        self.sighted(false, cx);
         self.show_visit(given.visit, cx);
         self.tell_landing(cx);
         self.hand_on(cx);

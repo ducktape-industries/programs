@@ -14,12 +14,22 @@ fn framed(cx: &mut TestAppContext, given: Given) {
     cx.run_until_parked();
 }
 
-pub(super) fn hidden(cx: &mut TestAppContext, hidden: bool) {
+fn told_hidden(cx: &mut TestAppContext, hidden: bool) {
     let given = Given {
         hidden,
         ..Given::default()
     };
     framed(cx, given);
+}
+
+fn on_the_screen(cx: &mut TestAppContext, visible: bool) {
+    cx.host().stream::<HostVisible>().send(visible);
+    cx.run_until_parked();
+}
+
+pub(super) fn hidden(cx: &mut TestAppContext, hidden: bool) {
+    told_hidden(cx, hidden);
+    on_the_screen(cx, !hidden);
 }
 
 fn go(cx: &mut TestAppContext, at: &Address) {
@@ -378,6 +388,66 @@ fn a_frame_kept_out_of_sight_says_nothing_so_none_of_it_shows_as_it_comes_back()
 }
 
 #[test]
+fn a_frame_put_away_stands_as_it_was_until_it_is_off_the_screen() {
+    let (mut cx, _view, talk) = thread_frame(two_threads(), a_node_that_stands_questions);
+    let drawn = cx.texts();
+    crossed(&talk);
+    told_hidden(&mut cx, true);
+    assert_eq!(
+        cx.texts(),
+        drawn,
+        "the page it is in slides off with its words"
+    );
+    on_the_screen(&mut cx, false);
+    assert_eq!(cx.texts(), Vec::<String>::new());
+    assert_eq!(standing(&cx), (OF_THE_SESSION, 0));
+    assert_eq!(crossed(&talk), Vec::<u64>::new());
+}
+
+#[test]
+fn what_is_handed_to_a_frame_put_away_moves_nothing_in_what_still_stands() {
+    let (mut cx, view, _) = opened();
+    let given = Given {
+        entry: Some(1),
+        ..Given::default()
+    };
+    framed(&mut cx, given);
+    told_hidden(&mut cx, true);
+    view.read(|chat| assert_eq!(chat.reads.boundary, 1));
+}
+
+#[test]
+fn a_frame_shown_again_while_it_is_still_on_the_screen_never_left() {
+    let (mut cx, view, talk) = in_a_thread_frame();
+    let drawn = cx.texts();
+    crossed(&talk);
+    told_hidden(&mut cx, true);
+    told_hidden(&mut cx, false);
+    assert_eq!(cx.texts(), drawn);
+    on_the_screen(&mut cx, false);
+    view.read(|chat| {
+        assert_eq!(
+            chat.alone(),
+            Some(1),
+            "a pane behind another keeps its place"
+        )
+    });
+    assert_eq!(crossed(&talk), Vec::<u64>::new());
+}
+
+#[test]
+fn a_place_named_to_a_frame_still_on_its_way_off_opens_once_it_is_shown() {
+    let (mut cx, view, talk) = in_a_thread_frame();
+    crossed(&talk);
+    told_hidden(&mut cx, true);
+    go(&mut cx, &thread(2));
+    assert_eq!(crossed(&talk), Vec::<u64>::new());
+    told_hidden(&mut cx, false);
+    view.read(|chat| assert_eq!(chat.alone(), Some(2)));
+    assert!(cx.has_text("first of two"));
+}
+
+#[test]
 fn a_frame_shown_again_draws_the_conversation_it_left_before_any_answer() {
     let (mut cx, _view, _) = in_a_thread_frame();
     hidden(&mut cx, true);
@@ -428,6 +498,40 @@ fn a_room_left_and_opened_again_is_drawn_at_once_and_crosses_nothing_unchanged()
     cx.host().never::<Ask<::conversations::Conversations>>();
     go(&mut cx, &at());
     assert!(cx.has_text("a third"), "drawn before any answer");
+}
+
+#[test]
+fn a_room_read_for_the_first_time_shows_its_field_with_its_messages() {
+    const COVER: &str = "chat-room-comes";
+    let unread = |cx: &mut TestAppContext| {
+        cx.host().never::<Ask<::conversations::Conversations>>();
+    };
+    let (cx, _view, _) = opened_with(unread);
+    assert!(cx.find(COVER).is_some());
+    assert!(cx.find("chat-messages-loading").is_some());
+    let (mut cx, view, _) = opened_with(|cx| {
+        cx.host()
+            .refuse::<Ask<::conversations::Conversations>>("too_large", "too many rows");
+    });
+    assert!(cx.find(COVER).is_none(), "what was refused is said");
+    unread(&mut cx);
+    cx.update(&view, |chat, _, cx| chat.retry_read(Pane::Timeline, cx));
+    cx.run_until_parked();
+    assert!(cx.find("chat-messages-loading").is_some());
+    assert!(
+        cx.find(COVER).is_none(),
+        "the field in use stays on the screen"
+    );
+    let (mut cx, view, _) = opened();
+    assert!(cx.find(COVER).is_none());
+    unread(&mut cx);
+    cx.update(&view, |chat, _, cx| {
+        let room = chat.room_id();
+        chat.enter(room, crate::room::Landing::Newest, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-messages-loading").is_some());
+    assert!(cx.find(COVER).is_none(), "nor does it go for other rows");
 }
 
 #[test]

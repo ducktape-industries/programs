@@ -101,7 +101,7 @@ fn preview(
         .when_some(least, |preview, least| {
             preview.min_h(least).flex().flex_col()
         })
-        .bg(match off || view.troubled(Device::Camera) {
+        .bg(match off || view.trouble_said(Device::Camera).is_some() {
             true => theme.surface_raised,
             false => black(),
         })
@@ -218,15 +218,17 @@ fn flip(
 /// test at 360.
 fn sound(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let route = view.shown_device(Kind::Speaker);
-    let trouble = view
-        .troubled(Device::Microphone)
-        .then(|| words::phone_trouble(Device::Microphone, &view.mic_state).0);
-    let under: AnyElement = match trouble {
-        Some(_) => div()
+    let state = view.trouble_said(Device::Microphone);
+    let trouble = state.map(|state| words::phone_trouble(Device::Microphone, state).0);
+    let is_tried = view.is_tried_again(Device::Microphone);
+    let piece = is_tried.then(|| parts::mic_piece(view, cx).absolute().size(px(0.)));
+    let under: AnyElement = match state {
+        Some(state) => div()
             .id("huddle-mic-trouble")
             .text_type(ladder.caption)
             .text_color(theme.danger)
-            .child(words::phone_line(Device::Microphone, &view.mic_state))
+            .child(words::phone_line(Device::Microphone, state))
+            .children(piece)
             .into_any_element(),
         None => meter(view, cx, theme).into_any_element(),
     };
