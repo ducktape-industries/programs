@@ -12,6 +12,7 @@ use harness::ActivityState;
 use view::methods::{Framing, FramingGiven};
 use view::testing::drawn_px;
 use view::wire::Node;
+use view::wire::gpui::FlexDirection;
 
 struct Below {
     cx: TestAppContext,
@@ -376,10 +377,16 @@ fn a_reply_takes_the_rooms_own_head_where_its_thread_is_shown_alone() {
             ..row(5, 9, "the one reply")
         });
         let Below { mut cx, .. } = opened_on(talk, 2, touch, true, &whole_width());
+        let stacked = |cx: &TestAppContext| {
+            let header = cx.style("chat-message-m5-header");
+            header.flex_direction == Some(FlexDirection::Column)
+        };
         let hung = face(&cx, "m5");
+        assert!(!stacked(&cx), "a comment's head is one line, touch {touch}");
         cx.host().stream::<HostRoute>().send(a_whole_page_thread(2));
         cx.run_until_parked();
         assert!(face(&cx, "m5") > hung, "touch {touch}");
+        assert_eq!(stacked(&cx), touch, "the time under the name");
     }
 }
 

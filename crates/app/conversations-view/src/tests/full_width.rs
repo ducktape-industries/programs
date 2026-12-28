@@ -14,7 +14,7 @@ use view::methods::{
 };
 use view::testing::drawn_px;
 use view::wire::Node;
-use view::wire::gpui::{AlignItems, Rgba};
+use view::wire::gpui::{AlignItems, FlexDirection, Rgba};
 
 pub(super) const IN_THE_ROOM: &str = "chat-under-way-Timeline";
 pub(super) const IN_THE_THREAD: &str = "chat-under-way-Thread(2)";
@@ -170,14 +170,15 @@ fn face_and_name(cx: &TestAppContext, key: &str, name: &str) -> (Option<f32>, Op
 const MOST_A_HEAD_TAKES: f32 = 46.;
 
 #[test]
-fn a_message_begins_at_a_face_and_a_name_larger_than_its_words() {
+fn a_message_begins_at_a_face_that_stands_out_and_no_taller_than_what_stands_beside_it() {
     let phone = |talk: Talk, works: Works| drawn(true, page_wide(), talk, |cx| works.serve(cx));
     let desk = |talk: Talk, works: Works| at_a_desk(true, talk, |cx| works.serve(cx));
-    let on: [(Opened, &[&str], Type); 2] = [
-        (phone, &["row"], view::design::TOUCH.body),
-        (desk, &["body", "card"], view::design::POINTER.body),
+    let (finger, pointer) = (view::design::TOUCH, view::design::POINTER);
+    let on: [(Opened, &[&str], Type, Option<Type>); 2] = [
+        (phone, &["row"], finger.body, Some(finger.caption)),
+        (desk, &["body", "card"], pointer.body, None),
     ];
-    for (open, spaced, words) in on {
+    for (open, spaced, words, time_under_the_name) in on {
         let talk = Talk::new();
         talk.rows.replace(vec![
             row(1, 9, "is it out?"),
@@ -188,13 +189,26 @@ fn a_message_begins_at_a_face_and_a_name_larger_than_its_words() {
         let px = |length: view::Rems| drawn_px(Some(length.into())).expect("a length");
         let (side, called) = (face.expect("a face"), name.expect("a name"));
         assert!(side > px(words.line_h()) * 1.3, "{side}");
-        assert!(called > px(words.size), "{called}");
+        let direction = cx.style("chat-message-m2-header").flex_direction;
+        let is_stacked = direction == Some(FlexDirection::Column);
+        assert_eq!(is_stacked, time_under_the_name.is_some());
+        let tall = match time_under_the_name {
+            Some(time) => {
+                assert_eq!(called, px(words.size), "no larger than its words");
+                px(words.line_h()) + px(time.line_h())
+            }
+            None => {
+                assert!(called > px(words.size), "{called}");
+                side
+            }
+        };
+        assert!(side <= tall, "{side} beside {tall}");
         let over = |part: &&str| {
             let style = cx.style(&format!("chat-message-m2-{part}"));
             drawn_px(style.padding.top.map(Into::into)).expect("space over it")
         };
         let over: f32 = spaced.iter().map(over).sum();
-        assert!(over + side <= MOST_A_HEAD_TAKES, "{over} over {side}");
+        assert!(over + tall <= MOST_A_HEAD_TAKES, "{over} over {tall}");
 
         cx.host()
             .stream::<LiveTracks>()

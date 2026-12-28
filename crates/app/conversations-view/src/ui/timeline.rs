@@ -494,7 +494,8 @@ fn rows(
                             let head = super::answering::Head {
                                 face,
                                 name: worn.name,
-                                least_height: worn.face.side,
+                                least_height: worn.height(&ladder),
+                                told: worn.told,
                             };
                             (head, design::space::SM)
                         }

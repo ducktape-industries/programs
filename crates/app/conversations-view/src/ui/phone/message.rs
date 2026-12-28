@@ -380,7 +380,12 @@ pub(super) fn beside_the_name(
     let saved = (chat.is_saved(message.seq))
         .then(|| crate::saved::saved_mark(&message.id, theme, ladder).into_any_element());
     let status = crate::statuses::draw(chat, message, pane, cx, theme, ladder);
-    let status = status.map(|status| div().flex_1().min_w(CUT_TO).flex().child(status));
+    let status = status.map(|status| {
+        (div().flex_1().min_w(CUT_TO).h(ladder.caption.line_h()))
+            .flex()
+            .items_center()
+            .child(status)
+    });
     let status = status.map(IntoElement::into_any_element);
     let accessory = crate::ui::accessory::pressed(chat, message, Slot::Byline, pane, cx, look);
     let lock = lock(chat, message, pane, cx, theme, ladder);

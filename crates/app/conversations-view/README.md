@@ -832,12 +832,15 @@ as they were:
   (`full::room_for_the_time_it_lands_with`), so it stands still as it lands. What they hand
   over stands outside it, so no box holds another: a table and code as wide as the pane, a link's
   card, a picture and a file at the box's edge, as wide as they are (`full::own`). Anyone else's run from edge to
-  edge under one line: a face, the name and the time.
-- That line is where the eye finds the next message, so its face is taller than a line of words and
-  its name larger than they are, on a phone (`FACE` of `ui/phone/full.rs`, `Ladder::title`) and on a
-  desktop (`full::FACE`, `full::NAME`). The face takes most of its height from the space over the name,
-  since a message must not fill the screen: it stands 8 px taller on a phone than under a face one line
-  tall, and 4 px on a desktop. Who types has the same line (`answering::Head`), so neither changes size
+  edge under its head: a face, the name and the time.
+- The head is where the eye finds the next message, so its face is taller than a line of words
+  (`columns::Head`). On a phone two lines stand beside the face, the name as large as the words and the
+  time under it with what else is told of the post, and the face is the one of the design's scale
+  (`Ladder::avatar`), no taller than the two: a larger face or name fills the screen and says no more.
+  A reply hung below its message keeps to one line, as its smaller face does. On a desktop the head is
+  one line, its name larger than the words (`full::FACE`, `full::NAME`). The head takes most of its
+  height from the space over it, since a message must not fill the screen. Who types has the same head
+  (`answering::Head`), what they do where the time will stand, so nothing in it moves or changes size
   when the post lands.
 - A line as wide as the pane, or as the column on a desktop, parts two messages that both stand bare,
   since neither has a ground to end at. Between two replies below their message it begins at
@@ -982,7 +985,7 @@ nothing more is read.
 
 ## What someone is up to
 
-The custom status an account sets on its profile (identity's `Status`) stands last in the line over
+The custom status an account sets on its profile (identity's `Status`) stands last in the head of
 its posts, after the name and the time, on every width. One that changes while its post is on screen
 rolls up out of the way of the next (`design::rolls`), and a post that scrolls into view shows what
 stands. It is asked for the writers of the messages held, a question each (`statuses.rs`).
@@ -1392,12 +1395,13 @@ read as a branch. Each reply says all it says in one bubble as wide as its words
 pictures and a link's card that stand among them, since two bubbles would read as two replies; what is
 told of it (the steps that led to it, that it was edited, the cards that follow its words) stands bare
 around that. Where words take the whole width a ground is the reader's own, so no reply has a bubble
-there. A reply's face and name are a step smaller than the room's (`columns::Head`), and it leaves who
-manages an agent to the messages of the room. Its words are as large as any: most of what is long here
-is said in threads. A day is said among replies only where it is another than the one above, the root's
-over the first, and with no rule across, which would read as the room's own. All of this is asked of
-`Conversation::hangs`: a thread shown alone, as beside its room, and replies in the flow of a place
-without threads are drawn as the room's own messages.
+there. A reply's head is a step smaller than the room's (`columns::Head`): its face everywhere, and
+its name too but on a phone at the whole width, where the names are one size and a reply's head is one
+line, not two. It leaves who manages an agent to the messages of the room. Its words are as large as
+any: most of what is long here is said in threads. A day is said among replies only where it is
+another than the one above, the root's over the first, and with no rule across, which would read as
+the room's own. All of this is asked of `Conversation::hangs`: a thread shown alone, as beside its
+room, and replies in the flow of a place without threads are drawn as the room's own messages.
 
 The message after one whose replies are open, below it or in the flow, says whose it is and when even
 where it goes on from there, since what others say stands between the two (`Around`, `message.rs`).

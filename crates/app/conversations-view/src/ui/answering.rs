@@ -7,6 +7,7 @@ use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::listing::answering_key;
 use crate::typing::Typist;
+use crate::ui::columns::Told;
 use crate::{Conversation, Pane, words};
 
 pub(crate) fn name(chat: &Conversation, author: &Principal) -> String {
@@ -33,6 +34,7 @@ pub(crate) struct Head {
     pub(crate) face: AnyElement,
     pub(crate) name: Type,
     pub(crate) least_height: Rems,
+    pub(crate) told: Told,
 }
 
 impl Head {
@@ -41,6 +43,7 @@ impl Head {
             face,
             name,
             least_height: Rems(0.),
+            told: Told::BesideTheName,
         }
     }
 }
@@ -57,28 +60,27 @@ pub(crate) fn row(
     let doing = words::TYPING;
     let label = words::typing(&name);
     let key = format!("chat-{}", answering_key(draft));
-    let typing = design::dots_after(
-        div()
-            .id("typing")
-            .text_type(ladder.caption)
-            .map(|said| design::on_baseline(said, ladder.caption.size, head.name.size))
-            .text_color(theme.muted)
-            .child(doing),
-        theme,
-    );
-    let author = div()
-        .min_h(head.least_height)
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(design::space::SM)
-        .child(
-            div()
-                .text_type(head.name)
-                .font_weight(FontWeight::MEDIUM)
-                .child(name),
-        )
-        .child(typing);
+    let typing = div()
+        .id("typing")
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(doing);
+    let name = div()
+        .text_type(head.name)
+        .font_weight(FontWeight::MEDIUM)
+        .child(name);
+    let author = div().min_h(head.least_height).flex();
+    let author = match head.told {
+        Told::BesideTheName => {
+            let typing = design::on_baseline(typing, ladder.caption.size, head.name.size);
+            (author.flex_wrap().items_center().gap(design::space::SM))
+                .child(name)
+                .child(design::dots_after(typing, theme))
+        }
+        Told::UnderTheName => (author.flex_col())
+            .child(name)
+            .child(design::dots_after(typing, theme)),
+    };
     let column = div()
         .flex_1()
         .min_w(px(0.))

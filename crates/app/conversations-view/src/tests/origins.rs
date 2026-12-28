@@ -83,7 +83,8 @@ fn on_a_phone_an_agents_line_is_one_and_its_badge_then_its_place_give_way_to_its
 
     cx.simulate_resize(125., 270.);
     cx.run_until_parked();
-    assert_eq!(part(&cx, "header").flex_wrap, Some(FlexWrap::Wrap));
+    let told = part(&cx, "under-the-name");
+    assert_eq!(told.flex_wrap, Some(FlexWrap::Wrap), "nothing is cut");
 }
 
 #[test]

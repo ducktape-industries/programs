@@ -1,11 +1,12 @@
 //! The columns a message stands in, as each design draws it: the room before its face, the face, and
 //! the room between the face and the words. What stands under a message or between two keeps to them.
-//! And the head it stands under: a reply hung below its message is a comment on it, so its face and
-//! its name are a step smaller than those of the room's messages.
+//! And the head it stands under: a reply hung below its message is a comment on it, so its head is a
+//! step smaller than the room's. Its face is smaller everywhere, and its name too, but on a phone where
+//! words take the whole width: there the names are one size, and a reply's head is one line, not two.
 use view::Rems;
 use view::design::{Face, Ladder, Type, height, space};
 
-use super::{full, message, phone};
+use super::{full, message};
 use crate::{Conversation, Pane};
 
 #[derive(Clone, Copy, Debug)]
@@ -51,26 +52,43 @@ impl Columns {
 pub(crate) struct Head {
     pub(crate) face: Face,
     pub(crate) name: Type,
+    pub(crate) told: Told,
+}
+
+/// Where a head says when its post was written and what else is told of it, or that its author types.
+#[derive(Clone, Copy)]
+pub(crate) enum Told {
+    BesideTheName,
+    UnderTheName,
 }
 
 impl Head {
     pub(crate) fn of(chat: &Conversation, pane: Pane, ladder: &Ladder) -> Self {
         let is_a_comment = chat.hangs(pane);
         let face = match (is_a_comment, chat.full_width, ladder.touch) {
-            (false, true, true) => phone::FULL_FACE,
+            (false, _, true) => ladder.avatar,
             (false, true, false) => full::FACE,
-            (false, false, true) => ladder.avatar,
             (false, false, false) => message::corners(),
             (true, true, _) => Face::of(height::AVATAR_LG as f32),
             (true, false, true) => ladder.avatar_inline,
             (true, false, false) => ladder.avatar_inline.boxed(space::XXS),
         };
         let name = match (is_a_comment, chat.full_width, ladder.touch) {
-            (false, true, true) => ladder.title,
             (false, true, false) => Type::size(full::NAME),
-            (true, true, _) | (false, false, _) => ladder.body,
+            (true, true, _) | (false, _, _) => ladder.body,
             (true, false, _) => ladder.secondary,
         };
-        Self { face, name }
+        let told = match (is_a_comment, chat.full_width, ladder.touch) {
+            (false, true, true) => Told::UnderTheName,
+            _ => Told::BesideTheName,
+        };
+        Self { face, name, told }
+    }
+
+    pub(crate) fn height(&self, ladder: &Ladder) -> Rems {
+        match self.told {
+            Told::BesideTheName => self.face.side,
+            Told::UnderTheName => self.name.line_h() + ladder.caption.line_h(),
+        }
     }
 }

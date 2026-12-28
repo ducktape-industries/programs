@@ -1,14 +1,15 @@
 //! A phone's messages where words take the whole width (`Given::full_width`): the reader's own words
 //! in a soft box at the right with their time beside or under it, anyone else's from edge to edge
-//! under a face and a name. What a name no longer says opens from it.
+//! under a head: a face, their name and the time (`columns::Head`). What a name no longer says opens
+//! from it.
 use conversations_contract::frame::Slot;
-use view::design::{Face, Ladder, space};
+use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
 use super::message::{beside_the_name, lock, profile, said, under};
 use crate::message::ChatMessage;
-use crate::ui::columns::Head;
+use crate::ui::columns::{Head, Told};
 use crate::ui::full;
 pub(super) use crate::ui::full::{between, edge, far_edge, is_own, unconfirmed};
 use crate::ui::message::taken;
@@ -16,8 +17,7 @@ use crate::ui::{accessory, answering};
 use crate::worn::Beside;
 use crate::{Conversation, Pane};
 
-pub(crate) const FACE: Face = Face::of(36.);
-pub(super) const TOP: Rems = space::MD;
+pub(super) const TOP: Rems = space::SM;
 const BETWEEN: Rems = space::XXS;
 
 pub(super) fn edges<E: Styled>(row: E, chat: &Conversation, pane: Pane) -> E {
@@ -138,39 +138,64 @@ fn byline(
         .text_type(head.name)
         .font_weight(FontWeight::MEDIUM)
         .child(message.author.clone());
+    let second_line = ladder.caption.line_h();
+    let called = match head.told {
+        Told::BesideTheName => name,
+        Told::UnderTheName => (div().min_w(px(0.)).flex().flex_col())
+            .child(name)
+            .child(div().h(second_line)),
+    };
     let who = div()
         .id(format!("chat-message-{}-author", message.id))
-        .flex_shrink_1()
-        .min_w(px(0.))
         .pt(space::BLOCK)
         .mt(-space::BLOCK)
-        .pb(space::XS)
-        .mb(-space::XS)
         .flex()
         .items_center()
         .gap(space::SM)
         .child(face)
-        .child(name);
+        .child(called);
     let who = profile(design::dense(who), message, pane, cx, theme, ladder);
     let time = message.time.map(|time| {
         div()
             .id(format!("chat-message-{}-time", message.id))
             .text_type(ladder.caption)
-            .map(|said| design::on_baseline(said, ladder.caption.size, head.name.size))
             .text_color(theme.muted)
             .whitespace_nowrap()
             .child(design::clock(time))
     });
-    div()
+    let header = div()
         .id(format!("chat-message-{}-header", message.id))
-        .pb(space::HAIR)
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(space::XS)
-        .child(who)
-        .children(time)
-        .children(beside)
+        .flex();
+    match head.told {
+        Told::BesideTheName => {
+            let who = (who.flex_shrink_1().min_w(px(0.)))
+                .pb(space::XS)
+                .mb(-space::XS);
+            let (small, large) = (ladder.caption.size, head.name.size);
+            let time = time.map(|time| design::on_baseline(time, small, large));
+            (header.flex_wrap().items_center().gap(space::XS))
+                .pb(space::HAIR)
+                .child(who)
+                .children(time)
+                .children(beside)
+        }
+        Told::UnderTheName => {
+            let under = div()
+                .id(format!("chat-message-{}-under-the-name", message.id))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(space::XS)
+                .mt(-second_line)
+                .ml(head.face.side + space::SM)
+                .min_h(second_line)
+                .children(time)
+                .children(beside);
+            (header.flex_col())
+                .child(who.self_start().max_w_full())
+                .child(under)
+        }
+    }
 }
 
 pub(super) fn typing(
@@ -181,10 +206,14 @@ pub(super) fn typing(
     (theme, ladder): (&Theme, &Ladder),
 ) -> AnyElement {
     let worn = Head::of(chat, pane, ladder);
+    let height = worn.height(ladder);
+    let face = super::message::still_face(chat, &draft.author, worn.face, theme);
+    let face = div().h(height).flex().items_center().child(face);
     let head = answering::Head {
-        face: super::message::still_face(chat, &draft.author, worn.face, theme),
+        face: face.into_any_element(),
         name: worn.name,
-        least_height: worn.face.side,
+        least_height: height,
+        told: worn.told,
     };
     let (near, far) = (edge(chat, pane), far_edge(chat));
     let frame = |row: Stateful<Div>| row.gap(space::SM).pl(near).pr(far);
