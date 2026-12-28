@@ -1,4 +1,4 @@
-//! `cargo run -p node-view --example node-live`: Nodes in the real app over a
+//! `cargo run -p node-view --features examples --example node-live`: Nodes in the real app over a
 //! fake node whose validators are a computer the dev account claimed and one
 //! bob did, beside a resident; the dev account votes, and the
 //! resident's promotion waits.

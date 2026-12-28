@@ -5,6 +5,9 @@ license.workspace = true
 version.workspace = true
 publish = false
 
+[lib]
+doctest = false
+
 # A fenced code block, the same in every view: a mermaid diagram, a json-render screen, or its code
 # with Copy.
 [dependencies]

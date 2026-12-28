@@ -2,7 +2,7 @@
 //! and its settings from its owner alone until the owner lists others there; anyone still opens
 //! and reviews a change.
 
-mod common;
+use crate::common;
 use common::*;
 
 const MAIN: &str = "refs/heads/main";

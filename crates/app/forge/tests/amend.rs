@@ -1,7 +1,7 @@
 //! One change edited by two at once: each sends what they changed of the change they both read, and
 //! forge puts it into what stands by then.
 
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use forge::{OpReply, Rewrite};

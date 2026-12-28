@@ -7,6 +7,9 @@ license.workspace = true
 # The storage-folder extension's placed code: a storage's bodies as files in a folder of the
 # placement's, written so that they outlive the computer losing power.
 
+[lib]
+doctest = false
+
 [dependencies]
 abi = { workspace = true }
 contract = { package = "halo-extension-storage-folder-contract", path = "../contract" }

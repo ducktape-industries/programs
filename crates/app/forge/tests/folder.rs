@@ -1,5 +1,5 @@
 //! The files of one folder, at a commit and as a merge would leave them.
-mod common;
+use crate::common;
 use common::*;
 
 use abi::open::Open;

@@ -6,7 +6,7 @@
 //! its own. Where a branch left main is looked up by jumps, a row or two more where main is twice as long:
 //! a few rows are left to that, and to nothing else. The bytes of blobs are left out: the times and ids
 //! in a commit make it a byte or two longer.
-mod common;
+use crate::common;
 
 use common::line::{report, require_merge, run, staged};
 use common::story::*;

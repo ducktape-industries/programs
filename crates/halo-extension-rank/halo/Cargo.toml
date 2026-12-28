@@ -7,6 +7,9 @@ license.workspace = true
 # The rank extension's placed code: the rankers added to this node said ready, and the asks named to
 # it scored by the jev ranker each names.
 
+[lib]
+doctest = false
+
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }

@@ -1,9 +1,9 @@
 //! A chat room's conversation over the fake node: the chain seeded through chat's own ops, what
 //! the person sees read off it, another's post reaching the open conversation through
 //! `program.changes`, and a composer post landing as the signed-in account.
+use crate::Conversation;
 use chat::{Op, PostPolicy};
 use conversations::Block;
-use conversations_view::Conversation;
 use rig::Network;
 use view::methods::{
     HostRoute, HostSession, HostVisible, KeySign, LivePublishTrack, LiveTracks, StoreGet,

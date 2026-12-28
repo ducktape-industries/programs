@@ -1,6 +1,6 @@
 //! Someone who may not push to a repository suggests a change to it: a repository of their own
 //! started from its commit, their commit there, and a change opened from that commit.
-mod common;
+use crate::common;
 use common::*;
 
 use forge::tool::{CommitArgs, FileArg, ToolOp, ToolSaid};

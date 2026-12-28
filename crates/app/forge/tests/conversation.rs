@@ -1,6 +1,6 @@
 //! A change's conversation: forge registers its changes with conversations, answers who reads and
 //! what each is called, and leaves each event's notice and follows at the change's own address.
-mod common;
+use crate::common;
 
 use common::talk::{Talk, heard, told};
 use common::*;

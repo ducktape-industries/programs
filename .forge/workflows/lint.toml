@@ -13,7 +13,8 @@
 # what tells whether a crate is made of the same in two checkouts (tools/made-of-test.py), that a crate which
 # draws says every word by its name in its pack (tools/check-sentences.py and its own test), that no test names a hosted network's
 # node, since tests found their own local network, and the `Cargo.lock` of the two workspaces beside this one. clippy
-# checks this one's code, as its tests build it and as it ships, where a crate only tests may name is not there. Last
+# checks this one's code, as its tests build it and as it ships, where a crate only tests may name is not there, and
+# the examples, which nothing else builds. Last
 # come view-wire's golden samples, where the wire is made of something else than at the commit of main the change starts
 # from (tools/made-of.py), or the run has none to compare with: a variant or a method appended with no sample, a
 # `schema.txt` left behind. Those are the only tests it builds, once, so they are compiled unoptimized: the compiling
@@ -48,7 +49,7 @@ exit $red
 ) > "$said" 2>&1 &
 scripts=$!
 red=0
-target-used cargo clippy --locked --workspace --lib --bins --tests --keep-going -- -D warnings || red=1
+target-used cargo clippy --locked --workspace --lib --bins --tests --examples --features examples --keep-going -- -D warnings || red=1
 wait $scripts || red=1
 cat "$said"
 main=$(mktemp -d)

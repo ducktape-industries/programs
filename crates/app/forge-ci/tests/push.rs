@@ -1,6 +1,6 @@
 //! A push and forge-ci apart: the push lands whatever forge-ci does with it, and forge-ci acts only
 //! where someone who may change a repository's settings turned it on.
-mod common;
+use crate::common;
 use common::*;
 
 const LAST_CHECK: &[u8] = b"last-check";

@@ -7,7 +7,7 @@ use view_wire::{
     Patch, Refused, Style, StyleId, Styles, TextNode, Tooltip, TooltipResponse, decode, encode,
 };
 
-mod common;
+use crate::common;
 use common::{PLAIN, patched, plain, table};
 
 fn text(style: StyleId) -> Node {

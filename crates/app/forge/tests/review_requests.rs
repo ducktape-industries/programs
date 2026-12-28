@@ -1,6 +1,6 @@
 //! `Query::ReviewRequests`: the open changes that ask an account's review at their current head,
 //! a page at a time of those that name the account a reviewer.
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use forge::{OpReply, Verdict};

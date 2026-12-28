@@ -1,6 +1,6 @@
 //! An object Forge reads from an entry of a pack it holds: every read answers what the pack
 //! resolves to, and `Entries` answers each entry's own bytes, `Bounds.diff_bytes` at a time.
-mod common;
+use crate::common;
 use common::*;
 use forge::{BlobView, ObjectEntry, ObjectKind, StoredEntry};
 use gitcore::pack::{self, Indexed};

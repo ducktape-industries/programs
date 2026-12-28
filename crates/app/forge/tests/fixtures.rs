@@ -1,6 +1,6 @@
 //! Actual program reply bytes replayed by forge-view.
 //! FORGE_REGENERATE_FIXTURES=1 rewrites fixtures/replies.{bin,idx}.
-mod common;
+use crate::common;
 #[path = "../fixtures/loader.rs"]
 mod loader;
 

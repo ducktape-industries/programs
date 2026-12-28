@@ -10,6 +10,7 @@ use abi::version::Version;
 use borsh::BorshSerialize;
 use program::{Ask as Question, HashKind, Interface, MockChain, MockHost, Origin, Roles};
 
+#[path = "no_account/mod.rs"]
 mod no_account;
 
 include!(concat!(env!("OUT_DIR"), "/seats.rs"));

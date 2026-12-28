@@ -1,7 +1,7 @@
 //! forge announces at the subscriptions role each ref a push or a merge moves and each change
 //! opened, reviewed, closed, merged or checked, at its own duck:// path; the role's refusal never
 //! refuses forge's write. A watch kept from before is told each event until its program drops it.
-mod common;
+use crate::common;
 
 use common::sandbox::WATCHER;
 use common::*;

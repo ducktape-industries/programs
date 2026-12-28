@@ -1,6 +1,6 @@
 //! A byte range of a blob over `Bounds.blob_bytes`: read alone and judged text or binary on its
 //! own bytes, while the blob read whole stays `Oversize`.
-mod common;
+use crate::common;
 use common::*;
 use forge::{BlobView, ByteRange, Content};
 

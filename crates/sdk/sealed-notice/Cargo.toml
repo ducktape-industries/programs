@@ -5,6 +5,9 @@ version.workspace = true
 license.workspace = true
 publish = false
 
+[lib]
+doctest = false
+
 # The words of a notice said sealed, opened on the device it came to. An app takes this and reads the
 # notices of every program that seals its words, each form a program gives them being read here.
 [dependencies]

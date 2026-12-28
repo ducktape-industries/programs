@@ -5,6 +5,9 @@ version.workspace = true
 license.workspace = true
 publish = false
 
+[lib]
+doctest = false
+
 [dependencies]
 # `abi::encode` wraps the programs op a vote carries; `abi::BlobId` is a code.
 abi.workspace = true

@@ -6,6 +6,9 @@ license.workspace = true
 
 # The workspace extension's placed code: an agent's tools on the computer a halo node runs on.
 
+[lib]
+doctest = false
+
 [dependencies]
 abi = { workspace = true }
 blob = { workspace = true }

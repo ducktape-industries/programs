@@ -1,6 +1,6 @@
 //! A change's own checks: its workflow files as a merge would leave them, ended with its head, its
 //! target's jobs or the change itself; and who may start or repeat checks.
-mod common;
+use crate::common;
 use common::*;
 
 fn topic_and_main(world: &mut World, base: &str, topic: &str, main: &str) -> (Oid, Oid) {

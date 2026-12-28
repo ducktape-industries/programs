@@ -8,6 +8,9 @@ license.workspace = true
 # deliveries sealed to their device, and what it holds handed to the next vault on the lane
 # ducktape-industries/secrets/vault.
 
+[lib]
+doctest = false
+
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }

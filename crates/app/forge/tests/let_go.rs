@@ -1,6 +1,6 @@
 //! What forge lets go of and what stays for good, by what a person does to their repository.
 
-mod common;
+use crate::common;
 use common::*;
 use forge::tables::{CHANGES, NAMED, OBJECTS, TO_SETTLE};
 use forge::{ChangeState, OpReply, Revision};

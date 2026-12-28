@@ -10,6 +10,16 @@ publish = false
 # exports need `#[unsafe(export_name)]`.
 [lib]
 crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+# Builds the examples, which a person runs by hand: a test run builds none of them.
+examples = []
+
+[[example]]
+name = "explorer-live"
+path = "examples/explorer-live.rs"
+required-features = ["examples"]
 
 [dependencies]
 # `abi::hex` is how a code blob id reaches the screen.

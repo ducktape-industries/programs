@@ -1,6 +1,6 @@
 //! What forge tells the program in the role `ci`: where code arrived, never what a check said, and a
 //! refusal that leaves forge's write, said on the commit it was about.
-mod common;
+use crate::common;
 use common::sandbox::CHECKS;
 use common::story::*;
 use common::*;

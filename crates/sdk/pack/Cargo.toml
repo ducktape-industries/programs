@@ -6,6 +6,12 @@ license.workspace = true
 
 # Packs what program crates wrote and what a founding names. It links no program crate: whoever builds
 # a program, in this repository or another, packs it with what this builds.
+autotests = false
+
+[[test]]
+name = "pack-tests"
+path = "tests/main.rs"
+
 [dependencies]
 abi = { workspace = true }
 blob = { workspace = true }

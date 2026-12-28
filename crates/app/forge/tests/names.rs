@@ -1,6 +1,6 @@
 //! The reads that answer text: refs by a prefix of their names, and a diff's files with their
 //! counts and no hunks.
-mod common;
+use crate::common;
 use common::*;
 use forge::{Content, FileStatus, RefName};
 

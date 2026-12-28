@@ -1,7 +1,7 @@
 //! A file whose runs wait for each other (`supersede = "waiting"`): a push's run handed to a runner,
 //! and a dispatch's that started, go to their end, however it ends, and of those that came meanwhile
 //! only the newest goes next, once, with its inputs as they stand then.
-mod common;
+use crate::common;
 use common::*;
 
 fn waiting(workflow: &str) -> String {

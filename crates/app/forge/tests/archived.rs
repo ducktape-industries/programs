@@ -1,6 +1,6 @@
 //! `Archive`: an archived repository leaves `Repos`, refuses every op but `Archive` and still
 //! answers every read and clone; un-archived, it is listed and takes writes again.
-mod common;
+use crate::common;
 use common::*;
 use forge::Revision;
 

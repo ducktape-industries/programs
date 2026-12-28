@@ -10,6 +10,7 @@ publish = false
 # exports need `#[unsafe(export_name)]`.
 [lib]
 crate-type = ["cdylib", "rlib"]
+doctest = false
 
 [dependencies]
 view = { path = "../../sdk/view" }

@@ -7,6 +7,9 @@ license.workspace = true
 # email's placed code: the HTTP door on lane ducktape-industries/email/mail where a node that places
 # email takes what a carrier says and hands it the letters it takes.
 
+[lib]
+doctest = false
+
 [dependencies]
 abi = { workspace = true }
 # the custody of the parts a mail's body comes in

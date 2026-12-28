@@ -4,7 +4,7 @@
 use gpui::{StyleRefinement, Styled, px};
 use view_wire::{Frame, GroupRefinement, Node, Patch, Style, StyleId, Styles, decode, encode};
 
-mod common;
+use crate::common;
 use common::{PLAIN, patched, table};
 
 fn container(style: StyleId) -> Node {

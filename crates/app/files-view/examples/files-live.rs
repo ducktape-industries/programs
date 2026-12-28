@@ -1,4 +1,4 @@
-//! `cargo run -p files-view --example files-live`: Files in the real app over a
+//! `cargo run -p files-view --features examples --example files-live`: Files in the real app over a
 //! fake node with the real `files` program seated. The dev account (named
 //! `dev`) keeps notes and a plan in its home; ada shares a readme, a link
 //! to it and a picture, and keeps a diary in hers, which she lists for

@@ -6,6 +6,9 @@ license.workspace = true
 
 # The model extension's placed code: harness's calls answered as the accounts this node holds.
 
+[lib]
+doctest = false
+
 [dependencies]
 abi = { workspace = true }
 base64 = { workspace = true }

@@ -7,6 +7,9 @@ license.workspace = true
 # The transcripts extension's placed code: the sounds on this node written down one at a time, each
 # made ready here and heard by the engine and the model its row names, run confined on the computer.
 
+[lib]
+doctest = false
+
 [dependencies]
 abi = { workspace = true }
 blob = { workspace = true }

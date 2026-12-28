@@ -1,6 +1,6 @@
 //! Who hears of a red check: the author of the change whose merge made the commit, in that change's
 //! conversation and as their turn; and the place a workflow's `notify` names.
-mod common;
+use crate::common;
 use common::*;
 use conversations_contract::Resource;
 use conversations_contract::message::Status;

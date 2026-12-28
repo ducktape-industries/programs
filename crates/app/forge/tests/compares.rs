@@ -1,7 +1,7 @@
 //! `Query::Compares`: every branch against one head in one walk, each counted on its own bound,
 //! and `Compare` walking only where the two histories part.
 
-mod common;
+use crate::common;
 use common::*;
 use forge::{Compared, Revision, Tally};
 

@@ -2,7 +2,7 @@
 //! owner, author, reviewer and writer; a key that holds no account writes
 //! nothing. forge's notices in chat are told to the accounts they concern, never the actor.
 
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use forge::{ChangeFilter, ChangeState, OpReply, Verdict};

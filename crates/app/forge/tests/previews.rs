@@ -1,6 +1,6 @@
 //! Forge provides labels without exposing change bodies or review history, read the way a view
 //! reads them: through forge's own schema, page by page.
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 

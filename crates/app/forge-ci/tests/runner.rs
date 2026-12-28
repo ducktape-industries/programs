@@ -1,7 +1,7 @@
 //! forge-ci and the program that runs its checks, by the runner's contract alone: what an offer
 //! holds, and each way one ends: reported, refused, let go of without a word, withdrawn, or nobody
 //! to offer it.
-mod common;
+use crate::common;
 use common::*;
 use runner::{Branch, Cache, Input};
 

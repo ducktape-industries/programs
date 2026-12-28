@@ -1,6 +1,6 @@
 //! One-time, with `src/let_checks_go.rs`: what forge kept while it ran checks itself goes, and
 //! whoever waited on one of its checks is told it ended.
-mod common;
+use crate::common;
 use common::*;
 
 use forge::{CheckState, Watched};

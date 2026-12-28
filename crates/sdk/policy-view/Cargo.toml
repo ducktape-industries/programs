@@ -5,6 +5,9 @@ version.workspace = true
 license.workspace = true
 publish = false
 
+[lib]
+doctest = false
+
 # What every view shows of the ownership program's policies: the kinds of
 # item a default names, a policy in words, and one owner's side read whole.
 # It links their contract crates, as every view does.

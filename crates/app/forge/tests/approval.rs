@@ -1,6 +1,6 @@
 //! A change is announced as approved once by the rule its merge is held to, however many review it,
 //! and as approved no more once that rule holds no longer.
-mod common;
+use crate::common;
 
 use common::line::settle;
 use common::story::*;

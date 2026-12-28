@@ -1,6 +1,6 @@
 //! What the forge_* tools write past a plain commit: a branch put back as it was, a name that is no
 //! branch, and a comment at a line of a change.
-mod common;
+use crate::common;
 use common::sandbox::roles_with_checks;
 use common::*;
 

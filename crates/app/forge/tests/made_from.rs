@@ -2,7 +2,7 @@
 //! forge has let go of the branches in between or not, and all of them where another branch took it in
 //! before it landed, also where an older build wrote down that the target had it.
 
-mod common;
+use crate::common;
 use common::*;
 use forge::Revision;
 use forge::tables::{BROUGHT_BY, MADE_FROM, PLACED_BY_TREE, SPINES};

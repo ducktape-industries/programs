@@ -1,4 +1,4 @@
-//! `cargo run -p members-view --example members-live`: Members in the real app
+//! `cargo run -p members-view --features examples --example members-live`: Members in the real app
 //! over a fake node with a few people, an agent and a resident node.
 use valset::{Motion, Op};
 

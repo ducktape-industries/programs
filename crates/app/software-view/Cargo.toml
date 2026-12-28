@@ -10,6 +10,7 @@ publish = false
 # exports need `#[unsafe(export_name)]`.
 [lib]
 crate-type = ["cdylib", "rlib"]
+doctest = false
 
 [dependencies]
 # `abi::encode` and `abi::decode` for the programs op a vote carries; `abi::BlobId` is an app's code.

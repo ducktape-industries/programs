@@ -12,6 +12,7 @@ host_random = true
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+doctest = false
 
 [dependencies]
 abi.workspace = true
@@ -37,7 +38,7 @@ view = { path = "../../sdk/view" }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-# the programs an address runs on, over the fake node (`tests/mailbox.rs`)
+# the programs an address runs on, over the fake node (`src/tests.rs`)
 conversations = { path = "../conversations" }
 egress = { path = "../egress" }
 email = { path = "../email" }

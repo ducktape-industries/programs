@@ -7,6 +7,16 @@ license.workspace = true
 # The program SDK: a program is written with this crate alone. On
 # wasm32 its contexts call the host through the `ducktape.*` imports; natively
 # they run over `MockHost`, so a program's native test is its real code.
+autotests = false
+
+[[test]]
+name = "meets_alloc"
+path = "tests/meets_alloc.rs"
+
+[[test]]
+name = "program-tests"
+path = "tests/main.rs"
+
 [features]
 # `Principal` as serde: the rows programs serve carry it.
 serde = ["dep:serde"]

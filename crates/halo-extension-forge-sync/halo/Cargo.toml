@@ -7,6 +7,9 @@ license.workspace = true
 # forge-sync's placed code: builds each pack a linked network asked of this forge from forge's
 # Closure, Reaches and Entries and the node's blobs, lands it part by part and tells it Built.
 
+[lib]
+doctest = false
+
 [dependencies]
 abi = { workspace = true }
 blob = { workspace = true }

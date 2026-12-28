@@ -1,7 +1,7 @@
 //! What a run is charged for forge's largest questions and pushes on a network with the default
 //! limits: a repository of thousands of commits and hundreds of refs is pushed for the first time,
 //! listed, cloned and compared, held loose and as an earlier build left it; and large files are diffed.
-mod common;
+use crate::common;
 
 use abi::kernel::validators::Limits;
 use common::deltas::{delta_pack, placed};

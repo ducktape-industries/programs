@@ -1,6 +1,6 @@
 //! Closed changes retain code endpoints when refs move, disappear or are recreated.
 
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use forge::{OpReply, Revision};

@@ -1,10 +1,10 @@
 //! A picture posted from the composer over the fake node and the real chat, conversations, files and
 //! ownership: the post names the snapshot files minted, though predicted first, and every app draws
 //! it from there. Attached again to a later message, its bytes are that message's own.
+use crate::Conversation;
 use chat::{Op, PostPolicy};
 use conversations::message::Attachment;
 use conversations::{Block, MsgRow};
-use conversations_view::Conversation;
 use rig::Network;
 use std::cell::RefCell;
 use std::rc::Rc;

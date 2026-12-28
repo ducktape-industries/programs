@@ -435,7 +435,7 @@ chat (`chat_reply`: three rooms, a roster of one person, 7, their agent reviewer
 identity, ownership with no records, a host that signs no device statement and holds no member,
 and every frame answer; `opened()` seats 7 and opens #general. `src/tests/frame.rs` plays the
 frame's asks (`simulate_frame_ask`) and reads chat's answers and the `Given` it hands. Every
-unhandled ask panics, so a new query needs an arm there. `tests/seeded.rs` reads a room off the fake
+unhandled ask panics, so a new query needs an arm there. `src/tests/seeded.rs` reads a room off the fake
 node and opens its frame. The conversation itself is tested in conversations-view.
 
 ## The notifier

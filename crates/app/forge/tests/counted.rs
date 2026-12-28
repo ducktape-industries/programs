@@ -1,7 +1,7 @@
 //! What forge keeps is counted (`src/counts.rs`), and only here is it walked: whatever is pushed, moved
 //! back, merged, reviewed, staged or deleted, in any order, the counts say what the walk finds.
 
-mod common;
+use crate::common;
 use common::line::{MERGE, merge_ask, require_merge, settle};
 use common::story::*;
 use common::*;

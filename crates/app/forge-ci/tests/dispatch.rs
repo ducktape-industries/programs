@@ -1,6 +1,6 @@
 //! A dispatch: forge lets the same accounts send one as may push, and forge-ci starts the files
 //! that name its event, once for each thing asked.
-mod common;
+use crate::common;
 use common::*;
 
 const NIGHTLY: &str = r#"

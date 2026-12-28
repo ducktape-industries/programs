@@ -7,7 +7,7 @@ use view_wire::{
     TextTransform, decode, encode,
 };
 
-mod common;
+use crate::common;
 use common::patched;
 
 const LATER: [u8; 5] = [0x81, 0x7f, 0x92, 0x01, 0x02];

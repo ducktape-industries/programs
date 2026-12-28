@@ -1,6 +1,6 @@
 //! A name given to a forge_* tool reads as git reads it: a branch, else a tag, and one the repository
 //! has as neither is refused by that name.
-mod common;
+use crate::common;
 use common::*;
 
 use forge::RefMove;

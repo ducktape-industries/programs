@@ -1535,8 +1535,8 @@ with no pane open, a phone too:
 
 `src/account_reads/tests.rs` runs two devices of one account over the real attribution and files
 programs. `src/tests/` drive the view against a fake host answering the conversations program: opening by
-link, the frame protocol, the gates and where a post lands. `tests/seeded.rs` and
-`tests/upload.rs` run it over the rig's fake node with the real chat, conversations, files and
+link, the frame protocol, the gates and where a post lands. `seeded.rs` and
+`upload.rs` there run it over the rig's fake node with the real chat, conversations, files and
 ownership programs: a seeded room read off the chain, a composer post landing, and a posted
 picture every app draws from the one files address.
 

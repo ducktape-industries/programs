@@ -1,6 +1,6 @@
 //! What forge holds and what it answers of it: what each object names, and the commits among them.
 
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use gitcore::{Commit, Objects};

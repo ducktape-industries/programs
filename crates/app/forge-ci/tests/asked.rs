@@ -1,6 +1,6 @@
 //! Whoever asked for checks hears once, when the last of them is over: a push, a change, a dispatch,
 //! a merge and a check run again, each asked by an agent's program that waits on nothing meanwhile.
-mod common;
+use crate::common;
 use common::*;
 
 const NONE_ON_THE_CHANGE: &str =

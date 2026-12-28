@@ -2,7 +2,12 @@
 # status, and that squash is the commit main then holds. rustfmt and clippy are one job of lint.toml's, which runs
 # on a change's heads too. The tests job runs every test of every workspace crate, each test program as soon as it
 # is built and eight at once (the rust toolchain's `beside`): cargo builds them all first and runs them one after
-# another. The first to fail stops the build, since a red change holds itself and every change tested behind it
+# another. It builds only what a test needs. An example a person runs by hand asks for its crate's feature `examples`,
+# so lint alone builds it, and a crate whose library nothing links beside its own tests, as every view, says
+# `doctest = false`, or it would be built once more to look for doc tests. A crate's files under tests/ are one program,
+# tests/main.rs, since each program is linked with all the crate stands on: forge's 58 files built apart were an eighth
+# of a round's compiling. founding's tests/test_files.rs names a file or a doc test left out. The first
+# to fail stops the build, since a red change holds itself and every change tested behind it
 # for as long as it takes to say so: the reds built by then are named together, and one in a crate built later is
 # named the next time. The longest single test bounds what is left, so split one that loops over cases into a test
 # a case. Among them founding's hold the committed interfaces/ to what the programs build, and view-wire's golden

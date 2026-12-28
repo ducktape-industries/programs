@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 use common::*;
 use forge::Content;
 use identity_contract::Standing;

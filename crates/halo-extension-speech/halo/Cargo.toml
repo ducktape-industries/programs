@@ -7,6 +7,9 @@ license.workspace = true
 # The speech extension's placed code: each session ask handed to this node opened, created at the
 # service and answered sealed to the app.
 
+[lib]
+doctest = false
+
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }

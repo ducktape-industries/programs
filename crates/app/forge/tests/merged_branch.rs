@@ -1,7 +1,7 @@
 //! A merge that lands a change deletes the change's source branch, whichever op lands it, and
 //! keeps a branch that is protected or that another open change has as its source or target.
 
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use forge::Revision;

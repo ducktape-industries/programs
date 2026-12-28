@@ -1,6 +1,6 @@
 //! A Diff page is bounded inside one file: with a path its limit counts that file's lines,
 //! every page stops at `Bounds.blob_bytes` line bytes, and the pages join back into the whole diff.
-mod common;
+use crate::common;
 use common::*;
 use forge::{DiffLine, FileDiff, join_diff_pages};
 

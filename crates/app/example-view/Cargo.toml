@@ -8,6 +8,7 @@ publish = false
 # The wasm module the host loads.
 [lib]
 crate-type = ["cdylib"]
+doctest = false
 
 [dependencies]
 view = { path = "../../sdk/view" }

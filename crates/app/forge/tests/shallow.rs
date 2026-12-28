@@ -1,7 +1,7 @@
 //! A shallow fetch over forge: `Query::Shallow` pages, the boundary they name, and a client
 //! that deepens what it holds or fetches from its own boundary.
 
-mod common;
+use crate::common;
 use common::*;
 use forge::DeepWalk;
 use gitcore::walk::{Deep, Deepened, ShallowListing};

@@ -11,7 +11,7 @@ use std::collections::HashSet;
 
 use view_wire::*;
 
-mod common;
+use crate::common;
 use common::{PLAIN, plain, sanitize};
 
 mod hostile {

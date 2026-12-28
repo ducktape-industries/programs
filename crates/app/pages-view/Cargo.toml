@@ -10,6 +10,7 @@ publish = false
 # exports need `#[unsafe(export_name)]`.
 [lib]
 crate-type = ["cdylib", "rlib"]
+doctest = false
 
 [dependencies]
 # the @ picker every view shares, over chat's roster of who a mention may name

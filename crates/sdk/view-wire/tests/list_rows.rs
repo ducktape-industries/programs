@@ -3,7 +3,7 @@
 use std::ops::Range;
 use view_wire::{Held, ListAlignment, ListSizingBehavior, Moved, Node, Patch, TextNode};
 
-mod common;
+use crate::common;
 use common::{PLAIN, held, patched};
 
 fn list(start: usize, len: usize, edited: Option<usize>) -> Node {

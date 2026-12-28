@@ -191,6 +191,20 @@ in [the view SDK's README](../crates/sdk/view/README.md), "What a person wrote".
 something two can reach in both orders, the second written from before the
 first (`crates/app/task/src/tests/two_writers.rs`).
 
+### Where a test file goes
+
+A crate's tests go in `src/tests.rs` or `src/tests/`, and a view's all do: a file under `tests/` has the
+library built a second time beside the one its own tests are in. A crate that is tested from outside, as
+`forge`, has its files under `tests/` in one program: `autotests = false`, a `[[test]]` whose `path` is
+`tests/main.rs`, and there one `mod` a file, which shares helpers by `use crate::common;`. A file is a
+`[[test]]` of its own only where it needs a process of its own, as one that counts allocations, or where a
+tool runs it by name. Each program is compiled and linked with everything the crate stands on, on every
+merge that touches any of it. `crates/sdk/founding/tests/test_files.rs` names a file left out.
+
+An example a person runs by hand, as a view's `<name>-live`, asks for its crate's feature `examples`
+(`required-features` in its `[[example]]`): otherwise every merge that touches the view builds it, and the
+view's library for it, though no test runs it. `lint` alone checks it.
+
 ## A view
 
 A view implements `Render::render(window, cx)` on serializable, `Default` state,
@@ -257,7 +271,7 @@ rots unrun:
 
 | Workflow | When | What |
 |---|---|---|
-| `lint` | each head of a change, whose word stands for its squash, a push to main, and the merge line where that head has none | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), every word of a crate that speaks two languages in both (`tools/check-sentences.py`), what tells whether a crate is made of the same in two checkouts (`tools/made-of-test.py`), no test that names a hosted network's node, the `Cargo.lock` of `examples` and `fuzz` up to date, clippy over every crate, as its tests build it and as it ships, and, where a change touches what view-wire is made of, its golden samples, so a variant appended with none is red here |
+| `lint` | each head of a change, whose word stands for its squash, a push to main, and the merge line where that head has none | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), every word of a crate that speaks two languages in both (`tools/check-sentences.py`), what tells whether a crate is made of the same in two checkouts (`tools/made-of-test.py`), no test that names a hosted network's node, the `Cargo.lock` of `examples` and `fuzz` up to date, clippy over every crate, as its tests build it and as it ships, and over the examples, and, where a change touches what view-wire is made of, its golden samples, so a variant appended with none is red here |
 | `gates` | the merge line, once on each change's squash | every crate's tests, each test program as soon as it is built, eight at once, until one fails (the rust toolchain's `beside`), every program's interface as committed and view-wire's samples as the commit it stands on wrote them among them |
 | `vendored` | a push to main, one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
 | `reproducible` | a push to main, one run at a time, then the newest that waited | every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`), then every artifact built a second time to the same bytes (`make wasm-reproducible`) |

@@ -1,7 +1,7 @@
 //! What two histories cost to read where the target gained a few commits since the branch left it, and
 //! where it gained more than a walk's bound: the same, but for the few rows a longer way down takes.
 //! So it is with a target of any length that has no places yet and a branch that left it a commit ago.
-mod common;
+use crate::common;
 
 use common::*;
 use forge::tool::{CommitArgs, ToolOp};

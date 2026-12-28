@@ -4,11 +4,11 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use crate::Email;
 use email_contract::{
     BODY, Carrier, File, LARGEST, Letter, Mail, MailId, Mailbox, Op, Outcome, PROGRAM, Place,
     Query, Reply, Said, Sender, Signed, Standing, Statement, Taking, Thread, Way, What,
 };
-use email_view::Email;
 use mail::sealing::{KEY, Kept, RANDOM, public_of};
 use rig::Network;
 use view::design;

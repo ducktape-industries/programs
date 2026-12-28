@@ -7,6 +7,9 @@ license.workspace = true
 # The feeds extension's placed code: each address handed to this node read over HTTP as anyone could,
 # its answer read by its recipe into things, and what is new or other than the feed's own carried back.
 
+[lib]
+doctest = false
+
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }

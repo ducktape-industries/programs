@@ -11,6 +11,16 @@ publish = false
 # import and no program export.
 [lib]
 crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+# Builds the examples, which a person runs by hand: a test run builds none of them.
+examples = []
+
+[[example]]
+name = "forge-live"
+path = "examples/forge-live.rs"
+required-features = ["examples"]
 
 [dependencies]
 view = { path = "../../sdk/view" }

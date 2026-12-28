@@ -1,6 +1,6 @@
 //! Whom a repository admits, asked of forge before an op is run, is what forge answers when that
 //! account sends the op.
-mod common;
+use crate::common;
 use common::*;
 
 use forge::{Guarded, Right};

@@ -7,6 +7,16 @@ publish = false
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+# Builds the examples, which a person runs by hand: a test run builds none of them.
+examples = []
+
+[[example]]
+name = "settings-live"
+path = "examples/settings-live.rs"
+required-features = ["examples"]
 
 [dependencies]
 abi.workspace = true

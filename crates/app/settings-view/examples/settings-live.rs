@@ -1,4 +1,4 @@
-//! `cargo run -p settings-view --example settings-live`: Account in the real app
+//! `cargo run -p settings-view --features examples --example settings-live`: Account in the real app
 //! over a fake node where the dev account manages an agent.
 
 fn main() {

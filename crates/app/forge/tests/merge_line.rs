@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 use common::line::*;
 use common::sandbox::{CHECKS, CHECKS_ACCOUNT};
 use common::story::*;

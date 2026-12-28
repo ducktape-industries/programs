@@ -4,6 +4,15 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 default-run = "founding"
+autotests = false
+
+[[test]]
+name = "schema"
+path = "tests/schema.rs"
+
+[[test]]
+name = "founding-tests"
+path = "tests/main.rs"
 
 [build-dependencies]
 toml = "0.9"

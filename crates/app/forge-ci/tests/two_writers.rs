@@ -1,6 +1,6 @@
 //! Two people press the same button of one repository's checks: what the first one started goes on,
 //! once, and whoever turned the workflows on stays named.
-mod common;
+use crate::common;
 use common::*;
 
 fn rerun(check: u64) -> Op {

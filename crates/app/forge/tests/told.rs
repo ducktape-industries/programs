@@ -1,6 +1,6 @@
 //! What forge tells the notifications role: the accounts a change still asks to review it, read
 //! back as the notices attribution, seated at the role, holds for them, by its events and its walk.
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use forge::{OpReply, Verdict};

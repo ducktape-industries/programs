@@ -1,7 +1,7 @@
 //! What forge's listings read of each repository: how many are not archived, one owner's own by
 //! ownership's record, and the counts on a card, each kept as repositories, refs, changes and
 //! owners move, and made once for the repositories from before forge kept them.
-mod common;
+use crate::common;
 use common::*;
 
 use forge::tables::{

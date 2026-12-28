@@ -2,7 +2,7 @@
 //! (the wrong signer, the wrong state, a duplicate, an unbounded input).
 //! Every refusal leaves forge's store as it was.
 
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use forge::{
@@ -406,7 +406,7 @@ fn a_merge_lands_its_change_once_and_only_over_the_heads_it_read() {
         source_head,
         target_head,
         ..
-    } = reply(&rig, &crate::change(n))
+    } = reply(&rig, &common::story::change(n))
     else {
         panic!()
     };

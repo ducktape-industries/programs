@@ -1,6 +1,6 @@
 //! A merge line that tests several of its changes at once: each squash stands on the last one in
 //! front of it that may still land, and only the front change lands or leaves by its test.
-mod common;
+use crate::common;
 use common::line::*;
 use common::sandbox::{CHECKS, CHECKS_ACCOUNT};
 use common::story::*;

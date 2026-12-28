@@ -9,6 +9,21 @@ publish = false
 # by `export_view!`; the rlib is what its native tests link.
 [lib]
 crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+# Builds the examples, which a person runs by hand: a test run builds none of them.
+examples = []
+
+[[example]]
+name = "frames"
+path = "examples/frames.rs"
+required-features = ["examples"]
+
+[[example]]
+name = "huddle-live"
+path = "examples/huddle-live.rs"
+required-features = ["examples"]
 
 [dependencies]
 view = { path = "../../sdk/view" }

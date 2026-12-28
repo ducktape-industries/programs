@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use forge::{MergeStanding, MergeWay};

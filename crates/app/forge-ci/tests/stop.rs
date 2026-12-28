@@ -1,6 +1,6 @@
 //! A run somebody stops: what of it still goes ends superseded, never red, and its first check run
 //! again starts the rest.
-mod common;
+use crate::common;
 use common::*;
 
 fn a_release(world: &mut World) -> (String, Check) {

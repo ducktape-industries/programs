@@ -3,6 +3,11 @@ name = "town-session-client"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+autotests = false
+
+[[test]]
+name = "town-session-client-tests"
+path = "tests/main.rs"
 
 [dependencies]
 abi.workspace = true

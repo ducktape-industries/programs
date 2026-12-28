@@ -1,6 +1,6 @@
 //! A device whose key is not in its account, over the fake node and a member the host holds: Chat
 //! puts the key there as it opens, with nothing pressed and no signature asked beside the frame's.
-use chat_view::Chat;
+use crate::Chat;
 use rig::Network;
 use view::methods::{HostSession, HostVisible, KeySign, LivePublishTrack, LiveTracks};
 use view::testing::TestAppContext;

@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
+autotests = false
+
+[[test]]
+name = "arena-tests"
+path = "tests/main.rs"
 
 [dependencies]
 arena-contract = { path = "contract" }

@@ -1,10 +1,9 @@
 //! A fake node for one view: the real programs on a native chain
 //! ([`program::MockChain`]), run as the kernel runs them, behind every node
 //! method the app forwards. [`run`] puts it behind the node's own HTTP
-//! surface and opens the view in the real app (`cargo run -p
-//! <name>-view --example <name>-live`); [`Network::back`] puts the same chain behind a test's
-//! [`FakeHost`], so a test seeds state through real ops instead of
-//! hand-writing replies.
+//! surface and opens the view in the real app (`cargo run -p <name>-view --features examples
+//! --example <name>-live`); [`Network::back`] puts the same chain behind a test's [`FakeHost`],
+//! so a test seeds state through real ops instead of hand-writing replies.
 //!
 //! The chain is founded with the boot set seated (`identity`, `valset`,
 //! `programs`, `awaits`, the owner's kept system-program exception) and a dev

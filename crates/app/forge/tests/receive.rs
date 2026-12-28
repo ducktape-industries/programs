@@ -1,7 +1,7 @@
 //! `Receive` over forge: a push in one run stores its objects and moves its refs as a `Push` does, a
 //! part with no refs is kept until a later run moves one, each refused ref says why, and a pack out
 //! of order stores nothing.
-mod common;
+use crate::common;
 
 use common::*;
 use forge::RefDecided;

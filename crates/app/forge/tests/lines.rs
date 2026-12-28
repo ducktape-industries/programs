@@ -1,6 +1,6 @@
 //! A batch of file line reads by path at a commit: each range cut at its file's end, null where
 //! the file is not there, no lines over `Bounds.blob_bytes`, and pages of at most that many bytes.
-mod common;
+use crate::common;
 use common::*;
 use forge::{Content, FileLines, LineRead};
 

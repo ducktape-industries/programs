@@ -2,7 +2,7 @@
 use gpui::{StyleRefinement, Styled, px};
 use view_wire::*;
 
-mod common;
+use crate::common;
 use common::{PLAIN, table};
 
 fn container(interactivity: Interactivity, children: Vec<Node>) -> Node {

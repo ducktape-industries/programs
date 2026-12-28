@@ -1,7 +1,7 @@
 //! A merge line and forge-ci apart: forge stages, waits for the statuses it requires and lands;
 //! forge-ci checks the squash, says what it cannot check, and never leaves the line waiting for a
 //! word nobody sends.
-mod common;
+use crate::common;
 use common::*;
 
 #[test]

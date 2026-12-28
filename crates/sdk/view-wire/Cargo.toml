@@ -10,6 +10,27 @@ name = "view-wire"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+autotests = false
+
+[[test]]
+name = "golden"
+path = "tests/golden.rs"
+
+[[test]]
+name = "bin_alloc"
+path = "tests/bin_alloc.rs"
+
+[[test]]
+name = "diff_alloc"
+path = "tests/diff_alloc.rs"
+
+[[test]]
+name = "held"
+path = "tests/held.rs"
+
+[[test]]
+name = "view-wire-tests"
+path = "tests/main.rs"
 
 [features]
 # Reads the manifest custom section out of a built view, and its shortcuts'

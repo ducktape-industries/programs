@@ -2,7 +2,7 @@
 //! branches open changes have as source or target; Retarget points the open changes into one
 //! branch at another.
 
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use forge::OpReply;

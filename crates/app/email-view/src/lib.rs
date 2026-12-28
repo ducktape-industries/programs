@@ -15,6 +15,8 @@ mod read;
 mod route;
 mod send;
 mod talk;
+#[cfg(test)]
+mod tests;
 mod ui;
 mod words;
 

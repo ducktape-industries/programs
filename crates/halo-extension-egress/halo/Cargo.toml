@@ -6,6 +6,9 @@ license.workspace = true
 
 # Egress's placed code: what a node's egress placement runs for the services whose endpoint it is.
 
+[lib]
+doctest = false
+
 [dependencies]
 egress-contract = { path = "../../app/egress/contract" }
 abi = { workspace = true }

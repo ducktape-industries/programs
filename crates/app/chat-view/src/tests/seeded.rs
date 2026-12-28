@@ -2,8 +2,8 @@
 //! and opening it hands its conversation to the frame conversations-view draws (whose own seeded
 //! test reads the posts and sends one).
 // the view's tests: the notifier build (`--features notifier`) has no view
+use crate::Chat;
 use chat::{Op, PostPolicy};
-use chat_view::Chat;
 use conversations::Block;
 use rig::Network;
 use view::methods::{HostSession, HostVisible, KeyMls, LivePublishTrack, LiveTracks, StoreGet};

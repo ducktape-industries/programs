@@ -3,6 +3,11 @@ name = "model-wire"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+autotests = false
+
+[[test]]
+name = "model-wire-tests"
+path = "tests/main.rs"
 
 [dependencies]
 base64 = { workspace = true }

@@ -2,7 +2,7 @@
 //! there, and the repository is its creator's; an account the identity role does not hold has no
 //! space; plain names are as they were.
 
-mod common;
+use crate::common;
 use common::*;
 
 fn create_op(repo: &str) -> Op {

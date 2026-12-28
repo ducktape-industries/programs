@@ -1,7 +1,7 @@
 //! Two people at one repository or one change, or one person twice: neither puts back what the other
 //! chose, what stands already is done once and told once, and whoever comes second and is refused
 //! reads who was first.
-mod common;
+use crate::common;
 use common::line::*;
 use common::story::*;
 use common::*;

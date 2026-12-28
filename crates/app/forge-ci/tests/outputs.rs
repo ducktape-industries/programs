@@ -1,6 +1,6 @@
 //! What checks leave behind: forge-ci holds each output for as long as something reads it, and
 //! hands it to the jobs that need it.
-mod common;
+use crate::common;
 use common::*;
 use runner::Input;
 

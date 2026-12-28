@@ -1,7 +1,7 @@
 //! Each check is announced at its own address as it is asked for, as a runner takes it up and once as
 //! it is over, however it ended, and until then LinkEnds says that its end is still to come: whoever
 //! waits on a check hears of it, or learns as they come that it is over.
-mod common;
+use crate::common;
 use common::*;
 use store::ends::{LinkEnds, WaitEnd};
 

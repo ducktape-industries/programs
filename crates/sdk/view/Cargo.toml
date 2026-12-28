@@ -7,6 +7,11 @@ edition.workspace = true
 license.workspace = true
 publish = false
 description = "The view half of the view wire: gpui-shaped contexts, elements and host methods for a wasm view"
+autotests = false
+
+[[test]]
+name = "view-tests"
+path = "tests/main.rs"
 
 [features]
 # `scenario`: `testing::Replay`, a view-wire scenario played for one seat over

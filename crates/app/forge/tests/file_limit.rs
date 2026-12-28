@@ -1,6 +1,6 @@
 //! The limit a network sets on a new file in git: who sets it, the file it refuses in words that
 //! name it, whatever would store it, and the files stored before it, which it leaves alone.
-mod common;
+use crate::common;
 use common::*;
 
 const REPO: &str = "project";

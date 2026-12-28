@@ -1,7 +1,7 @@
 //! forge-ci arriving on a network where forge ran checks itself: its `init` runs beside the forge
 //! of before, whose code is replaced later in the same block, and what waited for a check of that
 //! forge's is not left waiting.
-mod common;
+use crate::common;
 use common::*;
 use program::{ExecCtx, Program, QueryCtx};
 

@@ -1,6 +1,6 @@
 //! Shallow boundaries: a push that names a commit `shallow` lands it without its parents and
 //! `Boundaries` names it; history stops there until its parents land, from any repository.
-mod common;
+use crate::common;
 use common::*;
 use gitcore::walk::{Walk, closure};
 use gitcore::wire::pktline;

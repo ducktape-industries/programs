@@ -7,6 +7,9 @@ license.workspace = true
 # crosspond's placed code: the relay that carries what this network owes each linked one and lands
 # what their relays carry here.
 
+[lib]
+doctest = false
+
 [dependencies]
 crosspond-contract = { path = "../../system/crosspond/contract" }
 identity-contract = { path = "../../system/identity/contract" }

@@ -2,7 +2,7 @@
 //! a repoint and a rebase each name the head they make and who moved it, a push to a branch the
 //! change left names nothing, and an edit names the reviewers it adds.
 
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use forge::{OpReply, Watched};

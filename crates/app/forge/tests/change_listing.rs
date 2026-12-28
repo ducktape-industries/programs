@@ -1,6 +1,6 @@
 //! Change pages count matching records and resume in number order across forge writes.
 
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use forge::tables::{CHANGES_BY_AUTHOR, CHANGES_BY_STATE, REVIEWS_ASKED};

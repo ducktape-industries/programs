@@ -1,4 +1,4 @@
-//! `cargo run -p forge-view --example forge-live`: Forge in the real app over a
+//! `cargo run -p forge-view --features examples --example forge-live`: Forge in the real app over a
 //! fake node with a repository and the people who may push to it, under the
 //! bounds a founding gives forge. `web` holds a history: a long branch and
 //! tag list, a long source file, three open changes (a large diff, a small

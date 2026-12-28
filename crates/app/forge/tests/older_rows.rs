@@ -1,7 +1,7 @@
 //! Rows the forge before this cut wrote (a change with its chat channel and seq, a review with its
 //! message id, at their ends), frozen as bytes in fixtures/, read as the rows forge keeps now.
 
-mod common;
+use crate::common;
 use common::story::*;
 use common::*;
 use forge::{OpReply, Query, Verdict};

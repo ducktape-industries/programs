@@ -7,6 +7,9 @@ license.workspace = true
 # The compute extension's placed code: claims queued runs and runs them confined on the computer
 # the halo node runs on.
 
+[lib]
+doctest = false
+
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }

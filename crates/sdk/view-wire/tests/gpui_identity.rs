@@ -4,7 +4,7 @@ use gpui::{ElementId, SharedString};
 use std::sync::Arc;
 use view_wire::{ElementIdAtom, ElementIdWire, Frame, MAX_ELEMENT_ID_DEPTH, Node, Refused, diff};
 
-mod common;
+use crate::common;
 use common::{PLAIN, held, patched, sanitize};
 
 fn text(id: ElementIdWire, content: &str) -> Node {

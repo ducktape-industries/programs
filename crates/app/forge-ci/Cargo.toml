@@ -3,6 +3,11 @@ name = "forge-ci"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+autotests = false
+
+[[test]]
+name = "forge-ci-tests"
+path = "tests/main.rs"
 
 [dependencies]
 forge-ci-contract = { path = "contract" }

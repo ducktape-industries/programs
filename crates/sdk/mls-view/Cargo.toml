@@ -5,6 +5,9 @@ version.workspace = true
 license.workspace = true
 publish = false
 
+[lib]
+doctest = false
+
 # The device side of a program's MLS groups, for every view or node that seals with one (chat-view,
 # files-view, the files node device): the member behind mls-keys, its device entry and KeyPackages,
 # each group founded, joined and followed.

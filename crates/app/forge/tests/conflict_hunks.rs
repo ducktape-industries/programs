@@ -1,5 +1,5 @@
 //! Conflict refusals carry all source ranges and leave objects and refs unchanged.
-mod common;
+use crate::common;
 use common::*;
 use serde_json::{Value, json};
 
