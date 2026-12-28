@@ -20,7 +20,7 @@
 //! check (`leave_room`).
 use view::design::{IconButton, Ladder};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Stateful, relative};
 
 use super::SOUND;
 use super::parts::{self, FLIP, SMARTPHONE};
@@ -307,20 +307,16 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
 }
 
 /// Your tile over whoever fills the stage: a third of the window wide.
-fn thumbnail(view: &Huddle, you: Stateful<Div>) -> impl IntoElement {
+fn thumbnail(view: &Huddle, you: Stateful<Div>) -> Stateful<Div> {
     let aside = sharing::sets_you_aside(view);
-    let you = you
-        .absolute()
+    you.absolute()
         .top(design::space::LG)
         .right(design::space::LG)
+        .w(relative(if aside { 0. } else { 1. / 3. }))
+        .aspect_ratio(9. / 16.)
         .when(!aside, |you| {
             (you.occlude().border_1()).border_color(hsla(0., 0., 1., 0.25))
-        });
-    let share = if aside { 0. } else { 1. / 3. };
-    fitted(you, move |size, style| {
-        let width = size.width * share;
-        style.w(width).h(width * (16. / 9.))
-    })
+        })
 }
 
 fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>, ladder: &Ladder) -> Div {

@@ -4,7 +4,7 @@
 //! the door and the network's line over the stage, and the rings on the check.
 //! `mod.rs` places them in the room and on the check.
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Stateful, relative};
 
 use super::{CARET, MENU_POPUP, anchor, f, glass_line, open};
 use crate::call::{COPY_LINK, Room, STAGE};
@@ -48,20 +48,16 @@ pub(super) fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>) -> 
 
 /// Your thumbnail over what fills the stage: your tile a `share` of the
 /// window wide, top right.
-pub(super) fn thumbnail(view: &Huddle, you: Stateful<Div>, share: f32) -> impl IntoElement {
+pub(super) fn thumbnail(view: &Huddle, you: Stateful<Div>, share: f32) -> Stateful<Div> {
     let aside = sharing::sets_you_aside(view);
-    let you = you
-        .absolute()
+    you.absolute()
         .top(design::space::SM)
         .right(design::space::SM)
+        .w(relative(if aside { 0. } else { share }))
+        .aspect_ratio(16. / 9.)
         .when(!aside, |you| {
             (you.occlude().border_1()).border_color(hsla(0., 0., 1., 0.25))
-        });
-    let share = if aside { 0. } else { share };
-    fitted(you, move |size, style| {
-        let width = size.width * share;
-        style.w(width).h(width * (9. / 16.))
-    })
+        })
 }
 
 /// Invite in the room's bar: the people to ring, in a menu over it.

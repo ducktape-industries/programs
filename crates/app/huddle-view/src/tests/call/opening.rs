@@ -220,6 +220,28 @@ fn the_small_window_shows_who_joined_and_names_them_once() {
 }
 
 #[test]
+fn your_thumbnail_leaves_the_other_person_in_sight_before_the_view_hears_its_windows_size() {
+    for (touch, shape) in [(false, 16. / 9.), (true, 9. / 16.)] {
+        let mut line = line(touch);
+        let placement = line.cx.host().stream::<HostPlacement>();
+        placement.send(Placement::default());
+        line.cx.run_until_parked();
+        ada_calls(&mut line);
+        line.cx.simulate_click(&match touch {
+            true => "huddle-answer".to_owned(),
+            false => format!("huddle-answer-{ADAS}"),
+        });
+        line.cx.run_until_parked();
+        assert_eq!(line.tiles(), ["huddle-tile-2", "huddle-tile-you"]);
+        let yours = line.cx.style("huddle-tile-you");
+        let third = view::relative(1. / 3.);
+        assert_eq!(yours.size.width, Some(third.into()), "touch: {touch}");
+        assert_eq!(yours.size.height, None, "as tall as its width makes it");
+        assert_eq!(yours.aspect_ratio, Some(shape));
+    }
+}
+
+#[test]
 fn the_small_window_says_why_a_picture_is_missing() {
     let (mut line, tracks, key) = in_adas_call(false);
     let _placement = floats(&mut line);
