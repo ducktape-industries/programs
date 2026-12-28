@@ -1,10 +1,11 @@
-//! Where each item Desk or a pane shows sits in Workspace, from hierarchy's trails in one live
-//! standing: a Desk row draws its nearest folder before its title, and the panes' title strips get
+//! Where each item Desk or a pane shows sits in Workspace, from hierarchy's trails, some items to a
+//! question: a Desk row draws its nearest folder before its title, and the panes' title strips get
 //! the whole trail of each (`slot.trails`), a folder by its name, an entry by its program's title
 //! and an app by the rail's name for it.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use hierarchy_contract::Step;
+use view::Each;
 use view::methods::{SlotTrails, TitleRead, Trail};
 use view::prelude::*;
 
@@ -12,8 +13,10 @@ use crate::Sidebar;
 use crate::model::names_an_app;
 use crate::workspace::{address, resource};
 
-/// hierarchy's answer, by the address asked: what it sits within, or none while Ungrouped.
-pub(crate) type Answers = BTreeMap<String, Option<Vec<Step>>>;
+/// What each address sits within, or none while Ungrouped.
+pub(crate) type Trails = Each<String, Option<Vec<Step>>>;
+
+const ADDRESSES_TO_A_QUESTION: usize = 20;
 
 impl Sidebar {
     fn trail_items(&self) -> BTreeSet<(String, String)> {
@@ -25,50 +28,29 @@ impl Sidebar {
             .collect()
     }
 
-    fn trails_ask(&self) -> Option<hierarchy_contract::ask::Trails> {
-        let addresses: Vec<String> = (self.trail_items().iter())
+    pub(crate) fn follow_trails(&mut self, cx: &mut Context<Self>) {
+        let addresses = (self.trail_items().iter())
             .filter_map(|(program, item)| address(program, item))
             .collect();
-        (!addresses.is_empty()).then_some(hierarchy_contract::ask::Trails { addresses })
-    }
-
-    pub(crate) fn follow_trails(&mut self, cx: &mut Context<Self>) {
-        match self.trails_ask() {
-            Some(ask) => cx.stand(
-                self,
-                |view| &mut *view.trails,
-                ask,
-                |answers| answers.into_iter().collect(),
-                |_, _| {},
-            ),
-            None => *self.trails = Reread::default(),
-        }
+        let ask = |addresses| hierarchy_contract::ask::Trails { addresses };
+        (self.trails).follow(&addresses, ADDRESSES_TO_A_QUESTION, cx, ask, |view| {
+            &mut view.trails
+        });
     }
 
     pub(crate) fn follow_ungrouped(&mut self, cx: &mut Context<Self>) {
-        let addresses: Vec<String> = (self.desk.rows.shown().into_iter())
+        let addresses = (self.desk.rows.shown().into_iter())
             .filter(|(_, row)| !row.is_an_app())
             .filter_map(|(_, row)| address(&row.program, &row.item))
             .collect();
-        if addresses.is_empty() {
-            self.ungrouped_on_desk = Reread::default();
-            return;
-        }
-        cx.stand(
-            self,
-            |view| &mut view.ungrouped_on_desk,
-            hierarchy_contract::ask::IsUngrouped { addresses },
-            |answers| {
-                (answers.into_iter())
-                    .filter_map(|(address, is_ungrouped)| is_ungrouped.then_some(address))
-                    .collect()
-            },
-            |_, _| {},
-        );
+        let ask = |addresses| hierarchy_contract::ask::IsUngrouped { addresses };
+        (self.ungrouped_on_desk).follow(&addresses, ADDRESSES_TO_A_QUESTION, cx, ask, |view| {
+            &mut view.ungrouped_on_desk
+        });
     }
 
     pub(crate) fn is_ungrouped_on_desk(&self, address: &str) -> bool {
-        (self.ungrouped_on_desk.ready()).is_some_and(|ungrouped| ungrouped.contains(address))
+        self.ungrouped_on_desk.heard().get(address) == Some(&true)
     }
 
     /// The names of what an item sits within, outermost first; none while it is Ungrouped, at the
@@ -77,10 +59,8 @@ impl Sidebar {
         let Some(at) = address(program, item) else {
             return Vec::new();
         };
-        let steps = (self.trails.ready())
-            .and_then(|answers| answers.get(&at))
-            .and_then(Option::as_deref)
-            .unwrap_or_default();
+        let within = self.trails.heard().get(&at);
+        let steps = within.and_then(Option::as_deref).unwrap_or_default();
         let is_read = |step: &Step| match step_in_a_program(step) {
             Some((program, item)) => self.entry_title(&program, &item) != TitleRead::Unread,
             None => true,
@@ -97,7 +77,7 @@ impl Sidebar {
     /// The folder an item sits in, as it was told last on this device until it is told here.
     pub(crate) fn nearest_folder(&self, program: &str, item: &str) -> Option<String> {
         let at = address(program, item)?;
-        let Some(told) = self.trails.ready().and_then(|answers| answers.get(&at)) else {
+        let Some(told) = self.trails.heard().get(&at) else {
             return self.stood.as_ref()?.folders.get(&at).cloned();
         };
         (told.iter().flatten().rev()).find_map(|step| match step {
@@ -119,10 +99,8 @@ impl Sidebar {
 
     /// The entries the trails read name, so their programs title them.
     pub(crate) fn trail_entries(&self) -> Vec<(String, String)> {
-        let answers = self.trails.ready().into_iter();
-        (answers.flat_map(|answers| answers.values().flatten().flatten()))
-            .filter_map(step_in_a_program)
-            .collect()
+        let steps = self.trails.heard().values().flatten().flatten();
+        steps.filter_map(step_in_a_program).collect()
     }
 
     pub(crate) fn trails_read(&self) -> SlotTrails {

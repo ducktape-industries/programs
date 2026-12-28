@@ -150,9 +150,9 @@ pub struct Sidebar {
     #[serde(skip)]
     followed: Stamped<BTreeMap<Level, Fold>>,
     #[serde(skip)]
-    trails: Stamped<Reread<trails::Answers>>,
+    trails: trails::Trails,
     #[serde(skip)]
-    ungrouped_on_desk: Reread<BTreeSet<String>>,
+    ungrouped_on_desk: view::Each<String, bool>,
     #[serde(skip)]
     item_asks: BTreeMap<String, (Vec<String>, [Task<()>; 2])>,
     #[serde(default)]

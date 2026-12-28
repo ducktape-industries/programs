@@ -61,6 +61,8 @@ pub use interactivity::{
 };
 pub use kept_rows::RowsMoved;
 pub use list::{List, ListState, list};
+mod each;
+pub use each::Each;
 mod keyed;
 pub use keyed::keyed;
 pub use media::{

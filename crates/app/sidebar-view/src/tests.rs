@@ -2345,6 +2345,42 @@ fn trail_in(rows: &[(Parent, Placed)], address: &str) -> Option<Vec<hierarchy::S
 }
 
 #[test]
+fn a_row_that_comes_to_a_long_desk_is_asked_of_hierarchy_without_the_rows_before_it() {
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    let openings = openings(&cx);
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    let come = |cx: &mut TestAppContext, room: usize| {
+        openings.send(opened(1, "chat", &format!("room-{room:02}"), "#room"));
+        cx.run_until_parked();
+    };
+    let asked = |cx: &TestAppContext| -> Vec<Vec<String>> {
+        let asked = cx.host().requests::<Asked<Hierarchy>>().into_iter();
+        let of_rows = asked.filter_map(|asked| match asked {
+            hierarchy::Query::Trails { addresses }
+            | hierarchy::Query::IsUngrouped { addresses } => Some(addresses),
+            _ => None,
+        });
+        of_rows.collect()
+    };
+    for room in 0..40 {
+        come(&mut cx, room);
+    }
+    let before = asked(&cx).len();
+    come(&mut cx, 40);
+    let came = asked(&cx).split_off(before);
+    assert_eq!(
+        came,
+        [["chat/room-40"], ["chat/room-40"]],
+        "where it sits, and whether it sits nowhere"
+    );
+}
+
+#[test]
 fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trail() {
     use view::methods::{
         ListRow, SetSlotTrails, SlotListed, SlotTitles, Titles, Trail, WatchSlotTitled,

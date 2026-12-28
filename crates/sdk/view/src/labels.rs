@@ -11,6 +11,7 @@ use futures::future::join_all;
 use serde::de::DeserializeOwned;
 
 use crate::asks::{Asks, Blocks, Given, Landed, is_stale};
+use crate::each::paged;
 use crate::schema::{self, Unanswered, Unread};
 use crate::{App, Context, Host, Task};
 
@@ -103,22 +104,9 @@ impl Page {
         }
     }
 
-    /// `asked`, `limit` to a question. A full page all of whose links are still asked stays the
-    /// question it is, so a link that comes or goes asks its own page and the last one.
     fn of(asked: &Asked, limit: usize, held: Vec<Page>) -> Vec<Page> {
-        let stays = |page: &Page| {
-            let mut paths = page.paths.iter();
-            page.paths.len() == limit && paths.all(|path| asked.contains_key(path))
-        };
-        let (mut pages, others): (Vec<Page>, Vec<Page>) = held.into_iter().partition(stays);
-        let placed: BTreeSet<&Path> = pages.iter().flat_map(|page| page.paths.iter()).collect();
-        let rest = asked.keys().filter(|path| !placed.contains(path));
-        let rest: Vec<Path> = rest.cloned().collect();
-        pages.extend(rest.chunks(limit).map(|paths| {
-            let same = others.iter().find(|page| *page.paths == *paths);
-            same.cloned().unwrap_or_else(|| Page::unread(paths))
-        }));
-        pages
+        let paths = asked.keys().cloned().collect();
+        paged(&paths, limit, held, |page| &page.paths, Page::unread)
     }
 }
 

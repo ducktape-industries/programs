@@ -763,6 +763,12 @@ by the program's schema, through `borsh-json`). An op to such a program
 goes with `NamedSubmit`, the same `Call` `Submit<P>` sends, answered with
 its `Submitted` (the explorer's Send an op writes the bytes the same way).
 
+A query of many keys, answered of each in order (`Vec<(K, T)>`, as hierarchy's `Trails` answers its
+addresses), is followed with an `Each<K, T>` where the keys change as the view goes: `follow(keys, limit, cx, ask,
+of)` asks them `limit` to a question, each question standing by itself. A key that comes or goes asks its own
+question and the last one alone, and one that is refused leaves its keys as they were heard. One `cx.stand` over
+all the keys would ask every one of them again each time one came.
+
 The labels of the duck:// links a view draws come from `labels::Labels`: `show(chain, links,
 limit, cx, of)` asks each linked program's `link_previews` (`store::labels`) by that program's own
 schema (`schema::read_for`: the code's schema section, read with `blob.section` once per code for
