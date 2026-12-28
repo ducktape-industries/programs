@@ -14,11 +14,8 @@
 # draws says every word by its name in its pack (tools/check-sentences.py and its own test), that no test names a hosted network's
 # node, since tests found their own local network, and the `Cargo.lock` of the two workspaces beside this one. clippy
 # checks this one's code, as its tests build it and as it ships, where a crate only tests may name is not there, and
-# the examples, which nothing else builds. Last
-# come view-wire's golden samples, where the wire is made of something else than at the commit of main the change starts
-# from (tools/made-of.py), or the run has none to compare with: a variant or a method appended with no sample, a
-# `schema.txt` left behind. Those are the only tests it builds, once, so they are compiled unoptimized: the compiling
-# costs far more than the running.
+# the examples, which nothing else builds. No test is built here, view-wire's golden samples among them: the merge
+# line runs those on each squash (gates.toml), and a landing waits for this run as much as for that one.
 name = "lint"
 
 [on]
@@ -52,11 +49,6 @@ red=0
 target-used cargo clippy --locked --workspace --lib --bins --tests --examples --features examples --keep-going -- -D warnings || red=1
 wait $scripts || red=1
 cat "$said"
-main=$(mktemp -d)
-base=$(git merge-base origin/main HEAD) \\
-    && git archive "$base" | tar -x -C "$main" \\
-    && python3 tools/made-of.py view-wire "$main" \\
-    || target-used cargo test --locked --config 'profile.dev.package."*".opt-level=0' --config profile.dev.package.program.opt-level=0 --config profile.dev.package.view-wire.opt-level=0 -p view-wire --test golden || red=1
 target-used sweep
 exit $red
 """]
