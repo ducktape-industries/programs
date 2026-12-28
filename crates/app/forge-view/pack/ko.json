@@ -723,6 +723,10 @@
     "Finish your review",
     "리뷰 마치기"
   ],
+  "first_push_from_computer": [
+    "First push from a computer? Set up Git on it",
+    "컴퓨터에서 처음 푸시하나요? 먼저 그 컴퓨터에 Git을 설정하세요"
+  ],
   "folder": [
     "Folder",
     "폴더"

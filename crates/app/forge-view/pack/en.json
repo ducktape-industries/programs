@@ -173,6 +173,7 @@
     "find_in_file": "Find in file",
     "finish_review": "Finish review",
     "finish_your_review": "Finish your review",
+    "first_push_from_computer": "First push from a computer? Set up Git on it",
     "folder": "Folder",
     "forbids_force_pushes": "This repository forbids force pushes.",
     "forbids_force_pushes_and_ref_deletions": "This repository forbids force pushes and ref deletions.",

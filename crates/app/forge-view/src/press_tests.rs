@@ -445,6 +445,16 @@ fn what_a_person_takes_from_forge_is_copied_whole() {
 }
 
 #[test]
+fn an_empty_repository_says_how_git_is_set_up_before_the_first_push() {
+    for mut cx in [opened("unborn").0, repository("unborn")] {
+        press(&mut cx, "forge-tab-code");
+        press(&mut cx, "forge-git-guide");
+        let visited = cx.host().visited(LinkPlace::Here);
+        assert_eq!(visited, ["https://ducktape.industries/docs/git"]);
+    }
+}
+
+#[test]
 fn a_search_over_changes_that_finds_none_says_where_it_looked() {
     for mut cx in [opened("default").0, repository("default")] {
         press(&mut cx, "forge-tab-changes");

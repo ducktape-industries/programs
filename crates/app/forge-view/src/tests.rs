@@ -1082,6 +1082,7 @@ fn whoever_only_reads_is_told_of_no_way_to_begin_what_they_cannot() {
         step(&mut unborn, "forge-tab-code");
         assert!(unborn.has_text("No commits yet"), "{:?}", unborn.texts());
         assert_eq!(unborn.find("forge-push-copy").is_some(), !only_reads);
+        assert_eq!(unborn.find("forge-git-guide").is_some(), !only_reads);
         let shows = "Code pushed to this ref shows here.";
         assert_eq!(says(&unborn, shows), only_reads, "{:?}", unborn.texts());
     }
