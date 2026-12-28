@@ -70,23 +70,10 @@ pub struct Stored {
     pub sealed: Vec<u8>,
 }
 
-/// What `Store` seals to the vault's node: a value and the secret it is for, `<owner>/<name>`.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub struct Bound {
-    pub secret: String,
-    pub value: Vec<u8>,
-}
-
-impl Bound {
-    pub fn to(owner: AccountNumber, name: &str, value: Vec<u8>) -> Bound {
-        let secret = format!("{owner}/{name}");
-        Bound { secret, value }
-    }
-
-    pub fn value_for(self, owner: AccountNumber, name: &str) -> Option<Vec<u8>> {
-        let asked = Bound::to(owner, name, Vec::new());
-        (self.secret == asked.secret).then_some(self.value)
-    }
+/// What a value is bound to in what `Store` seals (abi's `Bound`), so the vault keeps it for no
+/// other secret.
+pub fn bound_to(owner: AccountNumber, name: &str) -> String {
+    format!("{owner}/{name}")
 }
 
 /// One value waiting for a vault node, with its secret.
@@ -201,7 +188,7 @@ pub struct AskEntry {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Where a person keeps a credential, an API key, a token or a password, and has it delivered to a device of theirs or of someone they let read it. Use it to store one, say who may read it, find one somebody shared with you (it is here, never in a chat) and ask for one on a device. An AI provider's key or login that this network's agents run on is not here: the model program keeps those, and its Status finds one by its name. It holds the refs of secrets (secret/<owner>/<name>), who may read each, where each value is held, and the asks a person's device makes for one, which one judge rules. A secret is its maker's, so the person whose it is makes it, puts the value in and gets it back on this program's own screen, duck://<network>/@ducktape-industries/secrets, on a device of theirs. Its maker picks there who else may read one, or signs an Offer that names them, and takes them off again there or with a Withdraw; whoever was picked is told, finds it on the same screen under Shared with you and opens it there on a device of theirs whenever they like: the pick is the maker's whole consent, and nobody is asked again. Taking an account off ends what it may ask for from then on, and nothing calls back a value it has seen. A read policy lets a whole ownership group ask, which needs no picking, and the maker then approves each ask. An agent finds a person's secrets under that person's account (Refs with them as the owner), never under its own, sends the maker to that screen to put the value in, asks them through approvals to sign the rest, and never asks for the value: a secret an agent makes is the agent's own. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each admitted delivery sealed to the device that asked. No program is handed a value, and nothing signs with one. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
+    "Where a person keeps a credential, an API key, a token or a password, and has it delivered to a device of theirs or of someone they let read it. Use it to store one, say who may read it, find one somebody shared with you (it is here, never in a chat) and ask for one on a device. An AI provider's key or login that this network's agents run on is not here: the model program keeps those, and its Status finds one by its name. It holds the refs of secrets (secret/<owner>/<name>), who may read each, where each value is held, and the asks a person's device makes for one, which one judge rules. A secret is its maker's, so the person whose it is makes it, puts the value in and gets it back, on a computer of theirs: a value is sealed before it leaves the one it is on, and opened on the one that asked. The app does that on this program's screen, duck://<network>/@ducktape-industries/secrets, and the ducktape command does it without the app, as the guide's `## Keep a value and get it back` shows step by step. Its maker signs an Offer that names who else may read one, and a Withdraw that takes them off again; whoever was offered it is told, finds it in Shared and opens it on a computer of theirs whenever they like: the offer is the maker's whole consent, and nobody is asked again. Taking an account off ends what it may ask for from then on, and nothing calls back a value it has seen. A read policy lets a whole ownership group ask, which needs no picking, and the maker then approves each ask. An agent finds a person's secrets under that person's account (Refs with them as the owner), never under its own, sends the maker to that screen or that guide to put the value in, asks them through approvals to sign the rest, and never asks for the value. A secret an agent makes is the agent's own: it seals only a value it made itself, piped into `ducktape seal` from what made it and never written in a command, which everyone reads, and Offers it to the person it is for. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each admitted delivery sealed to the device that asked. No program is handed a value, and nothing signs with one. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -219,7 +206,7 @@ pub enum Op {
     Relabel { name: String, label: String } = 2,
     #[tool_op(ends = at_once, description = "Drop one of your secrets: its ref, who was let read it, its asks and the vault's hold of it. The vault then deletes the value it keeps. Its asks and readers go a page a block, and until the last is gone no secret of yours takes the name again.", example = crate::examples::remove)]
     Remove { name: String } = 3,
-    #[tool_op(ends = at_once, description = "Let accounts read one of your secrets, beside whoever its read policy admits. Each is told once, finds it on this program's screen and in Shared, and gets the value on any device of theirs from then on, with no approval of yours, until you Withdraw. An ask of theirs that waited for you is admitted. You are passed over, since you read it anyway, and so is one let in already; a number no account has is refused.", example = crate::examples::offer)]
+    #[tool_op(ends = at_once, description = "Let accounts read one of your secrets, beside whoever its read policy admits. Each is told once, finds it in Shared, and gets the value by an Ask from any device of theirs from then on, with no approval of yours, until you Withdraw. An ask of theirs that waited for you is admitted. You are passed over, since you read it anyway, and so is one let in already; a number no account has is refused.", example = crate::examples::offer)]
     Offer {
         name: String,
         accounts: Vec<AccountNumber>,
@@ -229,7 +216,7 @@ pub enum Op {
         name: String,
         accounts: Vec<AccountNumber>,
     } = 5,
-    #[tool_op(ends = later, description = "Leave one of your secrets' value, sealed to the vault's node key (the node Vault answers), for the vault to take. The device of the person who types the value seals it and sends this, on this program's own screen: sealed is an age file to that key, of borsh (this program's id, bytes), whose bytes are borsh (`<your account's number>/<name>`, the value), and the vault takes none sealed for another secret. The value takes the next number, and Value says whether the vault holds it, has yet to take it or could not take it. The sealed value stays on chain only until then. It ends as the vault says it holds the value, or cannot take it and why.", example = crate::examples::store)]
+    #[tool_op(ends = later, description = "Leave one of your secrets' value, sealed to the vault's node key (the node Vault answers), for the vault to take. Whoever has the value seals it on their own computer, since everyone reads what an op carries: `ducktape seal ducktape-industries/secrets <node> <your account's number>/<name>` prints sealed, and so does the app's screen. It is an age file to that key, of borsh (this program's id, bytes), whose bytes are borsh (`<your account's number>/<name>`, the value), and the vault takes none sealed for another secret. The value takes the next number, and Value says whether the vault holds it, has yet to take it or could not take it. The sealed value stays on chain only until then. It ends as the vault says it holds the value, or cannot take it and why.", example = crate::examples::store)]
     Store {
         name: String,
         node: Vec<u8>,
@@ -242,7 +229,7 @@ pub enum Op {
     } = 8,
     #[tool_op(ends = at_once, description = "LostValues for values stored before values had numbers: a numbered value stays as it is.", example = crate::examples::dropped)]
     Dropped { secrets: Vec<SecretRef> } = 9,
-    #[tool_op(ends = later, description = "Ask for a secret's value, signed by a person's device as its own account: to names the X25519 key the answer is sealed to, and why is deliver. The judge refuses it with why (a secret its owner has not made, an account that may not read it, a network whose approvals role no program fills), admits it at once for an account the owner offered the secret to, or sets it waiting: for the value where the vault holds none, else for the owner, whom approvals asks to approve or decline it as a choice. It ends with the value sealed to the device, or with why none comes.", example = crate::examples::ask)]
+    #[tool_op(ends = later, description = "Ask for a secret's value, signed by a person's device as its own account: to names the X25519 key the answer is sealed to (`ducktape wallet recipient` prints a wallet's, and `ducktape open` opens the answer), and why is deliver. The judge refuses it with why (a secret its owner has not made, an account that may not read it, a network whose approvals role no program fills), admits it at once for an account the owner offered the secret to, or sets it waiting: for the value where the vault holds none, else for the owner, whom approvals asks to approve or decline it as a choice. AsksOf with the signing key lists it with its id, and it ends with the value sealed to the device, or with why none comes.", example = crate::examples::ask)]
     Ask {
         owner: AccountNumber,
         name: String,

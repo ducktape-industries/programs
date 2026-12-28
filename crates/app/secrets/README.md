@@ -4,6 +4,40 @@ The refs of a network's secrets, who may read each, where each value is held, an
 
 No program takes a secret's value: a value leaves the vault only to a person's device. The path that put a value into an egress request's headers or a compute run's env was removed (it bound the judge to what a node said about an egress request and to halo slot labels); how a program may use a secret is a redesign of its own.
 
+## Keep a value and get it back
+
+Each step is an op or a query of this program, so any client does the whole of it: the Secrets screen of the app is one, the `ducktape` command another, and neither needs the other. Two steps happen on a person's own computer, because everyone reads what a frame carries: the value is sealed before it goes into `Store`, and what the vault answers is opened where it arrives. `ducktape seal` and `ducktape open` do those two, and a client of your own makes the same bytes from **What is sealed** below. Account 15 keeps its GitHub token here:
+
+1. `Create` makes the secret under the account that sends it: `{"create":{"name":"github","kind":"value","label":"GitHub token","access":{"read":null,"sign":null,"inject":null}}}`.
+2. The query `"vault"` answers the key of the node that keeps values. Null means that no node does yet, and nothing can be stored.
+3. The value is sealed to that node, for this secret alone, and `Store` carries it. `seal` asks for the value unseen, or takes it from stdin (`< token.txt`):
+
+   ```sh
+   sealed=$(ducktape seal ducktape-industries/secrets <the vault's key> 15/github)
+   printf '{"store":{"name":"github","node":"%s","sealed":"%s"}}' <the vault's key> "$sealed" | ducktape op ducktape-industries/secrets - --land
+   ```
+
+   Where another node keeps values by then, `Store` is refused: ask `"vault"` again and seal the value to that one.
+
+4. `{"value":{"owner":15,"name":"github"}}` answers whether the vault holds it, has yet to take it, or could not and why. A value it could not take leaves the one it held in place.
+5. `{"offer":{"name":"github","accounts":[18]}}` lets account 18 read it from then on, and `Withdraw` ends that.
+
+Whoever may read it gets it so, the owner too:
+
+1. `Ask` names the key the answer is to be sealed to, which is `ducktape wallet recipient`'s: `{"ask":{"owner":15,"name":"github","to":{"device":{"recipient":"<that key>"}},"why":"deliver"}}`. A key signs it, so an account that only a program acts for cannot ask.
+2. `{"asks_of":{"key":"<the key that signed>","page":{"after":null,"limit":20}}}` lists that key's asks, each with its id and how it stands. An account the owner offered the secret to is answered at once. Any other ask, the owner's own among them, waits until the owner approves it: `{"approve":{"id":<id>}}`, or on its card in approvals.
+3. Once it stands `answered`, `ducktape open <sealed> --to token.txt` opens what it holds. Only the wallet that named the key does.
+4. `{"close":{"id":<id>}}` takes the answer away again.
+
+An agent whose shell is lent `ducktape` keeps a value it made itself, under its own account, and offers it to the person it is for. Its command sends an op with `call`, which takes the JSON as an argument. Everyone reads what an agent's command says, so the sealed value may stand there and the value itself never does: it goes into `seal` straight from what makes it. Account 21 makes a password:
+
+```sh
+sealed=$(openssl rand -hex 24 | tr -d '\n' | ducktape seal ducktape-industries/secrets <the vault's key> 21/db-password)
+ducktape call ducktape-industries/secrets "{\"store\":{\"name\":\"db-password\",\"node\":\"<the vault's key>\",\"sealed\":\"$sealed\"}}"
+```
+
+**What is sealed.** `Store`'s `sealed` is an age file to the X25519 form of the vault's ed25519 key. It holds borsh of (this program's id, bytes), and those bytes are borsh of (`<owner>/<name>`, the value): abi's `role::halo::Sealed` with a `Bound` in it. The node opens it for this program alone, and the vault keeps it for that secret alone, so a sealed value copied off the chain is worth nothing under another name. An answer's `sealed` is an age file to the key the ask named, and holds the value alone.
+
 ## Params
 
 The program reads none.
@@ -51,7 +85,7 @@ A slot narrowed after it took values is the vault no more and gets no new one. W
 
 The vault's code is `crates/halo-extension-secrets/halo`, which builds this program and its placed code. Placed, it follows the values sealed to its node (`q/<node>`), every ask (`a/`), halo's secrets slots (the ones open to everyone, `open_slots_key`, which `Vault` is read from, and all of them, `slots_key`, for one taken away), what it must delete (`x/<node>`) and what it holds (`b/<node>`). It sends each op with halo's `land`, which answers with the chain's verdict, and settles each value and each ask by itself, so one that fails never keeps the next from its answer.
 
-- **A value sealed to it.** Whoever puts it in seals it to the node as (this program, borsh (`<owner>/<name>`, value)), the second the contract's `Bound`. The vault opens it, takes it only where the secret it names is the one it was stored for, keeps it in its folder under the sha256 of (owner, name, number), and says `HeldValues`. One that does not open, or names another secret or none, it says `UntakenValues` of, with why, and `Value` answers that to the owner. One that is the vault no more still takes what was sealed to it, then hands it on.
+- **A value sealed to it.** Whoever puts it in seals it to the node for this program, bound to its secret (What is sealed, above; `bound_to` in the contract). The vault opens it, takes it only where the secret it names is the one it was stored for, keeps it in its folder under the sha256 of (owner, name, number), and says `HeldValues`. One that does not open, or names another secret or none, it says `UntakenValues` of, with why, and `Value` answers that to the owner. One that is the vault no more still takes what was sealed to it, then hands it on.
 - **An admitted ask.** An asker that may no longer read the secret is answered `Unanswerable`, with nothing sealed. Else the value is sealed to the key its device named and `Answer`ed. When it cannot be sealed, or the chain refuses the answer, the vault says `Unanswerable` with why. A value it holds by the chain but not in its folder it says `LostValues` of, so every open ask of it waits for the owner to put it again.
 - **Another vault.** Once `Vault` answers another node, whether by a slot placed, opened, narrowed or taken away, the vault hands what it holds to it on `Hello::Hand`; that one keeps only a value whose number the chain says the handing node holds, and says `HeldValues` from it.
 - **A value to delete.** The vault removes its file and says `Deleted`. The row waits for a vault that was off, so a removed value leaves its disk once it runs again.

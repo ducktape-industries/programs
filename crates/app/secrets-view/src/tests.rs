@@ -4,9 +4,11 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use abi::role::halo::{Bound, Sealed};
+use delivery::Seeds;
 use secrets::{
-    Access, AskEntry, AskRow, AskState, Bound, For, NodeValue, PageResponse, PageRows, Query,
-    RefRow, Reply, SecretKind, SecretRow, To, ValueStanding,
+    Access, AskEntry, AskRow, AskState, For, NodeValue, PageResponse, PageRows, Query, RefRow,
+    Reply, SecretKind, SecretRow, To, ValueStanding,
 };
 use view::methods::{
     ClipboardWrite, HostNavigate, HostRandom, HostRoute, Navigation, Session, StoreSecretGet,
@@ -24,8 +26,14 @@ const CHIEF: u64 = 17;
 const VAULT_SEED: [u8; 32] = [11; 32];
 
 fn plain_for(name: &str, value: &[u8]) -> Vec<u8> {
-    let bound = Bound::to(ORTHORY, name, value.to_vec());
-    abi::encode(&(secrets::PROGRAM.to_owned(), abi::encode(&bound)))
+    let bound = Bound {
+        to: secrets::bound_to(ORTHORY, name),
+        value: value.to_vec(),
+    };
+    abi::encode(&Sealed {
+        program: secrets::PROGRAM.to_owned(),
+        value: abi::encode(&bound),
+    })
 }
 
 fn vault() -> [u8; 32] {
@@ -35,21 +43,18 @@ fn vault() -> [u8; 32] {
 
 #[test]
 fn a_value_for_the_vault_opens_on_its_node_as_secrets_and_the_value_of_its_secret() {
-    let drawn = [7u8; sealing::DRAWN];
-    let seeds = sealing::seeds(&drawn).unwrap();
-    let value = Bound::to(ORTHORY, "github", b"ghp_token".to_vec());
-    let sealed = sealing::for_vault(&vault(), &seeds, &value).unwrap();
+    let seeds = Seeds::of(&[7u8; Seeds::DRAWN]);
+    let github = (ORTHORY, "github");
+    let sealed = sealing::for_vault(&vault(), &seeds, github, b"ghp_token".to_vec()).unwrap();
     let opened = delivery::open_as_node(&VAULT_SEED, &sealed).unwrap();
     assert_eq!(opened, plain_for("github", b"ghp_token"));
-    assert!(sealing::seeds(&drawn[1..]).is_none());
-    let value = Bound::to(ORTHORY, "github", b"v".to_vec());
-    assert!(sealing::for_vault(&[1; 31], &seeds, &value).is_err());
+    assert!(sealing::for_vault(&[1; 31], &seeds, github, b"v".to_vec()).is_err());
 }
 
 #[test]
 fn a_delivered_value_opens_with_this_devices_key_alone() {
     let device = [9u8; 32];
-    let seeds = sealing::seeds(&[5u8; sealing::DRAWN]).unwrap();
+    let seeds = Seeds::of(&[5u8; Seeds::DRAWN]);
     let sealed = delivery::seal(sealing::recipient(&device), &seeds, b"ghp_token").unwrap();
     assert_eq!(sealing::opened(&device, &sealed).unwrap(), "ghp_token");
     assert!(sealing::opened(&[8u8; 32], &sealed).is_err());
@@ -699,7 +704,7 @@ fn a_name_the_reader_has_already_is_said_to_be_theirs() {
 #[test]
 fn a_value_on_this_device_is_hidden_from_a_reader_until_shown_and_its_copy_is_told() {
     let device = [9u8; 32];
-    let seeds = sealing::seeds(&[5u8; sealing::DRAWN]).unwrap();
+    let seeds = Seeds::of(&[5u8; Seeds::DRAWN]);
     let sealed = delivery::seal(sealing::recipient(&device), &seeds, b"ghp_token").unwrap();
     let here = move |query: Query| match query {
         Query::AsksOf { .. } => {

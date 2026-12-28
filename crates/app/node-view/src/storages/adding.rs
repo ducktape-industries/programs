@@ -1,9 +1,10 @@
 //! Adding a storage, or changing where a listed one keeps its files: what a person fills in, and
 //! the steps of the one press. The place is tried before the vote, so one that fails adds nothing,
 //! and leaving the form takes back what it had set, unless a vote may have listed it.
+use abi::role::halo::Sealed;
 use blobs_contract::storage::{Label, Storage};
 use blobs_contract::{Contract as Blobs, Op as BlobsOp, Query as Asked, Reply as Told};
-use delivery::{FILE_KEY, KEY, PAYLOAD_NONCE, Seeds};
+use delivery::{KEY, Seeds};
 use futures::StreamExt;
 use hosting_view::{Mine, Press};
 use schedule_view::Reader;
@@ -16,7 +17,6 @@ use vote_view::{RoleVote, Waits};
 use super::{Page, copies, unexpected, voted};
 use crate::{Nodes, voting, words};
 
-const DRAWN: usize = KEY + FILE_KEY + PAYLOAD_NONCE;
 const NAME: &str = "nodes-storage-name";
 
 /// A kind of storage the network can add, and the reader's nodes that can run it.
@@ -211,27 +211,19 @@ async fn placed(host: &Host, making: &Making, node: &Mine, code: &str) -> Result
     ran.map_err(said)?.map_or(Ok(()), Err)
 }
 
-fn seeds(drawn: &[u8]) -> Option<Seeds> {
-    let (ephemeral, rest) = drawn.split_first_chunk::<KEY>()?;
-    let (file_key, rest) = rest.split_first_chunk::<FILE_KEY>()?;
-    let nonce = rest.first_chunk::<PAYLOAD_NONCE>()?;
-    Some(Seeds {
-        ephemeral: *ephemeral,
-        file_key: *file_key,
-        nonce: *nonce,
-    })
-}
-
 async fn sealed(host: &Host, making: &Making, value: &str) -> Result<Setting, String> {
-    let drawn = host.ask::<HostRandom>(DRAWN as u32).await.map_err(said)?;
-    let seeds = seeds(&drawn).ok_or("host.random answered too few bytes")?;
+    let drawn = host.ask::<HostRandom>(Seeds::DRAWN as u32).await;
+    let drawn = drawn.map_err(said)?;
+    let drawn: &[u8; Seeds::DRAWN] =
+        (drawn.as_slice().try_into()).map_err(|_| "host.random answered too few bytes")?;
     let node: [u8; KEY] = (making.node.as_slice())
         .try_into()
         .map_err(|_| format!("a node's key is {KEY} bytes"))?;
-    let recipient = delivery::node_recipient(&node).map_err(|refused| refused.to_string())?;
-    let plain = abi::encode(&(making.program.clone(), value.to_owned()));
-    let sealed = delivery::seal(recipient, &seeds, &plain);
-    sealed
+    let plain = abi::encode(&Sealed {
+        program: making.program.clone(),
+        value: value.as_bytes().to_vec(),
+    });
+    delivery::seal_to_node(&node, &Seeds::of(drawn), &plain)
         .map(Setting::Sealed)
         .map_err(|refused| refused.to_string())
 }

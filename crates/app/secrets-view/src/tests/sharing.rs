@@ -390,7 +390,7 @@ fn whoever_was_let_in_finds_the_secret_and_opens_it_on_their_device() {
     );
     moves(&mut cx, &state, AskState::Admitted);
     has(&cx, &[words::COMING_HERE]);
-    let seeds = sealing::seeds(&[5u8; sealing::DRAWN]).unwrap();
+    let seeds = Seeds::of(&[5u8; Seeds::DRAWN]);
     let sealed = delivery::seal(recipient, &seeds, b"ghp_token").unwrap();
     moves(&mut cx, &state, AskState::Answered { sealed });
     assert!(!cx.has_text("ghp_token"), "{:?}", cx.texts());
@@ -435,7 +435,7 @@ fn a_picked_readers_ask_for_a_missing_value_asks_its_owner_for_the_value_alone()
 
 #[test]
 fn a_reader_taken_off_loses_the_secret_and_the_value_shown_at_once() {
-    let seeds = sealing::seeds(&[5u8; sealing::DRAWN]).unwrap();
+    let seeds = Seeds::of(&[5u8; Seeds::DRAWN]);
     let sealed = delivery::seal(sealing::recipient(&DEVICE), &seeds, b"ghp_token").unwrap();
     let state = Asks::new(RefCell::new(Some(AskState::Answered { sealed })));
     let may = Rc::new(Cell::new(true));

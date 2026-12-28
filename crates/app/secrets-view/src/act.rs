@@ -1,6 +1,7 @@
 //! What the view sends: each answer to the person's press as one async run of ops, ending in the
 //! words of the first refusal, or nothing.
-use secrets_contract::{Access, Bound, For, Op, SecretKind, To};
+use delivery::Seeds;
+use secrets_contract::{Access, For, Op, SecretKind, To};
 use view::methods::{HostRandom, Submit};
 use view::prelude::*;
 
@@ -49,12 +50,13 @@ pub(crate) async fn put(host: Host, owner: u64, name: String, value: String) -> 
         .map_err(said)?;
     let node = vault.ok_or_else(|| crate::words::NO_VAULT.to_owned())?;
     let drawn = host
-        .ask::<HostRandom>(sealing::DRAWN as u32)
+        .ask::<HostRandom>(Seeds::DRAWN as u32)
         .await
         .map_err(said)?;
-    let seeds = sealing::seeds(&drawn).ok_or("host.random answered too few bytes")?;
-    let value = Bound::to(owner, &name, value.into_bytes());
-    let sealed = sealing::for_vault(&node, &seeds, &value)?;
+    let drawn: &[u8; Seeds::DRAWN] =
+        (drawn.as_slice().try_into()).map_err(|_| "host.random answered too few bytes")?;
+    let seeds = Seeds::of(drawn);
+    let sealed = sealing::for_vault(&node, &seeds, (owner, &name), value.into_bytes())?;
     send(&host, Op::Store { name, node, sealed }).await
 }
 

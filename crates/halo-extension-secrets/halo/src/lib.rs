@@ -5,13 +5,13 @@ mod hosted;
 #[cfg(test)]
 mod tests;
 
-use abi::role::halo::{Arrived, Event, Heads};
+use abi::role::halo::{Arrived, Bound, Event, Heads};
 use borsh::BorshDeserialize as _;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, invalid, unauthorized};
 use secrets::lane::{Handed, Hello, LANE, Stream, batches};
 use secrets::{
-    AskRow, AskState, Bound, NodeValue, Op, PROGRAM, PageRequest, Query, Reply, SecretRef, To,
-    UNNUMBERED, Untaken, ValueRef, WaitingValue,
+    AskRow, AskState, NodeValue, Op, PROGRAM, PageRequest, Query, Reply, SecretRef, To, UNNUMBERED,
+    Untaken, ValueRef, WaitingValue, bound_to,
 };
 use sha2::{Digest, Sha256};
 
@@ -141,8 +141,9 @@ async fn took(ctx: &Ctx, waits: WaitingValue) -> Took {
             return Took::Unopened(Untaken { value, why });
         }
     };
+    let its_own = bound_to(value.owner, &value.name);
     let bound = Bound::try_from_slice(&opened).ok();
-    let Some(kept) = bound.and_then(|bound| bound.value_for(value.owner, &value.name)) else {
+    let Some(kept) = bound.and_then(|bound| bound.value_for(&its_own)) else {
         let why = NOT_FOR_IT.to_owned();
         return Took::Unopened(Untaken { value, why });
     };

@@ -4,15 +4,15 @@ use std::collections::BTreeMap;
 
 use abi::Refusal;
 use abi::role::halo::{
-    Class, Event, FOLLOW, FollowAsk, LAND, LANE as LANE_TARGET, Lane, LaneAsk, PLACEMENT,
+    Bound, Class, Event, FOLLOW, FollowAsk, LAND, LANE as LANE_TARGET, Lane, LaneAsk, PLACEMENT,
     Placement, QUERY, QueryAsk, SECRETS, SUBMIT, SecretAsk, Seeding,
 };
 use program::awaiting::{Step, resume, start};
 use program::{Called, Error, MockHost, Program, code};
 use secrets::lane::{Frames, Handed, Hello, LANE};
 use secrets::{
-    AskRow, AskState, Bound, For, NodeValue, Op, PageResponse, Query, Reply, To, UNNUMBERED,
-    Untaken, ValueRef, ValueStanding, WaitingValue,
+    AskRow, AskState, For, NodeValue, Op, PageResponse, Query, Reply, To, UNNUMBERED, Untaken,
+    ValueRef, ValueStanding, WaitingValue, bound_to,
 };
 
 use crate::{
@@ -270,7 +270,10 @@ fn changed(id: u32) -> Event {
 }
 
 fn sealed_for(owner: u64, name: &str, value: &[u8]) -> Vec<u8> {
-    abi::encode(&Bound::to(owner, name, value.to_vec()))
+    abi::encode(&Bound {
+        to: bound_to(owner, name),
+        value: value.to_vec(),
+    })
 }
 
 fn waits(name: &str, number: u64, sealed: &[u8]) -> WaitingValue {
