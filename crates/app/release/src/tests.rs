@@ -2123,6 +2123,7 @@ fn a_fetch_that_failed_ends_its_arrival_without_cancelling_the_request_that_alre
 #[test]
 fn a_release_calling_a_program_that_runs_another_interface_here_is_rung_for_review() {
     let host = host();
+    MAY_UPDATE.set(true);
     follow(&host, STABLE, true);
     arrive(
         &host,

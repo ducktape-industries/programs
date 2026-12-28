@@ -16,7 +16,7 @@ use crate::Arrival;
 use crate::codes::Codes;
 use crate::rules::{
     change_of, comes_after, held_under, in_force, may_be_older, met, of_valset, origin_of,
-    served_web, standing_of, was_undone, where_a_set_lands,
+    served_web, standing_of, waits_for_rules, was_undone, where_a_set_lands,
 };
 use crate::state::HELD_FOR;
 
@@ -207,25 +207,18 @@ fn proposes(codes: &Codes<'_>, arrived: &Arrival) -> Result<Option<Proposed>, Er
     let origin = origin_of(ctx, arrived.link, over)?;
     let may_be_older = origin.is_none_or(|origin| may_be_older(arrived, origin).is_some());
     let was_undone = was_undone(ctx, what, standing.as_ref())?.is_some();
-    let does_not_run = match what {
-        What::Program { code, .. } => !runs_over(codes, code.blob, over)?,
+    let breaks = match what {
+        What::Program { code, .. } => codes.breaks(over, code.blob).is_some(),
         _ => false,
     };
-    let is_kept_out = may_be_older | was_undone | does_not_run;
+    let waits_for_rules = waits_for_rules(codes, what)?.is_some();
+    let is_kept_out = may_be_older | was_undone | breaks | waits_for_rules;
     Ok((!is_kept_out).then_some(Proposed {
         arrival: arrived.n,
         change,
         over,
         met: Vec::new(),
     }))
-}
-
-fn runs_over(codes: &Codes<'_>, code: BlobId, over: BlobId) -> Result<bool, Error> {
-    let breaks = codes.breaks(over, code).is_some();
-    let version = in_force(codes.ctx)?.map(|now| now.version);
-    let since = codes.since(code);
-    let runs_by_these_rules = since.is_ok_and(|since| since <= version.or(since));
-    Ok(!breaks & runs_by_these_rules)
 }
 
 /// The programs whose changes fit once every one that does not is left out.

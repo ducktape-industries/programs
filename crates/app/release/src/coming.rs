@@ -246,8 +246,7 @@ fn keep_refusal(ctx: &ExecCtx, key: Channel, why: String) -> Result<(), Error> {
 
 /// Newer rules began, and code that needed them was left out until now.
 pub(crate) fn rules_began(ctx: &ExecCtx) -> Result<(), Error> {
-    let followed = FOLLOWS.scan(ctx, FOLLOWS.prefix_of(&()).limit(PAGE))?;
-    for (key, _) in followed {
+    for (key, _) in FOLLOWS.all(ctx)? {
         ask_once_whole(ctx, key)?;
     }
     Ok(())

@@ -517,21 +517,105 @@ fn a_release_kept_out_takes_the_ones_that_need_it_with_it_until_that_program_cha
     assert_eq!(names, [BOARD]);
 }
 
+fn newer_rules_begin(host: &MockHost) {
+    RULES.set(IN_FORCE + 1);
+    let begun = Activation {
+        version: IN_FORCE + 1,
+        from: 1,
+    };
+    hears_adopted(host, &Adopted::Rules(begun));
+}
+
 #[test]
 fn code_that_needs_newer_rules_is_asked_for_as_those_begin() {
     let host = follows();
     arrives(&host, 1, chat(OF_NEWER_RULES, Params::Kept), OF_NEWER_RULES);
     hears_they_go_together(&host, "");
     assert_eq!(asked_of_the_validators(&host), []);
-    RULES.set(IN_FORCE + 1);
-    let begun = Activation {
-        version: IN_FORCE + 1,
-        from: 1,
-    };
-    hears_adopted(&host, &Adopted::Rules(begun));
+    newer_rules_begin(&host);
     let (motion, _) = the_one_ask(&host);
     let only = [step(CHAT, OF_NEWER_RULES, LIVE_OLDER, &[])];
     assert_eq!(programs_asked_for(&motion), only);
+}
+
+#[test]
+fn an_automatic_release_that_needs_newer_rules_waits_and_goes_in_by_itself_as_those_begin() {
+    let host = automatic();
+    RULES.set(IN_FORCE);
+    arrives(&host, 1, chat(OF_NEWER_RULES, Params::Kept), OF_NEWER_RULES);
+    assert_eq!(set_sent(&host), None);
+    let State::Review { why, .. } = stands(&host, 1) else {
+        panic!("{:?}", stands(&host, 1));
+    };
+    let refused = run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap_err();
+    assert!(refused.message.contains(&why), "{}", refused.message);
+    assert_eq!(set_sent(&host), None);
+    newer_rules_begin(&host);
+    assert!(set_sent(&host).is_some());
+}
+
+/// board's release on an automatic channel needs newer rules, and `may` says whether release may Set
+/// board itself.
+fn waits_for_newer_rules(may: bool) -> MockHost {
+    let host = automatic();
+    RULES.set(IN_FORCE);
+    MAY_UPDATE.set(may);
+    arrives(&host, 1, board(OF_NEWER_RULES), OF_NEWER_RULES);
+    hears_they_go_together(&host, "");
+    assert_eq!(asked_of_the_validators(&host), []);
+    host
+}
+
+fn is_asked_for_as_newer_rules_begin(host: &MockHost) {
+    newer_rules_begin(host);
+    let (motion, _) = the_one_ask(host);
+    let only = [step(BOARD, OF_NEWER_RULES, LIVE_OLDER, &[])];
+    assert_eq!(programs_asked_for(&motion), only);
+    assert_eq!(stands(host, 1), State::ReadyToSet);
+}
+
+#[test]
+fn what_release_may_not_set_is_asked_for_as_newer_rules_begin_on_an_automatic_channel_too() {
+    let host = waits_for_newer_rules(false);
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    is_asked_for_as_newer_rules_begin(&host);
+}
+
+#[test]
+fn a_release_held_as_its_set_became_the_votes_is_asked_for_once_it_fits() {
+    let host = waits_for_newer_rules(true);
+    assert!(matches!(stands(&host, 1), State::Review { .. }));
+    MAY_UPDATE.set(false);
+    is_asked_for_as_newer_rules_begin(&host);
+}
+
+#[test]
+fn what_release_may_not_set_is_asked_for_as_its_callee_changes_on_an_automatic_channel_too() {
+    let host = automatic();
+    MAY_UPDATE.set(false);
+    arrives(&host, 1, board(CALLS_THIS_CHAT), CALLS_THIS_CHAT);
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    hears_they_go_together(&host, "");
+    assert_eq!(asked_of_the_validators(&host), []);
+    chat_is_scheduled(&host, LIVE, HOLDER);
+    let (motion, _) = the_one_ask(&host);
+    let only = [step(BOARD, CALLS_THIS_CHAT, LIVE_OLDER, &[CHAT])];
+    assert_eq!(programs_asked_for(&motion), only);
+}
+
+#[test]
+fn as_newer_rules_begin_each_release_held_is_judged_however_many_programs_others_wait_for() {
+    let host = automatic();
+    RULES.set(IN_FORCE);
+    arrives(&host, 1, board(CALLS_THIS_CHAT), CALLS_THIS_CHAT);
+    let rows = host.exec(base());
+    for n in 0..=crate::rules::PAGE {
+        crate::state::HELD_FOR.insert(&rows, &(format!("a{n}"), 1));
+    }
+    arrives(&host, 2, chat(OF_NEWER_RULES, Params::Kept), OF_NEWER_RULES);
+    host.take_emitted();
+    newer_rules_begin(&host);
+    assert!(booked(&host).contains(&judges(2)));
 }
 
 #[test]
@@ -542,13 +626,8 @@ fn an_update_that_holds_nothing_new_is_not_asked_for_again_as_newer_rules_begin(
     hears_they_go_together(&host, "");
     assert!(matches!(the_one_ask(&host).0, Motion::Together(_)));
     assert_eq!(coming(&host).asked, [1, 2].into());
-    RULES.set(IN_FORCE + 1);
     DECIDED.set(DECISIONS + 1);
-    let begun = Activation {
-        version: IN_FORCE + 1,
-        from: 1,
-    };
-    hears_adopted(&host, &Adopted::Rules(begun));
+    newer_rules_begin(&host);
     assert_eq!(asked_of_the_validators(&host), []);
 }
 

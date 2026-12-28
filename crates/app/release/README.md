@@ -184,7 +184,7 @@ stateDiagram-v2
     Held --> ReadyToSet: auto off, a name release may not Set itself, params changed, a role to take on, or core or web
     ReadyToSet --> Requesting: auto off, and nothing says yet what the code it now replaces is
     Held --> Requesting: auto on, and nothing says yet what the code it now replaces is
-    Held --> Review: it breaks the live code's interface, meets a callee's otherwise, may be older, or was undone here
+    Held --> Review: it breaks the live code's interface, may be older, was undone here, or release Sets it itself and it meets a callee's interface otherwise or needs newer rules
     Held --> Scheduled: programs took release's Set
     Held --> SetRefused: it could not be judged, or programs refused it
     Held --> Superseded: a newer release came before it was judged
@@ -192,8 +192,9 @@ stateDiagram-v2
     ReadyToSet --> Scheduled: the vote passed, or a person Set it
     Requesting --> Held: Go, while only what it replaces is still to be heard
     ReadyToSet --> Held: Go, where release may Set the name itself
-    Review --> Scheduled: Go
-    Review --> Held: auto on or a go said, and its callee moved
+    Review --> Scheduled: Go, unless it needs newer rules
+    Review --> Held: auto on or a go said, and its callee moved or newer rules began
+    Review --> ReadyToSet: judged again, it fits, and release may no longer Set the name itself
     Scheduled --> Landed: its code runs
     Scheduled --> NotLanded: its Set ended without landing, as programs says why
     Scheduled --> ReadyToSet: a person took their own Set back before its block
@@ -282,8 +283,13 @@ stateDiagram-v2
   for a program it calls, whose own release had not arrived yet, is judged again (`Judge`) as a
   change to that program is scheduled, lands or ends, whoever made it, so an
   `auto` channel's releases install whatever order they arrive in, and a person's `Go` that met such a
-  reason is carried out once the reason is gone, without another. Releases that wait for the vote are
-  judged together as the validators are asked. A view,
+  reason is carried out once the reason is gone, without another. One whose code needs newer rules than
+  are in force (`ducktape.since`) is held in the same way under the program that fills the validators
+  role, and judged again as that one announces that newer rules began: until then programs would refuse
+  its Set, so a `Go` is refused with that reason and leaves it held. Both are for what release Sets
+  itself. Where only the vote may Set the name, on an `auto` channel too, a release that waits for a
+  callee or newer rules alone is `ReadyToSet`: releases that wait for the vote are judged together as the
+  validators are asked, and what doesn't fit yet is left out and asked for later (below). A view,
   core or web release has no interface of its own and is not compared.
 - That the bytes are here and what becomes of them are two facts, and crosspond tells the first
   once. As the last blob arrives release keeps them, moves the arrival to `Held` and books `Judge`
@@ -332,8 +338,7 @@ stateDiagram-v2
   is refused, whoever says it, naming whose Set it is and handing over the very op, ready for them to
   sign, or as a vote where the vote holds the name. One whose code takes on a role waits so too, and its
   `Go` is refused naming the role and the Software page, which asks for the validators' vote that gives
-  it. Code that programs refused because it needs a protocol version
-  the validators had not voted (`ducktape.since`) is Set by a `Go` after that vote.
+  it.
 - release retries nothing. What the ring account must act on is told to it through the
   notifications role. Whether a release is installed is release's fact and whether somebody was told
   is that role's, so each report goes in a run of its own in the next block
@@ -377,9 +382,10 @@ stateDiagram-v2
 - `composed` judges what waits as the one update it makes. Each program is judged as above, over the code
   that will run where the vote's changes land, and against each program it calls twice: as that program
   runs, and as this update would leave it. What does not fit is left out, then what needs it, until all
-  that stays fits together. Left out too is a release that may be older, one taken back here, one that
-  needs newer rules, one whose publisher changed params, one that takes on a role, and a core that is
-  older than the rules in force: each needs a person to choose it, on the page that shows updates.
+  that stays fits together. Left out too is one that needs newer rules, until those begin, and a release
+  that may be older, one taken back here, one whose publisher changed params, one that takes on a role,
+  and a core that is older than the rules in force: each of these needs a person to choose it, on the page
+  that shows updates.
 - The motion is written by `updating::Update` (`crates/sdk/updating`), which that page uses too, so a vote
   asked for here and one asked for there for the same update are one vote. The judging of the page is its
   own, since it reads through a view and handles adding and undoing as well; both rest on
@@ -454,7 +460,8 @@ Below, "anyone" is any account.
 - `Follow`, `FollowNetwork`, `Unfollow`, `UnfollowNetwork`, `Settings`, `SettingsEdit`, `Source`: the validators' vote or the holder of
   release's name; the vote alone where one of them turns a channel `auto`.
 - `Go { arrival }` (fetch a failed or withdrawn release, then Set it where release may Set
-  its name itself, or Set one held for review, or one still to hear what it replaces, as it is),
+  its name itself, or Set one held for review, or one still to hear what it replaces, as it is, but
+  never one that needs newer rules),
   `Withdraw { arrival }`: the account its channel rings, or the vote or the holder of release's name.
 - `GoLatest { after }` (update all): anyone; it says go only to the newest arrivals that wait for
   one (as `Go` takes, but never one in `Review`) and whose go the sender gives, a

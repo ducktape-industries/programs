@@ -155,7 +155,7 @@ pub enum State {
     Withdrawn,
     /// A newer release of the same subject arrived from its source.
     Superseded,
-    /// Its bytes are held and its account reviews it first, as why says: it reads the live code's old bytes otherwise, or a program it calls runs another interface here; over is the code it was held against, the one that runs where its Set would land, which a go sets it over.
+    /// Its bytes are held and its account reviews it first, as why says: it reads the live code's old bytes otherwise, or a program it calls runs another interface here, or it needs newer rules than this network runs; over is the code it was held against, the one that runs where its Set would land, which a go sets it over.
     Review { why: String, over: BlobId },
     /// Its code runs, or for core or the web app the validators' vote took it up.
     Landed,
@@ -244,7 +244,7 @@ pub mod op {
             link: LinkId,
             channel: String,
         } = 4,
-        #[tool_op(ends = later, description = "Apply arrived release arrival as auto-apply would, where release may Set its name itself: its channel is auto and the vote let release's account update what runs (programs LetUpdate). Else it is left ready for the validators' vote. One announced, or whose fetch failed or was withdrawn, has its bytes fetched by a new request first; one whose Set programs refused or that did not land, or that was ready before release might Set its name itself, is judged and Set again from the bytes held; one that has its bytes and waits only to hear which release the code it replaces is goes in without hearing it; one held for review (Review) is Set as it is, the go being the review's answer. One whose bytes arrived and are judged in the next block (Held) keeps the go for that. One told to go already takes a second go as said and does nothing more: both end as it does. One that landed is done. The account its channel rings, or the vote or release's holder.", example = crate::examples::go)]
+        #[tool_op(ends = later, description = "Apply arrived release arrival as auto-apply would, where release may Set its name itself: its channel is auto and the vote let release's account update what runs (programs LetUpdate). Else it is left ready for the validators' vote. One announced, or whose fetch failed or was withdrawn, has its bytes fetched by a new request first; one whose Set programs refused or that did not land, or that was ready before release might Set its name itself, is judged and Set again from the bytes held; one that has its bytes and waits only to hear which release the code it replaces is goes in without hearing it; one held for review (Review) is Set as it is, the go being the review's answer, save one that needs newer rules, whose go is refused: it is judged again by itself as the validators begin them. One whose bytes arrived and are judged in the next block (Held) keeps the go for that. One told to go already takes a second go as said and does nothing more: both end as it does. One that landed is done. The account its channel rings, or the vote or release's holder.", example = crate::examples::go)]
         Go { arrival: u64 } = 5,
         #[tool_op(ends = at_once, description = "Withdraw the requests for arrived release arrival's bytes while they are fetched; one withdrawn already stays so. The account its channel rings, or the vote or release's holder.", example = crate::examples::withdraw)]
         Withdraw { arrival: u64 } = 6,
@@ -290,12 +290,12 @@ pub mod op {
         } = 14,
         #[tool_op(
             ends = at_once,
-            description = "What programs announced of a change to a name, or valset of the web app or the core the vote took up: the arrival whose code it is moves with it, and the arrivals held for review because of a program that changed are judged again. Only the subscriptions role sends it."
+            description = "What programs announced of a change to a name, or valset of the web app or the core the vote took up: the arrival whose code it is moves with it, and the arrivals held for review because of a program that changed, or for newer rules as those begin, are judged again. Only the subscriptions role sends it."
         )]
         Announced(subscriptions_contract::Announcement) = 15,
         #[tool_op(
             ends = at_once,
-            description = "Release's own next step for arrived release arrival once its bytes are held, or as a program it was held for review over changes: judge it against what runs where its Set would land, and Set it or leave it for a person. release books each with the scheduler for the next block, in a run of its own; one that is refused ends the arrival SetRefused with the reason (JudgeRefused). Only release sends it.",
+            description = "Release's own next step for arrived release arrival once its bytes are held, or as a program it was held for review over changes, or newer rules it was held for begin: judge it against what runs where its Set would land, and Set it or leave it for a person. release books each with the scheduler for the next block, in a run of its own; one that is refused ends the arrival SetRefused with the reason (JudgeRefused). Only release sends it.",
             example = crate::examples::judge
         )]
         Judge { arrival: u64 } = 16,

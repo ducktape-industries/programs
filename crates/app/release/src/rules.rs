@@ -792,6 +792,25 @@ pub(crate) fn in_force(ctx: &QueryCtx) -> Result<Option<Activation>, Error> {
     of_valset(ctx, valset_contract::ask::ProtocolAt { height })
 }
 
+/// Why `what` runs only once the validators begin newer rules.
+pub(crate) fn waits_for_rules(
+    codes: &Codes<'_>,
+    what: &What,
+) -> Result<Option<judge::Reason>, Error> {
+    let What::Program { code, .. } = what else {
+        return Ok(None);
+    };
+    let runs = in_force(codes.ctx)?.map_or(abi::began::FIRST, |now| now.version);
+    Ok(match codes.since(code.blob) {
+        Ok(since) => since.filter(|since| *since > runs).map(|since| {
+            judge::Reason::says(format!(
+                "It needs newer rules than this network runs: protocol {since}, where {runs} is in force. It is judged again as the validators begin them."
+            ))
+        }),
+        Err(why) => Some(judge::Reason::unchecked(why)),
+    })
+}
+
 fn runs_already(ctx: &QueryCtx, what: &What, code: Option<crate::BlobId>) -> Result<bool, Error> {
     if !matches!(what, What::Core { .. }) {
         return Ok(code.is_some_and(|code| blob_ids(what) == [code]));
@@ -1475,7 +1494,7 @@ fn did_not_land(
 fn judge_callers(ctx: &ExecCtx, moved: impl Iterator<Item = ProgramId>) -> Result<(), Error> {
     let mut asked_again = BTreeSet::new();
     for callee in moved {
-        for held in HELD_FOR.scan(ctx, HELD_FOR.prefix_of(&callee).limit(PAGE))? {
+        for held in HELD_FOR.scan(ctx, HELD_FOR.prefix_of(&callee))? {
             HELD_FOR.remove(ctx, &held);
             let arrived = arrival(ctx, held.1)?;
             match coming::waits_for_the_vote(&arrived) {
@@ -1492,14 +1511,18 @@ fn judge_callers(ctx: &ExecCtx, moved: impl Iterator<Item = ProgramId>) -> Resul
     Ok(())
 }
 
-/// What is held for programs it calls may install beside them under newer rules, or by new code here.
+/// What is held for newer rules, or for programs it calls, may install under those that begin, or by
+/// new code here.
 pub(crate) fn judge_the_held(ctx: &ExecCtx) -> Result<(), Error> {
-    let held = HELD_FOR.scan(ctx, HELD_FOR.prefix_of(&()).limit(PAGE))?;
-    let held: BTreeSet<u64> = held.into_iter().map(|(_, arrival)| arrival).collect();
-    for n in held {
-        if !coming::waits_for_the_vote(&arrival(ctx, n)?) {
-            judge_next_block(ctx, n)?;
+    let mut judged = BTreeSet::new();
+    for held in HELD_FOR.all(ctx)? {
+        if !coming::waits_for_the_vote(&arrival(ctx, held.1)?) {
+            HELD_FOR.remove(ctx, &held);
+            judged.insert(held.1);
         }
+    }
+    for n in judged {
+        judge_next_block(ctx, n)?;
     }
     Ok(())
 }
@@ -1700,7 +1723,12 @@ fn place(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
 
 fn waits_for_a_set(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
     TOLD_GO.remove(ctx, &arrived.n);
-    move_to(ctx, arrived, State::ReadyToSet)
+    let was_held = matches!(arrived.state, State::Review { .. });
+    move_to(ctx, arrived, State::ReadyToSet)?;
+    match was_held {
+        true => coming::ask_once_whole(ctx, came_from(arrived)),
+        false => Ok(()),
+    }
 }
 
 fn install_unasked(
@@ -1727,7 +1755,8 @@ fn install_unasked(
     }
 }
 
-/// Why a release is held for review, each reason with the callee it is about, and over what code.
+/// Why a release is held for review, each reason with the program whose word has it judged again, a
+/// callee it is about or the validators' own for newer rules, and over what code.
 struct Unfit {
     reasons: Vec<(Option<ProgramId>, judge::Reason)>,
     over: crate::BlobId,
@@ -1744,19 +1773,24 @@ fn apply_unless_held(
     let Some(Unfit { reasons, over }) = unfit else {
         return apply(ctx, codes, standing, arrived, None);
     };
-    let waits_only_for_callees = reasons.iter().all(|(callee, _)| callee.is_some());
+    let waits_only_for_others = reasons.iter().all(|(whom, _)| whom.is_some());
+    let is_releases_own = set_of(codes, standing, &arrived)?.is_some();
+    let goes_by_the_vote =
+        !is_releases_own && change_of(codes, standing, &arrived.released.what).is_some();
+    if waits_only_for_others && goes_by_the_vote {
+        return waits_for_a_set(ctx, &mut arrived);
+    }
     let programs_lands_them_as_one = programs_contract::land_as_one(ctx).unwrap_or(false);
-    let may_go = programs_lands_them_as_one && set_of(codes, standing, &arrived)?.is_some();
-    if waits_only_for_callees && may_go {
+    if waits_only_for_others && is_releases_own && programs_lands_them_as_one {
         let together = composing::fit_only_together(codes, &arrived)?;
         if !together.is_empty() {
             return apply_together(ctx, together);
         }
     }
     let mut why = Vec::new();
-    for (callee, reason) in reasons {
-        if let Some(callee) = callee {
-            HELD_FOR.insert(ctx, &(callee, arrived.n));
+    for (whom, reason) in reasons {
+        if let Some(whom) = whom {
+            HELD_FOR.insert(ctx, &(whom, arrived.n));
         }
         why.push(reason.to_string());
     }
@@ -1784,6 +1818,10 @@ fn review(
     if let What::Program { code, .. } = what {
         let breaks = codes.breaks(over, code.blob);
         reasons.extend(breaks.into_iter().map(|why| (None, why)));
+        if let Some(why) = waits_for_rules(codes, what)? {
+            let validators = codes.ctx.env().role(abi::role::VALIDATORS)?.clone();
+            reasons.push((Some(validators), why));
+        }
         let met = met(codes, code.blob, &BTreeMap::new())?.into_iter();
         reasons.extend(met.filter_map(|met| Some((met.callee, met.now?))));
     }
@@ -2077,8 +2115,14 @@ pub(crate) fn go(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     }
     GOING.ending(&Unhindered(ctx), &[n], None)?;
     if let State::Review { over, .. } = arrived.state {
+        let codes = &Codes::of(ctx);
+        if let Some(why) = waits_for_rules(codes, &arrived.released.what)? {
+            return Err(wrong_state(format!(
+                "no go puts in arrived release {n} yet. {why}"
+            )));
+        }
         let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
-        return apply(ctx, &Codes::of(ctx), standing.as_ref(), arrived, Some(over));
+        return apply(ctx, codes, standing.as_ref(), arrived, Some(over));
     }
     if !takes_go(ctx, &arrived)? {
         return Err(wrong_state(format!(
