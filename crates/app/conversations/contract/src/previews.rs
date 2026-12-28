@@ -1,7 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::message::Status;
+use crate::view::Names;
 use crate::{
-    AccountNumber, Block, Mark, MsgRow, PageRequest, Principal, Query, Reply, Resource, Span,
+    AccountNumber, Block, Mark, MsgRow, Notice, PageRequest, Principal, Query, Reply, Resource,
+    Span,
 };
 use ::program::preview::{Preview, PreviewBody, first_lines};
 use ::program::{Error, QueryCtx, unexpected_reply};
@@ -45,9 +48,30 @@ pub fn linked_message_label(
 }
 
 pub fn message_label(ctx: &QueryCtx, place: &str, row: &MsgRow) -> Result<String, Error> {
-    let author = author_name(ctx, &row.author)?;
-    let first = line_of(&naming_mentions(ctx, opening(row))?);
-    Ok(format!("{place} · {author}: {first}"))
+    let said = match row.notice() {
+        Some(notice) => told(place, notice),
+        None => Some(line_of(&naming_mentions(ctx, opening(row))?)),
+    };
+    let author = named_author(row, &author_names(ctx, &row.author)?);
+    Ok(match said_by(author, said.as_deref().map(first_of)) {
+        Some(said) => format!("{place} · {said}"),
+        None => place.to_owned(),
+    })
+}
+
+/// Who a link to a message says wrote it: nobody for a notice its program sent, whose words are that program's own.
+/// Anyone who may post may send one too, and theirs stands under their name.
+pub fn named_author(row: &MsgRow, names: &Names) -> Option<String> {
+    let is_a_programs_own = row.notice().is_some() && names.program(&row.author).is_some();
+    (!is_a_programs_own).then(|| names.spoken(&row.author))
+}
+
+/// What a link to a message says beside its place's name: who wrote it, as far as someone is named, and what.
+pub fn said_by(author: Option<String>, said: Option<&str>) -> Option<String> {
+    match (author, said) {
+        (Some(author), Some(said)) => Some(format!("{author}: {said}")),
+        (author, said) => author.or_else(|| said.map(str::to_owned)),
+    }
 }
 
 pub fn message_preview(
@@ -56,17 +80,35 @@ pub fn message_preview(
     row: &MsgRow,
     lines: u64,
 ) -> Result<Preview, Error> {
-    let author = author_name(ctx, &row.author)?;
+    let title = match named_author(row, &author_names(ctx, &row.author)?) {
+        Some(author) => format!("{place} · {author}"),
+        None => place.to_owned(),
+    };
     let blocks: Vec<String> = naming_mentions(ctx, &row.blocks)?
         .iter()
-        .map(|block| crate::plain_text(std::slice::from_ref(block)))
+        .filter_map(|block| match block {
+            Block::Notice(notice) => told(place, notice),
+            block => Some(crate::plain_text(std::slice::from_ref(block))),
+        })
         .collect();
     let words = first_lines(&blocks.join("\n"), lines).join("\n");
     Ok(Preview {
-        title: format!("{place} · {author}"),
+        title,
         caption: format!("Message {}", row.seq),
         body: PreviewBody::Words(words),
     })
+}
+
+/// What a notice says beside its place's name.
+fn told(place: &str, notice: &Notice) -> Option<String> {
+    let mut after = String::new();
+    if notice.status != Status::Note {
+        after = format!(" {}", notice.status.word());
+    }
+    if !notice.detail.is_empty() {
+        after = format!("{after} — {}", notice.detail);
+    }
+    crate::notice_beside(Some(place), notice, &after)
 }
 
 pub fn first_line(row: &MsgRow) -> String {
@@ -81,8 +123,11 @@ fn opening(row: &MsgRow) -> &[Block] {
 }
 
 fn line_of(blocks: &[Block]) -> String {
-    let body = crate::plain_text(blocks);
-    body.lines().next().unwrap_or_default().to_owned()
+    first_of(&crate::plain_text(blocks)).to_owned()
+}
+
+fn first_of(text: &str) -> &str {
+    text.lines().next().unwrap_or_default()
 }
 
 pub fn naming_mentions(ctx: &QueryCtx, blocks: &[Block]) -> Result<Vec<Block>, Error> {
@@ -126,6 +171,10 @@ pub fn name_of(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
 }
 
 pub fn author_name(ctx: &QueryCtx, author: &Principal) -> Result<String, Error> {
+    Ok(author_names(ctx, author)?.author(author))
+}
+
+fn author_names(ctx: &QueryCtx, author: &Principal) -> Result<Names, Error> {
     let mut profiles = Vec::new();
     if let Some(number) = author.account() {
         let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
@@ -138,7 +187,5 @@ pub fn author_name(ctx: &QueryCtx, author: &Principal) -> Result<String, Error> 
             profiles.push(profile);
         }
     }
-    Ok(crate::view::Names::from_roster(profiles)
-        .author(author)
-        .to_string())
+    Ok(Names::from_roster(profiles))
 }

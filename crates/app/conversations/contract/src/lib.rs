@@ -75,7 +75,7 @@ pub use names::Name;
 pub use parent::{ACTIVITY, activity_id, parent_activity};
 pub use previews::{
     author_name, first_line, linked_message_label, message_at, message_label, message_preview,
-    name_of, naming_mentions, with_names,
+    name_of, named_author, naming_mentions, said_by, with_names,
 };
 pub use queries::text_search_after;
 pub use quoted::this_chain;
@@ -91,7 +91,8 @@ pub use speakers::{Speaker, Speakers};
 pub use state::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
 pub use store::{PageRequest, PageResponse, PageRows};
 pub use text::{
-    around_matches, notice_text, plain_text, search_terms, sentences_holding, tag_ranges,
+    around_matches, notice_beside, notice_text, plain_text, search_terms, sentences_holding,
+    tag_ranges,
 };
 pub use voices::{SOUND_LEVELS, SOUND_MS, Said, Voice, in_words};
 pub use web_pages::{LinkedPage, PagePicture, WEB_PICTURE, WebPage, web_links};

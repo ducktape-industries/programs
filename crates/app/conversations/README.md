@@ -976,6 +976,9 @@ names a message of the resource at whichever part it sits. A message's label is
 `<place> · <author>: <first line>`, its place named as `PlaceLabel` names it (else
 `<kind> <id>`) and whom it mentions named as in its notice. Paths are sorted and
 deduplicated; an omitted limit returns one reference, and `next` resumes the same batch.
+A notice reads as what it says, without its subject where that is the place's name already, and without its
+link. One its program sent is that program's own words and names no author, `<place> · <what it says>`; one
+any other account sent keeps its author as every message does (`named_author`).
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
 The same reader checks hold as for other message reads: a deleted or unreadable message has no label.
@@ -989,7 +992,7 @@ own link alone.
 
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it, under the same reader checks. A
-message gives its place (named as its label names it) and author as the title and at most
+message gives its place (named as its label names it) and author, a program's own notice its place alone, as the title and at most
 `lines` of its first lines as words, each cut at 512 characters with `…`, whom they mention named
 as in its notice; a conversation its place's name; null for a missing, deleted or unreadable
 target.

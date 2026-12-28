@@ -74,6 +74,94 @@ fn a_linked_message_names_whom_it_mentions() {
 }
 
 #[test]
+fn a_programs_linked_notice_names_no_author_and_anyone_elses_is_theirs() {
+    use crate::message::Status;
+    use ::program::preview::PreviewBody;
+    let mut talk = private_and_public();
+    let place = "Room general";
+    let change = "project #1";
+    let failed = "project #1 failed — review 1";
+    for (nth, (by, author), subject, status, detail, said) in [
+        (
+            2,
+            (ROOM_PROGRAM, None),
+            place,
+            Status::Note,
+            "opened",
+            Some("opened"),
+        ),
+        (
+            3,
+            (ROOM_PROGRAM, None),
+            place,
+            Status::Failed,
+            "",
+            Some("failed"),
+        ),
+        (4, (ROOM_PROGRAM, None), place, Status::Note, "", None),
+        (
+            5,
+            (ROOM_PROGRAM, None),
+            change,
+            Status::Failed,
+            "review 1",
+            Some(failed),
+        ),
+        (
+            6,
+            (ADA, Some("user1")),
+            change,
+            Status::Failed,
+            "review 1",
+            Some(failed),
+        ),
+        (7, (ADA, Some("user1")), place, Status::Note, "", None),
+    ] {
+        let notify = Op::Notify {
+            at: Address::of(room(GENERAL)),
+            message_id: format!("notice-{nth}"),
+            notice: crate::Notice {
+                kind: "change".into(),
+                group: format!("change-{nth}"),
+                subject: subject.into(),
+                link: Some("@ducktape-industries/forge/project/change/1".into()),
+                status,
+                detail: detail.into(),
+                concerns: Vec::new(),
+            },
+            by: None,
+            text: Some("Name the reason.".into()),
+        };
+        talk.ok(&by, notify);
+        let told = path(GENERAL, Some(&nth.to_string()));
+        let labels = conformance::labels::read::<crate::Conversations>(
+            &talk.store,
+            talk.env(signer(&CY), None),
+            std::slice::from_ref(&told),
+            1,
+        );
+        let label = labels.into_iter().find_map(|(_, label)| label);
+        let titled =
+            author.map_or_else(|| place.to_owned(), |author| format!("{place} · {author}"));
+        let joint = author.map_or(" · ", |_| ": ");
+        let labelled = said.map_or_else(|| titled.clone(), |said| format!("{titled}{joint}{said}"));
+        assert_eq!(label, Some(labelled));
+        let ctx = talk.store.query(talk.env(signer(&CY), None));
+        let asked = Query::LinkPreview {
+            path: told,
+            lines: 9,
+        };
+        let Reply::LinkPreview(Some(preview)) = crate::Conversations::query(&ctx, asked).unwrap()
+        else {
+            panic!("preview")
+        };
+        assert_eq!(preview.title, titled);
+        let words: Vec<&str> = said.into_iter().chain(["Name the reason."]).collect();
+        assert_eq!(preview.body, PreviewBody::Words(words.join("\n")));
+    }
+}
+
+#[test]
 fn a_link_preview_shows_a_readable_message_by_its_first_lines_and_nothing_else() {
     use ::program::preview::PreviewBody;
     let talk = private_and_public();

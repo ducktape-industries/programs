@@ -3,7 +3,8 @@
 //! as it reads now (`Quotes`), opened at the place's own link where its program gives one.
 use std::borrow::Cow;
 
-use conversations_contract::MsgRow;
+use conversations_contract::{MsgRow, named_author, said_by};
+use view::accounts::Read;
 
 use crate::Conversation;
 
@@ -11,9 +12,10 @@ use crate::Conversation;
 #[derive(Clone, PartialEq)]
 pub(crate) struct MessageCard {
     /// The place's name, else what the link itself is called where the place has none; none while
-    /// the name or the message is on its way, so that the card's two lines come at once.
+    /// the name, the message or who wrote it is on its way, so that the card's two lines come at once.
     pub(crate) title: Option<String>,
-    /// The message's author and text, once read; of a notice, what it says beside the title.
+    /// The message's author and text, once read; of a notice, what it says beside the title, under its
+    /// author's name unless a program sent it.
     pub(crate) caption: Option<String>,
     /// The place's own link, for a part its program links.
     pub(crate) opens: Option<String>,
@@ -29,25 +31,41 @@ impl Conversation {
     pub(crate) fn message_card(&self, link: &str) -> Option<MessageCard> {
         let source = self.message_linked(link)?;
         let named = self.place_name(&source.0);
+        let row = self.quotes.row(&source).flatten();
         let is_coming = self.room_seal_is_coming()
             || self.reads_place_name(&source.0)
-            || self.quotes.is_coming(&source);
+            || self.quotes.is_coming(&source)
+            || row.is_some_and(|row| self.author_is_coming(row));
         let title = (named.map(|named| Cow::Borrowed(named.title.as_str())))
             .or_else(|| self.link_title(link))
             .filter(|_| !is_coming);
-        let row = self.quotes.row(&source).flatten();
-        let caption = row.and_then(|row| match row.notice() {
-            Some(notice) => crate::message::notice_under(title.as_deref(), notice, self.names()),
-            None => {
-                let (author, words) = self.words_quoted(row, &self.rooms_shown);
-                Some(format!("{author}: {words}"))
-            }
-        });
+        let caption = row.and_then(|row| self.said_under(title.as_deref(), row));
         Some(MessageCard {
             title: title.map(Cow::into_owned),
             caption,
             opens: named.and_then(|named| named.link.clone()),
         })
+    }
+
+    fn author_is_coming(&self, row: &MsgRow) -> bool {
+        let account = row.author.account();
+        let is_unread = account.is_some_and(|one| self.names().read(one) == Read::Coming);
+        is_unread && self.accounts.refused().is_none()
+    }
+
+    fn said_under(&self, title: Option<&str>, row: &MsgRow) -> Option<String> {
+        let names = self.names();
+        let (author, said) = match row.notice() {
+            Some(notice) => {
+                let said = crate::message::notice_under(title, notice, names);
+                (named_author(row, names), said)
+            }
+            None => {
+                let (author, words) = self.words_quoted(row, &self.rooms_shown);
+                (Some(author), Some(words))
+            }
+        };
+        said_by(author, said.as_deref())
     }
 
     pub(crate) fn remark(&self, link: &str) -> Option<Remark<'_>> {

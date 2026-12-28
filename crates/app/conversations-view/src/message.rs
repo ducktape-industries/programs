@@ -326,12 +326,7 @@ fn notice_said(notice: &Notice, names: &Names) -> String {
 /// What a notice says under `title`, which may be its subject already.
 pub(crate) fn notice_under(title: Option<&str>, notice: &Notice, names: &Names) -> Option<String> {
     let after = span_text(&after_the_subject(notice), names);
-    let said = match title == Some(notice.subject.as_str()) {
-        true => after,
-        false => notice.subject.clone() + &after,
-    };
-    let said = said.trim_start_matches([' ', '—', '·']);
-    (!said.is_empty()).then(|| said.to_owned())
+    conversations_contract::notice_beside(title, notice, &after)
 }
 
 fn after_the_subject(notice: &Notice) -> Vec<Span> {

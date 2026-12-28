@@ -56,6 +56,17 @@ pub fn notice_text(notice: &Notice) -> String {
     text
 }
 
+/// What a notice says beside `title`, which may be its subject already; `after` is what its reader puts after the
+/// subject.
+pub fn notice_beside(title: Option<&str>, notice: &Notice, after: &str) -> Option<String> {
+    let said = match title == Some(notice.subject.as_str()) {
+        true => after.to_owned(),
+        false => notice.subject.clone() + after,
+    };
+    let said = said.trim_start_matches([' ', '—', '·']);
+    (!said.is_empty()).then(|| said.to_owned())
+}
+
 pub fn sentences_holding(text: &str, terms: &[String]) -> Vec<String> {
     sentences(text)
         .into_iter()

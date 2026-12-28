@@ -166,9 +166,35 @@ fn a_task_link_with_a_number_after_it_is_called_by_what_was_said_in_the_tasks_co
     };
     chain.submit(ada(), conversations::PROGRAM, &post).unwrap();
     let said = number_of(&chain, "which");
+    let notify = |message_id: &str| conversations::Op::Notify {
+        at: conversations::Address::of(resource(1104)),
+        message_id: message_id.into(),
+        notice: conversations::Notice {
+            kind: "task".into(),
+            group: "task-1104".into(),
+            subject: "ship the feed".into(),
+            link: None,
+            status: conversations::message::Status::Note,
+            detail: "opened".into(),
+            concerns: Vec::new(),
+        },
+        by: None,
+        text: None,
+    };
+    let [told, claimed] = [
+        ("told", Origin::Program(PROGRAM.into())),
+        ("claimed", ada()),
+    ]
+    .map(|(message_id, by)| {
+        let notify = notify(message_id);
+        chain.submit(by, conversations::PROGRAM, &notify).unwrap();
+        number_of(&chain, message_id)
+    });
     let link = |task: u32, seq: u64| vec![task.to_string(), seq.to_string()];
     let paths = vec![
         link(1104, said),
+        link(1104, told),
+        link(1104, claimed),
         link(1104, said + 9),
         link(1105, 1),
         link(9, 1),
@@ -176,6 +202,10 @@ fn a_task_link_with_a_number_after_it_is_called_by_what_was_said_in_the_tasks_co
     let labelled = labels(&chain, paths);
     let words = "ship the feed · account 1: which colour?";
     assert_eq!(labelled[&link(1104, said)].as_deref(), Some(words));
+    let words = "ship the feed · opened";
+    assert_eq!(labelled[&link(1104, told)].as_deref(), Some(words));
+    let words = "ship the feed · account 1: opened";
+    assert_eq!(labelled[&link(1104, claimed)].as_deref(), Some(words));
     assert_eq!(labelled[&link(1104, said + 9)], None, "no such message");
     assert_eq!(labelled[&link(1105, 1)], None, "nothing was said there");
     assert_eq!(labelled[&link(9, 1)], None, "no such task");

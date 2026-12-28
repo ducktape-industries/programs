@@ -1320,7 +1320,7 @@ A missing or unsupported target returns no label. Labels are plain text for the 
 reader, not content to copy into a post. Queries are available to anyone.
 Forge accepts `[repo, number]` and `[repo, "change", number]` change paths and labels the title and current state,
 `[repo, "change", number, seq]` for the message `seq` of the change's conversation (`change_message_link`), labelled by
-its author and words under the change's name (conversations' README, Link previews),
+its author and words, a program's own notice by its words alone, under the change's name (conversations' README, Link previews),
 and the path a check's end is announced at, `[repo, "commit", commit, "check", context…]` (`check_path`, `check_link`),
 labelled by its repository, short commit and context whether or not the check reported yet, so a wait on it reads.
 A code link (`[repo, "blob", commit, path…, "L<a>-L<b>"]`) is labelled by its file's name and its lines.

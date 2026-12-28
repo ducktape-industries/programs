@@ -485,7 +485,7 @@ stands unfolded until its chevron folds it, and opens the link wherever it is pr
 A bare link to a message on this network is drawn as the view SDK's link card, as any bare link
 is, titled by the name its place's program gives the place (conversations `PlaceLabel`: a page's
 block reads as its first line; followed while the card shows), captioned by the message's author and text as it reads now
-(`Quotes`), a notice, which no person wrote, by what it says beside that title, and opened, when its words are pressed, at the place's own link where the program gives one (a block opens its
+(`Quotes`), a notice by what it says beside that title, under its author's name unless a program sent it (`named_author`), and opened, when its words are pressed, at the place's own link where the program gives one (a block opens its
 page at the block). A link that conversations mints itself, which is what Copy link gives, is its card
 alone, with nothing to unfold: the app frames no view in one of the same program (`links::unfolds`). A
 link of any other program unfolds. Unfolded it has no caption, since the message in it says who wrote it,

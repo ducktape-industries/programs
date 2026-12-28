@@ -5,7 +5,7 @@ use super::*;
 const CHATS_ACCOUNT: u64 = 9;
 const FEEDS_ACCOUNT: u64 = 41;
 
-fn a_program(number: u64, name: &str) -> identity::Account {
+pub(super) fn a_program(number: u64, name: &str) -> identity::Account {
     let mut program = person(number, name);
     program.control = identity::Control::System {
         program: name.into(),

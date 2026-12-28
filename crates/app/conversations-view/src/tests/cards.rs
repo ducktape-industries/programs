@@ -126,13 +126,21 @@ fn a_card_whose_message_was_refused_still_says_its_place() {
     });
 }
 
-fn quoting(talk: &Talk, notice: Notice) -> impl FnOnce(&mut TestAppContext) + use<> {
+const TASKS_ACCOUNT: u64 = 904;
+
+fn who_is_here() -> Vec<identity::Account> {
+    let task = super::heard_news::a_program(TASKS_ACCOUNT, "ducktape-industries/task");
+    vec![person(7, "eddy"), person(8, "ada"), task]
+}
+
+fn quoting(talk: &Talk, by: u64, notice: Notice) -> impl FnOnce(&mut TestAppContext) + use<> {
     let answering = talk.clone();
     let told = MsgRow {
         blocks: vec![Block::Notice(notice)],
-        ..row(2, 8, "")
+        ..row(2, by, "")
     };
     move |cx: &mut TestAppContext| {
+        roster(cx, who_is_here());
         cx.host()
             .handle::<Ask<::conversations::Conversations>>(move |query| {
                 let conversations::Query::Quotes { sources, .. } = query else {
@@ -147,14 +155,21 @@ fn quoting(talk: &Talk, notice: Notice) -> impl FnOnce(&mut TestAppContext) + us
 }
 
 #[test]
-fn a_card_of_a_notice_names_no_author_and_says_its_places_name_once() {
+fn a_card_of_a_programs_notice_names_no_author_and_anyone_elses_is_theirs() {
     let link = pages_link(&["7", "9", "2"]);
     let titled = "Ship the comment row";
     let opened = "Opened for ada";
-    for (subject, detail, captioned) in [
-        (titled, "", None),
-        (titled, opened, Some(opened)),
-        ("Moved", "to Friday", Some("Moved — to Friday")),
+    for (by, subject, detail, captioned) in [
+        (TASKS_ACCOUNT, titled, "", None),
+        (TASKS_ACCOUNT, titled, opened, Some(opened)),
+        (
+            TASKS_ACCOUNT,
+            "Moved",
+            "to Friday",
+            Some("Moved — to Friday"),
+        ),
+        (8, "Moved", "to Friday", Some("ada: Moved — to Friday")),
+        (8, titled, "", Some("ada")),
     ] {
         let notice = Notice {
             subject: subject.into(),
@@ -162,7 +177,7 @@ fn a_card_of_a_notice_names_no_author_and_says_its_places_name_once() {
             ..activity(&link)
         };
         let talk = with_a_row_linking(&link);
-        let quotes = quoting(&talk, notice);
+        let quotes = quoting(&talk, by, notice);
         let (cx, view) = drawn_with_embeds_on(talk, quotes);
         view.read(|chat| {
             let card = chat.message_card(&link).expect("a message link's card");
@@ -170,8 +185,32 @@ fn a_card_of_a_notice_names_no_author_and_says_its_places_name_once() {
             assert_eq!(card.caption.as_deref(), captioned);
         });
         assert!(cx.has_text(titled), "{:?}", cx.texts());
-        assert!(!cx.has_text("ada: "), "{:?}", cx.texts());
     }
+}
+
+#[test]
+fn a_card_waits_for_who_wrote_its_message() {
+    let link = pages_link(&["7", "9", "2"]);
+    let notice = Notice {
+        subject: "Moved".into(),
+        detail: "to Friday".into(),
+        ..activity(&link)
+    };
+    let talk = with_a_row_linking(&link);
+    let quotes = quoting(&talk, TASKS_ACCOUNT, notice);
+    let (cx, view) = drawn_with_embeds_on(talk, |cx| {
+        quotes(cx);
+        cx.host()
+            .handle_or_hold::<Ask<Identity>>(|query| match &query {
+                identity::Query::Faces { accounts } if accounts.contains(&TASKS_ACCOUNT) => None,
+                _ => Some(in_the_roster(&who_is_here(), query)),
+            });
+    });
+    view.read(|chat| {
+        let card = chat.message_card(&link).expect("a message link's card");
+        assert_eq!(card.title, None);
+    });
+    assert!(!cx.has_text("Moved — to Friday"), "{:?}", cx.texts());
 }
 
 #[test]
