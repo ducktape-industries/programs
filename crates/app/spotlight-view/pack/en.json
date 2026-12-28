@@ -15,6 +15,6 @@
   "no_network_may_word": {},
   "the_manifest_says": {
     "spotlight": "Spotlight",
-    "what_it_is": "How Spotlight orders what it finds: what you ran last first, then the best match, an app of the network in front before the rest."
+    "what_it_is": "Starts with what you last opened from it. As you type, the current network's apps come first, then the best matches."
   }
 }
