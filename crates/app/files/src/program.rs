@@ -413,6 +413,12 @@ impl Program for Files {
                 let found = crate::names::find(ctx, &text, &under, &page)?;
                 Ok(Reply::Rows(crate::queries::rows(found)))
             }
+            Query::LinksFound(ask) => {
+                let found = ::store::found::answer(ctx, ask, |typed, page| {
+                    crate::names::links(ctx, typed, &page)
+                })?;
+                Ok(Reply::LinksFound(found))
+            }
             Query::FindByExtension { extension, page } => {
                 let (snapshot, entries) = crate::extensions::find(ctx, &extension, &page)?;
                 Ok(Reply::Listing { snapshot, entries })

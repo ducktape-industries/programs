@@ -4,7 +4,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::finding::{AMONG, BY_NAME, LISTED, RUN_BY, list_page};
+use crate::finding::{AMONG, BY_NAME, LISTED, NAMED, RUN_BY, list_page, name_page};
 use crate::rules::pictures_held;
 
 const REMOVED: [&str; 2] = ["removed/", "removed-head"];
@@ -14,12 +14,12 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::more(!list_page(ctx, 100)?))
     })
     .whole_at(LISTED.table(), |ctx| LISTED.begun(ctx))
-    .refilling(&[
-        BY_NAME.table(),
-        RUN_BY.table(),
-        AMONG.pairs_table(),
-        AMONG.counts_table(),
-    ]),
+    .refilling(&[RUN_BY.table(), AMONG.pairs_table(), AMONG.counts_table()]),
+    Move::new("accounts by every part of their name", |ctx, _| {
+        Ok(moves::more(!name_page(ctx, 50)?))
+    })
+    .whole_at(NAMED.table(), |ctx| NAMED.begun(ctx))
+    .refilling(&[BY_NAME.table()]),
     Move::new("pictures held", |ctx, after| pictures_held(ctx, after, 100)),
     Move::new("index of programs named let go", |ctx, after| {
         Ok(moves::clear(ctx, &["named/"], after, 200))

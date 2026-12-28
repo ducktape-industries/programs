@@ -14,8 +14,10 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 abi.workspace = true
 view = { path = "../../sdk/view" }
-# What an app says of itself now (`link_glances`), beside its name
-store = { path = "../../sdk/store" }
+# What an app says of itself now (`link_glances`), beside its name, and what a program finds by the
+# text typed (`links_found`), judged by how well each name fits it
+store = { path = "../../sdk/store", features = ["json"] }
+words = { path = "../../lib/words" }
 programs-contract = { path = "../../system/programs/contract" }
 ducklink = { workspace = true }
 error = { path = "../../sdk/error" }

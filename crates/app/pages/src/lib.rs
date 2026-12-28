@@ -26,6 +26,8 @@ mod tests_kept;
 #[cfg(test)]
 mod tests_labels;
 #[cfg(test)]
+mod tests_links_found;
+#[cfg(test)]
 mod tests_markdown;
 #[cfg(test)]
 mod tests_presence;

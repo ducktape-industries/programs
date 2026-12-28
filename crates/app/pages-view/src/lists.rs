@@ -193,6 +193,7 @@ async fn rows(host: Host, account: Option<u64>, limit: usize) -> Result<Vec<List
             rows.extend(titled.items.into_iter().map(|titled| ListRow {
                 item: titled.page.to_string(),
                 title: words::shown_title(&titled.title),
+                ..ListRow::default()
             }));
             after = titled.next;
             if after.is_none() {
@@ -259,6 +260,7 @@ mod tests {
         ListRow {
             item: item.to_owned(),
             title: title.to_owned(),
+            ..ListRow::default()
         }
     }
 

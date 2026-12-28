@@ -61,6 +61,7 @@ host.methods None () -> Hosted
 host.navigate None Navigation -> ()
 host.network_mark None Option<[u8; 32]> -> ()
 host.notice_counts None String -> NoticeCounts
+host.pages None () -> HostPages
 host.placement None () -> Placement
 host.random None u32 -> Vec<u8>
 host.read_parts None Vec<ReadPart> -> Vec<PartRead>
@@ -142,6 +143,7 @@ slot.endings None TitleAsk -> Endings
 slot.findable None SlotFindable -> ()
 slot.folder_list None FolderAsk -> FolderListing
 slot.folder_listed None () -> SlotListed
+slot.found None SlotFound -> ()
 slot.itemed None () -> SlotListed
 slot.items_of None TitleAsk -> ItemsOf
 slot.list None ListAsk -> Listing
@@ -153,6 +155,7 @@ slot.showing_from None () -> SlotShowingFrom
 slot.titled None () -> SlotListed
 slot.titles None TitleAsk -> Titles
 slot.trails None SlotTrails -> ()
+slot.typed None () -> SlotTyped
 slot.unread None () -> SlotUnread
 slot.windows None () -> SlotWindows
 sound.play None SaveFile -> ()
@@ -341,6 +344,8 @@ HeldEnd = Struct { fields: NamedFields([("call", "Call"), ("answer", "Result<Sub
 Held__Ended = Struct { fields: UnnamedFields(["HeldEnd"]) }
 Held__Now = Struct { fields: NamedFields([("holding", "Vec<Call>"), ("ended", "Vec<HeldEnd>")]) }
 HostCalls = Struct { fields: NamedFields([("kind", "String"), ("micros", "Samples")]) }
+HostPage = Struct { fields: NamedFields([("key", "String"), ("name", "String"), ("beside", "String")]) }
+HostPages = Struct { fields: NamedFields([("pages", "Vec<HostPage>")]) }
 Hosted = Struct { fields: NamedFields([("level", "u32"), ("kinds", "Vec<String>")]) }
 HttpCounts = Struct { fields: NamedFields([("requests", "u64"), ("in_flight", "u64"), ("response_heads", "u64"), ("client_errors", "u64"), ("server_errors", "u64"), ("completed", "u64"), ("body_errors", "u64"), ("cancelled", "u64")]) }
 Invite = Struct { fields: NamedFields([("invite", "String"), ("notes", "Vec<Error>")]) }
@@ -468,11 +473,12 @@ PerfAsk = Struct { fields: NamedFields([("after", "Option<Seat>"), ("limit", "u3
 PerfPage = Struct { fields: NamedFields([("recording", "bool"), ("app_memory", "Option<u64>"), ("views", "Vec<ViewCost>"), ("next", "Option<Seat>")]) }
 Pick = Struct { fields: NamedFields([("multiple", "bool")]) }
 Picked = Struct { fields: NamedFields([("name", "String"), ("size", "u64"), ("file", "u64")]) }
-Place = Enum { tag_width: 1, variants: [(0, "Account", "Place__Account"), (1, "CameraSettings", "Place__CameraSettings"), (2, "MicrophoneSettings", "Place__MicrophoneSettings"), (3, "AddDevice", "Place__AddDevice")] }
+Place = Enum { tag_width: 1, variants: [(0, "Account", "Place__Account"), (1, "CameraSettings", "Place__CameraSettings"), (2, "MicrophoneSettings", "Place__MicrophoneSettings"), (3, "AddDevice", "Place__AddDevice"), (4, "Page", "Place__Page")] }
 Place__Account = Struct { fields: Empty }
 Place__AddDevice = Struct { fields: Empty }
 Place__CameraSettings = Struct { fields: Empty }
 Place__MicrophoneSettings = Struct { fields: Empty }
+Place__Page = Struct { fields: UnnamedFields(["String"]) }
 Placement = Struct { fields: NamedFields([("floating", "bool"), ("on_top", "bool")]) }
 Pressed = Enum { tag_width: 1, variants: [(0, "Opened", "Pressed__Opened"), (1, "Preview", "Pressed__Preview")] }
 Pressed__Opened = Struct { fields: Empty }
@@ -527,8 +533,11 @@ SessionSend = Struct { fields: NamedFields([("room", "String"), ("body", "Vec<u8
 SessionWrite = Struct { fields: NamedFields([("key", "Vec<u8>"), ("value", "Option<Vec<u8>>")]) }
 ShrinkPicture = Struct { fields: NamedFields([("blobs", "Vec<[u8; 32]>"), ("columns", "u32"), ("rows", "u32")]) }
 Signing = Struct { fields: NamedFields([("purpose", "String"), ("message", "Vec<u8>")]) }
+SlotAsk = Struct { fields: NamedFields([("id", "u64"), ("text", "String")]) }
 SlotDoorless = Struct { fields: NamedFields([("programs", "Vec<String>")]) }
 SlotFindable = Struct { fields: NamedFields([("rows", "Vec<Findable>")]) }
+SlotFound = Struct { fields: NamedFields([("ask", "Option<u64>"), ("text", "String"), ("rows", "Vec<SlotFoundRow>"), ("searching", "bool"), ("missed", "bool")]) }
+SlotFoundRow = Struct { fields: NamedFields([("title", "String"), ("meta", "String"), ("link", "String"), ("program", "String"), ("by_name", "bool")]) }
 SlotItem = Struct { fields: NamedFields([("program", "String"), ("item", "String")]) }
 SlotListed = Struct { fields: NamedFields([("programs", "Vec<String>")]) }
 SlotPane = Struct { fields: NamedFields([("program", "String"), ("item", "String"), ("title", "String")]) }
@@ -537,6 +546,7 @@ SlotRow = Struct { fields: NamedFields([("program", "String"), ("label", "String
 SlotShowing = Struct { fields: NamedFields([("window", "u32"), ("program", "String"), ("item", "String"), ("title", "String"), ("retitled", "bool"), ("before", "String")]) }
 SlotShowingFrom = Struct { fields: NamedFields([("showing", "SlotShowing"), ("origin", "Option<u64>")]) }
 SlotTrails = Struct { fields: NamedFields([("rows", "Vec<Trail>")]) }
+SlotTyped = Struct { fields: NamedFields([("text", "String"), ("asks", "Vec<SlotAsk>")]) }
 SlotUnread = Struct { fields: NamedFields([("items", "Vec<SlotUnreadItem>")]) }
 SlotUnreadItem = Struct { fields: NamedFields([("program", "String"), ("item", "String"), ("title", "String"), ("unread", "u32"), ("posted", "u64")]) }
 SlotWindow = Struct { fields: NamedFields([("window", "u32"), ("panes", "Vec<SlotPane>"), ("front_pane", "u32")]) }
@@ -626,6 +636,7 @@ Vec<FolderRow> = Sequence { length_width: 4, length_range: 0..=4294967295, eleme
 Vec<HaloRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HaloRow" }
 Vec<HeldEnd> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HeldEnd" }
 Vec<HostCalls> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HostCalls" }
+Vec<HostPage> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HostPage" }
 Vec<ItemOf> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ItemOf" }
 Vec<ListRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ListRow" }
 Vec<Namespace> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Namespace" }
@@ -649,6 +660,8 @@ Vec<SealedMark> = Sequence { length_width: 4, length_range: 0..=4294967295, elem
 Vec<SessionEntry> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SessionEntry" }
 Vec<SessionInput> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SessionInput" }
 Vec<SessionWrite> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SessionWrite" }
+Vec<SlotAsk> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotAsk" }
+Vec<SlotFoundRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotFoundRow" }
 Vec<SlotPane> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotPane" }
 Vec<SlotRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotRow" }
 Vec<SlotUnreadItem> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotUnreadItem" }

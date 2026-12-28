@@ -384,7 +384,8 @@ one boundary, `crates/app/pages/src/kept.rs`, which every op and query passes:
   `WriteMarkdown`, and `CreatePage` under it) is refused to anyone else;
 - every query naming a page is refused to any reader but its owner and the chain, read for the
   account its key acts or reads as (identity-contract `Reading`); every listing (`Placed`,
-  `PagesOf`, `Search`, `Behind`) leaves it out, and `LinkPreviews` answers no title for it;
+  `PagesOf`, `Search`, `LinksFound`, `Behind`) leaves it out, and `LinkPreviews` answers no title
+  for it;
 - `Discussable` answers its owner as its one reader and posting `Asked`, and `MayPost` answers its
   owner alone, so its conversation is the owner's alone; the workspace's `Kept` has pages retell
   conversations as it goes in or comes out;
@@ -435,6 +436,10 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   before a page it can't pay for unless it began there (`words::Budget`), so it may hold fewer than
   its limit, or none, and still go on: a reader goes on while `next` is there. A text with no word
   is refused; a removed page is left out.
+- `LinksFound { text, page }` (the contract `store::found`): what `Search` finds in the reader's
+  `Home` and in `Shared`, as links, every page titled so in either before any that says so, the
+  latter by the block that says it with its title beside. One question spends what one search may
+  over all of it.
 - `Runs { page, list }` (the one edited last first), `Versions { page, list }` (newest first),
   `Frozen { page, n, list }` (version n's blocks and hashes), `Shapes { hashes, list }` (the
   shapes asked for, a page of the hashes at a time).

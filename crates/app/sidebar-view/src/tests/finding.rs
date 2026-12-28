@@ -1,0 +1,372 @@
+//! Finding by name in programs the sidebar knows only by their schemas: under a finger, and for the
+//! app's search by the notifier.
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::PageResponse;
+use store::found::{Found, FoundBy, FoundLink, LinksFound};
+use view::methods::{
+    self, BlobManifest, BlobSection, Call, HostMethods, HostPage, HostPages, HostSession, HostShow,
+    Hosted, LinkPlace, Method as _, NamedQuery, Place, Sectioned, Session, SetSlotFound, SlotAsk,
+    SlotFound, SlotPlace, SlotTyped, WatchHostPages, WatchSlotTyped,
+};
+use view::testing::{FakeHost, StreamSender, TestNotifier};
+
+use super::glances::{Does, Quiet};
+use super::phone::{phone, tap};
+use super::*;
+use crate::SidebarNotices;
+
+const CHAIN: &str = "testnet#0a1b2c3d";
+const FINDS: [u8; 32] = [0xb1; 32];
+const STILL: [u8; 32] = [0xb2; 32];
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+enum Asks {
+    Other(u8),
+    LinksFound(LinksFound),
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+enum Answers {
+    Other(u8),
+    LinksFound(Found),
+}
+
+/// A program that finds what it holds.
+struct Finds;
+
+impl program::Program for Finds {
+    const NAME: &'static str = "finds";
+    type Op = Does;
+    type Query = Asks;
+    type Reply = Answers;
+    const TABLES: &'static [program::schema::Table] = &[];
+
+    fn query(_: &program::QueryCtx, _: Asks) -> Result<Answers, program::Error> {
+        Ok(Answers::Other(0))
+    }
+}
+
+/// What each program holds, in the pages it answers.
+type Held = Vec<(&'static str, Vec<Vec<FoundLink>>)>;
+
+pub(super) fn network_finds(host: &FakeHost, held: Held) {
+    let entry = |program: &str, code| programs::Entry {
+        program: program.to_owned(),
+        code: BlobId::Sha256(code),
+        params: Vec::new(),
+    };
+    let finders = held.iter().map(|(program, _)| entry(program, FINDS));
+    let running: Vec<programs::Entry> = finders.chain([entry("guild/still", STILL)]).collect();
+    host.handle::<Asked<Programs>>(move |query| {
+        Ok(match query {
+            programs::Query::Roster => programs::Reply::Roster {
+                height: 1,
+                programs: running.clone(),
+                views: Vec::new(),
+            },
+            programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
+            programs::Query::Program(program) => programs::Reply::Program {
+                height: 1,
+                entry: running.iter().find(|one| one.program == program).cloned(),
+            },
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+    host.handle::<BlobSection>(|ask| {
+        let interface = match ask.id.contains(&abi::hex(&FINDS)) {
+            true => program::schema::interface::<Finds>(),
+            false => program::schema::interface::<Quiet>(),
+        };
+        Ok(Some(Sectioned {
+            section: Some(abi::encode(&interface)),
+        }))
+    });
+    host.handle::<BlobManifest>(|_| Ok(None));
+    answers(host, held);
+    host.answer_held::<Asked<Programs>>();
+}
+
+fn answers(host: &FakeHost, held: Held) {
+    host.handle::<NamedQuery>(move |call: Call| {
+        let Ok(Asks::LinksFound(asked)) = abi::decode(&call.body) else {
+            panic!("{} is asked what it finds alone", call.target);
+        };
+        let of = held.iter().find(|(program, _)| *program == call.target);
+        let (_, pages) = of.expect("a program that finds");
+        let at = asked.page.after.map_or(0, |after| usize::from(after[0]));
+        let typed = words::fold(&asked.text);
+        let holds = |link: &&FoundLink| words::fold(&link.name).contains(&typed);
+        let items = pages[at].iter().filter(holds).cloned();
+        let next = (at + 1 < pages.len()).then(|| vec![at as u8 + 1]);
+        Ok(abi::encode(&Answers::LinksFound(PageResponse {
+            height: 1,
+            items: items.map(Open::from).collect(),
+            next,
+        })))
+    });
+}
+
+fn link(program: &str, item: &str) -> String {
+    ducklink::mint(CHAIN, program, &[item]).expect("a link")
+}
+
+fn found(program: &str, item: &str, name: &str, beside: &str, by: FoundBy) -> FoundLink {
+    FoundLink {
+        address: ducklink::path(program, &[item]).expect("an address"),
+        name: name.into(),
+        beside: beside.into(),
+        by,
+    }
+}
+
+fn harbors() -> Held {
+    let notes = vec![
+        found("guild/notes", "7", "The harbor", "", FoundBy::Name),
+        found("guild/notes", "9", "harbor lights", "Dusk", FoundBy::Words),
+    ];
+    let room = found("guild/rooms", "h", "harbor", "Direct", FoundBy::Name);
+    vec![
+        ("guild/notes", vec![Vec::new(), notes]),
+        ("guild/rooms", vec![vec![room]]),
+    ]
+}
+
+pub(super) fn looking() -> TestAppContext {
+    let Workspace { mut cx, .. } = phone();
+    let mut rail = chat_on_the_rail();
+    rail.rows[1].places = vec![SlotPlace {
+        route: "invites".into(),
+        icon: "icons/user-plus.svg".into(),
+        name: "Invites".into(),
+    }];
+    let guild = [("guild/notes", "Notes"), ("guild/rooms", "Rooms")];
+    rail.rows.extend(guild.map(|(program, label)| SlotRow {
+        program: program.into(),
+        label: label.into(),
+        ..SlotRow::default()
+    }));
+    cx.host().stream::<WatchSlotRail>().send(rail);
+    network_finds(&cx.host(), harbors());
+    cx.run_until_parked();
+    tap(&mut cx, "sidebar-find");
+    cx
+}
+
+pub(super) fn types(cx: &mut TestAppContext, text: &str) {
+    cx.simulate_input("sidebar-find-text", text);
+    cx.run_until_parked();
+}
+
+pub(super) fn rows_in(cx: &TestAppContext, part: &str) -> Vec<String> {
+    let rows = cx.find(part).map(|part| part.children().to_vec());
+    let ids = rows.into_iter().flatten().filter_map(|row| {
+        let id = row.key()?;
+        (!id.ends_with("-head")).then(|| id.to_owned())
+    });
+    ids.collect()
+}
+
+fn row(program: &str, item: &str) -> String {
+    format!("found-{}", link(program, item))
+}
+
+#[test]
+fn what_a_program_the_sidebar_never_heard_of_holds_is_found_by_name_and_then_by_what_it_says() {
+    let mut cx = looking();
+    types(&mut cx, "Harb");
+    let called = [row("guild/rooms", "h"), row("guild/notes", "7")];
+    assert_eq!(rows_in(&cx, "found-names"), called, "the best fit first");
+    let says = [row("guild/notes", "9")];
+    assert_eq!(rows_in(&cx, "found-in-guild/notes"), says);
+    for text in ["Rooms \u{b7} Direct", "harbor lights", "Dusk"] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+    tap(&mut cx, &called[0]);
+    let opened = cx.host().visited(LinkPlace::Here);
+    assert_eq!(opened, [link("guild/rooms", "h")]);
+    assert!(
+        cx.find("sidebar-find-text").is_none(),
+        "what it was for is open"
+    );
+}
+
+#[test]
+fn what_was_found_stands_until_something_is_found_for_the_next_letter() {
+    let mut cx = looking();
+    types(&mut cx, "harbor");
+    let called = rows_in(&cx, "found-names");
+    assert_eq!(called.len(), 2);
+    cx.host().never::<NamedQuery>();
+    types(&mut cx, "harbor l");
+    assert_eq!(rows_in(&cx, "found-names"), called);
+    answers(&cx.host(), harbors());
+    cx.host().answer_held::<NamedQuery>();
+    cx.run_until_parked();
+    assert_eq!(rows_in(&cx, "found-names"), Vec::<String>::new());
+    assert_eq!(rows_in(&cx, "found-in-guild/notes").len(), 1);
+}
+
+#[test]
+fn nothing_is_said_to_match_only_once_every_program_that_finds_has_answered() {
+    let mut cx = looking();
+    cx.host().never::<NamedQuery>();
+    types(&mut cx, "zebra");
+    assert!(cx.is_reading("Searching"), "{:?}", cx.texts());
+    answers(&cx.host(), harbors());
+    cx.host().answer_held::<NamedQuery>();
+    cx.run_until_parked();
+    assert!(cx.has_text("Nothing matches"), "{:?}", cx.texts());
+    cx.host()
+        .refuse::<NamedQuery>("wrong_state", "its index is still written");
+    types(&mut cx, "zebras");
+    assert!(
+        cx.has_text("Some of it could not be searched."),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(!cx.has_text("Nothing matches"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_apps_own_pages_and_a_place_in_an_app_are_found_with_the_rest() {
+    let mut cx = looking();
+    cx.host().stream::<WatchHostPages>().send(HostPages {
+        pages: vec![HostPage {
+            key: "appearance".into(),
+            name: "Appearance".into(),
+            beside: "Theme, dark mode".into(),
+        }],
+    });
+    cx.run_until_parked();
+    types(&mut cx, "dark");
+    assert_eq!(rows_in(&cx, "found-names"), ["found-page-appearance"]);
+    tap(&mut cx, "found-page-appearance");
+    let shown = cx.host().requests::<HostShow>();
+    assert_eq!(shown, [Place::Page("appearance".into())]);
+    tap(&mut cx, "sidebar-find");
+    types(&mut cx, "invite");
+    assert_eq!(rows_in(&cx, "found-names"), [row("forge", "invites")]);
+}
+
+#[test]
+fn an_app_that_names_no_pages_of_its_own_is_asked_for_none_and_is_not_called_older() {
+    let Workspace { mut cx, .. } = phone();
+    let listed = (methods::ALL.iter()).filter(|kind| **kind != WatchHostPages::KIND);
+    let older = Hosted {
+        level: view::wire::SLOT_FOUND_LEVEL - 1,
+        kinds: listed.map(|kind| (*kind).to_owned()).collect(),
+    };
+    cx.host().refuse_unlisted(&older);
+    cx.host().handle::<HostMethods>(move |()| Ok(older.clone()));
+    tap(&mut cx, "sidebar-find");
+    assert!(cx.find("sidebar-find-text").is_some());
+    assert!(cx.host().requests::<WatchHostPages>().is_empty());
+    assert!(cx.find("older-host").is_none(), "{:?}", cx.texts());
+}
+
+type Notified = (
+    TestNotifier<SidebarNotices>,
+    FakeHost,
+    StreamSender<WatchSlotTyped>,
+);
+
+fn notified() -> Notified {
+    let mut cx = TestNotifier::<SidebarNotices>::new();
+    let host = cx.host();
+    network_finds(&host, harbors());
+    let typed = host.stream::<WatchSlotTyped>();
+    let sessions = host.stream::<HostSession>();
+    cx.start();
+    sessions.send(Session {
+        connected: true,
+        chain_id: CHAIN.into(),
+        ..Session::default()
+    });
+    (cx, host, typed)
+}
+
+#[test]
+fn an_ask_is_answered_once_and_whole_beside_what_is_typed_and_a_later_one_of_the_same_text_too() {
+    let (mut cx, host, typed) = notified();
+    let mut looks = |text: &str, ask: u64| {
+        typed.send(SlotTyped {
+            text: text.into(),
+            asks: vec![SlotAsk {
+                id: ask,
+                text: "the".into(),
+            }],
+        });
+        cx.run_until_parked();
+    };
+    let told = |ask: Option<u64>| {
+        let found = host.requests::<SetSlotFound>().into_iter();
+        found.filter(|found| found.ask == ask).collect::<Vec<_>>()
+    };
+    host.never::<NamedQuery>();
+    looks("harbor", 4);
+    assert!(told(Some(4)).is_empty(), "not all have answered");
+    answers(&host, harbors());
+    host.answer_held::<NamedQuery>();
+    looks("harbor", 4);
+    let answered = told(Some(4));
+    let [found] = &answered[..] else {
+        panic!("one answer: {answered:?}");
+    };
+    let titles: Vec<&str> = found.rows.iter().map(|row| row.title.as_str()).collect();
+    assert_eq!(titles, ["The harbor"]);
+    assert_eq!((found.text.as_str(), found.searching), ("the", false));
+    let typed_for = told(None).pop().expect("what is typed is found too");
+    assert_eq!(
+        (typed_for.text.as_str(), typed_for.rows.len()),
+        ("harbor", 3)
+    );
+
+    looks("", 4);
+    assert_eq!(told(Some(4)).len(), 1);
+    looks("", 5);
+    assert_eq!(told(Some(5)).len(), 1);
+}
+
+#[test]
+fn the_notifier_finds_for_the_apps_search_and_reads_no_schema_until_something_is_typed() {
+    let (mut cx, host, typed) = notified();
+    typed.send(SlotTyped::default());
+    cx.run_until_parked();
+    assert!(host.requests::<BlobSection>().is_empty());
+
+    typed.send(SlotTyped {
+        text: "harb".into(),
+        ..SlotTyped::default()
+    });
+    cx.run_until_parked();
+    let last = || {
+        host.requests::<SetSlotFound>()
+            .pop()
+            .expect("what it found")
+    };
+    let found = last();
+    let rows = (found.rows.iter()).map(|row| (row.title.as_str(), row.link.clone(), row.by_name));
+    let rows: Vec<(&str, String, bool)> = rows.collect();
+    let whole = [
+        ("harbor", link("guild/rooms", "h"), true),
+        ("The harbor", link("guild/notes", "7"), true),
+        ("harbor lights", link("guild/notes", "9"), false),
+    ];
+    assert_eq!(rows, whole);
+    let over = (found.text.as_str(), found.searching, found.missed);
+    assert_eq!(over, ("harb", false, false));
+
+    typed.send(SlotTyped::default());
+    cx.run_until_parked();
+    assert_eq!(last(), SlotFound::default());
+    typed.send(SlotTyped {
+        text: "room".into(),
+        ..SlotTyped::default()
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        host.requests::<BlobSection>().len(),
+        3,
+        "each program's once"
+    );
+}

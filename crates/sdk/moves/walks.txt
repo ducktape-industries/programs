@@ -16,7 +16,8 @@ blobs: walk of bundles by putter let go
 chat: rooms in the workspace
 chat: rooms not archived
 chat: history handed to conversations
-chat: rooms by name
+chat: rooms by every part of their name
+chat: mark of rooms by the words of their name let go
 chat: rooms by whose list shows them
 chat: rooms handed to another owner
 chat: seating walks let go
@@ -113,6 +114,7 @@ harness: tool lists kept whole let go
 hierarchy: folders and entries in one order
 hierarchy: arrivals let go
 identity: accounts by name, runner and sort
+identity: accounts by every part of their name
 identity: pictures held
 identity: index of programs named let go
 identity: walk of that index let go
@@ -162,6 +164,7 @@ task: messages linked under names task keeps
 task: finished tasks listed for everyone
 task: each task's NOW lines listed
 task: tasks found by their words
+task: tasks found by their titles
 task: ends task kept of what it links let go
 task: tasks by number in each status let go
 task: tasks shelved by whether they are done

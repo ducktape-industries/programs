@@ -305,8 +305,8 @@ fn open(state: &str) -> TestAppContext {
         }
     }
     if state == "finding" {
-        cx.simulate_click("apps-find");
-        cx.simulate_input("app-find", "co");
+        cx.simulate_click("sidebar-find");
+        cx.simulate_input("sidebar-find-text", "co");
     }
     cx.run_until_parked();
     if state == "apps" {

@@ -396,6 +396,9 @@ pub enum Query {
     #[ask(Reply::RoomNames(PageRows<RoomName>))]
     #[tool_query(description = "The rooms told of what happens at exactly this address (Hear), by id a page at a time, each as its id and name. A room that hears an address above it is told too, and listed there.", example = examples::heard_in)]
     HeardIn { address: String, page: PageRequest } = 80,
+    #[ask(Reply::LinksFound(::store::found::Found))]
+    #[tool_query(description = "The rooms that text finds, for whoever looks for something without saying which program keeps it: each open room whose name has a word that starts so, then each direct room the reader has with someone whose name does, as its link, its name and, for a direct one, that it is one. A page may hold fewer than its limit, or none, and still have next.", example = examples::links_found)]
+    LinksFound(::store::found::LinksFound) = 81,
 }
 
 /// What the other network of a sealed direct room has told of taking what one needs.
@@ -443,6 +446,7 @@ pub enum Reply {
     SealedOnly(bool) = 74,
     SealsAcross(Option<Open<SealsAcross>>) = 75,
     Hears(PageResponse<String>) = 76,
+    LinksFound(::store::found::Found) = 77,
 }
 
 #[derive(

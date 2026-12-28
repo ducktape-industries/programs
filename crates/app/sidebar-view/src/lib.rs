@@ -9,6 +9,7 @@ mod carried;
 mod choices;
 mod coming;
 mod desk;
+mod finding;
 mod glances;
 mod groups;
 mod involved;
@@ -62,6 +63,7 @@ use view::{Task, design};
 
 use apps::Apps;
 use desk::{Desk, DeskDrawn, Previewing};
+use finding::{Finder, Finds, Sought};
 use lists::{Fold, Level};
 use menu::Over;
 use model::{FOLLOWS_SHARED, KeptRow, NOTICED, OPEN, OpenItem, RETIRED, names_an_app};
@@ -102,6 +104,10 @@ pub struct Sidebar {
     written: BTreeSet<titles::Id>,
     #[serde(skip)]
     untitled: Stamped<BTreeSet<titles::Id>>,
+    #[serde(skip)]
+    only_here: Stamped<BTreeSet<titles::Id>>,
+    #[serde(skip)]
+    finder: Finder,
     #[serde(skip)]
     reader: Reader,
     #[serde(skip)]
@@ -205,6 +211,23 @@ impl Reader {
 struct Attended {
     on_screen: bool,
     pointed_at: bool,
+}
+
+/// Something the sidebar lists, by the name it goes by there and the link that opens it.
+struct Listed {
+    title: String,
+    program: String,
+    link: String,
+}
+
+impl Finds for Sidebar {
+    fn finder(&mut self) -> &mut Finder {
+        &mut self.finder
+    }
+
+    fn moved(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+    }
 }
 
 /// What the host was handed last, so only what moved is handed again.
@@ -380,6 +403,7 @@ impl Sidebar {
         self.read_tidy(cx);
         self.follow_tidiers(cx);
         self.walk_pressed(cx);
+        self.settle_finding(cx);
         self.once_moved(Step::Findable, Self::offer_findable, cx);
         self.once_moved(Step::Strips, Self::offer_trails, cx);
         self.once_moved(Step::Acts, Self::offer_acts, cx);
@@ -548,14 +572,47 @@ impl Sidebar {
         }
     }
 
+    fn settle_finding(&mut self, cx: &mut Context<Self>) {
+        let looked_for = self.phone.find.as_ref().map(phone::Find::sought);
+        if self.slot.asks_finders | looked_for.is_some() {
+            self.finder.learn(cx);
+        }
+        let sought = Sought {
+            chain: self.reader.chain.clone(),
+            account: self.reader.account,
+            text: looked_for.unwrap_or_default(),
+        };
+        finding::look_for(self, sought, cx);
+    }
+
     fn findable(&self) -> SlotFindable {
-        let desk = (self.desk.rows.shown().into_iter())
-            .map(|(_, item)| (item.shown_title(), item.program.clone(), item.item.clone()));
+        let is_asked = |program: &str| self.slot.asks_finders & self.finder.asks(program);
+        let rows = self.listed_unless(is_asked).into_iter();
+        let rows = rows.map(|Listed { title, link, .. }| Findable { title, link });
+        SlotFindable {
+            rows: rows.collect(),
+        }
+    }
+
+    fn listed_unless(&self, is_asked: impl Fn(&str) -> bool) -> Vec<Listed> {
+        let is_only_here = |program: &str, item: &str| {
+            let id = (program.to_owned(), item.to_owned());
+            self.only_here.contains(&id)
+        };
+        let desk = self.desk.rows.shown().into_iter().map(|(_, row)| {
+            let only_here = is_only_here(&row.program, &row.item);
+            (
+                row.shown_title(),
+                row.program.clone(),
+                row.item.clone(),
+                only_here,
+            )
+        });
         let lists = self.followed.iter().flat_map(|((program, _), fold)| {
             fold.rows.iter().filter_map(|row| match row {
                 FolderRow::Item(listed) => {
                     let (title, item) = (listed.title.clone(), listed.item.clone());
-                    Some((title, program.clone(), item))
+                    Some((title, program.clone(), item, listed.only_here))
                 }
                 FolderRow::Folder { .. } => None,
             })
@@ -563,18 +620,27 @@ impl Sidebar {
         let entries =
             (self.workspace_entries().into_iter()).filter_map(|(program, item)| {
                 match self.entry_title(&program, &item) {
-                    TitleRead::Titled(title) => Some((title, program, item)),
+                    TitleRead::Titled(title) => {
+                        let only_here = is_only_here(&program, &item);
+                        Some((title, program, item, only_here))
+                    }
+                    TitleRead::TitledOnlyHere(title) => Some((title, program, item, true)),
                     TitleRead::Unread | TitleRead::Untitled => None,
                 }
             });
-        let rows = (desk.chain(lists).chain(entries))
-            .filter(|(_, _, item)| !names_an_app(item))
-            .filter_map(|(title, program, item)| {
-                let link = self.listed_link(&program, &item)?;
-                Some(Findable { title, link })
+        (desk.chain(lists).chain(entries))
+            .filter(|(_, program, item, only_here)| {
+                !names_an_app(item) & (*only_here | !is_asked(program))
             })
-            .collect();
-        SlotFindable { rows }
+            .filter_map(|(title, program, item, _)| {
+                let link = self.listed_link(&program, &item)?;
+                Some(Listed {
+                    title,
+                    program,
+                    link,
+                })
+            })
+            .collect()
     }
 
     fn link(&self, program: &str, tail: &[String]) -> Option<String> {

@@ -28,7 +28,7 @@ enum Answers {
 
 /// A program that says what stands in it now, and one that has no such query.
 struct Says;
-struct Quiet;
+pub(super) struct Quiet;
 
 impl program::Program for Says {
     const NAME: &'static str = "says";

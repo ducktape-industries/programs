@@ -216,9 +216,9 @@ pub struct Manifested {
 }
 
 /// A place inside a view the app offers by itself: the route the shell hands as `host.route` when it
-/// is picked, an icon as [`View::ICON`] names one, and its label. A phone's dock offers each of the
-/// sidebar's as a cell, and the app's own Settings opens the network's at the place whose route is
-/// `settings` in the view of the validators' program.
+/// is picked, an icon as [`View::ICON`] names one, and its label, which the app's search finds it by. A
+/// phone's dock offers each of the sidebar's as a cell, and the app's own Settings opens the network's
+/// at the place whose route is `settings` in the view of the validators' program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place {
     pub route: &'static str,

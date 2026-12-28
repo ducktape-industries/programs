@@ -667,6 +667,9 @@ pub enum Query {
     #[ask(Reply::LinkContents(Option<::store::contents::LinkedContents>))]
     #[tool_query(description = "Which blobs hold len bytes, from offset, of the file at a link path of files: what any program whose links name bytes answers, so a reader of a link needs no other query of files. version is another once the file's contents change, size is how many bytes it has in all, and each span names a blob, where in it the bytes start and how many. A symlink is followed. null where no file stands.", example = examples::link_contents)]
     LinkContents(::store::contents::LinkContents),
+    #[ask(Reply::LinksFound(::store::found::Found))]
+    #[tool_query(description = "The files, folders and links that text finds, for whoever looks for something without saying which program keeps it: each whose own name holds every word of it, by any part, as its link, its name and the folder it is in, in FindByName's order. FindByName answers the entries themselves, and looks in one folder alone. A page may hold fewer than its limit, or none, and still have next. Refused until the walk an upgrade starts has put the names that predate the index in it.", example = examples::links_found)]
+    LinksFound(::store::found::LinksFound),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -739,6 +742,7 @@ pub enum Reply {
     Paths(PageRows<String>),
     SealedTo(Vec<Option<Open<SealedTo>>>),
     LinkContents(Option<::store::contents::LinkedContents>),
+    LinksFound(::store::found::Found),
 }
 
 /// files as its callers speak to it.

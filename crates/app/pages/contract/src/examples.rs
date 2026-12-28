@@ -359,3 +359,10 @@ pub(crate) fn presence() -> Query {
         account: 15,
     }
 }
+
+pub(crate) fn links_found() -> Query {
+    Query::LinksFound(::store::found::LinksFound {
+        text: "listening rules".into(),
+        page: PageRequest::first(20),
+    })
+}

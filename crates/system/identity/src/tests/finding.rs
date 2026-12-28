@@ -6,7 +6,7 @@ use identity_contract::{Being, Face, Reference, Sort};
 use super::renames::{follow, register};
 use super::*;
 
-fn founded() -> MockHost {
+pub(super) fn founded() -> MockHost {
     let store = memory();
     Identity::init(&store.exec(root()), &[]).unwrap();
     store
@@ -169,12 +169,13 @@ fn the_accounts_a_program_runs_are_found_under_every_id_it_had() {
     }
 }
 
-const LISTS: [&[u8]; 5] = [
+const LISTS: [&[u8]; 6] = [
     b"by-name/",
     b"run-by/",
     b"among/",
     b"among-count/",
     b"accounts-listed",
+    b"accounts-named",
 ];
 
 fn among(store: &MockHost, sort: Sort) -> Vec<u64> {
@@ -223,7 +224,11 @@ fn the_accounts_from_before_are_listed_a_page_at_a_time() {
     };
     answers();
     let anyone = signed(&store, SPARE);
-    let list = |limit| crate::finding::list_page(&store.exec(anyone.clone()), limit).unwrap();
+    let list = |limit| {
+        let ctx = store.exec(anyone.clone());
+        let is_listed = crate::finding::list_page(&ctx, limit).unwrap();
+        crate::finding::name_page(&ctx, limit).unwrap() & is_listed
+    };
     assert!(!list(3));
     answers();
     assert!(list(3));
@@ -265,7 +270,8 @@ fn a_reader_that_narrows_those_found_lists_them_as_the_program_does() {
         let numbers = [vec![ada, kim], agents.to_vec()].concat();
         let every: Vec<Face> = faces(&store, &numbers).into_iter().flatten().collect();
         for starts in ["k", "K", "ki", "kim", "king", "l", "lee k", "nobody"] {
-            let narrowed = identity_contract::name::found(every.clone(), starts);
+            let narrowed =
+                identity_contract::name::found(every.clone(), starts, |face| face.name.clone());
             let narrowed: Vec<String> = narrowed.into_iter().map(|face| face.name).collect();
             assert_eq!(narrowed, found(&store, starts), "{starts}");
         }
@@ -325,5 +331,50 @@ fn a_page_of_who_may_be_called_is_filled_past_the_programs_own_accounts() {
         };
         assert_eq!(first(true), ["aa", "ab"]);
         assert_eq!(first(false), ["Ada", "Alan"]);
+    }
+}
+
+fn links(store: &MockHost, text: &str) -> Vec<(String, String, String)> {
+    let mut links = Vec::new();
+    let mut after = None;
+    loop {
+        let asked = Query::LinksFound(store::found::LinksFound {
+            text: text.into(),
+            page: PageRequest {
+                after,
+                limit: Some(1),
+            },
+        });
+        let Reply::LinksFound(page) = query(store, asked) else {
+            panic!("LinksFound answers links");
+        };
+        let found = page.items.iter().map(|link| link.read().unwrap());
+        links.extend(found.map(|link| (link.address, link.name, link.beside)));
+        after = page.next;
+        if after.is_none() {
+            return links;
+        }
+    }
+}
+
+#[test]
+fn whoever_looks_for_a_name_finds_the_people_and_agents_any_part_of_whose_name_it_is() {
+    for store in [founded(), memory()] {
+        let person = create(&store, ALICE, "김철수");
+        let agent = create_agent(&store, ALICE, "chart maker");
+        register(&store, "chart");
+        let row = |number: u64, name: &str, beside: &str| {
+            let address = ducklink::path(identity_contract::PROGRAM, &[&number.to_string()]);
+            (address.unwrap(), name.to_owned(), beside.to_owned())
+        };
+        for part in ["김", "철수", " 수 "] {
+            assert_eq!(links(&store, part), [row(person, "김철수", "Person")]);
+        }
+        for part in ["CHART", "make"] {
+            assert_eq!(links(&store, part), [row(agent, "chart maker", "Agent")]);
+        }
+        for nothing in ["art", "", "-"] {
+            assert_eq!(links(&store, nothing), [], "{nothing}");
+        }
     }
 }

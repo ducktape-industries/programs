@@ -77,14 +77,7 @@ pub fn foreign_handle(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<St
     let Some((link, _, name)) = foreign_profile(ctx, number)? else {
         return Ok(None);
     };
-    let there = match crosspond(ctx) {
-        Some(crosspond) => link_of(ctx, &crosspond, link)?.map(|row| row.name),
-        None => None,
-    };
-    Ok(Some(match there {
-        Some(there) => format!("{there}/{name}"),
-        None => format!("link {link}/{name}"),
-    }))
+    role::called(ctx, link, &name).map(Some)
 }
 
 pub fn issued(

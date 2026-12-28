@@ -222,6 +222,11 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 crate::previews::label(ctx, reader, path)
             })?)
         }
+        Query::LinksFound(ask) => {
+            Reply::LinksFound(::store::found::answer(ctx, ask, |typed, page| {
+                crate::finding::links(ctx, reader, typed, &page)
+            })?)
+        }
         Query::LinkPreview { path, lines } => {
             Reply::LinkPreview(crate::previews::preview(ctx, reader, &path, lines)?)
         }

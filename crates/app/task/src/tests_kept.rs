@@ -313,6 +313,7 @@ fn a_kept_tasks_conversation_and_title_are_its_owners_alone() {
 #[test]
 fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
     let host = host();
+    crate::search::TITLED.begun(&host.exec(MockHost::env(PROGRAM)));
     send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
     send(&host, ORTHORY, set_now(1)).unwrap();
     let done = Op::SetStatus {
@@ -361,6 +362,10 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
                 text: "asked".into(),
                 page: page(),
             },
+            Query::LinksFound(store::found::LinksFound {
+                text: "1".into(),
+                page: page(),
+            }),
             Query::Label {
                 kind: kind.clone(),
                 id: id.clone(),
@@ -378,6 +383,7 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
         Ok(Reply::AccountsOf(people)) => !people.items.is_empty(),
         Ok(Reply::Candidates(found)) => !found.items.is_empty(),
         Ok(Reply::LinkSaid(said)) => !said.items.is_empty(),
+        Ok(Reply::LinksFound(links)) => !links.items.is_empty(),
         Ok(Reply::FinishedAt(finished)) => !finished.items.is_empty(),
         Ok(Reply::Label(label)) => label.is_some(),
         Ok(Reply::Discussable(access)) => access.is_some(),

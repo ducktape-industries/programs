@@ -36,8 +36,7 @@ fn listed(table: &[(char, char)], c: char) -> bool {
 }
 
 fn class(c: char) -> Class {
-    let separates = c.is_whitespace() || c.is_ascii_punctuation() || c.is_control();
-    if separates {
+    if store::found::is_between_words(c) {
         return Class::Between;
     }
     if listed(&UNSPACED_MARKS, c) {
@@ -84,6 +83,17 @@ pub fn pieces(folded: &str) -> Vec<(&str, bool)> {
     found
 }
 
+pub fn starts(folded: &str) -> impl Iterator<Item = usize> + '_ {
+    let mut before = Class::Between;
+    folded.char_indices().filter_map(move |(at, c)| {
+        let class = class(c);
+        let is_inside = (class == Class::Spaced) & (before == Class::Spaced);
+        let is_a_start = (class != Class::Between) & !is_inside & !listed(&UNSPACED_MARKS, c);
+        before = class;
+        is_a_start.then_some(at)
+    })
+}
+
 pub fn found_ranges(text: &str, terms: &[String]) -> Vec<Range<usize>> {
     let mut folded = String::new();
     let mut origin: Vec<Range<usize>> = Vec::new();
@@ -126,6 +136,11 @@ pub fn excerpt(text: &str, terms: &[String]) -> (String, Vec<Range<usize>>) {
         .map(|range| moved(range.start)..moved(range.end))
         .collect();
     (format!("{lead}{}", &line[word_start..]), marked)
+}
+
+pub fn from_the_word_found(text: &str, terms: &[String]) -> String {
+    let (line, _) = excerpt(text, terms);
+    program::preview::first_lines(&line, 1).concat()
 }
 
 /// The words a search asks for: each whole one, and the starts of the last and of a lone letter.
@@ -241,6 +256,18 @@ mod tests {
     }
 
     #[test]
+    fn a_name_starts_at_each_word_and_at_each_letter_written_without_spaces() {
+        let from = |text: &str| {
+            let folded = fold(text);
+            let parts = starts(&folded).map(|at| folded[at..].to_owned());
+            parts.collect::<Vec<_>>()
+        };
+        assert_eq!(from("Ada (King)"), ["ada (king)", "king)"]);
+        assert_eq!(from("김철수 A1"), ["김철수 a1", "철수 a1", "수 a1", "a1"]);
+        assert_eq!(from("->"), Vec::<String>::new());
+    }
+
+    #[test]
     fn the_last_word_of_a_search_is_a_start() {
         let budget = &mut Budget::of_a_page();
         let asked = wanted(&search_terms("Rust fer")).unwrap();
@@ -280,6 +307,10 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["rules"]
         );
+        let long = format!("the listening\n{}", "rules say ".repeat(2000));
+        let line = from_the_word_found(&long, &terms);
+        assert!(line.starts_with("…rules say"));
+        assert!(line.chars().count() < 1000);
         let (line, marked) = excerpt("대화에서 누가", &search_terms("대화"));
         assert_eq!(line, "대화에서 누가");
         assert_eq!(marked.len(), 1);

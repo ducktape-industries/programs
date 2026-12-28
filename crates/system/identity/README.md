@@ -436,7 +436,12 @@ that ask before a program there asks for the first one.
 A screen asks for the accounts it shows, by number: `Faces { accounts }` answers each one's name,
 picture, looks, kind, standing and what it is, without its keys. A person who types part of a name is
 answered by `Named { starts, programs, page }`, the accounts a word of whose name starts so, a page
-at a time, by that word; a revoked account is found by no name. Nobody speaks to a program's own
+at a time, by that word; a revoked account is found by no name. In a script written without spaces
+every letter starts a word, so `철수` finds `김철수` (the words library's `starts`). An account of a linked
+network is found by what screens call it, its network's name and then its own (`harbor/mina`,
+crosspond's contract `called`), so by either. `LinksFound { text, page }`
+(the contract `store::found`) answers the same accounts, called so and without the programs' own, here
+or on a linked network, as links with what each one is beside it. Nobody speaks to a program's own
 account or to a resource's, so those are found only where `programs` asks for them. A program that
 must know whom a typed name means asks `Resolve` with a `Name`: the one account of this network that
 goes by it, or null where several do. The program accounts whose script calls a program are
@@ -451,8 +456,9 @@ all of them read a page at a time as it is scrolled.
 The rows an account is found by (`by-name/`, what is left of its name from each of its words on,
 `run-by/`, the program its script calls, and `among/`, its sort) are written with the account
 (`finding::keep`, the one writer of an account). A network whose accounts are older than those rows
-lists them as it is upgraded, a page a run; until the last page the finds answer the same by
-reading every account.
+lists them as it is upgraded, a page a run, the names (`accounts-named`) apart from the rest
+(`accounts-listed`); until the last page of each the finds it serves answer the same by reading every
+account.
 
 ## Hearing that an account changed
 

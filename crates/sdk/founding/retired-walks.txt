@@ -9,6 +9,7 @@ access: lists by program named: it filled n/, which nobody asks since a rename m
 activity: counts by program: it filled n/, which nobody asks since a rename moves no row: the walk "index of programs named let go" clears n/, however far it was filled
 attribution: relations by account: it filled live/, which nothing reads since standing notices answer it: the walk "changes by account let go" clears live/, however far it was filled
 blobs: bundles by putter: the walk "claims by putter and blob" reads every bundle from the first and fills p/ too
+chat: rooms by name: it filled by-name/, which the walk "rooms by every part of their name" clears and fills again from the first room, however far it was filled
 conversations: place watches let go: it cleared place-watcher/, whose rows are read again: each program that watches there is told until it says to stop (DropWatches), so none misses an event between two updates
 conversations: post watches let go: it cleared post-watcher/, whose rows are read again: each program that watches there is told until it says to stop (DropWatches), so none misses an event between two updates
 files: watches let go: it cleared watchers/, whose rows are read again: each program that watches there is told until it says to stop (DropWatch), so none misses an event between two updates

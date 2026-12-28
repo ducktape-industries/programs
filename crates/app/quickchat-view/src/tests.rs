@@ -1395,6 +1395,7 @@ fn row(item: u64, title: &str) -> ListRow {
     ListRow {
         item: item.to_string(),
         title: title.into(),
+        ..ListRow::default()
     }
 }
 

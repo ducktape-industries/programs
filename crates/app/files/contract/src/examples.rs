@@ -503,6 +503,13 @@ pub fn find_by_name() -> Query {
     }
 }
 
+pub fn links_found() -> Query {
+    Query::LinksFound(::store::found::LinksFound {
+        text: "shot".into(),
+        page: PageRequest::first(20),
+    })
+}
+
 pub fn set_file_limit() -> Op {
     Op::SetFileLimit {
         bytes: Some(10 << 20),

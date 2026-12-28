@@ -18,7 +18,7 @@ fn parse(ctx: &QueryCtx, path: &[String]) -> Result<Option<(Address, Option<u64>
     Ok(Some((at, seq)))
 }
 
-fn named(ctx: &QueryCtx, at: &Address) -> Result<String, Error> {
+pub(crate) fn named(ctx: &QueryCtx, at: &Address) -> Result<String, Error> {
     Ok(match crate::opened::place_label(ctx, at)? {
         Some(label) => label.title,
         None => format!("{} {}", at.resource.kind, at.resource.id),

@@ -10,13 +10,10 @@ use view::{FontWeight, particle};
 
 use crate::order::Heading;
 
-const SEARCHING: Words = Words::new(
-    "Searching messages and pages",
-    "메시지와 페이지에서 찾는 중",
-);
+const SEARCHING: Words = Words::new("Searching", "찾는 중");
 const MISSED: Words = Words::new(
-    "Some messages or pages could not be searched.",
-    "검색하지 못한 메시지나 페이지가 있습니다.",
+    "Some of it could not be searched.",
+    "검색하지 못한 곳이 있습니다.",
 );
 
 #[derive(Default, Serialize, Deserialize)]

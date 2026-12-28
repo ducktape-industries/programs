@@ -18,7 +18,33 @@ fn crosspond_sending_as(sender: Option<Principal>) -> Env {
     }
 }
 
+pub(super) fn links_are_named(store: &MockHost) {
+    let link = |_: Env, request: &[u8]| {
+        let crosspond_contract::Query::Link { link } = abi::decode(request).unwrap() else {
+            panic!("identity asks what a link is called alone");
+        };
+        let name = ["there", "elsewhere"].get(link as usize - 1);
+        let row = name.map(|name| crosspond_contract::Link {
+            network: [link as u8; 32],
+            peer: Some(link),
+            name: (*name).to_owned(),
+            epoch_length: 4,
+            trusted: 0,
+            header: None,
+            next_in: 1,
+            next_out: 1,
+            refused: None,
+            closed: false,
+            validators: Vec::new(),
+        });
+        Ok(abi::encode(&crosspond_contract::Reply::Link(row)))
+    };
+    let mut host = store.borrow_mut();
+    host.siblings.insert(CROSSPOND.into(), Box::new(link));
+}
+
 fn as_crosspond(store: &MockHost) -> Env {
+    links_are_named(store);
     let registered = from_program(store, CROSSPOND).sender;
     let itself = registered.or_else(|| Some(Principal::Account(account_of(store, CROSSPOND))));
     crosspond_sending_as(itself)
@@ -104,6 +130,56 @@ fn home_card_of(store: &MockHost, number: u64) -> Option<HomeCard> {
     match asked(store, Query::HomeCard { number }) {
         Reply::HomeCard(card) => card,
         other => panic!("{other:?}"),
+    }
+}
+
+fn found(store: &MockHost, starts: &str) -> Vec<u64> {
+    let named = Query::Named {
+        starts: starts.into(),
+        programs: false,
+        page: PageRequest::first(20),
+    };
+    match asked(store, named) {
+        Reply::Found(page) => {
+            let faces = page.items.iter().map(|face| face.read().unwrap());
+            faces.map(|face| face.number).collect()
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+fn linked(store: &MockHost, text: &str) -> Vec<String> {
+    let links = Query::LinksFound(store::found::LinksFound {
+        text: text.into(),
+        page: PageRequest::first(20),
+    });
+    match asked(store, links) {
+        Reply::LinksFound(page) => {
+            let links = page.items.iter().map(|link| link.read().unwrap());
+            links.map(|link| link.name).collect()
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_person_of_a_linked_network_is_found_by_what_screens_call_them() {
+    for store in [super::finding::founded(), memory()] {
+        let here = create(&store, ALICE, "eddy");
+        let there = issue(&store, 1, 18, "eddy");
+        let elsewhere = issue(&store, 2, 18, "eddy");
+        let program = carded(&store, 1, 30, card("o/chat", None, Being::Program));
+        assert_eq!(found(&store, "eddy"), [here, there, elsewhere]);
+        assert_eq!(
+            linked(&store, "eddy"),
+            ["eddy", "there/eddy", "elsewhere/eddy"]
+        );
+        assert_eq!(found(&store, "the"), [there, program]);
+        assert_eq!(linked(&store, "the"), ["there/eddy"], "no program");
+        assert_eq!(found(&store, "there/ed"), [there]);
+        issue(&store, 1, 18, "edward");
+        assert_eq!(found(&store, "there/eddy"), Vec::<u64>::new());
+        assert_eq!(linked(&store, "there/ed"), ["there/edward"]);
     }
 }
 

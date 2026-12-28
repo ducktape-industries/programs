@@ -777,3 +777,10 @@ pub(crate) fn of_resource() -> Query {
 pub(crate) fn bound_to() -> Query {
     Query::BoundTo { account: 40 }
 }
+
+pub(crate) fn links_found() -> Query {
+    Query::LinksFound(::store::found::LinksFound {
+        text: "ada".into(),
+        page: PageRequest::first(20),
+    })
+}

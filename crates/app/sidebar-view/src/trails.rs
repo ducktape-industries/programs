@@ -112,7 +112,7 @@ impl Sidebar {
         }
         let (program, item) = step_in_a_program(step)?;
         match self.entry_title(&program, &item) {
-            TitleRead::Titled(title) => Some(title),
+            TitleRead::Titled(title) | TitleRead::TitledOnlyHere(title) => Some(title),
             TitleRead::Unread | TitleRead::Untitled => None,
         }
     }

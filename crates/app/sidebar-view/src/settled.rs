@@ -92,7 +92,11 @@ impl Sidebar {
             Step::Labels => [&names[..], &[levels, trails, titled]].concat(),
             Step::Known => [&names[..], &[levels, self.ended.stamp()]].concat(),
             Step::Stood => vec![open, trails, self.desk.rows.folded_groups.len() as u64],
-            Step::Findable => [&names[..], &[open, followed, levels]].concat(),
+            Step::Findable => {
+                let asked = [self.finder.stamp(), u64::from(self.slot.asks_finders)];
+                let listed = [open, followed, levels, self.only_here.stamp()];
+                [&names[..], &listed, &asked].concat()
+            }
             Step::Strips => {
                 let rail = self.slot.rail.stamp();
                 [&names[..], &[open, windows, trails, rail]].concat()

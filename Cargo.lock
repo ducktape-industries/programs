@@ -5792,7 +5792,7 @@ dependencies = [
  "describe",
  "program",
  "store",
- "unicode-normalization",
+ "words",
 ]
 
 [[package]]
@@ -10113,6 +10113,7 @@ dependencies = [
  "subscriptions",
  "subscriptions-contract",
  "view",
+ "words",
 ]
 
 [[package]]
@@ -12713,6 +12714,7 @@ dependencies = [
 name = "words"
 version = "0.1.0"
 dependencies = [
+ "program",
  "store",
  "unicode-normalization",
 ]

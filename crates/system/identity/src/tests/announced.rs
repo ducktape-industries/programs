@@ -108,6 +108,7 @@ fn an_agent_a_program_a_node_a_foreign_user_and_another_key_are_not_announced() 
     assert_eq!(announced(&store), [], "a program's own account");
     let agent = Op::CreateAgent { name: "bot".into() };
     assert_eq!(heard(&store, signed(&store, ALICE), agent), []);
+    super::foreign::links_are_named(&store);
     let foreign = Op::Foreign {
         link: 1,
         account: 4,

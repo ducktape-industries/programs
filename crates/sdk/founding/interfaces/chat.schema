@@ -1126,6 +1126,82 @@
       }
     ],
     [
+      "FoundBy",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Name",
+              "FoundBy__Name"
+            ],
+            [
+              1,
+              "Words",
+              "FoundBy__Words"
+            ],
+            [
+              255,
+              "Other",
+              "FoundBy__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "FoundBy__Name",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__Words",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundLink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "beside",
+                "String"
+              ],
+              [
+                "by",
+                "FoundBy"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Group",
       {
         "struct": {
@@ -1622,6 +1698,25 @@
               [
                 "named",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -3433,6 +3528,19 @@
       }
     ],
     [
+      "Open<FoundLink>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<SealsAcross>",
       {
         "sequence": {
@@ -3928,6 +4036,29 @@
               [
                 "items",
                 "Vec<MemberRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<FoundLink>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<FoundLink>>"
               ],
               [
                 "next",
@@ -4604,6 +4735,11 @@
               80,
               "HeardIn",
               "Query__HeardIn"
+            ],
+            [
+              81,
+              "LinksFound",
+              "Query__LinksFound"
             ]
           ]
         }
@@ -4919,6 +5055,18 @@
           "fields": {
             "unnamed_fields": [
               "LinkPreviews"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinksFound"
             ]
           }
         }
@@ -5490,6 +5638,11 @@
               76,
               "Hears",
               "Reply__Hears"
+            ],
+            [
+              77,
+              "LinksFound",
+              "Reply__LinksFound"
             ]
           ]
         }
@@ -5670,6 +5823,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Vec<String>, Option<String>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<FoundLink>>"
             ]
           }
         }
@@ -6537,7 +6702,7 @@
                 "()"
               ],
               [
-                "by-name-noted",
+                "by-name-whole",
                 "Reached"
               ],
               [
@@ -7068,6 +7233,19 @@
       }
     ],
     [
+      "Vec<Open<FoundLink>>",
+      {
+        "sequence": {
+          "elements": "Open<FoundLink>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Option<Leaf>>",
       {
         "sequence": {
@@ -7268,7 +7446,11 @@
                 "()"
               ],
               [
-                "rooms by name",
+                "rooms by every part of their name",
+                "()"
+              ],
+              [
+                "mark of rooms by the words of their name let go",
                 "()"
               ],
               [

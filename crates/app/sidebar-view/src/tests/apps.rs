@@ -244,6 +244,7 @@ fn an_app_filed_in_workspace_has_the_rails_name_and_is_not_findable_or_asked_abo
     let named = |item: &str| ListRow {
         item: item.to_owned(),
         title: item.to_owned(),
+        ..ListRow::default()
     };
     cx.host().stream::<SlotTitles>().send(Titles {
         rows: ["general", "notes"].map(named).to_vec(),

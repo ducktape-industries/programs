@@ -22,7 +22,7 @@ impl Program for Sidebar {
 
     fn tools() -> Tools {
         Tools {
-            about: "The app's sidebar: what a person opens the network with, their rooms, pages, tasks and unread marks in one list. It keeps nothing on chain and takes no op; its view reads the other programs, and each person's own arrangement stays on their device. A network that wants another sidebar gives the sidebar role to another program.",
+            about: "The app's sidebar: what a person opens the network with, their rooms, pages, tasks and unread marks in one list. It keeps nothing on chain and takes no op; its view reads the other programs, and each person's own arrangement stays on their device. What a person types to find something, on a phone or in the app's search window, its view asks of every program whose queries hold links_found, so a program is found through by answering that query. A network that wants another sidebar gives the sidebar role to another program.",
             ..Tools::default()
         }
     }

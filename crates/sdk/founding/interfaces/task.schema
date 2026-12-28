@@ -403,6 +403,82 @@
       }
     ],
     [
+      "FoundBy",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Name",
+              "FoundBy__Name"
+            ],
+            [
+              1,
+              "Words",
+              "FoundBy__Words"
+            ],
+            [
+              255,
+              "Other",
+              "FoundBy__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "FoundBy__Name",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__Words",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundLink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "beside",
+                "String"
+              ],
+              [
+                "by",
+                "FoundBy"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Glance",
       {
         "struct": {
@@ -1111,6 +1187,25 @@
               [
                 "link",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1953,6 +2048,19 @@
     ],
     [
       "Open<Candidate>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<FoundLink>",
       {
         "sequence": {
           "elements": "u8",
@@ -2955,6 +3063,29 @@
               [
                 "items",
                 "Vec<Open<Candidate>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<FoundLink>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<FoundLink>>"
               ],
               [
                 "next",
@@ -4689,6 +4820,11 @@
               39,
               "Recommendations",
               "Query__Recommendations"
+            ],
+            [
+              40,
+              "LinksFound",
+              "Query__LinksFound"
             ]
           ]
         }
@@ -5068,6 +5204,18 @@
       }
     ],
     [
+      "Query__LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinksFound"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__MayPost",
       {
         "struct": {
@@ -5323,6 +5471,46 @@
       }
     ],
     [
+      "Reached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Reached__Through"
+            ],
+            [
+              1,
+              "All",
+              "Reached__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reached__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reached__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Readers",
       {
         "enum": {
@@ -5553,6 +5741,11 @@
               30,
               "Recommendations",
               "Reply__Recommendations"
+            ],
+            [
+              31,
+              "LinksFound",
+              "Reply__LinksFound"
             ]
           ]
         }
@@ -5793,6 +5986,18 @@
           "fields": {
             "unnamed_fields": [
               "PageRows<Open<Linking>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<FoundLink>>"
             ]
           }
         }
@@ -6384,6 +6589,14 @@
                 "()"
               ],
               [
+                "tw/",
+                "()"
+              ],
+              [
+                "titles-whole",
+                "Reached"
+              ],
+              [
                 "lg/",
                 "()"
               ],
@@ -6741,6 +6954,19 @@
       {
         "sequence": {
           "elements": "Open<Candidate>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<FoundLink>>",
+      {
+        "sequence": {
+          "elements": "Open<FoundLink>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7150,6 +7376,10 @@
               ],
               [
                 "tasks found by their words",
+                "()"
+              ],
+              [
+                "tasks found by their titles",
                 "()"
               ],
               [

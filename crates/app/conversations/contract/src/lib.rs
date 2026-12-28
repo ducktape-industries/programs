@@ -949,6 +949,9 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     } = 115,
+    #[ask(Reply::LinksFound(::store::found::Found))]
+    #[tool_query(description = "The messages that text finds, for whoever looks for something without saying which program keeps it: each one the reader reads that holds every word of it, newest first, as its link, its words from the first one found on, and where it was said and by whom. A page may hold fewer than its limit, or none, and still have next.", example = examples::links_found)]
+    LinksFound(::store::found::LinksFound) = 116,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1052,6 +1055,7 @@ pub enum Reply {
     LastResort(Option<Vec<u8>>) = 94,
     WebPages(Vec<Open<LinkedPage>>) = 95,
     Following(PageResponse<Resource>) = 96,
+    LinksFound(::store::found::Found) = 97,
 }
 
 #[derive(

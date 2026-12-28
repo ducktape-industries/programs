@@ -161,6 +161,11 @@ impl Program for Task {
                 Reply::FinishedAt(finished_between(ctx, from, until, &page)?)
             }
             Query::Search { text, page } => Reply::Tasks(crate::search::search(ctx, &text, &page)?),
+            Query::LinksFound(ask) => {
+                Reply::LinksFound(::store::found::answer(ctx, ask, |typed, page| {
+                    crate::search::links(ctx, typed, &page)
+                })?)
+            }
         };
         crate::kept::reply_shown(ctx, reply)
     }

@@ -823,7 +823,7 @@ impl Sidebar {
         }
         let title = match self.entry_title(&program, &item) {
             TitleRead::Unread | TitleRead::Untitled => None,
-            TitleRead::Titled(title) => Some(title),
+            TitleRead::Titled(title) | TitleRead::TitledOnlyHere(title) => Some(title),
         };
         let inner = Holder::Entry(address.to_owned());
         let holds = self.holds(level, address);

@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use view::methods::{
     Choices, Creatables, Hosted, Method, SlotPane, SlotRail, SlotRow, SlotWindows,
     WatchSlotCreatables, WatchSlotDoorless, WatchSlotFolderListed, WatchSlotItemed,
-    WatchSlotListed, WatchSlotRail, WatchSlotShowingFrom, WatchSlotTitled, WatchSlotUnread,
-    WatchSlotWindows, refusal,
+    WatchSlotListed, WatchSlotRail, WatchSlotShowingFrom, WatchSlotTitled, WatchSlotTyped,
+    WatchSlotUnread, WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 use view::stamped::Stamped;
@@ -24,6 +24,7 @@ pub(crate) struct Slot {
     pub(crate) creatables: Creatables,
     pub(crate) choices: Option<Choices>,
     pub(crate) opens_tagged: bool,
+    pub(crate) asks_finders: bool,
     doorless: Stamped<BTreeSet<String>>,
     listed: Stamped<BTreeSet<String>>,
     folder_listed: Stamped<BTreeSet<String>>,
@@ -108,6 +109,9 @@ impl Sidebar {
                 let hosted = hosted.ok().flatten();
                 let tags = |hosted: &Hosted| hosted.has(WatchSlotShowingFrom::KIND);
                 view.slot.opens_tagged = hosted.as_ref().is_some_and(tags);
+                let asks = |hosted: &Hosted| hosted.has(WatchSlotTyped::KIND);
+                view.slot.asks_finders = hosted.as_ref().is_some_and(asks);
+                cx.notify();
                 view.follow_choices(hosted.as_ref(), cx);
             },
         )
@@ -197,7 +201,11 @@ fn moves<T: PartialEq>(held: &mut Stamped<T>, told: T, cx: &mut Context<Sidebar>
     }
 }
 
-fn told_or_logged<T>(told: Result<T, Error>, what: &str, cx: &Context<Sidebar>) -> Option<T> {
+pub(crate) fn told_or_logged<T>(
+    told: Result<T, Error>,
+    what: &str,
+    cx: &Context<Sidebar>,
+) -> Option<T> {
     match told {
         Ok(told) => Some(told),
         Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => None,

@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use serde_json::{Value, json};
 
-use super::{Unanswered, ask, ask_listing, only, read, read_at};
+use super::{KEPT_PART, KEPT_SCHEMA, Unanswered, ask, ask_listing, only, part_in, read, read_at};
 use crate::labels::tests::{Answered, Asked, Op, Plain, Titled, schema_of};
 use crate::methods::{BlobSection, Capability, NamedQuery, Query as Ask, Sectioned};
 use crate::testing::TestAppContext;
@@ -198,6 +198,58 @@ fn a_program_asked_by_its_interface_answers_or_says_why_not() {
     assert_eq!(said_to(&mut cx, &view, json!(7)), "illegible");
     cx.host().refuse::<NamedQuery>("unauthorized", "not yours");
     assert_eq!(said_to(&mut cx, &view, json!(7)), "refused: not yours");
+}
+
+fn labels_part(cx: &mut TestAppContext, view: &Entity<Asking>, code: u8) -> String {
+    cx.update(view, |_, _, cx| {
+        let host = cx.host();
+        let asked = async move {
+            let code = abi::BlobId::Sha256([code; 32]);
+            let part = part_in(&host, "titled", code, labels::QUERY).await;
+            let asks = labels::query(labels::QUERY, &[vec!["7".to_owned()]], &Value::Null, 1);
+            Ok(match part {
+                Ok(Some(part)) => format!("asks it: {}", part.encode_query(&asks).is_ok()),
+                Ok(None) => "has no such query".to_owned(),
+                Err(_) => "unread".to_owned(),
+            })
+        };
+        cx.land(asked, |asking: &mut Asking, said, _| {
+            asking.said.extend(said)
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+    let said = view.read(|asking| asking.said.last().cloned());
+    said.expect("an answer")
+}
+
+#[test]
+fn a_query_every_program_is_asked_is_read_once_of_each_code_and_kept_without_the_rest() {
+    let mut cx = TestAppContext::new();
+    let titled = || Sectioned {
+        section: Some(schema_of::<Titled>()),
+    };
+    cx.host().handle::<BlobSection>(move |_| Ok(Some(titled())));
+    let view = cx.open::<Asking>();
+    let read = |cx: &TestAppContext| cx.host().requests::<BlobSection>().len();
+    for _ in 0..2 {
+        assert_eq!(labels_part(&mut cx, &view, 1), "asks it: true");
+        assert_eq!(read(&cx), 1);
+    }
+    assert_eq!(cx.host().keys_kept(KEPT_PART).len(), 1);
+    assert_eq!(cx.host().keys_kept(KEPT_SCHEMA), Vec::<String>::new());
+
+    cx.host()
+        .refuse::<BlobSection>("unsupported", "the node is away");
+    assert_eq!(labels_part(&mut cx, &view, 2), "unread");
+    cx.host().handle::<BlobSection>(|_| Ok(plain_section()));
+    assert_eq!(labels_part(&mut cx, &view, 2), "has no such query");
+    assert_eq!(labels_part(&mut cx, &view, 2), "has no such query");
+    assert_eq!(
+        read(&cx),
+        3,
+        "a refused read is made again, one answered is kept"
+    );
 }
 
 #[test]

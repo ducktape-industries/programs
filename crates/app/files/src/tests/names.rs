@@ -496,6 +496,42 @@ fn a_search_costs_what_it_finds_however_many_files_there_are() {
 }
 
 #[test]
+fn a_file_is_found_by_its_name_as_a_link_beside_the_folder_it_is_in() {
+    let host = host();
+    let changes = vec![
+        put(&host, "/shared/shots/home page.png", "a"),
+        put(&host, "/shared/notes.md", "b"),
+        made("/shots"),
+    ];
+    change(&host, changes);
+    let links = |text: &str| {
+        let asked = Query::LinksFound(store::found::LinksFound {
+            text: text.into(),
+            page: PageRequest::first(20),
+        });
+        let Reply::LinksFound(page) = ask(&host, asked).unwrap() else {
+            panic!("not links")
+        };
+        let links = page.items.iter().filter_map(abi::open::Open::read);
+        let shown = links.map(|link| (link.address, link.name, link.beside));
+        shown.collect::<Vec<_>>()
+    };
+    let row = |steps: &[&str], beside: &str| {
+        let address = ducklink::path(PROGRAM, steps).unwrap();
+        (
+            address,
+            (*steps.last().unwrap()).to_owned(),
+            beside.to_owned(),
+        )
+    };
+    let shots = [row(&["shots"], "/"), row(&["shared", "shots"], "/shared")];
+    assert_eq!(links(" shot "), shots);
+    let page = row(&["shared", "shots", "home page.png"], "/shared/shots");
+    assert_eq!(links("age.p"), [page]);
+    assert!(links("->").is_empty(), "no word is no refusal");
+}
+
+#[test]
 fn a_search_under_a_folder_costs_the_same_however_many_bear_the_name_elsewhere() {
     let work_of = |others: usize| {
         let host = host();

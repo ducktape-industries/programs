@@ -251,6 +251,7 @@ fn a_level_ask_is_answered_flat_as_the_list_holds_no_folders() {
     let item = |item: &str, title: &str| ListRow {
         item: item.into(),
         title: title.into(),
+        ..ListRow::default()
     };
     let flat = answered(&notifier);
     let Some((1, methods::Listing::Page(page))) = flat.last() else {
@@ -326,6 +327,7 @@ fn a_title_ask_is_told_each_room_as_its_window_titles_it_and_again_once_it_is_re
     let row = |item: &str, title: &str| ListRow {
         item: item.into(),
         title: title.into(),
+        ..ListRow::default()
     };
     assert_eq!(
         titles_told(&notifier),
@@ -369,6 +371,7 @@ fn a_direct_room_nobody_wrote_in_yet_is_titled_by_its_person_once_they_are_named
         rows: vec![ListRow {
             item: room.into(),
             title: title.into(),
+            ..ListRow::default()
         }],
     };
     opens(1, "dm-7-12");
@@ -456,6 +459,7 @@ fn a_room_whose_read_was_refused_is_told_neither_untitled_nor_going_on() {
             .map(|(item, title)| ListRow {
                 item: (*item).into(),
                 title: (*title).into(),
+                ..ListRow::default()
             })
             .collect(),
     };

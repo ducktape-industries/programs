@@ -215,7 +215,8 @@ Only the app knows its windows, who is signed in, and what the person came from.
 | `host.float` | The view's pane in a window of its own, over others. |
 | `host.unfloat` | The pane back where it was. |
 | `host.placement` | Where the pane is now. |
-| `host.show` | One of the app's own places, such as its settings. |
+| `host.pages` | The app's own pages a person may look for by name, such as those of its settings. |
+| `host.show` | One of the app's own places, or a page `host.pages` named. |
 | `host.widget` | A command to a part of the drawn tree: scroll here, take the keyboard. |
 
 At wire level 84 the host keeps one history for each window, across every view in it, and a
@@ -552,6 +553,8 @@ stands around them.
 | Name | What it does |
 |---|---|
 | `spotlight.found` | What the person typed there, and the rows each network and the app itself found for it. Until a network answers that text, its messages and pages are those it found for an earlier one (`SpotlightSource::earlier`). |
+| `slot.typed` | What the person looks for, and what is asked beside it (`SlotAsk`), told to the notifier of the program in each network's `sidebar` role. |
+| `slot.found` | What that notifier found for either on its network. |
 
 At wire level 108 a view with the `spotlight` capability is one a person can pick for this. An item
 of `spotlight.found` is all it is told, and it places a row with a `Node::SpotlightRow`, by number:
@@ -559,6 +562,19 @@ it can neither draw another title over a row nor run one. Since it sees what eve
 has no way to pass any of it on. It asks for that capability and no other, and the app stops one that
 draws what could carry a word out (a picture or a page read from a network, a link, a place that
 takes typing) or could stand over a row or hide it (an overlay, a scroller of its own). An app before level 108 leaves the capability out and shows the view no door.
+
+At wire level 115 what a network holds is looked for by a program of that network, since the app
+knows none of them, nor what they call their things. Which program is the network's to say: the one in
+its `sidebar` role, whose notifier runs on every connected network, whichever is in front. It hears
+each text the person looks for on `slot.typed` and answers with `slot.found`, as often as more comes:
+whole each time, with whether more may come and whether part of the network could not be looked
+through, since the app says nothing matches only once all of it was. A row carries the `duck://` link
+a press opens, and is either called what the person typed or says it; those that say it stand under
+the label of the program they are in. A session outside the app that searches is no person at the field,
+so its text is an ask of its own, under a number no other ever has: it stands in `asks` while the session
+waits, and one `slot.found` with that number answers it, once every program has answered. The app draws
+the rows beside its own and beside those `slot.findable` holds. An app before level 115 refuses both
+`unknown_request`.
 
 ### Passed on between programs' views
 
@@ -581,7 +597,7 @@ them itself, so build nothing new on them, and add none.
 | `slot.endings` | Which of some items have ended. |
 | `slot.unread` | The items with unread notices. |
 | `slot.oldest_unread` | The oldest unread link of an item. |
-| `slot.findable` | The rows the app's search matches. |
+| `slot.findable` | The rows the app's search matches by itself: what the sidebar lists and no program can be asked for. |
 | `slot.creatables` | What each program's view can make. |
 | `slot.create` | One of those, made. |
 | `host.create_asks` | A view hears such an ask. |

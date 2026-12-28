@@ -139,6 +139,7 @@ fn a_resources_account_is_brought_once_its_program_asks_under_another_name() {
 #[test]
 fn another_networks_card_is_brought_to_no_one() {
     let store = memory();
+    super::foreign::links_are_named(&store);
     kernel(
         &store,
         abi::kernel::identity::Ask::RegisterProgram {

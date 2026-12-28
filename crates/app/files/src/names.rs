@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, corrupt, invalid, wrong_state};
 use borsh::{BorshDeserialize, BorshSerialize};
+use store::found::{FoundBy, FoundLink};
 use store::{KeyCodec, LISTED, starting};
 
 use crate::budget::Spent;
@@ -158,6 +159,24 @@ struct Place {
 struct Goes {
     place: Place,
     row: Vec<u8>,
+}
+
+pub(crate) fn links(
+    ctx: &QueryCtx,
+    typed: &str,
+    page: &PageRequest,
+) -> Result<PageResponse<FoundLink>, Error> {
+    let found = find(ctx, typed, "/", page)?;
+    Ok(found.filter_map(|entry| {
+        let steps: Vec<&str> = entry.path.split('/').skip(1).collect();
+        let (name, folder) = steps.split_last()?;
+        Some(FoundLink {
+            address: ducklink::path(&ctx.env().program, &steps)?,
+            name: (*name).to_owned(),
+            beside: format!("/{}", folder.join("/")),
+            by: FoundBy::Name,
+        })
+    }))
 }
 
 /// The entries of a word in the order a search meets them, each named by its row past the word: all of

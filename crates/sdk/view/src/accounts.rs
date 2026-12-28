@@ -480,11 +480,12 @@ impl Found {
         found: fn(&mut V) -> &mut Found,
         of: Of<V>,
     ) {
-        let held = found(view);
-        if held.starts.as_deref() == Some(starts) {
+        if found(view).starts.as_deref() == Some(starts) {
             return;
         }
-        held.narrow(starts);
+        let names = of(view).names().clone();
+        let held = found(view);
+        held.narrow(starts, &names);
         held.starts = Some(starts.to_owned());
         held.pages = 1;
         ask_found(view, cx, found, of);
@@ -511,10 +512,13 @@ impl Found {
         };
     }
 
-    fn narrow(&mut self, starts: &str) {
+    fn narrow(&mut self, starts: &str, names: &Names) {
         let before = self.starts.as_deref().map(name::key);
         self.whole &= before.is_some_and(|before| name::key(starts).starts_with(&before));
-        self.faces = name::found(std::mem::take(&mut self.faces), starts);
+        self.whole &= self.faces.iter().all(|face| names.called(face).is_some());
+        self.faces = name::found(std::mem::take(&mut self.faces), starts, |face| {
+            names.called(face).unwrap_or(&face.name).to_owned()
+        });
     }
 
     pub fn faces(&self) -> &[Face] {
@@ -607,7 +611,7 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use identity_contract::{Contract, FOREIGN, Face, Kind, Profile, Query, Reply, mock};
+    use identity_contract::{Contract, FOREIGN, Face, Kind, PageRows, Profile, Query, Reply, mock};
     use profile_contract::{BlobId, Bytes, LinkedLogo, Picture};
     use serde::{Deserialize, Serialize};
 
@@ -796,6 +800,34 @@ mod tests {
         assert_eq!(cx.texts(), ["ada", "grace", "alan", "there/chief"]);
         let moved_since: usize = cx.reports().iter().map(|tick| tick.patches).sum();
         assert_eq!(moved_since, 0, "it was the first picture");
+    }
+
+    #[test]
+    fn a_person_afar_stays_found_as_their_name_after_their_networks_is_typed() {
+        for is_read in [true, false] {
+            let mut cx = TestAppContext::new();
+            cx.host().handle::<Identity>(|asked| match asked {
+                Query::Named { .. } => Ok(Reply::Found(PageRows {
+                    items: vec![chief_afar().into()],
+                    next: None,
+                })),
+                asked => mock::found(&[chief_afar()], &asked)
+                    .ok_or_else(|| Error::new("unasked", "the view asks nothing else")),
+            });
+            cx.host().handle::<Crosspond>(|_| Ok(linked("there")));
+            let door = cx.open::<Door>();
+            look(&mut cx, &door, "the");
+            assert_eq!(found(&door), [AFAR]);
+            if is_read {
+                show(&mut cx, &door, AFAR);
+                assert!(cx.has_text("there/chief"), "{:?}", cx.texts());
+            }
+            cx.host().never::<Identity>();
+            look(&mut cx, &door, "there/ch");
+            assert_eq!(!found(&door).is_empty(), is_read);
+            let is_loading = door.read(|door| door.found.is_loading());
+            assert_eq!(is_loading, !is_read, "nobody is said of a name not read");
+        }
     }
 
     #[test]

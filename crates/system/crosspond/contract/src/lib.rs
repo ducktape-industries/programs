@@ -1,5 +1,6 @@
 //! The crosspond program's interface: packets, their proofs and settlement, links, relays and doors,
 //! the ops and queries, and the room a relay frame keeps for its envelopes.
+mod called;
 pub mod older;
 pub mod rows;
 pub mod tools;
@@ -17,6 +18,7 @@ pub use abi::role::halo::{Coordinator, Coordinators};
 use abi::{BLOCK_BYTES, BlobId, Refusal};
 use awaits_contract::{CallBrought, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use called::called;
 pub use identity_contract::{AccountNumber, Crossing, HomeCard};
 pub use rows::{BEFORE_ROWS, People, Place, ROW_FIELDS, ROWS_HEAD, Row, Rows, people_key};
 use std::collections::BTreeMap;

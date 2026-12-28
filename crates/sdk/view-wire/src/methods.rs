@@ -1068,9 +1068,7 @@ pub struct FrameAnswering {
 /// knows and has nothing to show for (no reader's account on a host that
 /// keeps none) is refused `unknown_request`, as a host that does not
 /// answer `host.show` at all refuses it.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum Place {
     /// The reader's own account: who they are, on which network, and the
@@ -1088,6 +1086,8 @@ pub enum Place {
     MicrophoneSettings,
     /// The host's own Add a device: another device approved onto the reader's account.
     AddDevice,
+    /// A page `host.pages` named, by its key; refused `unknown_request` where the host names none so.
+    Page(String),
 }
 
 impl Place {
@@ -2850,6 +2850,9 @@ methods! {
     /// that is no write under way. A view that says in words that something is being done says it from
     /// `true` on, never while the person still decides. `unknown_request` before.
     OpOut, "op.out", 113, u64, bool;
+    WatchHostPages, "host.pages", 115, (), HostPages;
+    WatchSlotTyped, "slot.typed", 115, (), SlotTyped;
+    SetSlotFound, "slot.found", 115, SlotFound, ();
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how
@@ -3193,6 +3196,74 @@ pub struct SpotlightFound {
     pub text: String,
     pub sources: Vec<SpotlightSource>,
 }
+/// The host's own pages `host.pages` names, in the order it shows them.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct HostPages {
+    pub pages: Vec<HostPage>,
+}
+/// One of the host's own pages: what it is called and, beside that, what else a person may call what
+/// is on it, both in their language. The key is the host's, which a view reads nothing in and hands
+/// back in [`Place::Page`].
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct HostPage {
+    pub key: String,
+    pub name: String,
+    pub beside: String,
+}
+/// What the person looks for in the app's search, without the spaces at its ends, empty while they
+/// look for nothing; and what is asked beside it, for as long as whoever asks waits.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotTyped {
+    pub text: String,
+    pub asks: Vec<SlotAsk>,
+}
+/// A text looked for by somebody other than the person at the search, as a session outside the app is,
+/// under a number no other ask ever has. It is answered once, with all that is found.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotAsk {
+    pub id: u64,
+    pub text: String,
+}
+/// What was found on a network for `text`: `searching` while more may come, and `missed` once part of
+/// the network could not be looked through, so that a thing not in the rows may still be there. `ask` is
+/// the ask it answers, and none where the person typed it.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotFound {
+    pub ask: Option<u64>,
+    pub text: String,
+    pub rows: Vec<SlotFoundRow>,
+    pub searching: bool,
+    pub missed: bool,
+}
+/// One thing found: its title, the few words beside it that tell it from another so called, the
+/// `duck://` link a press opens and the program it is in. `by_name` is found by what it is called,
+/// and otherwise by something it says, which its title then quotes.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotFoundRow {
+    pub title: String,
+    pub meta: String,
+    pub link: String,
+    pub program: String,
+    pub by_name: bool,
+}
 /// One finder's rows: a network this device knows, or the app itself with its own commands.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
@@ -3252,7 +3323,7 @@ pub struct SpotlightRow {
 pub struct SlotRail {
     pub rows: Vec<SlotRow>,
 }
-/// One program on the rail: its label, group, unread badge and face.
+/// One program on the rail: its label, group, unread badge, face and the places inside it.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -3266,6 +3337,17 @@ pub struct SlotRow {
     #[serde(default)]
     #[borsh(skip)]
     pub face: Option<SlotFace>,
+    #[serde(default)]
+    #[borsh(skip)]
+    pub places: Vec<SlotPlace>,
+}
+/// A place inside a program's view, as its manifest names it: the route a link opens it by, below the
+/// program's own, its icon and its name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlotPlace {
+    pub route: String,
+    pub icon: String,
+    pub name: String,
 }
 /// What a program's tile is drawn with, as its view's manifest last said on this network: an icon
 /// the app bundles, empty where it names none, and a tint.
@@ -3296,7 +3378,7 @@ pub struct SlotUnreadItem {
     pub unread: u32,
     pub posted: u64,
 }
-/// The rows the slot's view offers Search.
+/// The rows the slot's view offers Search that no `slot.found` brings.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -3401,7 +3483,9 @@ impl ListPage {
         }
     }
 }
-/// One row of a program's list: its item, in `host.showing`'s grammar, and its title.
+/// One row of a program's list: its item, in `host.showing`'s grammar, and its title. `only_here` is a
+/// title this device alone made out, as one it opened from a sealed name, so that the program itself
+/// can not be asked for the item by it.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -3409,6 +3493,9 @@ impl ListPage {
 pub struct ListRow {
     pub item: String,
     pub title: String,
+    #[serde(default)]
+    #[borsh(skip)]
+    pub only_here: bool,
 }
 /// An ask of this notifier's list: opened for its first `limit` rows, or closed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
@@ -3650,6 +3737,8 @@ pub enum TitleRead {
     /// It was read, and the program has no title for it.
     Untitled,
     Titled(String),
+    /// A title this device alone made out ([`ListRow`]'s `only_here`).
+    TitledOnlyHere(String),
 }
 
 impl TitleRead {
@@ -3670,7 +3759,7 @@ impl TitleRead {
         match self {
             Self::Unread => None,
             Self::Untitled => Some(true),
-            Self::Titled(_) => Some(false),
+            Self::Titled(_) | Self::TitledOnlyHere(_) => Some(false),
         }
     }
 }
@@ -3685,7 +3774,7 @@ pub struct TitleAsks {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct OpenTitles {
     items: Vec<String>,
-    told: std::collections::BTreeMap<String, String>,
+    told: std::collections::BTreeMap<String, ListRow>,
     answered: bool,
 }
 
@@ -3727,15 +3816,18 @@ impl TitleAsks {
             }
             let mut rows = Vec::new();
             for (item, title) in open.items.iter().zip(titles) {
-                let TitleRead::Titled(title) = title else {
+                let only_here = matches!(title, TitleRead::TitledOnlyHere(_));
+                let (TitleRead::Titled(title) | TitleRead::TitledOnlyHere(title)) = title else {
                     continue;
                 };
-                if open.told.get(item) != Some(&title) {
-                    open.told.insert(item.clone(), title.clone());
-                    rows.push(ListRow {
-                        item: item.clone(),
-                        title,
-                    });
+                let row = ListRow {
+                    item: item.clone(),
+                    title,
+                    only_here,
+                };
+                if open.told.get(item) != Some(&row) {
+                    open.told.insert(item.clone(), row.clone());
+                    rows.push(row);
                 }
             }
             open.answered = true;
@@ -4294,6 +4386,7 @@ mod tests {
                 .map(|item| ListRow {
                     item: (*item).to_owned(),
                     title: format!("#{item}"),
+                    only_here: false,
                 })
                 .collect()
         };
@@ -4345,6 +4438,7 @@ mod tests {
             FolderRow::Item(ListRow {
                 item: name.to_owned(),
                 title: format!("#{name}"),
+                only_here: false,
             })
         };
         let jobs = FolderRow::Folder {
@@ -4422,6 +4516,7 @@ mod tests {
         let row = |item: &str, title: &str| ListRow {
             item: item.to_owned(),
             title: title.to_owned(),
+            only_here: false,
         };
         let mut asks = TitleAsks::default();
         asks.heard(TitleAsked::Open {

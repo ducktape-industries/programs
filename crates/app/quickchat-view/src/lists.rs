@@ -160,6 +160,7 @@ async fn first_rows(host: Host, account: Option<u64>, widest: u32) -> Result<Vec
         .map(|row| ListRow {
             item: row.id.to_string(),
             title: row.shown_title().to_owned(),
+            ..ListRow::default()
         })
         .collect())
 }

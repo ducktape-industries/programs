@@ -10,8 +10,8 @@ use abi::BlobId;
 use abi::open::Open;
 use programs::Programs;
 use view::methods::{
-    BlobManifest, CarriedView, HostHaptic, Manifested, SlotFace, SlotRail, SlotRow,
-    SlotShowingFrom, WatchSlotRail, WatchSlotShowingFrom,
+    BlobManifest, BlobSection, CarriedView, HostHaptic, Manifested, Sectioned, SlotFace, SlotRail,
+    SlotRow, SlotShowingFrom, WatchSlotRail, WatchSlotShowingFrom,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -33,6 +33,7 @@ mod by_hand;
 mod by_keys;
 mod coming;
 mod devices;
+mod finding;
 mod glances;
 mod groups;
 mod korean;
@@ -1079,12 +1080,12 @@ fn a_refused_roster_is_not_asked_again_on_a_later_rail() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Asked<Programs>>().len(),
-        6,
-        "the rail's icons, the renames and whether quickchat runs, each once more as the blocks are followed"
+        8,
+        "the rail's icons, what finds by name, the renames and whether quickchat runs, each once more as the blocks are followed"
     );
     rail.send(chat(3));
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 6);
+    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 8);
     assert!(cx.host().requests::<BlobManifest>().is_empty());
 }
 
@@ -1124,10 +1125,12 @@ fn a_programs_titles_rename_only_its_own_rows_keeping_their_star_and_place() {
         ListRow {
             item: "7".into(),
             title: "Spec, shipped".into(),
+            ..ListRow::default()
         },
         ListRow {
             item: "9".into(),
             title: "Not a row".into(),
+            ..ListRow::default()
         },
     ];
     let writes = rows.titled("pages", &told);
@@ -1217,6 +1220,7 @@ fn a_program_slot_titled_names_is_asked_its_rows_titles_and_an_answer_renames_th
         rows: vec![ListRow {
             item: "7".into(),
             title: "Spec, shipped".into(),
+            ..ListRow::default()
         }],
     });
     cx.run_until_parked();
@@ -1308,6 +1312,7 @@ fn chat_top() -> view::methods::FolderListing {
             FolderRow::Item(ListRow {
                 item: "general".into(),
                 title: "#general".into(),
+                ..ListRow::default()
             }),
         ],
         more: true,
@@ -2359,6 +2364,7 @@ fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trai
         rows: vec![ListRow {
             item: "7".into(),
             title: "Harbor".into(),
+            ..ListRow::default()
         }],
     });
     cx.run_until_parked();
@@ -2464,6 +2470,8 @@ fn filed(address: &str, parent: Parent) -> Placed {
 pub(crate) fn shared(cx: &TestAppContext, tree: &Rc<Tree>) {
     let answering = tree.clone();
     cx.host()
+        .handle::<BlobSection>(|_| Ok(Some(Sectioned { section: None })));
+    cx.host()
         .handle::<Asked<Hierarchy>>(move |asked| Ok(answering.answer(asked)));
     cx.host().never::<Asked<Programs>>();
     cx.host().never::<Asked<subscriptions::Subscriptions>>();
@@ -2522,6 +2530,7 @@ fn chat_rooms(rooms: &[&str]) -> view::methods::FolderListing {
                 FolderRow::Item(ListRow {
                     item: (*room).into(),
                     title: format!("#{room}"),
+                    ..ListRow::default()
                 })
             })
             .collect(),
@@ -4321,6 +4330,7 @@ fn a_sidebar_built_with_no_node_reached_shows_the_workspace_it_last_showed() {
         rows: vec![ListRow {
             item: "infra".into(),
             title: "Infrastructure".into(),
+            ..ListRow::default()
         }],
     });
     before.run_until_parked();

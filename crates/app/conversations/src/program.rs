@@ -763,6 +763,12 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             })?),
             vec![],
         ),
+        Query::LinksFound(ask) => (
+            Reply::LinksFound(::store::found::answer(ctx, ask, |typed, page| {
+                crate::finding::links(ctx, reader, typed, &page)
+            })?),
+            vec![],
+        ),
         Query::LinkEnds(ask) => (
             Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
                 crate::watchers::end(ctx, path)

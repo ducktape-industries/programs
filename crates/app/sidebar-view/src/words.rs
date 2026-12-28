@@ -8,6 +8,7 @@ pub(crate) const WORKSPACE: Words = Words::new("Workspace", "작업 공간");
 pub(crate) const RESOURCES: Words = Words::new("Resources", "리소스");
 pub(crate) const UNGROUPED: Words = Words::new("Ungrouped", "분류 없음");
 pub(crate) const APP: Words = Words::new("App", "앱");
+pub(crate) const SETTINGS: Words = Words::new("Settings", "설정");
 pub(crate) const NEW: Words = Words::new("New", "새로 만들기");
 pub(crate) const READING: Words = Words::new("Reading", "불러오는 중");
 pub(crate) const OPEN: Words = Words::new("Open", "열기");

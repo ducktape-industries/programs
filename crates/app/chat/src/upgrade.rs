@@ -36,11 +36,16 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("history handed to conversations", |ctx, after| {
         Ok(moves::more(crate::discussed::hand_over(ctx, after)?))
     }),
-    Move::new("rooms by name", |ctx, _| {
+    Move::new("rooms by every part of their name", |ctx, _| {
         Ok(moves::more(!crate::finding::note_page(ctx, 50)?))
     })
     .whole_at(NOTED.table(), |ctx| NOTED.begun(ctx))
     .refilling(&[BY_NAME.table()]),
+    Move::new(
+        "mark of rooms by the words of their name let go",
+        |ctx, after| Ok(moves::clear(ctx, &["by-name-noted"], after, 50)),
+    )
+    .out_of(&["by-name-noted"]),
     Move::new("rooms by whose list shows them", |ctx, _| {
         Ok(moves::more(!shown::note_page(ctx, 50)?))
     })

@@ -282,6 +282,14 @@ impl<T> PageResponse<T> {
         }
     }
 
+    pub fn filter_map<U>(self, f: impl FnMut(T) -> Option<U>) -> PageResponse<U> {
+        PageResponse {
+            height: self.height,
+            items: self.items.into_iter().filter_map(f).collect(),
+            next: self.next,
+        }
+    }
+
     pub fn try_map<U>(
         self,
         f: impl FnMut(T) -> Result<U, Error>,

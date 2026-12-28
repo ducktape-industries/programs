@@ -2,7 +2,7 @@
 
 use crate::asking::{ASKING, ASKING_ANSWERS, ASKING_AT, NEXT_REQUEST};
 use crate::devices::{DEVICES_OF, STOPPED};
-use crate::finding::{AMONG, BY_NAME, LISTED, RUN_BY};
+use crate::finding::{AMONG, BY_NAME, LISTED, NAMED, RUN_BY};
 use crate::groups::SHARES;
 use crate::invites::INVITES_OF;
 use crate::recovery::{KEYS, SEALS};
@@ -71,4 +71,5 @@ const OWN: &[Table] = &[
     AMONG.pairs_table(),
     AMONG.counts_table(),
     LISTED.table(),
+    NAMED.table(),
 ];

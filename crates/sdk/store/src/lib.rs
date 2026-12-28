@@ -11,6 +11,7 @@ pub mod contents;
 mod counted;
 pub mod drawn;
 pub mod ends;
+pub mod found;
 pub mod glance;
 mod indexed;
 mod key;

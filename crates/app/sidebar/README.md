@@ -79,8 +79,23 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   does not close or move any pane.
 - `slot.rail`: the programs the app offers, with their labels, groups, unread badges and faces (the
   icon and tint each one's view manifest names).
-- `slot.findable`: the view hands the host its rows, which Search shows under Items. An app itself is
-  left out, on Desk or filed in Workspace: Search finds every app by itself.
+- `slot.findable`: the view hands the host the rows Search can find by nothing else. An app itself is
+  left out, on Desk or filed in Workspace: Search finds every app by itself. From level 115 what a
+  program answers `links_found` for is left out too, since that program is asked (below), but for a title
+  only this device made out (`ListRow.only_here`): a sealed name it opened, or the title inside a page of
+  Files. A host before it is handed every row.
+- `slot.typed` and `slot.found` (level 115): what a person looks for in Search, told to this program's
+  notifier on every connected network, and what it finds there (`finding.rs`). What a session outside the
+  app asks beside it (`SlotTyped::asks`) is answered apart, once and whole, and moves nothing the person sees. It asks every program whose
+  schema has `links_found` (`store::found`), all at once, so a program nobody here has heard of is found
+  as chat and pages are. The answers are one list: what is called that comes first, the best fit
+  (`words::Fit`) leading and each program's first before any one's second, so that twenty tasks bury no
+  room; what says it follows by program. It tells what it has as each program answers, whether more may
+  come, and whether one could not be asked, since an app says that nothing matches only once all have
+  answered. No more than twenty rows come from one program, and nothing says so: past them a longer text
+  is typed, and what a program calls each thing stands as it answered it, its own words in English. What was found stands until something is found for the next letter. Which programs have the
+  query is read of each code once and kept (`view::schema::part_in`), at the first text on a network no
+  view of which is seated. A host before level 115 refuses both `unknown_request`.
 - `slot.trails` (level 85): the view hands the host, for each item Desk or a pane shows that sits within
   something in Workspace, the names of what it sits within, outermost first, and the host draws
   them muted after the item's title in the title strip of a pane that shows it
@@ -712,8 +727,8 @@ app's dock.
 - Each place opens with its name as a large title and scrolls whole, and the name goes up into the
   app's bar as it does (`TitleRow.rises`), in place of the network's name, with the button beside it.
   The app says the network and the account small under it, and opens the networks where it is pressed.
-  What acts on the rows stays in sight under it (`.stays()`): the tabs of Desk, the field that finds an
-  app, an op the network refused, and what Tidy is doing. Now and the notes scroll away with the rows.
+  What acts on the rows stays in sight under it (`.stays()`): the tabs of Desk, the field that finds
+  anything, an op the network refused, and what Tidy is doing. Now and the notes scroll away with the rows.
 - Desk is the same rows and groups as on a computer, All or only the unread. A tap on a group's head
   folds or unfolds it and one on its gear opens the group's menu on a sheet, a tap opens a row, its cross
   takes it off and closes it, and a starred row's star unstars it. Its rows come in and slide as a
@@ -726,8 +741,12 @@ app's dock.
   under its name, and the apps of Resources go one across, so a program's name is always whole.
 - Resources is the same apps, each as tall as a finger, with Put on Desk beside the place's name. An app on top
   shows the faces of up to three accounts its words count, too.
-- The magnifier beside the place's name opens a page of its own, a field that finds an app by its name
-  over every app, whatever group it is in and whatever stands on top. Back or opening an app leaves it.
+- The magnifier beside the name of every place opens a page of its own (`phone/find.rs`), a field that
+  finds anything by its name. Until something is typed it holds every app, whatever group it is in and
+  whatever stands on top. Then one list has the apps, the places inside them (`View::PLACES`), the app's
+  own pages (`host.pages`) and what the network's programs hold, found as the notifier finds it for a
+  computer's Search, the best fit first; what says the text follows by program. Back or opening what was
+  found leaves it.
 - A tap on a program with a list (`slot.listed` or `slot.folder_listed`) shows that list one level in, flat, without
   folders: Back and the dock's Resources show the apps again, and Open opens the program. A program with no list
   opens. The list follows `slot.folder_list` where its notifier answers by level, else `slot.list`, for as many

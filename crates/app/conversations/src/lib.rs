@@ -11,6 +11,7 @@ mod description;
 mod discussion;
 mod drafts;
 mod emoji;
+mod finding;
 pub mod foreign;
 mod gate;
 pub mod hearing;

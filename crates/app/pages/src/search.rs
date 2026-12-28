@@ -1,15 +1,18 @@
-//! Search: each word of a page's title and blocks, kept as the edit that writes it lands, and the
-//! pages of a place holding every word of a text, the pages whose title holds them first.
+//! Search: each word of a page's title and blocks, kept as the edit that writes it lands. A place
+//! answers its pages holding every word of a text, those titled so first; links_found asks the same
+//! of the reader's own pages and the shared ones together.
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, corrupt, invalid};
+use identity_contract::ReadingAccount as _;
+use store::found::{FoundBy, FoundLink};
 use store::{KeyCodec, PageRequest, PageResponse, starting};
 use words::{Budget, Wanted};
 
 use crate::rules::{live, newest_first};
 use crate::state::{BLOCKS, PAGES, TITLE_WORDS, WORDS};
-use crate::{BlockId, Hit, Page, PageId, Place, TITLE};
+use crate::{BlockId, Hit, Page, PageId, Place, TITLE, UNTITLED};
 
 const TITLES: u8 = 0;
 const BODIES: u8 = 1;
@@ -115,15 +118,10 @@ pub(crate) fn search(
     list: &PageRequest,
 ) -> Result<PageResponse<Hit>, Error> {
     let terms = words::search_terms(text);
-    let wanted = match terms.is_empty() {
-        true => return Err(invalid("nothing to search for")),
-        false => words::wanted(&terms).map_err(invalid)?,
-    };
-    let asked = Asked {
-        place: place.key(),
-        terms,
-        wanted,
-    };
+    if terms.is_empty() {
+        return Err(invalid("nothing to search for"));
+    }
+    let asked = Asked::of(place, terms)?;
     let listing = list.listing(ctx, PageRequest::scope_of(&(&asked.place, &asked.terms)))?;
     let at = match listing.after() {
         None => (TITLES, String::new(), Vec::new()),
@@ -135,6 +133,65 @@ pub(crate) fn search(
     let mut hits = Vec::new();
     let next = asked.read(ctx, at, most, &mut hits)?;
     Ok(listing.page(hits, next.map(|at| at.key_bytes())))
+}
+
+pub(crate) fn links(
+    ctx: &QueryCtx,
+    typed: &str,
+    list: &PageRequest,
+) -> Result<PageResponse<FoundLink>, Error> {
+    let own = ctx.reading()?.account().map(Place::Home);
+    let places: Vec<Place> = own.into_iter().chain([Place::Shared]).collect();
+    let parts = [TITLES, BODIES].into_iter().flat_map(|part| {
+        let places = places.iter().enumerate();
+        places.map(move |(at, place)| ((part, at as u8), place))
+    });
+    let terms = words::search_terms(typed);
+    let budget = &mut Budget::of_a_page();
+    let listing = list.listing(
+        ctx,
+        PageRequest::scope_of(&("links-found", &places, &terms)),
+    )?;
+    let hits = listing.each(parts, |(part, _), place, list| {
+        let asked = Asked::of(place, terms.clone())?;
+        let listing = list.listing(ctx, PageRequest::scope_of(&(part, &asked.place, &terms)))?;
+        let (word, from) = match listing.after() {
+            None => (String::new(), Vec::new()),
+            Some(mut bytes) => <(String, Vec<u8>)>::decode_key(&mut bytes)
+                .ok_or_else(|| invalid("a cursor of links found does not decode"))?,
+        };
+        let most = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
+        let mut hits = Vec::new();
+        let next = match *part {
+            TITLES => asked.titles(ctx, word, from, most, &mut hits, budget)?,
+            _ => asked.bodies(ctx, word, from, most, &mut hits, budget)?,
+        };
+        Ok(listing.page(hits, next.map(|(_, word, from)| (word, from).key_bytes())))
+    })?;
+    let program = &ctx.env().program;
+    let shown = crate::kept::hits_shown(ctx, hits)?;
+    Ok(shown.filter_map(|hit| link_of(program, &terms, hit)))
+}
+
+fn link_of(program: &str, terms: &[String], hit: Hit) -> Option<FoundLink> {
+    let page = hit.page.id.to_string();
+    let Some(block) = hit.block else {
+        return Some(FoundLink {
+            address: ducklink::path(program, &[&page])?,
+            name: hit.title,
+            beside: String::new(),
+            by: FoundBy::Name,
+        });
+    };
+    Some(FoundLink {
+        address: ducklink::path(program, &[&page, &block.id.to_string()])?,
+        name: words::from_the_word_found(&block.text, terms),
+        beside: match hit.title.is_empty() {
+            true => UNTITLED.to_owned(),
+            false => hit.title,
+        },
+        by: FoundBy::Words,
+    })
 }
 
 struct Asked {
@@ -158,6 +215,14 @@ enum Read {
 }
 
 impl Asked {
+    fn of(place: &Place, terms: Vec<String>) -> Result<Asked, Error> {
+        Ok(Asked {
+            place: place.key(),
+            wanted: words::wanted(&terms).map_err(invalid)?,
+            terms,
+        })
+    }
+
     fn read(
         &self,
         ctx: &QueryCtx,

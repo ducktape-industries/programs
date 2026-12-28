@@ -318,8 +318,21 @@ pub(crate) enum Section {
     Invites,
 }
 
+pub(crate) const PLACES: &[view::Place] = &[
+    Section::Agents.place("icons/bot.svg"),
+    Section::Policies.place("icons/shield.svg"),
+    Section::Invites.place("icons/user-plus.svg"),
+];
+
 impl Section {
-    pub(crate) fn label(self) -> &'static str {
+    const fn place(self, icon: &'static str) -> view::Place {
+        view::Place {
+            route: self.slug(),
+            icon,
+            name: self.label(),
+        }
+    }
+    pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Account => "Account",
             Self::Agents => "My agents",
@@ -332,7 +345,7 @@ impl Section {
             .into_iter()
             .find(|section| section.slug() == slug)
     }
-    pub(crate) fn slug(self) -> &'static str {
+    pub(crate) const fn slug(self) -> &'static str {
         match self {
             Self::Account => "account",
             Self::Agents => "agents",

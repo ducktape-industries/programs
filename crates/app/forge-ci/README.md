@@ -312,9 +312,10 @@ takes one with `Claim` and answers with the same `Report`. Only the claimant rep
 never claimed it may end only `Errored` or `Superseded`.
 
 A checkout is the repository at `<repo>/` at the check's commit, with the branch it is read against
-beside it: a change's target, the head a squash was built on, or a pushed branch's previous head. Each
-side reaches down to the two commits' merge base and no further. What the jobs it needs left is at
-`needs/<job>/<path>`. Its log is kept under `/home/<forge-ci's id>/checks/<repo>/<commit>/<file>/<job>-<attempt>`.
+beside it: a change's target, for its merge line's squash too, or a pushed branch's previous head. Each
+side reaches down to the two commits' merge base and no further. What a squash was built on is its
+parent, `HEAD^`: behind the front of a line that is the squash ahead, not the target's head. What the
+jobs it needs left is at `needs/<job>/<path>`. Its log is kept under `/home/<forge-ci's id>/checks/<repo>/<commit>/<file>/<job>-<attempt>`.
 
 A job's cache line is `<repo>/<file>/<job> <branch>`. A push to a protected branch (or the
 repository's head), a dispatch or trigger of a commit one holds, and a merge line's squash into one

@@ -3,6 +3,7 @@
 //! A program pressed in Resources shows its list one level in, or goes on Desk while its button
 //! there is on.
 mod apps;
+mod find;
 
 use std::rc::Rc;
 
@@ -20,6 +21,7 @@ use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, head_shown};
 use crate::resources::{self, Stands, end_mark};
 use crate::rows::DeskRow;
 use crate::{DESK, Longer, MENU, Mode, Sidebar, words};
+pub(crate) use find::Find;
 
 pub(crate) const ROW_TILE: Rems = design::rem(36.);
 const HAIRLINE: Pixels = view::px(1.);
@@ -79,14 +81,14 @@ impl Place {
 }
 
 /// What the phone shows: whether a finger holds the sidebar at all, its place, the program whose
-/// list Resources is in, Desk's second tab, and the words an app is looked for by, while one is.
+/// list Resources is in, Desk's second tab, and what is looked for by name, while something is.
 #[derive(Default)]
 pub(crate) struct Phone {
     pub(crate) place: Place,
     pub(crate) held: bool,
     within: Option<String>,
     unread_alone: bool,
-    pub(crate) find: Option<TextField>,
+    pub(crate) find: Option<Find>,
 }
 
 impl Phone {
@@ -161,7 +163,7 @@ impl Sidebar {
         let is_under_a_sheet = self.over.menu().is_some() | self.over.asking().is_some();
         match self.phone.find.is_some() {
             _ if is_under_a_sheet => self.step_out(window, cx),
-            true => self.find_apps(false, window, cx),
+            true => self.finds(false, window, cx),
             false => self.enter(None, cx),
         }
     }
@@ -175,14 +177,12 @@ impl Sidebar {
         let place = self.phone.place;
         let theme = &on_the_window(*theme);
         let entered = self.entered_app();
-        let body = match (place, entered) {
-            (Place::Desk, _) => self.phone_desk(theme, ladder, cx),
-            (Place::Workspace, _) => self.phone_workspace(theme, ladder, cx),
-            (Place::Resources, Some(row)) => self.phone_list(row, theme, ladder, cx),
-            (Place::Resources, None) => match &self.phone.find {
-                Some(find) => self.phone_find(find, theme, ladder, cx),
-                None => self.phone_resources(theme, ladder, cx),
-            },
+        let body = match (&self.phone.find, place, entered) {
+            (Some(find), _, _) => self.phone_find(find, theme, ladder, cx),
+            (None, Place::Desk, _) => self.phone_desk(theme, ladder, cx),
+            (None, Place::Workspace, _) => self.phone_workspace(theme, ladder, cx),
+            (None, Place::Resources, Some(row)) => self.phone_list(row, theme, ladder, cx),
+            (None, Place::Resources, None) => self.phone_resources(theme, ladder, cx),
         };
         let sheet = match self.phone_menu(theme, ladder, cx) {
             Some(menu) => Some(menu),
@@ -264,8 +264,8 @@ impl Sidebar {
         let came = self.came_on_desk(&lines, &kept, cx);
         let notes = self.notes_drawn(|note| self.phone_note(note, theme, ladder, cx));
         let now = self.happening(ladder, theme, cx);
-        let new = self.phone_new(ladder, theme, cx);
-        let column = column(title(words::DESK, None, Some(new), theme, ladder))
+        let acts = self.phone_acts(ladder, theme, cx);
+        let column = column(title(words::DESK, None, Some(acts), theme, ladder))
             .children(self.phone_refused(theme, ladder, cx))
             .child(notes)
             .child(now.px(space::SM))
@@ -569,8 +569,8 @@ impl Sidebar {
     ) -> AnyElement {
         let lines = self.workspace_lines();
         let lines = self.lines(lines, ladder, theme, cx);
-        let new = self.phone_new(ladder, theme, cx);
-        let title = title(words::WORKSPACE, None, Some(new), theme, ladder);
+        let acts = self.phone_acts(ladder, theme, cx);
+        let title = title(words::WORKSPACE, None, Some(acts), theme, ladder);
         let column = column(title).child(lines.flex_none().px(space::SM));
         page("phone-workspace", 0, column, theme)
     }
@@ -622,13 +622,19 @@ impl Sidebar {
         Some(design::pressed(row, ladder).into_any_element())
     }
 
-    fn phone_new(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn phone_acts(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let opens = cx.listener(|view, _: &ClickEvent, window, cx| {
             view.open_menu(Target::Folder(None), None, window, cx)
         });
         let plus = design::icon("plus", ladder.icon);
-        design::icon_button("sidebar-new", plus, words::NEW, ladder, theme, opens)
-            .mr(out_to_the_edge())
+        let new = design::icon_button("sidebar-new", plus, words::NEW, ladder, theme, opens)
+            .mr(out_to_the_edge());
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .child(self.find_button(ladder, theme, cx))
+            .child(new)
             .into_any_element()
     }
 

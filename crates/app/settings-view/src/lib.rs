@@ -34,6 +34,7 @@ impl View for Settings {
         Capability::Link,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
+    const PLACES: &'static [view::Place] = state::PLACES;
 
     fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
         Self {

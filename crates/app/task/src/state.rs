@@ -40,6 +40,7 @@ pub const FINISHED: Set<(AccountNumber, u64, TaskId)> = Set::new("f/");
 pub const FINISHED_BY_TIME: Map<(u64, TaskId), Status> = Map::new("fa/");
 pub const NOWS: Set<(TaskId, u32)> = Set::new("sn/");
 pub const WORDS: Set<(String, TaskId)> = Set::new("wd/");
+pub const TITLE_WORDS: Set<(String, TaskId)> = Set::new("tw/");
 pub const LINKING: Set<(Place, u64, TaskId, String)> = Set::new("lg/");
 pub const MESSAGES_LINKED: Map<(TaskId, String), (Place, u64)> = Map::new("lm/");
 
@@ -80,6 +81,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     FINISHED_BY_TIME.table(),
     NOWS.table(),
     WORDS.table(),
+    TITLE_WORDS.table(),
+    crate::search::TITLED.table(),
     LINKING.table(),
     MESSAGES_LINKED.table(),
     NAMES.table(),

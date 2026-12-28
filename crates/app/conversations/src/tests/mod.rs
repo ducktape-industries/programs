@@ -22,6 +22,7 @@ mod details;
 mod drafts;
 mod emoji_pictures;
 mod emojis;
+mod finding;
 mod following;
 mod gate;
 mod heads;

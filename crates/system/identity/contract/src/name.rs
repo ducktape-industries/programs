@@ -1,20 +1,15 @@
-//! How a name is found: whatever its case and its composition, from the start of any of its words,
-//! and the order in which those found are listed.
-use unicode_normalization::UnicodeNormalization;
-
+//! How a name is found: whatever its case and its composition, from the start of any of its words
+//! or from any letter of a script written without spaces, and the order those found are listed in.
 use crate::Face;
 
 pub fn key(name: &str) -> String {
-    name.nfc().collect::<String>().to_lowercase()
+    ::words::fold(name)
 }
 
 pub fn words(key: &str) -> impl Iterator<Item = &str> {
-    let after_break = key
-        .char_indices()
-        .filter(|(_, c)| matches!(c, ' ' | '-' | '_' | '.' | '/'))
-        .map(|(at, c)| at + c.len_utf8());
+    let later = ::words::starts(key).filter(|at| *at > 0);
     std::iter::once(0)
-        .chain(after_break)
+        .chain(later)
         .map(|at| &key[at..])
         .filter(|rest| !rest.is_empty())
 }
@@ -23,12 +18,14 @@ pub fn has_a_word(name: &str, starts: &str) -> bool {
     words(name).any(|rest| rest.starts_with(starts))
 }
 
-/// Those of `faces` that `starts` finds, in the order identity lists them: by what is left of each
-/// name from the first of its words that starts so, a whole name before a later word, then by number.
-pub fn found(faces: impl IntoIterator<Item = Face>, starts: &str) -> Vec<Face> {
+pub fn found(
+    faces: impl IntoIterator<Item = Face>,
+    starts: &str,
+    called: impl Fn(&Face) -> String,
+) -> Vec<Face> {
     let starts = key(starts);
     let place = |face: &Face| {
-        let name = key(&face.name);
+        let name = key(&called(face));
         let mut words = words(&name).enumerate();
         let (at, rest) = words.find(|(_, rest)| rest.starts_with(&starts))?;
         Some((rest.to_owned(), at > 0, face.number))
@@ -52,6 +49,7 @@ mod tests {
         );
         assert!(has_a_word("ada lovelace", "love"));
         assert!(!has_a_word("ada lovelace", "ace"));
+        assert!(has_a_word("김철수", "철수"));
     }
 
     #[test]

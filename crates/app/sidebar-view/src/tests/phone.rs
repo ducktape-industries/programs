@@ -438,31 +438,51 @@ fn grouped(cx: &mut TestAppContext, new: &str) {
 }
 
 #[test]
-fn the_magnifier_finds_an_app_by_name_wherever_it_stands_and_back_closes_it() {
+fn the_magnifier_of_every_place_lists_the_apps_finds_one_by_name_and_back_closes_it() {
     let Workspace { mut cx, .. } = phone();
+    network_running(&cx, &[]);
+    cx.host().answer_held::<Asked<Programs>>();
     grouped(&mut cx, "forge");
-    assert!(cx.find("app-find").is_none(), "no field until it is asked");
-    tap(&mut cx, "apps-find");
-    let every = ["chat", "compute", "explorer", "forge", "nodes"];
-    assert_eq!(glances::apps_in(&cx, "apps"), every, "groups unfolded");
-    cx.simulate_input("app-find", "COMP");
-    cx.run_until_parked();
-    assert_eq!(glances::apps_in(&cx, "apps"), ["compute"]);
-    cx.simulate_input("app-find", "nothing here");
-    cx.run_until_parked();
-    assert!(cx.has_text("No app by that name"), "{:?}", cx.texts());
-    cx.simulate_back();
-    cx.run_until_parked();
-    assert!(cx.find("app-find").is_none(), "{:?}", cx.texts());
+    for place in ["desk", "workspace", "resources"] {
+        turned_to(&mut cx, place);
+        assert!(
+            cx.find("sidebar-find-text").is_none(),
+            "no field until it is asked"
+        );
+        tap(&mut cx, "sidebar-find");
+        let every = ["chat", "compute", "explorer", "forge", "nodes"];
+        assert_eq!(glances::apps_in(&cx, "apps"), every, "groups unfolded");
+        cx.simulate_input("sidebar-find-text", "COMP");
+        cx.run_until_parked();
+        assert_eq!(finding::rows_in(&cx, "found-names"), ["found-app-compute"]);
+        cx.simulate_input("sidebar-find-text", "zebra");
+        cx.run_until_parked();
+        assert!(cx.has_text("Nothing matches"), "{:?}", cx.texts());
+        cx.simulate_back();
+        cx.run_until_parked();
+        assert!(cx.find("sidebar-find-text").is_none(), "{:?}", cx.texts());
+    }
     assert_eq!(glances::apps_in(&cx, "apps"), ["chat", "forge"]);
 
-    tap(&mut cx, "apps-find");
-    cx.simulate_input("app-find", "expl");
+    tap(&mut cx, "sidebar-find");
+    cx.simulate_input("sidebar-find-text", "expl");
     cx.run_until_parked();
-    tap(&mut cx, "app-explorer");
+    tap(&mut cx, "found-app-explorer");
     assert_eq!(cx.host().visited(LinkPlace::Here).len(), 1);
-    assert!(cx.find("app-find").is_none(), "what it was for is open");
+    assert!(
+        cx.find("sidebar-find-text").is_none(),
+        "what it was for is open"
+    );
     assert_eq!(glances::apps_in(&cx, "apps-recent"), ["explorer"]);
+
+    turned_to(&mut cx, "desk");
+    tap(&mut cx, "sidebar-find");
+    tap(&mut cx, "app-chat");
+    assert!(
+        cx.find("phone-list").is_some(),
+        "its list, though found from Desk"
+    );
+    assert_eq!(told_places(&cx).pop().as_deref(), Some("resources"));
 }
 
 #[test]
@@ -660,7 +680,7 @@ fn every_place_and_its_sheet_fit_a_finger_at_every_width() {
         tap(cx, "sidebar-new");
         cx.simulate_back();
         turned_to(cx, "resources");
-        for act in ["apps-put", "apps-put", "apps-find", "app-chat"] {
+        for act in ["apps-put", "apps-put", "sidebar-find", "app-chat"] {
             tap(cx, act);
         }
     });

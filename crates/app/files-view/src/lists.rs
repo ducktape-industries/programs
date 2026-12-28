@@ -35,6 +35,7 @@ type Titles = BTreeMap<String, Option<Titled>>;
 struct Titled {
     content: Option<BlobId>,
     title: String,
+    only_here: bool,
 }
 
 impl Notifier for FilesLists {
@@ -171,7 +172,13 @@ impl FilesLists {
             (Some(listed), _) => TitleRead::Titled((*listed).to_owned()),
             (None, None) => TitleRead::Unread,
             (None, Some(None)) => TitleRead::Untitled,
-            (None, Some(Some(titled))) => TitleRead::Titled(titled.title.clone()),
+            (None, Some(Some(titled))) => {
+                let title = titled.title.clone();
+                match titled.only_here {
+                    true => TitleRead::TitledOnlyHere(title),
+                    false => TitleRead::Titled(title),
+                }
+            }
         };
         let titled = self.title_asks.answers(&title);
         let ended = (self.ending_asks).answers(&|item| title(item).is_untitled());
@@ -196,6 +203,7 @@ async fn rows(host: Host, account: Option<u64>) -> Result<Vec<ListRow>, Error> {
     let listed = |path: &str| ListRow {
         item: path.trim_start_matches('/').to_owned(),
         title: words::called(path, home.as_deref()).to_owned(),
+        ..ListRow::default()
     };
     let places = home.as_deref().into_iter().chain([Place::Shared.path()]);
     Ok(places.map(listed).collect())
@@ -210,17 +218,23 @@ async fn titles(
     let (mut titles, mut open) = (BTreeMap::new(), Vec::new());
     for item in asked {
         let path = format!("/{item}");
-        match Protection::at(&host, reader, &path, ROOT).await {
+        let only_here = match Protection::at(&host, reader, &path, ROOT).await {
             Ok(None) => {
                 open.push((item, path));
                 continue;
             }
-            Ok(Some(_)) => {}
-            Err(refused) => host.log(format!("Files: {path}'s title refused: {refused}")),
-        }
-        let title = name_of(&path).to_owned();
-        let content = None;
-        titles.insert(item, Some(Titled { content, title }));
+            Ok(Some(_)) => true,
+            Err(refused) => {
+                host.log(format!("Files: {path}'s title refused: {refused}"));
+                false
+            }
+        };
+        let titled = Titled {
+            content: None,
+            title: name_of(&path).to_owned(),
+            only_here,
+        };
+        titles.insert(item, Some(titled));
     }
     let paths = open.iter().map(|(_, path)| path.clone()).collect();
     let entries = host.query(files_contract::ask::Entries { paths }).await?;
@@ -262,6 +276,7 @@ async fn titled(host: &Host, path: &str, node: NodeRow, known: Option<&Titled>) 
     };
     Titled {
         content,
+        only_here: title.is_some(),
         title: title.unwrap_or_else(|| name.to_owned()),
     }
 }

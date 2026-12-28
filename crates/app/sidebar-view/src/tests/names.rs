@@ -15,6 +15,7 @@ fn titles(rows: &[(&str, &str)]) -> Titles {
     let row = |(item, title): &(&str, &str)| ListRow {
         item: (*item).to_owned(),
         title: (*title).to_owned(),
+        ..ListRow::default()
     };
     Titles {
         rows: rows.iter().map(row).collect(),
@@ -160,6 +161,37 @@ fn an_unfolded_folder_and_a_trail_wait_for_the_names_and_never_say_an_id() {
             "one that is there again is listed again"
         );
     }
+}
+
+#[test]
+fn what_its_own_program_is_asked_for_is_left_out_of_search_but_for_a_title_only_this_device_knows()
+{
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, filed("chat/general", Parent::Top));
+    tree.put(Parent::Top, filed("chat/sealed", Parent::Top));
+    let cx = TestAppContext::new();
+    workspace_host(&cx, &tree);
+    let mut held = Started::on(cx, false);
+    held.hears_chats_notifier();
+    let sealed = ListRow {
+        item: "sealed".into(),
+        title: "The lease".into(),
+        only_here: true,
+    };
+    let mut told = titles(&[("general", "#general")]);
+    told.rows.push(sealed);
+    held.titles.send(told);
+    held.cx.run_until_parked();
+    let findable = |held: &Started| {
+        let told = held.cx.host().requests::<SetSlotFindable>().pop();
+        let rows = told.expect("what is filed is findable").rows;
+        rows.into_iter().map(|row| row.title).collect::<Vec<_>>()
+    };
+    assert_eq!(findable(&held), ["#general", "The lease"]);
+
+    finding::network_finds(&held.cx.host(), vec![("chat", vec![Vec::new()])]);
+    held.cx.run_until_parked();
+    assert_eq!(findable(&held), ["The lease"]);
 }
 
 #[test]

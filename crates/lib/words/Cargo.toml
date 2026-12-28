@@ -5,5 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# how long a line of a preview is, for the one line a text found is shown by
+program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 unicode-normalization = { workspace = true }

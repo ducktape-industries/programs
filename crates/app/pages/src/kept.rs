@@ -3,10 +3,10 @@
 //! account alone; whether a page is one account's alone; and who has written each page.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, invalid, not_found};
 use hierarchy_contract::keeping;
-use store::PageRequest;
+use store::{PageRequest, PageResponse};
 
 use crate::state::{KEEPERS, PAGES, RUNS, WRITERS, WRITERS_PASS, WRITTEN_THROUGH, WritersPass};
-use crate::{Op, PageId, Place, Query, Reply, rules};
+use crate::{Hit, Op, PageId, Place, Query, Reply, rules};
 
 pub(crate) fn readers(ctx: &QueryCtx, page: PageId) -> Result<Option<Vec<AccountNumber>>, Error> {
     Ok(KEEPERS.of(ctx, page)?.readers())
@@ -46,7 +46,10 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Search { .. }
         | Query::PagesOf { .. }
         | Query::Titles { .. } => return Ok(()),
-        Query::LinkPreviews(_) | Query::Label { .. } | Query::PartLabel { .. } => return Ok(()),
+        Query::LinkPreviews(_)
+        | Query::LinksFound(_)
+        | Query::Label { .. }
+        | Query::PartLabel { .. } => return Ok(()),
         Query::Discussable { .. }
         | Query::MayPost { .. }
         | Query::Hearing { .. }
@@ -70,9 +73,16 @@ pub(crate) fn reply_shown(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> 
             Reply::Titles(titled)
         }
         Reply::Unread(unread) => Reply::Unread(KEEPERS.only_shown(ctx, unread, |row| row.page.id)?),
-        Reply::Hits(hits) => Reply::Hits(KEEPERS.only_shown(ctx, hits, |hit| hit.page.id)?),
+        Reply::Hits(hits) => Reply::Hits(hits_shown(ctx, hits)?),
         other => other,
     })
+}
+
+pub(crate) fn hits_shown(
+    ctx: &QueryCtx,
+    hits: PageResponse<Hit>,
+) -> Result<PageResponse<Hit>, Error> {
+    KEEPERS.only_shown(ctx, hits, |hit| hit.page.id)
 }
 
 pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {

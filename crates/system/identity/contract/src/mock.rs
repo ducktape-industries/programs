@@ -196,7 +196,8 @@ pub fn found(accounts: &[Face], query: &Query) -> Option<Reply> {
                 !face.revoked && (*programs || !program)
             };
             let chosen = accounts.iter().filter(chosen).cloned();
-            Some(in_one_page(name::found(chosen, starts).into_iter()))
+            let found = name::found(chosen, starts, |face| face.name.clone());
+            Some(in_one_page(found.into_iter()))
         }
         Query::Among { sort, .. } => Some(in_one_page(sorted(accounts, *sort).cloned())),
         Query::Count { sort } => Some(Reply::Count(sorted(accounts, *sort).count() as u64)),

@@ -474,3 +474,10 @@ pub(crate) fn link_ends() -> Query {
         page: first_page(),
     })
 }
+
+pub(crate) fn links_found() -> Query {
+    Query::LinksFound(::store::found::LinksFound {
+        text: "op cards".into(),
+        page: PageRequest::first(20),
+    })
+}

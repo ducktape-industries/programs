@@ -786,6 +786,11 @@ of many of one program's, as approvals-view asks what the rooms an op names are 
 It needs `Program`, `Store` and `Blob`. chat-view, pages-view, forge-view and files-view draw
 through it; a markdown document's bare links are `markdown::labels`.
 
+`links_found` (`store::found`) is what a program finds of its own by the text a reader typed. The sidebar
+asks it of every program that has it (`schema::part_in`, which keeps no more of a code than that one query
+needs), so what your program holds is found in the app's search and on the phone once it answers, with
+nothing else to register.
+
 A program a view links no contract of is asked by name: `schema::read(host, program)` reads its
 interface and `schema::ask(host, program, &interface, &query)` writes a query of it from JSON, asks it
 as the reader and reads the answer back, or says why there is none (`Unanswered`: the program takes no
@@ -929,7 +934,7 @@ later. Two things hold until it does:
 
 - What the last text found stays, and so does that it found nothing: a letter neither empties the
   list nor says again that it reads. `Found` keeps those of the last answer whom the text typed finds
-  too, in the order identity lists them (`identity_contract::name::found`). A `Paged` listing asked
+  too, by what each is called, in the order identity lists them (`identity_contract::name::found`). A `Paged` listing asked
   in place of another takes the other's place with `.after(last)`; a program whose rule a view does
   not know (a task found by its number, a page by a word in it) shows the last rows as they are.
 - What acts by itself on the first result, as Enter does, acts only on an answer to the text typed,

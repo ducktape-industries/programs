@@ -1,15 +1,20 @@
-//! Rooms found by the words of their name or by how their id starts. A room is kept through
-//! `opened::keep` alone, which rewrites what it is found by; until the rooms from before are noted,
-//! a search reads every room.
-use ::program::{Error, ExecCtx, QueryCtx};
-use identity_contract::name;
-use store::{Indexed, PageRequest, PageResponse, Set};
+//! Rooms found by the words of their name or by how their id starts, each noted by `opened::keep`
+//! alone; a search reads every room until those from before are. links_found adds the direct rooms a
+//! reader has, by whom each is with, whom identity finds.
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unexpected_reply};
+use identity_contract::{Face, Kind, name};
+use store::found::{FoundBy, FoundLink};
+use store::{Indexed, PageRequest, PageResponse, PageRows, Set};
 
+use crate::reader::Reader;
 use crate::state::{CHANNELS, ChannelId, JoinWalk, OPENED, OPENED_NOTED};
-use crate::{ChannelRow, RoomName, is_direct};
+use crate::{ChannelRow, RoomName, direct_channel_id, is_direct};
+
+const ROOMS: u8 = 0;
+const DIRECT_ROOMS: u8 = 1;
 
 pub(crate) const BY_NAME: Set<Word> = Set::new("by-name/");
-pub(crate) const NOTED: Indexed = Indexed::new("by-name-noted");
+pub(crate) const NOTED: Indexed = Indexed::new("by-name-whole");
 
 /// A room's name from one of its words on, and the room.
 type Word = (String, ChannelId);
@@ -81,6 +86,76 @@ pub(crate) fn named(
         items: rooms,
         next: found.next,
     })
+}
+
+pub(crate) fn links(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    typed: &str,
+    page: &PageRequest,
+) -> Result<PageResponse<FoundLink>, Error> {
+    let account = reader.account(ctx)?.and_then(|reader| reader.account());
+    let listing = page.listing(ctx, PageRequest::scope_of(&("links-found", account, typed)))?;
+    let found = listing.each([(ROOMS, ()), (DIRECT_ROOMS, ())], |part, (), page| {
+        match (*part, account) {
+            (ROOMS, _) => Ok(PageRows::from(named(ctx, typed, page)?)),
+            (_, Some(account)) => with_those_named(ctx, account, typed, page),
+            (_, None) => Ok(PageRows {
+                items: Vec::new(),
+                next: None,
+            }),
+        }
+    })?;
+    let program = &ctx.env().program;
+    Ok(found.filter_map(|room| {
+        Some(FoundLink {
+            address: ducklink::path(program, &[&room.id])?,
+            beside: match is_direct(&room.id) {
+                true => "Direct message".to_owned(),
+                false => String::new(),
+            },
+            name: room.name,
+            by: FoundBy::Name,
+        })
+    }))
+}
+
+fn with_those_named(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    typed: &str,
+    page: &PageRequest,
+) -> Result<PageRows<RoomName>, Error> {
+    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity_contract::Query::Named {
+        starts: typed.to_owned(),
+        programs: false,
+        page: page.clone(),
+    };
+    let found = match ctx.query(identity, &asked)? {
+        identity_contract::Reply::Found(found) => found,
+        other => return Err(unexpected_reply(identity, "Named", &other)),
+    };
+    let mut rooms = Vec::new();
+    for face in found.items.iter().filter_map(|face| face.read()) {
+        let id = direct_room(account, &face);
+        if CHANNELS.has(ctx, &id) {
+            let name = conversations_contract::name_of(ctx, face.number)?;
+            rooms.push(RoomName { id, name });
+        }
+    }
+    Ok(PageRows {
+        items: rooms,
+        next: found.next,
+    })
+}
+
+fn direct_room(account: AccountNumber, peer: &Face) -> ChannelId {
+    let afar = match peer.kind {
+        Kind::Foreign { link, account } => Some((link, account)),
+        _ => None,
+    };
+    direct_channel_id(account, peer.number, afar)
 }
 
 pub(crate) fn under(

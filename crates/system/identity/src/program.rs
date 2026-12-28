@@ -351,6 +351,11 @@ impl Program for Identity {
                     account_label(ctx, path)
                 })?)
             }
+            Query::LinksFound(ask) => {
+                Reply::LinksFound(::store::found::answer(ctx, ask, |typed, page| {
+                    crate::finding::links(ctx, typed, page)
+                })?)
+            }
             Query::Crossing { number } => Reply::Crossing(crate::rules::crossing(ctx, number)?),
             Query::Being { number } => Reply::Being(crate::rules::being(ctx, number)?),
             Query::HomeCard { number } => Reply::HomeCard(crate::rules::home_card(ctx, number)?),

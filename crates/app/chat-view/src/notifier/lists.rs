@@ -230,6 +230,7 @@ impl ChatNotices {
         let row = |info: &ChannelInfo| ListRow {
             item: info.channel.id.clone(),
             title: tag(me, &info.channel.id, &info.channel.name, names),
+            ..ListRow::default()
         };
         let flat: Vec<ListRow> = (list.channels.iter().copied())
             .chain(list.dms.iter().map(|dm| dm.info))

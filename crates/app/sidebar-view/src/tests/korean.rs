@@ -1,5 +1,6 @@
 //! The sidebar read in Korean: every word of its own that it draws or names a thing by is Korean,
 //! beside what people and programs named, and it is English again once its reader is.
+use super::finding::{looking, types};
 use super::groups::three_put_together_and_two_opened_after;
 use super::phone::{phone, turned_to};
 use super::*;
@@ -17,6 +18,16 @@ const GIVEN: [&str; 12] = [
     "chat",
     "Chat",
     "Forge",
+];
+
+const FOUND: [&str; 7] = [
+    "harbor lights",
+    "The harbor",
+    "harbor",
+    "Dusk",
+    "Rooms",
+    "Notes",
+    "Direct",
 ];
 
 fn read_in(cx: &mut TestAppContext, language: &str) {
@@ -94,4 +105,18 @@ fn what_a_row_can_be_told_to_do_is_named_in_the_language_read_now() {
             ("Roster", "Star"),
         ])
     );
+}
+
+#[test]
+fn the_find_page_is_korean_beside_what_programs_say_of_what_they_hold() {
+    let mut cx = looking();
+    read_in(&mut cx, "ko-KR");
+    types(&mut cx, "harbor");
+    assert!(cx.has_text("harbor lights"), "{:?}", cx.texts());
+    assert_eq!(
+        cx.left_in_english(&[&FOUND[..], &GIVEN[..]].concat()),
+        [""; 0]
+    );
+    types(&mut cx, "zebra");
+    assert!(cx.has_text("맞는 항목이 없습니다"), "{:?}", cx.texts());
 }

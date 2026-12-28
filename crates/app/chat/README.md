@@ -157,8 +157,11 @@ Every use of a search is choosing a room to go to or to put something in, so an 
 in neither of these, and each answers a page of ids and names. `Query::RoomsNamed { starts, page }`
 finds a shared room by the start of any word of its name (`finding.rs`): `by-name/` holds a row for
 each word of each open shared room's name, kept by the same function in `opened.rs`. Until it holds
-the rooms from before it too (`by-name-noted`), the rooms' own rows are read instead. A direct
-room's name is its two people, whom identity's `Named` finds, so it is not in it.
+the rooms from before it too (`by-name-whole`), the rooms' own rows are read instead. In a script
+written without spaces every letter starts a word (the words library's `starts`), so `의실` finds
+`회의실`. A direct room's name is its two people, whom identity's `Named` finds, so it is not in it.
+`Query::LinksFound { text, page }` (the contract `store::found`) answers the shared rooms the same
+index finds, as links, and after them the direct rooms the reader has with whoever `Named` finds.
 `Query::RoomsUnder { starts, page }` finds the rooms whose id starts so.
 
 ## Room names

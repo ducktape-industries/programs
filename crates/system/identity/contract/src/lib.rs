@@ -1214,7 +1214,7 @@ pub enum Query {
     #[tool_query(description = "What a screen shows of each account asked for, in the order asked, null where there is none: its number, name, picture, kind, whether it is revoked, what it is (a person, an agent, a program's own account; a linked network's account as that network's last card says it), for a program account that narrowed it, whom it answers, and the pictures it shows for what it is at, one for each look it was given (SetLook). A person or an agent that set no picture is shown with the one the network lends it (StandIns). No keys: Get has the whole record, which says whether the picture is its own.", example = examples::faces)]
     Faces { accounts: Vec<AccountNumber> },
     #[ask(Reply::Found(PageRows<Open<Face>>))]
-    #[tool_query(description = "The accounts whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as Faces shows it; every account by its name where starts is empty. A linked network's accounts are among them, programs' own accounts and their resources' only where programs is true, a revoked account never.", example = examples::named)]
+    #[tool_query(description = "The accounts whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as Faces shows it; every account by its name where starts is empty. In a script written without spaces a letter inside a word starts one too: 철수 finds 김철수. A linked network's accounts are among them, each called by its network's name and its own, harbor/mina, and found by either; programs' own accounts and their resources' only where programs is true, a revoked account never.", example = examples::named)]
     Named {
         starts: String,
         programs: bool,
@@ -1245,6 +1245,9 @@ pub enum Query {
     #[ask(Reply::StandIns(PageResponse<StandIn>))]
     #[tool_query(description = "The faces the network lends its people and agents that set no picture (SetStandIns), in order, a page at a time.", example = examples::stand_ins)]
     StandIns { page: PageRequest },
+    #[ask(Reply::LinksFound(::store::found::Found))]
+    #[tool_query(description = "The people and agents that text finds, this network's and those of the networks linked to it, for whoever looks for something without saying which program keeps it: each whose name has a word that starts so, or in a script written without spaces holds it, as its link, its name and whether it is a person or an agent. One of a linked network is called by its network and its own name, harbor/mina, is found by either, and says that it is on a linked network instead. A program's own account is not among them. A page may hold fewer than its limit, or none, and still have next.", example = examples::links_found)]
+    LinksFound(::store::found::LinksFound),
 }
 
 /// Whether a key acts for an account, and if it did, the height it stopped at: `Until` a height
@@ -1313,6 +1316,7 @@ pub enum Reply {
     Count(u64),
     BoundTo(Option<Open<ResourceAddress>>),
     StandIns(PageResponse<StandIn>),
+    LinksFound(::store::found::Found),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1810,6 +1814,7 @@ fn query_and_reply_variants_only_append() {
             "OfResource",
             "BoundTo",
             "StandIns",
+            "LinksFound",
         ]
     );
     assert_eq!(
@@ -1862,6 +1867,7 @@ fn query_and_reply_variants_only_append() {
             "Count",
             "BoundTo",
             "StandIns",
+            "LinksFound",
         ]
     );
 }

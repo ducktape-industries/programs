@@ -4,10 +4,11 @@
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx};
 use abi::open::{Later, Open};
 use identity_contract::name;
+use store::found::{FoundBy, FoundLink};
 use store::{Counted, Indexed, Set};
 
 use crate::rules::{self, ACCOUNTS, NAMES, being, narrowed_to};
-use crate::{Account, AccountNumber, Control, Face, PageRequest, PageResponse, Sort};
+use crate::{Account, AccountNumber, Being, Control, Face, Kind, PageRequest, PageResponse, Sort};
 
 const WHOLE: u8 = 0;
 const FROM_A_LATER_WORD: u8 = 1;
@@ -19,19 +20,27 @@ pub(crate) const BY_NAME: Set<Word> = Set::new("by-name/");
 pub(crate) const RUN_BY: Set<(ProgramId, AccountNumber)> = Set::new("run-by/");
 pub(crate) const AMONG: Counted<u8, AccountNumber> = Counted::new("among/", "among-count/");
 pub(crate) const LISTED: Indexed = Indexed::new("accounts-listed");
+pub(crate) const NAMED: Indexed = Indexed::new("accounts-named");
 
-fn words(account: &Account) -> Vec<Word> {
-    if account.revoked() {
-        return Vec::new();
+fn called(ctx: &QueryCtx, kind: &Kind, name: &str) -> Result<String, Error> {
+    match kind {
+        Kind::Foreign { link, .. } => crosspond_contract::called(ctx, *link, name),
+        Kind::User | Kind::Program { .. } | Kind::System(_) => Ok(name.to_owned()),
     }
-    let name = name::key(&account.card.name);
+}
+
+fn words(ctx: &QueryCtx, account: &Account) -> Result<Vec<Word>, Error> {
+    if account.revoked() {
+        return Ok(Vec::new());
+    }
+    let name = name::key(&called(ctx, &account.kind(), &account.card.name)?);
     let words = name::words(&name).enumerate();
-    words
+    Ok(words
         .map(|(at, rest)| {
             let whole = if at == 0 { WHOLE } else { FROM_A_LATER_WORD };
             (rest.to_owned(), whole, account.number)
         })
-        .collect()
+        .collect())
 }
 
 fn runner(account: &Account) -> Option<&ProgramId> {
@@ -50,8 +59,9 @@ fn sort(account: &Account) -> Option<Sort> {
 
 pub(crate) fn keep(ctx: &ExecCtx, account: &Account) -> Result<(), Error> {
     let was = ACCOUNTS.get(ctx, &account.number)?;
-    let held = was.as_ref().map(words).unwrap_or_default();
-    let now = words(account);
+    let held = was.as_ref().map(|was| words(ctx, was)).transpose()?;
+    let held = held.unwrap_or_default();
+    let now = words(ctx, account)?;
     for gone in held.iter().filter(|word| !now.contains(word)) {
         BY_NAME.remove(ctx, gone);
     }
@@ -62,15 +72,20 @@ pub(crate) fn keep(ctx: &ExecCtx, account: &Account) -> Result<(), Error> {
     if let Some(held) = moved_from {
         AMONG.keep(ctx, &(held as u8, account.number), false)?;
     }
+    name(ctx, account)?;
     list(ctx, account)?;
     ACCOUNTS.put(ctx, &account.number, account);
     Ok(())
 }
 
-fn list(ctx: &ExecCtx, account: &Account) -> Result<(), Error> {
-    for word in words(account) {
+fn name(ctx: &ExecCtx, account: &Account) -> Result<(), Error> {
+    for word in words(ctx, account)? {
         BY_NAME.insert(ctx, &word);
     }
+    Ok(())
+}
+
+fn list(ctx: &ExecCtx, account: &Account) -> Result<(), Error> {
     if let Some(runs) = runner(account) {
         RUN_BY.insert(ctx, &(NAMES.stored(ctx, runs)?, account.number));
     }
@@ -84,14 +99,20 @@ pub(crate) fn list_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     LISTED.page(ctx, &ACCOUNTS, limit, |_, account| list(ctx, &account))
 }
 
+pub(crate) fn name_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    NAMED.page(ctx, &ACCOUNTS, limit, |_, account| name(ctx, &account))
+}
+
 fn every_word(ctx: &QueryCtx) -> Result<impl Iterator<Item = Word>, Error> {
     let accounts = ACCOUNTS.all(ctx)?.into_iter();
-    Ok(accounts.flat_map(|(_, account)| words(&account)))
+    let words = accounts.map(|(_, account)| words(ctx, &account));
+    let words: Vec<Vec<Word>> = words.collect::<Result<_, Error>>()?;
+    Ok(words.into_iter().flatten())
 }
 
 pub(crate) fn holder(ctx: &QueryCtx, whole: &str) -> Result<Option<AccountNumber>, Error> {
     let name = name::key(whole);
-    let holders = match LISTED.whole(ctx)? {
+    let holders = match NAMED.whole(ctx)? {
         true => {
             let two = BY_NAME.prefix_of(&(name, WHOLE)).limit(2);
             BY_NAME.scan(ctx, two)?
@@ -114,11 +135,21 @@ pub(crate) fn named(
     ctx: &QueryCtx,
     starts: &str,
     programs: bool,
-    mut page: PageRequest,
+    page: PageRequest,
 ) -> Result<PageResponse<Open<Face>>, Error> {
+    let found = found(ctx, starts, programs, page)?;
+    Ok(found.map(|(face, _)| face.into()))
+}
+
+fn found(
+    ctx: &QueryCtx,
+    starts: &str,
+    programs: bool,
+    mut page: PageRequest,
+) -> Result<PageResponse<(Face, String)>, Error> {
     let starts = name::key(starts);
     let prefix = BY_NAME.starting(&starts);
-    let unlisted = match LISTED.whole(ctx)? {
+    let unlisted = match NAMED.whole(ctx)? {
         true => None,
         false => {
             let found = every_word(ctx)?.filter(|(rest, _, _)| rest.starts_with(&starts));
@@ -140,11 +171,12 @@ pub(crate) fn named(
             let Some(face) = face(ctx, number)? else {
                 continue;
             };
-            let name = name::key(&face.name);
+            let called = called(ctx, &face.kind, &face.name)?;
+            let name = name::key(&called);
             let first = name::words(&name).find(|rest| rest.starts_with(&starts));
             let chosen = programs | (Sort::of(&face.kind) != Sort::Program);
             if chosen & (first == Some(rest.as_str())) {
-                shown.push(face.into());
+                shown.push((face, called));
             }
         }
         let left = listing.limit() - (shown.len() - before) as u64;
@@ -157,6 +189,31 @@ pub(crate) fn named(
         }
         page = PageRequest::resume(found.next, left);
     }
+}
+
+pub(crate) fn links(
+    ctx: &QueryCtx,
+    typed: &str,
+    page: PageRequest,
+) -> Result<PageResponse<FoundLink>, Error> {
+    let program = &ctx.env().program;
+    Ok(found(ctx, typed, false, page)?.filter_map(|(face, name)| {
+        if face.being == Some(Being::Program) {
+            return None;
+        }
+        let beside = match Sort::of(&face.kind) {
+            Sort::Agent => "Agent",
+            Sort::Person => "Person",
+            Sort::Linked => "On a linked network",
+            Sort::Program => "Program",
+        };
+        Some(FoundLink {
+            address: ducklink::path(program, &[&face.number.to_string()])?,
+            name,
+            beside: beside.to_owned(),
+            by: FoundBy::Name,
+        })
+    }))
 }
 
 pub(crate) fn run_by(

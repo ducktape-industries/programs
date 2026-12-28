@@ -218,6 +218,7 @@ impl Sidebar {
             .map(|pane| (pane.program.clone(), pane.item.clone()))
             .collect();
         self.written.retain(|written| shown.contains(written));
+        self.only_here_heard(program, &titles.rows, cx);
         let told: Vec<ListRow> = (titles.rows.into_iter())
             .filter(|row| !self.written.contains(&id(&row.item)))
             .collect();
@@ -244,6 +245,23 @@ impl Sidebar {
         }
         let writes = self.desk.rows.titled(program, &told);
         self.write(writes, cx);
+    }
+
+    fn only_here_heard(&mut self, program: &str, told: &[ListRow], cx: &mut Context<Self>) {
+        let asked = self.asked_of(program);
+        let mut only_here = (*self.only_here).clone();
+        only_here.retain(|id| (id.0 != program) | asked.contains(id));
+        for row in told {
+            let id = (program.to_owned(), row.item.clone());
+            match row.only_here {
+                true => only_here.insert(id),
+                false => only_here.remove(&id),
+            };
+        }
+        if *self.only_here != only_here {
+            *self.only_here = only_here;
+            cx.notify();
+        }
     }
 
     pub(crate) fn read_icons(&mut self, cx: &mut Context<Self>) {

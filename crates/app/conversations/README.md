@@ -564,7 +564,10 @@ so a term cuts the same way as the same text inside a message. The words library
 (`crates/lib/words`, which pages' search cuts by too) holds this rule: its `crates/lib/words/src/unspaced.rs` holds
 those letters as LineBreak-17.0.0.txt and Scripts-17.0.0.txt give them, and its
 `tables/unspaced.py` makes that file from later ones. A term with no word in it (`->`) is refused. `Query::TagSearch` pages the
-messages whose `#tags` hold a tag the same way.
+messages whose `#tags` hold a tag the same way. `Query::LinksFound { text, page }` (the contract
+`store::found`, `finding.rs`) answers what `TextSearch` finds in every channel the reader reads as
+links: each message from the first word found on, whom it mentions by name, beside where it was said
+and by whom.
 
 Both read conversations' word index (`word/`: each word of a message's text, and each of its tags as
 `#<label>`, keyed newest first; `room-word/`: the same, room by room; both packed, many places to a stored row

@@ -10,4 +10,5 @@ program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../../sdk/describe" }
-unicode-normalization = { workspace = true }
+# how a name is cut into the words it is found by, as every search cuts a text
+words = { path = "../../../lib/words" }

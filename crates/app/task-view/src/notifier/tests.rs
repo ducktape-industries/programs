@@ -39,6 +39,7 @@ fn row(item: &str, title: &str) -> ListRow {
     ListRow {
         item: item.into(),
         title: title.into(),
+        ..ListRow::default()
     }
 }
 

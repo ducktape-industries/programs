@@ -881,6 +881,18 @@ fn a_direct_room_with_a_user_of_another_network_carries_each_side_to_the_other()
     assert!(crate::is_direct(&dm));
     let local = chain.submit(signed(ADA), crate::PROGRAM, &foreign_dm(2));
     assert_eq!(code_of(local), code::INVALID_INPUT);
+    let looked_for = Query::LinksFound(store::found::LinksFound {
+        text: "chief".into(),
+        page: PageRequest::first(20),
+    });
+    let found = chain.query_as(signed(ADA), crate::PROGRAM, &looked_for);
+    let Reply::LinksFound(links) = found.unwrap() else {
+        panic!("LinksFound answers links");
+    };
+    let links = links.items.iter().map(|link| link.read().unwrap());
+    let called: Vec<(String, String)> = links.map(|link| (link.address, link.name)).collect();
+    let address = ducklink::path(crate::PROGRAM, &[&dm]).unwrap();
+    assert_eq!(called, [(address, "there/chief".to_owned())]);
     write(&chain, ADA, &post(&dm, "d1", "hello there", None)).unwrap();
     let packets = outbound(&chain);
     let [packet] = packets.as_slice() else {

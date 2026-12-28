@@ -1,7 +1,6 @@
-//! The one notification stream: the reader's notices in the notifications record whose
-//! strength tells the person, each handed to the host as `notify.told`: new only as it is made or
-//! where, caught up on, it still stands and no device received it, and past only where it stood
-//! before this device read any or was taken back; in the words the program that reported it gives.
+//! What the sidebar does with no view drawn: hands the host each notice of the reader's as
+//! `notify.told`, in the words of the program that reported it, new only while no device received
+//! it; and finds in the network's programs what a person types in the app's search (`finding`).
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::{join_all, try_join};
@@ -9,11 +8,12 @@ use notifications_contract::{Change, Kind, Notice, PageRequest, PageResponse, St
 use view::host::unanswered;
 use view::methods::{
     HostMethods, Method as _, NoticeKind, NoticeNews, NoticeOfChange, NoticeTold, Notification,
-    NotifyChange, NotifyTold, refusal,
+    NotifyChange, NotifyTold, SetSlotFound, SlotAsk, SlotFound, WatchSlotTyped, refusal,
 };
 use view::prelude::*;
 use view::{Notifier, store};
 
+use crate::finding::{Finder, Finds, Sought, look_for};
 use crate::model::{tells, told_the_person};
 
 #[cfg(test)]
@@ -37,10 +37,31 @@ fn sweep_at_key(account: u64) -> String {
     format!("stream/{account}/addressed-at")
 }
 
-/// Sidebar's notifier: the reader of the session's account.
+/// Sidebar's notifier: the reader of the session's account, and what that account looks for, with what
+/// was told to be found; and what is asked beside that, each being answered or answered already.
 #[derive(Default)]
 pub struct SidebarNotices {
     reader: Option<Reader>,
+    finder: Finder,
+    sought: Sought,
+    found: SlotFound,
+    asks: Vec<SlotAsk>,
+    answers: BTreeMap<u64, Task<()>>,
+}
+
+impl Finds for SidebarNotices {
+    fn finder(&mut self) -> &mut Finder {
+        &mut self.finder
+    }
+
+    fn moved(&mut self, cx: &mut Context<Self>) {
+        let found = self.finder.found();
+        if self.found != *found {
+            self.found = found.clone();
+            cx.host().notify::<SetSlotFound>(self.found.clone());
+        }
+        self.answer_asks(cx);
+    }
 }
 
 /// The account the notices are told to, and the network its links are on.
@@ -122,12 +143,36 @@ impl Notifier for SidebarNotices {
         Capability::Notify,
         Capability::Store,
         Capability::Chain,
+        Capability::Blob,
+        Capability::Slot,
     ];
 
     fn new(cx: &mut Context<Self>) -> Self {
         cx.follow::<HostSession>((), |notices, session, cx| match session {
-            Ok(session) => notices.session_changed(session, cx),
+            Ok(session) => {
+                let sought = Sought {
+                    chain: session.chain_id.clone(),
+                    account: session.account,
+                    text: notices.sought.text.clone(),
+                };
+                if notices.sought != sought {
+                    notices.sought = sought;
+                    notices.answers.clear();
+                }
+                notices.look(cx);
+                notices.session_changed(session, cx);
+            }
             Err(refused) => log_refused(cx, "the session", &refused),
+        })
+        .detach();
+        cx.follow::<WatchSlotTyped>((), |notices, typed, cx| match typed {
+            Ok(typed) => {
+                notices.sought.text = typed.text;
+                notices.asks = typed.asks;
+                notices.look(cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => log_refused(cx, "what is looked for", &refused),
         })
         .detach();
         Self::default()
@@ -135,6 +180,35 @@ impl Notifier for SidebarNotices {
 }
 
 impl SidebarNotices {
+    fn look(&mut self, cx: &mut Context<Self>) {
+        let looks_for_nothing = self.sought.text.is_empty() & self.asks.is_empty();
+        if !looks_for_nothing {
+            self.finder.learn(cx);
+        }
+        let sought = self.sought.clone();
+        look_for(self, sought, cx);
+        self.answer_asks(cx);
+    }
+
+    fn answer_asks(&mut self, cx: &mut Context<Self>) {
+        let asks = &self.asks;
+        self.answers
+            .retain(|id, _| asks.iter().any(|ask| ask.id == *id));
+        for SlotAsk { id, text } in asks {
+            if self.answers.contains_key(id) {
+                continue;
+            }
+            let Some(found) = self.finder.whole(cx.host(), text.clone()) else {
+                return;
+            };
+            let ask = Some(*id);
+            let answer = cx.hear(found, move |_: &mut Self, found, cx| {
+                cx.host().notify::<SetSlotFound>(SlotFound { ask, ..found });
+            });
+            self.answers.insert(*id, answer);
+        }
+    }
+
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
         let held = self.reader.as_ref().map(|reader| reader.to.account);
         let dropped_link = (session.account == held) & !session.connected;

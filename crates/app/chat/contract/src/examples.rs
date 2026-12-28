@@ -505,3 +505,10 @@ pub(crate) fn adopt() -> Op {
         limit: 100,
     }
 }
+
+pub(crate) fn links_found() -> Query {
+    Query::LinksFound(::store::found::LinksFound {
+        text: "design".into(),
+        page: PageRequest::first(20),
+    })
+}

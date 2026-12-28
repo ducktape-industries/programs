@@ -500,6 +500,9 @@ pub enum Query {
         tasks: Vec<TaskId>,
         page: PageRequest,
     },
+    #[ask(Reply::LinksFound(::store::found::Found))]
+    #[tool_query(description = "The tasks that text finds, for whoever looks for something without saying which program keeps it: each whose number and title hold every word of it, the last maybe only begun, finished ones too, as its link, its number and title and its status, newest first among those of one word. Search reads what a task's NOW says as well. A page may hold fewer than its limit, or none, and still have next.", example = crate::examples::links_found)]
+    LinksFound(::store::found::LinksFound),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -534,6 +537,7 @@ pub enum Reply {
     FinishedAt(PageResponse<(TaskId, Status, u64)>),
     LinkEnds(::store::ends::Endings),
     Recommendations(PageResponse<(TaskId, Open<Recommendation>)>),
+    LinksFound(::store::found::Found),
 }
 
 #[test]
@@ -622,7 +626,8 @@ fn query_and_reply_variants_only_append() {
             "FinishedBetween",
             "Search",
             "LinkEnds",
-            "Recommendations"
+            "Recommendations",
+            "LinksFound"
         ]
     );
     assert_eq!(
@@ -658,7 +663,8 @@ fn query_and_reply_variants_only_append() {
             "LinkGlances",
             "FinishedAt",
             "LinkEnds",
-            "Recommendations"
+            "Recommendations",
+            "LinksFound"
         ]
     );
 }

@@ -54,7 +54,7 @@ fn as_before_the_index(chat: &Chat) {
     for word in BY_NAME.all(&ctx).unwrap() {
         BY_NAME.remove(&ctx, &word);
     }
-    ctx.delete(b"by-name-noted".to_vec());
+    ctx.delete(b"by-name-whole".to_vec());
 }
 
 #[test]
@@ -117,4 +117,59 @@ fn a_search_reads_the_rooms_it_answers_however_many_there_are() {
     assert_eq!(found(&chat, "team", 1), (vec!["team-a".to_owned()], true));
     let work = chat.store.borrow().work;
     assert!(work.gets + work.scanned <= 8, "{work:?}");
+}
+
+fn links(chat: &Chat, who: &Principal, text: &str, limit: u64) -> Vec<[String; 3]> {
+    let mut links = Vec::new();
+    let mut after = None;
+    loop {
+        let asked = Query::LinksFound(::store::found::LinksFound {
+            text: text.into(),
+            page: PageRequest::resume(after, limit),
+        });
+        let ctx = chat.store.query(chat.env(signer(who), None));
+        let Reply::LinksFound(page) = crate::Chat::query(&ctx, asked).unwrap() else {
+            panic!("LinksFound answers links");
+        };
+        let found = page.items.iter().map(|link| link.read().unwrap());
+        links.extend(found.map(|link| [link.address, link.name, link.beside]));
+        after = page.next;
+        if after.is_none() {
+            return links;
+        }
+    }
+}
+
+#[test]
+fn whoever_looks_for_a_name_finds_rooms_and_then_the_direct_rooms_they_have_by_whom_with() {
+    let mut chat = a_few_rooms();
+    let keys = (1..=7u64).map(|number| (number.to_be_bytes().to_vec(), number));
+    let profiles = roster().into_iter().map(|p| (p.number, p));
+    chat.store.identity(identity_contract::mock::Roster {
+        keys: keys.collect(),
+        profiles: profiles.collect(),
+    });
+    chat.ok(&ADA, named("r3", "주간회의실"));
+    chat.ok(&ADA, named("r4", "Ask user2 here"));
+    let row = |id: &str, name: &str, beside: &str| {
+        let address = ducklink::path(crate::PROGRAM, &[id]).unwrap();
+        [address, name.to_owned(), beside.to_owned()]
+    };
+    let room = row("r4", "Ask user2 here", "");
+    let direct = row("dm-1-2", "user2", "Direct message");
+    for limit in [1, 20] {
+        assert_eq!(
+            links(&chat, &ADA, "회의", limit),
+            [row("r3", "주간회의실", "")]
+        );
+        assert_eq!(
+            links(&chat, &ADA, "user", limit),
+            [room.clone(), direct.clone()]
+        );
+        assert_eq!(
+            links(&chat, &CY, "user", limit),
+            std::slice::from_ref(&room)
+        );
+        assert_eq!(links(&chat, &ADA, "bo", limit), Vec::<[String; 3]>::new());
+    }
 }

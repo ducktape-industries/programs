@@ -25,7 +25,7 @@ fn told(host: &FakeHost) -> BTreeSet<(String, String)> {
     (host.requests::<AnswerTitles>().into_iter())
         .inspect(|answer| assert_eq!(answer.ask, 1, "only ask 1 is open"))
         .flat_map(|answer| answer.rows)
-        .map(|ListRow { item, title }| (item, title))
+        .map(|row| (row.item, row.title))
         .collect()
 }
 
@@ -84,6 +84,14 @@ fn an_asked_path_is_titled_a_page_by_its_title_and_anything_else_by_its_name_the
         ]),
         "a page by its title, a page without one and any other file by its name, a place as Files lists it, and a path files does not hold untold"
     );
+    let told = host.requests::<AnswerTitles>().into_iter();
+    let only_here = told.flat_map(|told| told.rows).filter(|row| row.only_here);
+    let only_here: Vec<String> = only_here.map(|row| row.item).collect();
+    assert_eq!(
+        only_here,
+        [PLAY],
+        "files itself holds names, and no page's title"
+    );
 
     commit(
         &net,
@@ -103,6 +111,7 @@ fn an_asked_path_is_titled_a_page_by_its_title_and_anything_else_by_its_name_the
             rows: vec![ListRow {
                 item: PLAY.to_owned(),
                 title: "Robot & Co · v2".to_owned(),
+                only_here: true,
             }],
         }),
         "a page written again at its path is told by its new title, and nothing else is told again"

@@ -1,9 +1,9 @@
-//! A program's interface as its live code's schema section packs it, read once per code and kept
-//! in the view's store, so a view asks any program a query by its names. What one query needs of it
-//! (`read_for`) goes with the view's state, as the answers do.
+//! A program's interface as its live code's schema section packs it, read once per code and kept in
+//! the view's store, so a view asks any program a query by its names. What one query needs of it goes
+//! with the view's state (`read_for`), or alone is kept where every program is asked it (`part_in`).
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::ops::Range;
+use std::ops::{Deref, Range};
 use std::rc::Rc;
 
 use abi::section::schema::Types;
@@ -35,6 +35,28 @@ pub enum Unread {
 }
 
 pub type Schema = Result<Rc<Interface>, Unread>;
+
+/// What one query needs of the interface of the code it was read of: another read of that code is
+/// the same.
+#[derive(Clone)]
+pub struct Part {
+    code: BlobId,
+    interface: Rc<Interface>,
+}
+
+impl Deref for Part {
+    type Target = Interface;
+
+    fn deref(&self) -> &Interface {
+        &self.interface
+    }
+}
+
+impl PartialEq for Part {
+    fn eq(&self, other: &Self) -> bool {
+        self.code == other.code
+    }
+}
 
 /// Why a question written by a program's interface has no answer.
 #[derive(Clone, Debug)]
@@ -160,6 +182,7 @@ type Reading = Shared<LocalBoxFuture<'static, Schema>>;
 pub(crate) struct Schemas(Rc<RefCell<BTreeMap<BlobId, Reading>>>);
 
 const KEPT_SCHEMA: &str = "widget-schema/";
+const KEPT_PART: &str = "schema-part/";
 
 pub async fn read(host: &Host, program: &str) -> Schema {
     let code = code_of(host, program).await?;
@@ -178,6 +201,53 @@ pub async fn read_for(host: &Host, program: &str, query: &str) -> Schema {
     let interface = interface_of(&section);
     host.learns(asked, section);
     interface
+}
+
+pub async fn part_in(
+    host: &Host,
+    program: &str,
+    code: BlobId,
+    query: &str,
+) -> Result<Option<Part>, Unread> {
+    let alone = host.standing_nothing();
+    let key = format!("{KEPT_PART}{query}/{program}");
+    let kept = store::get::<(BlobId, Option<Vec<u8>>)>(&alone, &key).await;
+    let kept = kept.ok().flatten().filter(|(kept, _)| *kept == code);
+    let section = match kept {
+        Some((_, section)) => section,
+        None => {
+            let section = part_of(&alone, code, query).await;
+            if section.is_err() {
+                host.heard_what_may_change();
+            }
+            let section = section?;
+            store::set(&alone, &key, Some(&(code, section.clone())));
+            section
+        }
+    };
+    let interface = section.map(|section| interface_of(&section)).transpose()?;
+    Ok(interface.map(|interface| Part { code, interface }))
+}
+
+async fn part_of(host: &Host, code: BlobId, query: &str) -> Result<Option<Vec<u8>>, Unread> {
+    let whole = match packed(host, code).await {
+        Ok(section) => interface_of(&section),
+        Err(unread) => Err(unread),
+    };
+    match whole {
+        Ok(whole) => Ok(has(&whole, query).then(|| methods::encode(&only(&whole, query)))),
+        Err(Unread::NoSchema | Unread::BadSchema) => Ok(None),
+        Err(unread) => Err(unread),
+    }
+}
+
+fn has(interface: &Interface, query: &str) -> bool {
+    let queries = interface.schema.get_definition(&interface.query);
+    let Some(Definition::Enum { variants, .. }) = queries else {
+        return false;
+    };
+    let mut names = variants.iter().map(|(_, name, _)| name);
+    names.any(|name| borsh_json::spelled(name) == query)
 }
 
 async fn code_of(host: &Host, program: &str) -> Result<BlobId, Unread> {
@@ -296,15 +366,17 @@ async fn code_schema(host: &Host, program: &str, code: BlobId) -> Schema {
     if let Some(interface) = kept {
         return Ok(interface);
     }
-    let sectioned = host
-        .ask::<BlobSection>(section_ask(code))
-        .await
-        .map_err(Unread::Refused)?
-        .ok_or(Unread::NoCode)?;
-    let section = sectioned.section.ok_or(Unread::NoSchema)?;
+    let section = packed(host, code).await?;
     let interface = interface_of(&section)?;
     store::set(host, &key, Some(&(code, section)));
     Ok(interface)
+}
+
+async fn packed(host: &Host, code: BlobId) -> Result<Vec<u8>, Unread> {
+    let sectioned = host.ask::<BlobSection>(section_ask(code)).await;
+    let sectioned = sectioned.map_err(Unread::Refused)?;
+    let section = sectioned.ok_or(Unread::NoCode)?.section;
+    section.ok_or(Unread::NoSchema)
 }
 
 fn interface_of(section: &[u8]) -> Schema {

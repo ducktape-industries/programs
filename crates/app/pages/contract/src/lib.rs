@@ -701,6 +701,9 @@ pub enum Query {
         n: u64,
         list: PageRequest,
     } = 40,
+    #[ask(Reply::LinksFound(::store::found::Found))]
+    #[tool_query(description = "The pages that text finds, for whoever looks for something without saying which program keeps it: first each of the reader's own and of the shared ones whose title holds every word of it, as its link and title, then each whose text does, as the link of its first block that holds them, that block's words from the first one found on and the page's title. A page may hold fewer than its limit, or none, and still have next.", example = crate::examples::links_found)]
+    LinksFound(::store::found::LinksFound) = 41,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -738,6 +741,7 @@ pub enum Reply {
     RunHeads(PageRows<RunHead>) = 32,
     RunBlocks(PageRows<RunBlock>) = 33,
     Changed(PageRows<ChangedBlock>) = 34,
+    LinksFound(::store::found::Found) = 35,
 }
 
 #[test]
@@ -838,7 +842,8 @@ fn query_variants_only_append() {
             "Presence",
             "RunHeads",
             "RunBlocks",
-            "ChangedSince"
+            "ChangedSince",
+            "LinksFound"
         ]
     );
 }
@@ -882,7 +887,8 @@ fn reply_variants_only_append() {
             "Presence",
             "RunHeads",
             "RunBlocks",
-            "Changed"
+            "Changed",
+            "LinksFound"
         ]
     );
 }

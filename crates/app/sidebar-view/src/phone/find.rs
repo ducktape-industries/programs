@@ -1,0 +1,372 @@
+//! Finding anything by its name under a finger: a page over the place it was opened on, with every
+//! app until something is typed. Then come an app, a place in one, a page of the app's own and what
+//! any program holds that is called so, the best fit first, and under them what says it, by program.
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
+
+use view::design::{self, IconButton, Ladder, placeholder, space};
+use view::methods::{
+    HostPage, HostShow, Hosted, Method as _, Place as HostPlace, SlotFoundRow, SlotRow,
+    WatchHostPages,
+};
+use view::prelude::*;
+use view::{Div, Stateful};
+use words::Fit;
+
+use super::{back, column, page, stepped_in, tile};
+use crate::Sidebar;
+use crate::apps::{Drawing, names_to_come};
+use crate::render::Drawn;
+use crate::slot::told_or_logged;
+use crate::words::{APP, SETTINGS};
+
+const FIND: &str = "sidebar-find-text";
+const FINDS: Words = Words::new("Find anything by name", "이름으로 무엇이든 찾기");
+const NAMES: Words = Words::new("Names", "이름");
+const SEARCHING: Words = Words::new("Searching", "찾는 중");
+const NOTHING: Words = Words::new("Nothing matches", "맞는 항목이 없습니다");
+const MISSED: Words = Words::new(
+    "Some of it could not be searched.",
+    "검색하지 못한 곳이 있습니다.",
+);
+const SETTINGS_ICON: &str = "icons/settings.svg";
+
+/// What is typed to find something, and the app's own pages, which one that has them names while
+/// that is asked.
+#[derive(Default)]
+pub(crate) struct Find {
+    text: TextField,
+    pages: Vec<HostPage>,
+    _pages_heard: Option<Task<()>>,
+    _hosted: Option<Task<()>>,
+}
+
+impl Find {
+    pub(crate) fn sought(&self) -> String {
+        self.text.text().trim().to_owned()
+    }
+}
+
+/// What a press on a row found opens: an app, a link, or a page of the app's own by its key.
+#[derive(Clone, Debug)]
+enum Opens {
+    App(String),
+    Link(String),
+    Page(String),
+}
+
+/// A row found: its title, what it is in, a few words more, and the icon of what it is in.
+struct Row {
+    title: String,
+    of: String,
+    beside: String,
+    drawn: Drawn,
+    opens: Opens,
+}
+
+impl Row {
+    fn id(&self) -> String {
+        match &self.opens {
+            Opens::App(program) => format!("found-app-{program}"),
+            Opens::Link(link) => format!("found-{link}"),
+            Opens::Page(key) => format!("found-page-{key}"),
+        }
+    }
+}
+
+impl Sidebar {
+    pub(super) fn finds(&mut self, finds: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.phone.find = finds.then(|| Find {
+            _hosted: Some(cx.hear(cx.host().hosted(), |view: &mut Self, hosted, cx| {
+                let names_pages = |hosted: Hosted| hosted.has(WatchHostPages::KIND);
+                if hosted.is_some_and(names_pages) {
+                    view.follow_pages(cx);
+                }
+            })),
+            ..Find::default()
+        });
+        self.apps.puts_on_desk = false;
+        if finds {
+            window.focus(FIND);
+        }
+        cx.notify();
+    }
+
+    fn follow_pages(&mut self, cx: &mut Context<Self>) {
+        let Some(find) = &mut self.phone.find else {
+            return;
+        };
+        find._pages_heard = Some(cx.follow::<WatchHostPages>((), |view, pages, cx| {
+            let pages = told_or_logged(pages, "the app's own pages", cx);
+            if let Some((find, pages)) = view.phone.find.as_mut().zip(pages) {
+                find.pages = pages.pages;
+                cx.notify();
+            }
+        }));
+    }
+
+    pub(super) fn find_button(
+        &self,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> IconButton<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<>> {
+        let press = cx.listener(|view, _: &ClickEvent, window, cx| view.finds(true, window, cx));
+        let glyph = design::icon("search", ladder.icon);
+        design::icon_button("sidebar-find", glyph, FINDS, ladder, theme, press)
+    }
+
+    pub(super) fn phone_find(
+        &self,
+        find: &Find,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let column = column(self.find_line(find, theme, ladder, cx));
+        let apps = self.apps_by_name();
+        let drawing = Drawing::of(theme, ladder, cx);
+        let column = match (find.sought().is_empty(), apps.is_empty()) {
+            (false, _) => column.children(self.found(find, theme, ladder, cx)),
+            (true, true) => column.child(names_to_come(&drawing)),
+            (true, false) => column.child(self.app_names(None, &apps, &drawing, cx)),
+        };
+        page("phone-find", 1, column, theme)
+    }
+
+    fn find_line(
+        &self,
+        find: &Find,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let leaves = cx.listener(|view, _: &ClickEvent, window, cx| view.finds(false, window, cx));
+        let typed = cx.listener(|_, _: &view::wire::TextChange, _, cx| cx.notify());
+        let input = Input::new(FIND, &find.text, FINDS)
+            .placeholder(FINDS)
+            .virtual_keyboard(VirtualKeyboard::Search)
+            .input_action(TextInputAction::Search)
+            .on_change(typed);
+        let field = design::field(input, ladder, theme).lead("search");
+        let row = design::TitleRow {
+            back: true,
+            rises: false,
+        };
+        design::title_row("find-line", row, ladder, theme)
+            .stays()
+            .px(space::BLOCK)
+            .child(back(ladder, theme, leaves))
+            .child(design::drawn_out(field, find.text.is_blank(), ladder))
+    }
+
+    fn found(
+        &self,
+        find: &Find,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let mut sections = Vec::new();
+        let called = self.called(find);
+        if !called.is_empty() {
+            let rows = called
+                .iter()
+                .map(|row| self.found_row(row, theme, ladder, cx));
+            let names = rows_of("found-names", NAMES).children(rows.collect::<Vec<_>>());
+            sections.push(names.into_any_element());
+        }
+        let found = self.finder.found();
+        let said: Vec<&SlotFoundRow> = found.rows.iter().filter(|row| !row.by_name).collect();
+        for of_one in said.chunk_by(|row, next| row.program == next.program) {
+            let program = &of_one[0].program;
+            let label = self.slot.label(program);
+            let head = SharedString::from(format!("found-in-{program}-head"));
+            let head = design::section_head(head, label.clone(), ladder, theme).px(space::BLOCK);
+            let rows = of_one.iter().map(|row| {
+                let row = Row {
+                    of: row.meta.clone(),
+                    beside: String::new(),
+                    ..self.row_of(row)
+                };
+                self.found_row(&row, theme, ladder, cx)
+            });
+            let rows: Vec<Stateful<Div>> = rows.collect();
+            let id = SharedString::from(format!("found-in-{program}"));
+            let section = rows_of(id, label).child(head).children(rows);
+            sections.push(section.into_any_element());
+        }
+        let is_looking = self.finder.is_looking();
+        let say = |words| says(words, theme, ladder).into_any_element();
+        let last = match (sections.is_empty(), is_looking, found.missed) {
+            (true, true, _) => {
+                let coming = design::coming("found-coming", SEARCHING, ladder, theme);
+                let coming = coming.rows(design::Lead::Icon, placeholder::PAGE);
+                Some(coming.build().into_any_element())
+            }
+            (true, false, false) => Some(say(NOTHING)),
+            (_, false, true) => Some(say(MISSED)),
+            (false, true, _) | (false, false, false) => None,
+        };
+        sections.extend(last);
+        sections
+    }
+
+    fn called(&self, find: &Find) -> Vec<Row> {
+        let typed = words::fold(&find.sought());
+        let fits = |row: &Row| Fit::of(&typed, &row.title, "");
+        let apps = (self.slot.offered())
+            .map(|row| self.app_found(row))
+            .filter_map(|row| Some((fits(&row)?, row)));
+        let others = |row: &&SlotRow| row.program != sidebar_contract::PROGRAM;
+        let places = (self.slot.rail.rows.iter().filter(others))
+            .flat_map(|row| self.places_found(row))
+            .filter_map(|row| Some((fits(&row)?, row)));
+        let pages = (find.pages.iter()).filter_map(|page| {
+            let row = page_found(page);
+            let is_beside = Fit::of(&typed, &page.beside, "").is_some_and(|fit| fit >= Fit::Word);
+            let fit = fits(&row).or(is_beside.then_some(Fit::Caption))?;
+            Some((fit, row))
+        });
+        let mut links = BTreeSet::new();
+        let listed = (self
+            .listed_unless(|program| self.finder.asks(program))
+            .into_iter())
+        .filter(|listed| links.insert(listed.link.clone()))
+        .filter_map(|listed| {
+            let row = Row {
+                title: listed.title,
+                of: self.slot.label(&listed.program),
+                beside: String::new(),
+                drawn: self.drawn(&listed.program),
+                opens: Opens::Link(listed.link),
+            };
+            Some((fits(&row)?, row))
+        });
+        let found = (self.finder.found().rows.iter())
+            .filter(|row| row.by_name)
+            .map(|row| self.row_of(row));
+        let found = found.map(|row| (fits(&row).unwrap_or(Fit::Caption), row));
+        let mut rows: Vec<(Reverse<Fit>, usize, Row)> = Vec::new();
+        let mut stand = |of_one_kind: Vec<(Fit, Row)>| {
+            let placed = of_one_kind.into_iter().enumerate();
+            rows.extend(placed.map(|(place, (fit, row))| (Reverse(fit), place, row)));
+        };
+        stand(apps.collect());
+        stand(places.collect());
+        stand(pages.collect());
+        stand(listed.collect());
+        stand(found.collect());
+        rows.sort_by_key(|(fit, place, _)| (*fit, *place));
+        rows.into_iter().map(|(_, _, row)| row).collect()
+    }
+
+    fn app_found(&self, row: &SlotRow) -> Row {
+        Row {
+            title: row.label.clone(),
+            of: APP.to_owned(),
+            beside: String::new(),
+            drawn: self.drawn(&row.program),
+            opens: Opens::App(row.program.clone()),
+        }
+    }
+
+    fn places_found<'a>(&'a self, row: &'a SlotRow) -> impl Iterator<Item = Row> + 'a {
+        row.places.iter().filter_map(|place| {
+            let link = self.listed_link(&row.program, &place.route)?;
+            Some(Row {
+                title: place.name.clone(),
+                of: row.label.clone(),
+                beside: String::new(),
+                drawn: Drawn {
+                    icon: Some(place.icon.clone()),
+                    tint: Tint::None,
+                },
+                opens: Opens::Link(link),
+            })
+        })
+    }
+
+    fn row_of(&self, found: &SlotFoundRow) -> Row {
+        Row {
+            title: found.title.clone(),
+            of: self.slot.label(&found.program),
+            beside: found.meta.clone(),
+            drawn: self.drawn(&found.program),
+            opens: Opens::Link(found.link.clone()),
+        }
+    }
+
+    fn found_row(
+        &self,
+        row: &Row,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let holds = |said: &&str| !said.is_empty();
+        let caption: Vec<&str> = [&*row.of, &*row.beside].into_iter().filter(holds).collect();
+        let said = [&[&*row.title], &*caption].concat().join(", ");
+        let caption = (!caption.is_empty()).then(|| caption.join(" \u{b7} "));
+        let opens = row.opens.clone();
+        let press = cx.listener(move |view, _: &ClickEvent, _, cx| view.open_found(&opens, cx));
+        let title = design::row_title(row.title.clone(), ladder, theme);
+        let words = design::row_words(title)
+            .children(caption.map(|caption| design::row_caption(caption, ladder, theme)));
+        let drawn = design::row(SharedString::from(row.id()), ladder, theme)
+            .min_h(ladder.row_tall)
+            .pl(stepped_in(0))
+            .border_b_0()
+            .role(Role::Button)
+            .aria_label(said)
+            .focusable()
+            .on_click(press)
+            .child(tile(&row.drawn, &row.of, theme, ladder))
+            .child(words);
+        design::pressed(drawn, ladder)
+    }
+
+    fn open_found(&mut self, opens: &Opens, cx: &mut Context<Self>) {
+        match opens {
+            Opens::App(program) => self.press_app(program, cx),
+            Opens::Link(link) => self.open(Some(link.clone()), cx),
+            Opens::Page(key) => cx.host().notify::<HostShow>(HostPlace::Page(key.clone())),
+        }
+        self.phone.find = None;
+        cx.notify();
+    }
+}
+
+fn page_found(page: &HostPage) -> Row {
+    Row {
+        title: page.name.clone(),
+        of: SETTINGS.to_owned(),
+        beside: String::new(),
+        drawn: Drawn {
+            icon: Some(SETTINGS_ICON.to_owned()),
+            tint: Tint::None,
+        },
+        opens: Opens::Page(page.key.clone()),
+    }
+}
+
+fn rows_of(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Group)
+        .aria_label(label)
+        .flex_none()
+        .flex()
+        .flex_col()
+        .py(space::SM)
+}
+
+fn says(words: Words, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    div()
+        .id("found-says")
+        .flex_none()
+        .p(space::BLOCK)
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child(words)
+}

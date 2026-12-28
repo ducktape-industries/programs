@@ -10,6 +10,7 @@ use view::{Div, FontWeight, Hsla, Rems, Stateful, relative};
 
 use crate::glances;
 use crate::menu::Target;
+use crate::phone::Place;
 use crate::recent::Recent;
 use crate::render::{Drawn, Menus, head_shown, pressable, widely};
 use crate::resources::{Line, Stands};
@@ -238,6 +239,8 @@ impl Sidebar {
         match shows_its_list {
             true => {
                 self.opened_from_resources(program, cx);
+                self.phone.place = Place::Resources;
+                self.set_mode(Mode::Resources, cx);
                 self.enter(Some(program.to_owned()), cx);
             }
             false => self.open_program(program, cx),

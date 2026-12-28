@@ -666,6 +666,17 @@ fn every_method() -> Vec<Sampled> {
         exchange::<HostShow>(Place::CameraSettings, ()),
         exchange::<HostShow>(Place::MicrophoneSettings, ()),
         exchange::<HostShow>(Place::AddDevice, ()),
+        exchange::<HostShow>(Place::Page("appearance".into()), ()),
+        exchange::<methods::WatchHostPages>(
+            (),
+            methods::HostPages {
+                pages: vec![methods::HostPage {
+                    key: "appearance".into(),
+                    name: "Appearance".into(),
+                    beside: "Theme, dark mode".into(),
+                }],
+            },
+        ),
         exchange::<CameraDevices>(
             (),
             vec![
@@ -1476,6 +1487,11 @@ fn every_method() -> Vec<Sampled> {
                         icon: "icons/messages-square.svg".into(),
                         tint: Tint::Blue,
                     }),
+                    places: vec![methods::SlotPlace {
+                        route: "invites".into(),
+                        icon: "icons/user-plus.svg".into(),
+                        name: "Invites".into(),
+                    }],
                 }],
             },
         ),
@@ -1526,6 +1542,32 @@ fn every_method() -> Vec<Sampled> {
             },
             (),
         ),
+        exchange::<methods::WatchSlotTyped>(
+            (),
+            methods::SlotTyped {
+                text: "desk".into(),
+                asks: vec![methods::SlotAsk {
+                    id: 7,
+                    text: "plan".into(),
+                }],
+            },
+        ),
+        exchange::<methods::SetSlotFound>(
+            methods::SlotFound {
+                ask: Some(7),
+                text: "desk".into(),
+                rows: vec![methods::SlotFoundRow {
+                    title: "#desk".into(),
+                    meta: "Direct message".into(),
+                    link: "duck://testnet-0a1b2c3d/chat/desk".into(),
+                    program: "chat".into(),
+                    by_name: true,
+                }],
+                searching: true,
+                missed: true,
+            },
+            (),
+        ),
         exchange::<methods::SetSlotTrails>(
             methods::SlotTrails {
                 rows: vec![methods::Trail {
@@ -1565,6 +1607,7 @@ fn every_method() -> Vec<Sampled> {
                 rows: vec![ListRow {
                     item: "general".into(),
                     title: "#general".into(),
+                    only_here: false,
                 }],
                 more: true,
             }),
@@ -1857,6 +1900,7 @@ fn every_method() -> Vec<Sampled> {
                     FolderRow::Item(ListRow {
                         item: "general".into(),
                         title: "#general".into(),
+                        only_here: false,
                     }),
                 ],
                 more: true,
@@ -1911,6 +1955,7 @@ fn every_method() -> Vec<Sampled> {
                 rows: vec![ListRow {
                     item: "7".into(),
                     title: "Plans".into(),
+                    only_here: false,
                 }],
             },
         ),
@@ -1928,6 +1973,7 @@ fn every_method() -> Vec<Sampled> {
                 rows: vec![ListRow {
                     item: "7".into(),
                     title: "Untitled".into(),
+                    only_here: false,
                 }],
             },
             (),
@@ -2610,15 +2656,14 @@ fn a_view_built_before_the_bodies_level_is_answered_the_bytes_main_wrote() {
 fn a_kind_main_has_not_comes_at_a_level_of_its_own() {
     written("level.bin", &methods::encode(&WIRE_LEVEL));
     let mains = main_wrote("level.bin").map(|level| methods::decode::<u32>(&level).unwrap());
-    let is_past_mains = mains.is_none_or(|main| main < WIRE_LEVEL);
     let main = main_wrote("methods.bin").map(|main| methods::decode::<Methods>(&main).unwrap());
     for kind in methods::ALL.iter().chain(methods::former::ALL) {
         let since = methods::since(kind).unwrap();
         assert!((1..=WIRE_LEVEL).contains(&since), "{kind} at {since}");
         let is_new = (main.as_ref()).is_some_and(|main| !main.contains_key(*kind));
         assert!(
-            !is_new || (since == WIRE_LEVEL && is_past_mains),
-            "{kind} is new: WIRE_LEVEL goes one past main's ({mains:?}), and its row says that level"
+            !is_new || mains.is_none_or(|main| main < since),
+            "{kind} is new: its row says a level past main's ({mains:?}), and WIRE_LEVEL is that level"
         );
     }
     assert!(

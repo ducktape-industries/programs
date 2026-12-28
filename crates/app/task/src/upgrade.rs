@@ -8,6 +8,7 @@ use crate::discussed::{register_answers, withdraw_a_page};
 use crate::filed::register_a_page;
 use crate::heard::{OLD_LINKS, hear_a_page, leave_a_page_no_link_names, subscribe};
 use crate::rules::{file_a_page, list_a_page_finished};
+use crate::search::TITLED;
 use crate::state::{
     COUNTS, FINISHED, FINISHED_BY_TIME, LINKING, LISTENED, MESSAGES_LINKED, NEWEST_BY_STATUS, NOWS,
     SHELVES, WORDS,
@@ -69,6 +70,12 @@ pub(crate) const MOVES: &[Move] = &[
     .refilling(&[FINISHED_BY_TIME.table()]),
     Move::new("each task's NOW lines listed", crate::nows::keep_a_page).refilling(&[NOWS.table()]),
     Move::new("tasks found by their words", crate::search::keep_a_page).refilling(&[WORDS.table()]),
+    Move::new(
+        "tasks found by their titles",
+        crate::search::keep_a_page_of_titles,
+    )
+    .whole_at(TITLED.table(), |ctx| TITLED.begun(ctx))
+    .refilling(&[crate::state::TITLE_WORDS.table()]),
     Move::new("ends task kept of what it links let go", |ctx, after| {
         Ok(moves::clear(ctx, &["ks/"], after, 200))
     })

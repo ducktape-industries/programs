@@ -168,6 +168,8 @@ undated: dates only order the hits, so it replays no history. Where an earlier b
 `named-by-path/`, a second walk writes that from `named/`, as many rows a run, and `named-by-path-whole`
 says it is through. Until the walk a search rests on is, `FindByName` refuses, since what it left out
 would read as not being there: one under a folder rests on both, one of everything on the first alone.
+`LinksFound` answers the same hits as links with the words to show for each
+(`store::found`), for a reader who looks through every program at once: a search of everything.
 
 Reads (stat, list,
 read, find, grep) take the head or any snapshot it minted, and an object a newer commit

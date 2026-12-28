@@ -77,6 +77,7 @@ async fn open_tasks(host: Host, limit: u64) -> Result<Vec<ListRow>, Error> {
     let row = |task: ::task_contract::TaskRow| ListRow {
         item: task.id.to_string(),
         title: tab_title(task.status.into(), task.id, &task.title),
+        ..ListRow::default()
     };
     Ok(open.into_iter().map(row).collect())
 }

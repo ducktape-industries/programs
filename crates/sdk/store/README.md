@@ -31,7 +31,19 @@ what such a look is made of, for a panel of the notifications role too. `glance`
 program with something to say of itself answers for the same paths: a `Glance` each, the few words that
 stand now beside its name for whoever reads them, what they are to that reader (`GlanceMark`: it rests,
 something works there, or a person's hand is wanted) and the accounts they count. The path with
-nothing in it is the program itself. None says there is nothing to say. `ends` is the link_ends contract
+nothing in it is the program itself. None says there is nothing to say. `found` is the links_found contract a
+program with things to find answers for the text a reader typed: a page of `FoundLink`, each a duck://
+address without the network, what the thing is called, the few words beside it that tell it from another
+so called (the program's own words there, such as Direct message, are English whoever asks, like all a
+program answers, and a finder shows them as they came), and what holds the text (`FoundBy`: its name, or its words, where `name` is what it says from
+the first word found on). A finder asks every program whose schema has the query, so a program is
+found in by answering it and registers nowhere. The program gives every thing found by its name before any
+found by its words, only what the reader may see, and reads both from an index of its own. A word of
+the name that starts so finds it, and in a script written without spaces a letter inside a word does.
+`next` stands while anything is left, over an empty page too, and an index not whole yet is a refusal,
+since a finder says there is no such thing only once every program answered to the end. `answer` trims the
+text and answers one with no word in it with nothing; with feature `json`, `query` writes a finder's ask
+and `page` reads its answer. `ends` is the link_ends contract
 a program that announces at its own addresses answers for the same paths: what ends a wait there
 (`WaitEnd`), a settling activity still to come (`Comes`), one that came (`Came`, saying what it was) or only an
 account's act (`AnAct`), and none where nothing ever does. A thing below the path that is over itself

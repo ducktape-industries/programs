@@ -195,3 +195,75 @@ fn a_search_over_more_words_than_one_read_lists_tells_each_task_once() {
     all.dedup();
     assert_eq!(all.len(), titles.len());
 }
+
+fn links(host: &MockHost, text: &str) -> Vec<[String; 3]> {
+    let mut links = Vec::new();
+    let mut after = None;
+    loop {
+        let asked = Query::LinksFound(store::found::LinksFound {
+            text: text.to_owned(),
+            page: one_at_a_time(after),
+        });
+        let Reply::LinksFound(page) = ask(host, asked) else {
+            panic!("LinksFound answers links");
+        };
+        let found = page.items.iter().map(|link| link.read().unwrap());
+        links.extend(found.map(|link| [link.address, link.name, link.beside]));
+        after = page.next;
+        if after.is_none() {
+            return links;
+        }
+    }
+}
+
+#[test]
+fn whoever_looks_for_a_task_by_name_finds_it_by_its_number_and_title_and_not_by_its_now() {
+    let host = host_numbered_from(1104);
+    for title in ["Phone runs hot", "Phone call drops", "전화 화면이 멈춤"] {
+        open(&host, title).unwrap();
+    }
+    ends(&host, 1104, Status::Done, env().time);
+    says(&host, 1105, "the screen sleeps");
+    let row = |id: TaskId, title: &str, beside: &str| {
+        let address = ducklink::path(PROGRAM, &[&id.to_string()]).unwrap();
+        [address, format!("{id} · {title}"), beside.to_owned()]
+    };
+    let [hot, drops, stuck] = [
+        row(1104, "Phone runs hot", "Done"),
+        row(1105, "Phone call drops", "Todo"),
+        row(1106, "전화 화면이 멈춤", "Todo"),
+    ];
+    let finds_all = || {
+        for number in ["1105", "#1105", "task 1105", "T-1105", "t-1105"] {
+            assert_eq!(
+                links(&host, number),
+                std::slice::from_ref(&drops),
+                "{number}"
+            );
+        }
+        assert_eq!(links(&host, "phone"), [drops.clone(), hot.clone()]);
+        assert_eq!(links(&host, "화면"), std::slice::from_ref(&stuck));
+        for nothing in ["sleeps", "task", "", "->"] {
+            assert_eq!(
+                links(&host, nothing),
+                Vec::<[String; 3]>::new(),
+                "{nothing}"
+            );
+        }
+    };
+    finds_all();
+
+    let ctx = host.exec(env());
+    for kept in state::TITLE_WORDS.all(&ctx).unwrap() {
+        state::TITLE_WORDS.remove(&ctx, &kept);
+    }
+    ctx.delete(b"titles-whole".to_vec());
+    let asked = Query::LinksFound(store::found::LinksFound {
+        text: "phone".to_owned(),
+        page: page(),
+    });
+    let half_read = Task::query(&host.query(env()), asked);
+    assert_eq!(half_read.unwrap_err().code, ::program::code::WRONG_STATE);
+    walk_again(&host);
+    finds_all();
+}

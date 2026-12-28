@@ -1316,3 +1316,10 @@ pub(crate) fn link_ends() -> Query {
         },
     })
 }
+
+pub(crate) fn links_found() -> Query {
+    Query::LinksFound(::store::found::LinksFound {
+        text: "ship it".into(),
+        page: PageRequest::first(20),
+    })
+}
