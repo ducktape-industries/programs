@@ -146,7 +146,7 @@ impl Way {
         let (Told { said, ink, aside }, why) = match &row.stands {
             Stands::Working => {
                 let act = record.doing(lead.conversation).act();
-                (told(say!(working_now), Ink::Agent, act), None)
+                (told(say!(working_now), Ink::Highlight, act), None)
             }
             Stands::Failing(why) => (told(say!(stopped_on_error), Ink::Danger, ago), Some(why)),
             Stands::Again(why) => {
@@ -194,7 +194,7 @@ impl Way {
         let Told { said, ink, aside } = match how {
             How::Works => told(
                 say!(working_now),
-                Ink::Agent,
+                Ink::Highlight,
                 record.doing(conversation).act(),
             ),
             How::Stopped => {
@@ -254,7 +254,7 @@ impl Way {
             _ if session.closed => told(say!(closed), Ink::Muted, ago),
             _ if record.is_at_work(session.id) => {
                 let act = record.doing(session.id).act();
-                told(say!(working_now), Ink::Agent, act)
+                told(say!(working_now), Ink::Highlight, act)
             }
             (Some(failing), _) => {
                 let last = say!(last_at_time, time = at(failing.time));

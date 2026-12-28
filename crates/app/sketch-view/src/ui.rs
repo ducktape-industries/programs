@@ -528,7 +528,7 @@ impl Sketches {
         });
         let ask = self.quickchat.runs().then(|| {
             div()
-                .bg(k.t.agent_soft)
+                .bg(k.t.highlight_soft)
                 .rounded(design::rem(5.))
                 .child(k.button("ask", say!(ask_the_agent), true, cx, Self::compose))
         });

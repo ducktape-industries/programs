@@ -4,7 +4,6 @@ use chat_contract::{Category, Kind, Principal};
 use view::accounts::Names;
 use view::prelude::*;
 
-/// Whether the roster says `principal` is an agent: its face wears the agent tint.
 pub fn agent(names: &Names, principal: &Principal) -> bool {
     matches!(
         names.kind(principal),

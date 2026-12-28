@@ -426,7 +426,7 @@ impl Sketches {
     }
     fn question_panel(&self, k: &Kit, cx: Cx) -> Div {
         let q = &self.editor.question;
-        let mut body = column().child(div().text_color(k.t.agent).child(q.subject.clone()));
+        let mut body = column().child(div().text_color(k.t.highlight).child(q.subject.clone()));
         if !q.basis.waiting.is_empty() {
             let line = div().id("saving-selection").child(say!(saving_selection));
             body = body.child(design::spinner_after(line, &k.t));

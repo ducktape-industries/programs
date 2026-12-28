@@ -109,11 +109,11 @@ fn listens(theme: &Theme) -> Div {
             .child(arc(
                 Arc { from: 0., to: 1. },
                 whole,
-                theme.agent.opacity(*shown),
+                theme.highlight.opacity(*shown),
             ))
     });
-    let mic = design::icon("mic", of_px(px(MIC))).text_color(theme.agent);
-    let body = disc(BODY, theme.agent_soft)
+    let mic = design::icon("mic", of_px(px(MIC))).text_color(theme.highlight);
+    let body = disc(BODY, theme.highlight_soft)
         .flex()
         .items_center()
         .justify_center()
@@ -131,7 +131,7 @@ fn thinks(theme: &Theme) -> Div {
             .top(inset(angle.sin()))
             .size(px(BLOB))
             .rounded_full()
-            .bg(theme.agent.opacity(0.32))
+            .bg(theme.highlight.opacity(0.32))
     });
     let round = Pose {
         rotate_turns: Some(1.),
@@ -154,7 +154,7 @@ fn thinks(theme: &Theme) -> Div {
         .inset_0()
         .motion(circles)
         .children(blobs);
-    div().child(circling).child(disc(HEART, theme.agent))
+    div().child(circling).child(disc(HEART, theme.highlight))
 }
 
 fn half_a_bar(up: bool, tall: f32, duration_ms: u32, theme: &Theme) -> Stateful<Div> {
@@ -207,7 +207,7 @@ fn speaks(theme: &Theme) -> Div {
         .justify_center()
         .gap(px(BAR_W + 2.))
         .children(bars);
-    let body = disc(BODY, theme.agent)
+    let body = disc(BODY, theme.highlight)
         .id("body")
         .motion(to_and_fro(swells(0.93), 640));
     div().child(body).child(bars)

@@ -113,7 +113,7 @@ impl Place {
 
 pub(crate) fn stretch_with_its_dot(place: Place, over_and_under: view::Rems, theme: &Theme) -> Div {
     let tone = match place.newest {
-        true => theme.agent,
+        true => theme.highlight,
         false => theme.foreground,
     };
     let half = STEP_MS / 2;
@@ -269,7 +269,7 @@ fn goes_in(tone: Hsla) -> Stateful<Div> {
 }
 
 fn met(plays: bool, theme: &Theme) -> Vec<AnyElement> {
-    let tone = theme.agent;
+    let tone = theme.highlight;
     let ripple = plays.then(|| {
         let begins = Pose {
             style: Some(StyleRefinement::default().opacity(0.5)),
@@ -310,7 +310,7 @@ pub(crate) fn branch_beside_its_target(
     let is_merged = change.state == ChangeState::Merged;
     let plays = is_merged && moved.is_some_and(|moved| moved.from == ChangeState::Open);
     let tone = match change.state {
-        ChangeState::Open | ChangeState::Merged => theme.agent,
+        ChangeState::Open | ChangeState::Merged => theme.highlight,
         ChangeState::Closed => theme.faint,
     };
     let into = ref_label(&change.into);

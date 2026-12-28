@@ -52,7 +52,7 @@ pub(crate) fn render(
     let (change, ..) = forge.change()?;
     let into = words::ref_label(&change.into);
     let tone = match turn {
-        Turn::Merged => theme.agent,
+        Turn::Merged => theme.highlight,
         Turn::Behind(_) => theme.foreground,
     };
     let said = div()
@@ -128,7 +128,7 @@ fn in_words(
             .text_type(ladder.secondary)
             .child(named(change));
         match change.n == mine {
-            true => line.text_color(theme.agent),
+            true => line.text_color(theme.highlight),
             false => opens(line, change, forge, cx)
                 .min_h(ladder.hit)
                 .text_color(theme.link),
@@ -195,7 +195,7 @@ fn card(
     theme: &Theme,
 ) -> Stateful<Div> {
     let (ground, edge, name) = match mine {
-        true => (theme.agent_soft, theme.agent, theme.agent),
+        true => (theme.highlight_soft, theme.highlight, theme.highlight),
         false => (theme.surface, theme.border, theme.foreground),
     };
     let so_far = passed.map(|passed| {
@@ -249,8 +249,8 @@ fn card(
 fn mark(forge: &Forge, into: String, ladder: &Ladder, theme: &Theme, cx: &App) -> Stateful<Div> {
     let landed = forge.line.landed.as_ref().map(|landed| landed.n);
     let beat = landed.filter(|n| forge.line.lands.plays(*n, cx));
-    let halo = round(HALO, theme.agent_soft);
-    let disc = round(DISC, theme.agent).child(glyphs(beat, theme.background));
+    let halo = round(HALO, theme.highlight_soft);
+    let disc = round(DISC, theme.highlight).child(glyphs(beat, theme.background));
     let centred = |shown: AnyElement| {
         div()
             .absolute()

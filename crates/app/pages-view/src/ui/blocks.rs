@@ -803,7 +803,7 @@ fn is_all_commented_on(row: &Row, line: usize, marks: &Marks) -> bool {
 /// The light that passes over a line while an agent at work there reads.
 fn read_light(row: &Row, line: usize, marks: &Marks, k: &Kit) -> Option<Stateful<Div>> {
     let is_read = marks.at_work((row.id, line)).iter().any(Shown::reads);
-    is_read.then(|| reads_over(named_by_line(row, line, "-read"), k.theme.agent))
+    is_read.then(|| reads_over(named_by_line(row, line, "-read"), k.theme.highlight))
 }
 
 fn lane_and_the_least_it_keeps(

@@ -57,7 +57,7 @@ pub(crate) fn way(task: &Head, look: &OpenedLook) -> Stateful<Div> {
         let ink = match (place.cmp(&at), task.status) {
             (_, Word::Cancelled) | (std::cmp::Ordering::Greater, _) => theme.border_strong,
             (std::cmp::Ordering::Less, _) | (_, Word::Done) => theme.success,
-            (std::cmp::Ordering::Equal, _) => own.unwrap_or(theme.agent),
+            (std::cmp::Ordering::Equal, _) => own.unwrap_or(theme.highlight),
         };
         part((place, stage), place == at, ink, look)
     });

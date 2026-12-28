@@ -135,8 +135,8 @@ fn choice_row(
                 format!("{id}-agent"),
                 words::AGENT,
                 ladder,
-                theme.agent,
-                theme.agent_soft,
+                theme.highlight,
+                theme.highlight_soft,
             ))
         })
         .into_any_element()

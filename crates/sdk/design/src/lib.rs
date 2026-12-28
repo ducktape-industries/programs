@@ -337,9 +337,8 @@ pub struct Palette {
     pub warning_soft: Color,
     pub danger: Color,
     pub danger_soft: Color,
-    /// an agent's identity tint
-    pub agent: Color,
-    pub agent_soft: Color,
+    pub highlight: Color,
+    pub highlight_soft: Color,
 }
 
 /// The tile of a program whose view's manifest names `tint`: its ground and the ink on it. A tint
@@ -358,7 +357,7 @@ pub fn tile(tint: &str, dark: bool, palette: &Palette) -> [Color; 2] {
         "orange" => hued([0xFFE3D1, 0xA34100], [0x45240F, 0xFFB589]),
         "red" => [palette.danger_soft, palette.danger],
         "pink" => hued([0xFFE0EF, 0x9E366F], [0x442032, 0xFFADD5]),
-        "violet" => [palette.agent_soft, palette.agent],
+        "violet" => hued([0xF0EAFC, 0x7A4BD8], [0x353241, 0xB49EFA]),
         _ => [palette.surface_raised, palette.foreground],
     }
 }
@@ -441,8 +440,8 @@ pub const LIGHT: Palette = Palette {
     warning_soft: hex(0xFBF0DA),
     danger: hex(0xB42318),
     danger_soft: hex(0xFCE8E6),
-    agent: hex(0x7A4BD8),
-    agent_soft: hex(0xF0EAFC),
+    highlight: hex(0x285BF5),
+    highlight_soft: hex(0xE5ECFF),
 };
 
 pub const DARK: Palette = Palette {
@@ -472,19 +471,28 @@ pub const DARK: Palette = Palette {
     warning_soft: hex(0x3A3327),
     danger: hex(0xFF877C),
     danger_soft: hex(0x432F2E),
-    agent: hex(0xB49EFA),
-    agent_soft: hex(0x353241),
+    highlight: hex(0x86A4FF),
+    highlight_soft: hex(0x323540),
 };
 
+macro_rules! crosses_as {
+    ($field:ident) => {
+        stringify!($field)
+    };
+    ($field:ident $name:literal) => {
+        $name
+    };
+}
+
 macro_rules! named_colours {
-    ($($field:ident),* $(,)?) => {
+    ($($field:ident $(as $name:literal)?),* $(,)?) => {
         impl Palette {
             pub fn named(&self) -> Vec<(&'static str, Color)> {
-                vec![$((stringify!($field), self.$field)),*]
+                vec![$((crosses_as!($field $($name)?), self.$field)),*]
             }
             pub fn set(&mut self, name: &str, color: Color) -> bool {
                 match name {
-                    $(stringify!($field) => {
+                    $(crosses_as!($field $($name)?) => {
                         self.$field = color;
                         true
                     })*
@@ -522,8 +530,8 @@ named_colours!(
     warning_soft,
     danger,
     danger_soft,
-    agent,
-    agent_soft,
+    highlight as "agent",
+    highlight_soft as "agent_soft",
 );
 
 /// The palette of an appearance.
@@ -891,6 +899,30 @@ mod tests {
         }
         assert_eq!(palette, LIGHT);
         assert!(!palette.set("glow", [1.; 4]));
+    }
+
+    #[test]
+    fn the_highlight_crosses_by_the_name_every_view_has_read_it_by() {
+        let named = LIGHT.named();
+        let of = |name: &str| named.iter().find(|(own, _)| *own == name).map(|own| own.1);
+        assert_eq!(of("agent"), Some(LIGHT.highlight));
+        assert_eq!(of("agent_soft"), Some(LIGHT.highlight_soft));
+        assert_eq!((of("highlight"), of("highlight_soft")), (None, None));
+    }
+
+    #[test]
+    fn a_tile_is_violet_whatever_the_highlight_is() {
+        for dark in [false, true] {
+            let tiles = look::Highlight::ALL.iter().map(|&highlight| {
+                let look = Look {
+                    highlight,
+                    ..Look::default()
+                };
+                tile("violet", dark, &look.palette(dark))
+            });
+            let tiles: Vec<_> = tiles.collect();
+            assert!(tiles.iter().all(|own| own == &tiles[0]), "{tiles:?}");
+        }
     }
 
     #[test]

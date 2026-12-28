@@ -504,7 +504,7 @@ impl Now {
                     .justify_center()
                     .text_type(measures.small)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.agent)
+                    .text_color(theme.highlight)
                     .child(count.to_string());
                 let cards = div()
                     .mt(rem(5.))
@@ -562,8 +562,8 @@ impl Now {
     ) -> Stateful<Div> {
         let theme = &look.theme;
         let (ground, ink) = match is_picked {
-            true => (theme.agent, theme.background),
-            false => (theme.agent_soft, theme.agent),
+            true => (theme.highlight, theme.background),
+            false => (theme.highlight_soft, theme.highlight),
         };
         let name = tool.icon.clone();
         let was = self.tools.row(work.conversation, name.clone(), cx);
@@ -605,6 +605,6 @@ fn small_words(tool: &Tool, look: &Look) -> Div {
     design::one_line(div(), &look.ladder)
         .text_type(look.measures.small)
         .font_weight(FontWeight::MEDIUM)
-        .text_color(look.theme.agent)
+        .text_color(look.theme.highlight)
         .child(tool.does.clone())
 }

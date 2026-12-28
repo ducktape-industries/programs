@@ -80,7 +80,7 @@ fn seen() -> StyleRefinement {
 }
 
 pub(super) fn light(edited: Edited, theme: &Theme) -> Stateful<Div> {
-    let tone = theme.warning;
+    let tone = theme.highlight;
     let lit = StyleRefinement::default().bg(tone.opacity(LIGHT));
     div()
         .id(ElementId::Name(format!("pages-lit-{}", edited.seq).into()))
@@ -104,7 +104,7 @@ pub(super) fn name_tag(view: &Pages, edited: Edited, people: &[Person], k: &Kit)
         .gap(space::XS)
         .px(space::XS)
         .py(space::HAIR)
-        .bg(theme.warning)
+        .bg(theme.highlight)
         .text_type(k.ladder.caption)
         .text_color(theme.background)
         .font_weight(FontWeight::MEDIUM)

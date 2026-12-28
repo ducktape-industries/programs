@@ -335,8 +335,8 @@ fn member_row(
                 format!("{id}-agent"),
                 words::AGENT,
                 ladder,
-                theme.agent,
-                theme.agent_soft,
+                theme.highlight,
+                theme.highlight_soft,
             ))
         })
         .when_some(account, |row, account| {

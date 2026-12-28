@@ -191,7 +191,7 @@ pub(crate) fn tone(theme: &Theme, name: Option<&str>) -> Option<Hsla> {
         "success" => theme.success,
         "warning" => theme.warning,
         "danger" => theme.danger,
-        "agent" => theme.agent,
+        "agent" => theme.highlight,
         "foreground" => theme.foreground,
         "muted" => theme.muted,
         "faint" => theme.faint,

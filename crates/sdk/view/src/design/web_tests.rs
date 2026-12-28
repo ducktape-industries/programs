@@ -35,7 +35,7 @@ fn colors(palette: &Palette) -> Vec<(&'static str, String)> {
         foreground, muted, faint, accent, accent_soft, accent_foreground,
         primary, primary_foreground, link,
         success, success_soft, warning, warning_soft, danger, danger_soft,
-        agent, agent_soft,
+        highlight, highlight_soft,
     )
 }
 
@@ -235,7 +235,11 @@ fn the_committed_kit_tokens_are_the_ones_the_ladders_and_palettes_give() {
 #[test]
 fn every_palette_field_and_ladder_rung_is_a_token() {
     let tokens = generated();
-    for name in ["--sidebar-foreground", "--agent-soft", "--border-strong"] {
+    for name in [
+        "--sidebar-foreground",
+        "--highlight-soft",
+        "--border-strong",
+    ] {
         assert_eq!(tokens.matches(name).count(), 2, "{name} in light and dark");
     }
     for name in ["--hit:", "--type-eyebrow-line:", "--avatar-detail-side:"] {

@@ -100,8 +100,8 @@ fn face(
             .text_type(k.ladder.caption)
             .child(shown.doing.act());
         match rim {
-            Some(Rim::Runs) => design::gleams(does, theme.agent, theme),
-            _ => does.text_color(theme.agent),
+            Some(Rim::Runs) => design::gleams(does, theme.highlight, theme),
+            _ => does.text_color(theme.highlight),
         }
     });
     let past_the_face = Rems((FACE.0 - PRESSED_ACROSS.0) / 2.);

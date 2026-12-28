@@ -568,8 +568,8 @@ fn dm_button(
             format!("chat-sidebar-dm-{key}-agent"),
             words::AGENT,
             ladder,
-            theme.agent,
-            theme.agent_soft,
+            theme.highlight,
+            theme.highlight_soft,
         ));
     }
     if unread {

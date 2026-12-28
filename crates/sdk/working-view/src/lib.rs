@@ -387,7 +387,7 @@ pub fn mark(
         .min_w_0()
         .child(shown.doing.words());
     let said = match shown.doing.under_way() {
-        true => design::gleams(said, theme.agent, theme),
+        true => design::gleams(said, theme.highlight, theme),
         false => said,
     };
     div()
@@ -400,8 +400,8 @@ pub fn mark(
         .px(design::space::SM)
         .py(design::space::HAIR)
         .rounded(design::space::MD)
-        .bg(theme.agent_soft)
-        .text_color(theme.agent)
+        .bg(theme.highlight_soft)
+        .text_color(theme.highlight)
         .text_type(ladder.caption)
         .aria_label(shown.said())
         .child(div().flex_none().child(format!("{} ·", shown.name)))

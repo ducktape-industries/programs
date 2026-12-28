@@ -212,7 +212,7 @@ impl Listed {
             return Some(design::spark(id, words, &[], theme.faint, None));
         };
         let tone = match self.state {
-            Doing::Working => theme.agent,
+            Doing::Working => theme.highlight,
             _ => theme.faint,
         };
         let values: Vec<f64> = calls.iter().map(|calls| *calls as f64).collect();

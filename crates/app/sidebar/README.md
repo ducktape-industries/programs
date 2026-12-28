@@ -723,7 +723,7 @@ shows as one line at the top:
   left alone, as Now's room does, so nothing goes from under a hand about to press. Each says under its name what
   stands in it now (`glances.rs`): its program's own answer to `link_glances` (`store::glance`) for the program's
   own address, asked by the program's schema through `view::labels::Glances` and followed as the program writes,
-  so the sidebar knows no program by name. The words are grey, violet where something is at work, and amber where a
+  so the sidebar knows no program by name. The words are grey, in Highlight where something is at work, and amber where a
   person's hand is wanted. A program that answers no such query, or has nothing to say, has its name alone. They
   are asked while Resources is shown.
 

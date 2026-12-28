@@ -1424,7 +1424,7 @@ fn header(
     }
     if let Some(label) = badge_said(chat, pane, message) {
         let (foreground, background) = match message.agent {
-            true => (theme.agent, theme.agent_soft),
+            true => (theme.highlight, theme.highlight_soft),
             false => (theme.muted, theme.surface_raised),
         };
         let badge = badge(

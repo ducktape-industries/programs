@@ -388,8 +388,8 @@ fn dm_row(
                 format!("{id}-agent"),
                 words::AGENT,
                 ladder,
-                theme.agent,
-                theme.agent_soft,
+                theme.highlight,
+                theme.highlight_soft,
             ))
         })
         .when(unread, |tail| tail.child(dot(&id, theme)));

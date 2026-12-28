@@ -62,7 +62,7 @@ pub(crate) fn row(drawn: &Drawn, hands: &[AtIt], items: &Items, look: &Look) -> 
                 .lines(div(), 2)
                 .text_type(sizes.small)
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(theme.agent)
+                .text_color(theme.highlight)
                 .child(says)
         });
         div().flex_none().w(DOES_ACROSS).children(says)

@@ -110,10 +110,10 @@ doing = "accent"
 
 A section's head reads `▾ 🛠️ doing   12  ● 3  ◐ 2`: its icon, its value, its rows, and how many
 of them wear each badge; pressed, it folds or opens the section. A tone is one of the chat theme's:
-accent, success, warning, danger, agent, foreground, muted, faint, link. Under a pointer a row is
-one line (badge, lead, title, chip, trail); under a finger, the badge and title over a muted line of
-the rest. A row presses as `on_press` says, and assistive tech reads its parts and its badge's
-`label`. The header slot says a grouped list as `🔴 waiting 2 · 🛠️ doing 12`.
+accent, success, warning, danger, agent (the colour a person chose as Highlight), foreground, muted,
+faint, link. Under a pointer a row is one line (badge, lead, title, chip, trail); under a finger, the
+badge and title over a muted line of the rest. A row presses as `on_press` says, and assistive tech
+reads its parts and its badge's `label`. The header slot says a grouped list as `🔴 waiting 2 · 🛠️ doing 12`.
 
 ## How it stays current
 

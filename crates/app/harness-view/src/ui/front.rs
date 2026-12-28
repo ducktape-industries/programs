@@ -323,7 +323,7 @@ impl Front {
             let before = (front.said).row(piece.conversation, doing.words.clone(), cx);
             let before = before.map(|moved| (SharedString::from(moved.from), moved.times));
             let card = tool_card(&doing.icon, sizes.tool, rem(14.), false, theme);
-            let does = worded(sizes.now, theme.agent, doing.words.clone());
+            let does = worded(sizes.now, theme.highlight, doing.words.clone());
             let does = match sizes.narrow {
                 true => div().child(does),
                 false => design::rolled_line(does.truncate(), before.clone(), 0),

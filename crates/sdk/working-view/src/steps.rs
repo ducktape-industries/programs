@@ -62,8 +62,8 @@ pub fn under_way(
     let did = runs(steps);
     let kind = doing.kind();
     let kind = kind.and_then(|kind| picture::of(kind, ladder.secondary.size, theme));
-    let now = row(did.len(), design::goes_round(RING, theme.agent), ladder)
-        .text_color(theme.agent)
+    let now = row(did.len(), design::goes_round(RING, theme.highlight), ladder)
+        .text_color(theme.highlight)
         .when(watched, |now| now.motion(design::arrives()))
         .children(kind)
         .child(words(design::capital(&doing.act()), ladder));

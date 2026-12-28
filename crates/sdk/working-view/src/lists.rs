@@ -179,8 +179,8 @@ pub fn tool_card(
     theme: &Theme,
 ) -> Div {
     let (ground, ink) = match is_first {
-        true => (theme.agent, theme.background),
-        false => (theme.agent_soft, theme.agent),
+        true => (theme.highlight, theme.background),
+        false => (theme.highlight_soft, theme.highlight),
     };
     div()
         .flex_none()

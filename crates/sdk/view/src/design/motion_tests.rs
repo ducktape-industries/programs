@@ -380,7 +380,7 @@ fn what_tells_of_work_under_way_is_moved_without_a_layout() {
         width: 2.,
     };
     let marks = [
-        drawn(|| goes_round(ring, theme.agent)),
+        drawn(|| goes_round(ring, theme.highlight)),
         drawn(|| rimmed("thinks", div(), px(32.), Some(Rim::Thinks), &theme)),
         drawn(|| rimmed("runs", div(), px(32.), Some(Rim::Runs), &theme)),
     ];

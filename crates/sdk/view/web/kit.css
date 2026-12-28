@@ -192,7 +192,7 @@ html, body { margin: 0; }
 
 .kit-avatar { --side: var(--avatar-side); --face-size: var(--type-avatar-size); --face-line: var(--type-avatar-line); width: var(--side); height: var(--side); flex-shrink: 0; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-raised); color: var(--muted); font-size: var(--face-size); line-height: var(--face-line); font-weight: var(--avatar-weight); overflow: hidden; }
 .kit-avatar > img { width: 100%; height: 100%; object-fit: cover; border-radius: 9999px; }
-.kit-avatar.is-agent { background: var(--agent-soft); color: var(--agent); }
+.kit-avatar.is-agent { background: var(--highlight-soft); color: var(--highlight); }
 .kit-avatar.is-inline { --side: var(--avatar-inline-side); --face-size: var(--type-avatar-inline-size); --face-line: var(--type-avatar-inline-line); }
 .kit-avatar.is-sheet { --side: var(--avatar-sheet-side); --face-size: var(--type-avatar-sheet-size); --face-line: var(--type-avatar-sheet-line); }
 .kit-avatar.is-detail { --side: var(--avatar-detail-side); --face-size: var(--type-avatar-detail-size); --face-line: var(--type-avatar-detail-line); }
@@ -203,7 +203,7 @@ html, body { margin: 0; }
 .kit-badge[data-tone="success"] { --badge-fg: var(--success); --badge-bg: var(--success-soft); }
 .kit-badge[data-tone="warning"] { --badge-fg: var(--warning); --badge-bg: var(--warning-soft); }
 .kit-badge[data-tone="danger"] { --badge-fg: var(--danger); --badge-bg: var(--danger-soft); }
-.kit-badge[data-tone="agent"] { --badge-fg: var(--agent); --badge-bg: var(--agent-soft); }
+.kit-badge[data-tone="highlight"] { --badge-fg: var(--highlight); --badge-bg: var(--highlight-soft); }
 [data-ladder="touch"] .kit-badge { height: var(--touch-badge); display: inline-flex; flex: none; align-items: center; padding: 0 var(--space-xs); font-size: var(--type-tiny-size); line-height: var(--type-tiny-line); font-weight: 500; }
 
 .kit-link { min-width: var(--hit); min-height: var(--hit); display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: var(--type-caption-size); line-height: var(--type-caption-line); color: var(--muted); white-space: nowrap; cursor: pointer; text-decoration: none; }

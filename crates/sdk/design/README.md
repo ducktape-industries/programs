@@ -18,6 +18,12 @@ view paints with those (`Theme::from_host` in `crates/sdk/view/src/theme.rs`). S
 reaches the screens with the app that is built on it, in views old and new, and never with a program's Set;
 what a Set brings is which colour a view asks for.
 
+`Highlight` colours what is neither pressed nor a state: a tag, a chart, work in progress and what somebody
+just did. A person picks it beside the accent, so a view paints these with `highlight` and `highlight_soft`,
+and never with a colour of its own or with the accent. It is seen beside `success`, `warning` and `danger`,
+so each choice keeps an eighth of the colour wheel away from them, which a test holds. It crosses to a view as
+`agent` and `agent_soft`, the names the views already out read it by.
+
 ## What it says
 
 Little of what a person reads is said this low: what an account is ("Agent · managed by Ada",

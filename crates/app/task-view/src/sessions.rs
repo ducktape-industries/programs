@@ -263,7 +263,7 @@ fn line(
     let facts: Vec<String> = facts.into_iter().flatten().collect();
     let heard = design::heard([name.clone(), standing.words(), facts.join(", ")]);
     let tint = match standing {
-        Standing::Working(_) => theme.agent,
+        Standing::Working(_) => theme.highlight,
         Standing::Waiting(_) | Standing::Resting => theme.muted,
     };
     let link = working_view::work_link(&sessions.chain, row.agent, row.conversation);

@@ -71,7 +71,7 @@ pub(crate) fn quiet(side: f64, comes: bool, lines: [Div; 2], theme: &Theme) -> D
         .relative()
         .size(design::rem(side))
         .rounded_full()
-        .bg(theme.agent_soft)
+        .bg(theme.highlight_soft)
         .child(match comes {
             true => nodding(side as f32),
             false => worn("notices-duck-worn", &AWAKE),

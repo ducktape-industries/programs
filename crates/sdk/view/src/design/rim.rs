@@ -113,8 +113,8 @@ fn round_it(rim: Rim, side: f32, theme: &Theme) -> Stateful<Div> {
         Rim::Thinks => div()
             .id("thinks")
             .motion(breathes(side))
-            .child(whole(ring, theme.agent)),
-        Rim::Runs => goes_round(ring, theme.agent),
+            .child(whole(ring, theme.highlight)),
+        Rim::Runs => goes_round(ring, theme.highlight),
         Rim::AsksAPerson => div().id("asks").child(broken(ring, theme.warning)),
         Rim::Finished(times) => {
             let ground = theme.success.opacity(UNDER_THE_ARC);

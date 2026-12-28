@@ -213,7 +213,7 @@ impl State {
             columns: &columns,
             told,
             hand: &self.columns,
-            ink: (theme.agent, theme.agent_soft),
+            ink: (theme.highlight, theme.highlight_soft),
             tall: tall_with_nothing_beside(look),
             apart: apart_where_thirty_fill_a_row(look),
         };
@@ -250,7 +250,7 @@ impl State {
             columns: &columns,
             told,
             hand: &self.columns,
-            ink: (theme.agent, theme.agent_soft),
+            ink: (theme.highlight, theme.highlight_soft),
             tall,
             apart,
         };
@@ -294,7 +294,7 @@ impl State {
             Some(hour) => {
                 let much = each.get(&hour.from).map_or(0, |sum| sum.much(unit));
                 let said = format!("{} {}", amount(much, unit), when(hour, used.range, now));
-                let said = worded(sizes.small, theme.agent, said);
+                let said = worded(sizes.small, theme.highlight, said);
                 div().child(said.font_weight(FontWeight::MEDIUM))
             }
             None => {
@@ -367,7 +367,7 @@ impl State {
                     None => (say!(not_yet).to_owned(), stands),
                     Some(cell) => {
                         let deep = f32::from(cell.deep) / 100.;
-                        let ink = theme.surface_raised.blend(theme.agent.opacity(deep));
+                        let ink = theme.surface_raised.blend(theme.highlight.opacity(deep));
                         let lit = match cell.is_lit {
                             true => 1.,
                             false => DIMMED,

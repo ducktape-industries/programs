@@ -1,6 +1,6 @@
 //! The screens, the desktop's here and the phone's in `phone/`: both draw with what this module
 //! holds (badges, folds, a pick, `setup`'s editor, a `conversation`'s page) and never with each
-//! other's; their words are `words`'. Colour says something: an agent's tint, a state.
+//! other's; their words are `words`'. Colour says something: an agent, a state.
 mod agent;
 mod context;
 pub(crate) mod conversation;
@@ -421,7 +421,7 @@ pub(crate) fn state_words(state: State) -> &'static str {
 fn state_ink(state: State, theme: &Theme) -> (Hsla, Hsla) {
     match state {
         State::Idle | State::Suspended | State::Revoked => (theme.muted, theme.surface_raised),
-        State::Working => (theme.agent, theme.agent_soft),
+        State::Working => (theme.highlight, theme.highlight_soft),
         State::Stuck => (theme.warning, theme.warning_soft),
         State::NoNode | State::Unconfigured => (theme.danger, theme.danger_soft),
     }
@@ -471,7 +471,13 @@ pub(crate) fn current_badge(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    design::badge(id, say!(current), ladder, theme.agent, theme.agent_soft)
+    design::badge(
+        id,
+        say!(current),
+        ladder,
+        theme.highlight,
+        theme.highlight_soft,
+    )
 }
 
 pub(crate) fn closed_badge(

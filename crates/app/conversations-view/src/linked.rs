@@ -124,7 +124,7 @@ impl Together {
 
     pub(crate) fn colour(&self, theme: &Theme) -> Hsla {
         match self.is {
-            Standing::AtWork => theme.agent,
+            Standing::AtWork => theme.highlight,
             Standing::Held => theme.warning,
             Standing::AtRest => theme.muted,
         }

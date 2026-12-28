@@ -311,7 +311,7 @@ enum Span {
     Strong(String),
     /// What only joins it.
     Quiet(String),
-    /// An agent's name and work, in the agent colour.
+    /// An agent's name and work, in the Highlight.
     Agent(String),
 }
 
@@ -326,7 +326,7 @@ impl Span {
         match self {
             Span::Strong(_) => theme.foreground,
             Span::Quiet(_) => theme.muted,
-            Span::Agent(_) => theme.agent,
+            Span::Agent(_) => theme.highlight,
         }
     }
 }
@@ -409,7 +409,7 @@ impl Line {
 
     pub fn tone(&self, theme: &Theme) -> Hsla {
         match self.lead {
-            Lead::Face(_) => theme.agent,
+            Lead::Face(_) => theme.highlight,
             Lead::Dot(tone) => tone.colour(theme),
         }
     }
@@ -479,7 +479,7 @@ fn drawn(
         .min_w_0()
         .children(alone)
         .children((line.spans.iter()).map(|span| word(span.text(), span.ink(theme))))
-        .children(moves.then(|| design::dots_toned("at-work", say!(working), theme.agent)));
+        .children(moves.then(|| design::dots_toned("at-work", say!(working), theme.highlight)));
     let title = title.map(|title| {
         div()
             .flex_1()

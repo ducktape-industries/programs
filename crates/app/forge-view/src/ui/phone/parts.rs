@@ -1015,7 +1015,7 @@ pub(crate) enum Tint {
     Ok,
     Warn,
     Danger,
-    Agent,
+    Highlight,
 }
 
 /// A state word on the kit's 20 tall tag (`Badge.tsx`), in its tint.
@@ -1032,7 +1032,7 @@ pub(crate) fn badge(
         Tint::Ok => (theme.success, theme.success_soft),
         Tint::Warn => (theme.warning, theme.warning_soft),
         Tint::Danger => (theme.danger, theme.danger_soft),
-        Tint::Agent => (theme.agent, theme.agent_soft),
+        Tint::Highlight => (theme.highlight, theme.highlight_soft),
     };
     design::badge(id, label, ladder, words, ground)
 }
@@ -1047,7 +1047,7 @@ pub(crate) fn state_badge(
 ) -> Stateful<Div> {
     let tint = match state {
         ChangeState::Open => Tint::Ok,
-        ChangeState::Merged => Tint::Agent,
+        ChangeState::Merged => Tint::Highlight,
         ChangeState::Closed => Tint::Plain,
     };
     badge(
@@ -1063,7 +1063,7 @@ pub(crate) fn state_badge(
 fn state_dot(state: ChangeState, theme: &Theme) -> Div {
     let colour = match state {
         ChangeState::Open => theme.success,
-        ChangeState::Merged => theme.agent,
+        ChangeState::Merged => theme.highlight,
         ChangeState::Closed => theme.faint,
     };
     div().size(DOT).rounded_full().bg(colour)

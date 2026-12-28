@@ -95,7 +95,7 @@ pub(crate) fn who(
         );
     if let Some(label) = names.badge(author) {
         let (foreground, background) = match agent {
-            true => (theme.agent, theme.agent_soft),
+            true => (theme.highlight, theme.highlight_soft),
             false => (theme.muted, theme.surface_raised),
         };
         who = who.child(badge(

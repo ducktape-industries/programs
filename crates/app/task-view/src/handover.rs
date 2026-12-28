@@ -56,7 +56,7 @@ fn way(theme: &Theme) -> Stateful<Div> {
             .top(px(-up - DOT / 2.))
             .size(px(DOT))
             .rounded_full()
-            .bg(theme.agent)
+            .bg(theme.highlight)
     });
     let leaves = Timing {
         delay_ms: DOTS_LEAVE_MS,
@@ -73,9 +73,9 @@ fn carried(theme: &Theme) -> Div {
         .justify_center()
         .rounded(px(CORNER))
         .border_1()
-        .border_color(theme.agent)
+        .border_color(theme.highlight)
         .bg(theme.background)
-        .child(design::icon("file-text", design::of_px(px(GLYPH))).text_color(theme.agent));
+        .child(design::icon("file-text", design::of_px(px(GLYPH))).text_color(theme.highlight));
     div()
         .absolute()
         .left(px(APART - CARD_CLEARS - CARD / 2.))

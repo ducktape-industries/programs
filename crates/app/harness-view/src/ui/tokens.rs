@@ -185,7 +185,7 @@ fn bar(part: f64, theme: &Theme) -> Div {
         .h_full()
         .min_w(rem(2.))
         .w(relative(part.min(1.) as f32))
-        .bg(theme.agent)
+        .bg(theme.highlight)
         .motion(design::changes());
     div()
         .flex_1()
@@ -238,8 +238,8 @@ impl Hours {
             let is_lit = self.told.is_none_or(|(from, to)| (from..=to).contains(&at));
             let ink = match (high, is_lit) {
                 (0, _) => theme.border_strong,
-                (_, true) => theme.agent_soft.blend(theme.agent.opacity(0.62)),
-                (_, false) => theme.agent_soft,
+                (_, true) => theme.highlight_soft.blend(theme.highlight.opacity(0.62)),
+                (_, false) => theme.highlight_soft,
             };
             let high = f64::from(*high).max(1.);
             div().w(rem(COLUMN.0)).h(rem(high)).bg(ink)
@@ -785,7 +785,7 @@ impl State {
             ("stats-went-in", say!(new_input), cost.input),
         ];
         let all = cost.all();
-        let inked = |deep: f32| theme.surface_raised.blend(theme.agent.opacity(deep));
+        let inked = |deep: f32| theme.surface_raised.blend(theme.highlight.opacity(deep));
         let each = || parts.into_iter().zip(PARTS_DEEP);
         let cut = each().map(|((id, _, much), deep)| {
             div()

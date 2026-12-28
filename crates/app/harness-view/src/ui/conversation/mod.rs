@@ -46,7 +46,7 @@ impl Tab {
 /// What tells one state from another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Ink {
-    Agent,
+    Highlight,
     Warning,
     Danger,
     Good,
@@ -67,7 +67,7 @@ impl Ink {
 
     pub(super) fn hue(self, theme: &Theme) -> Hsla {
         match self {
-            Ink::Agent => theme.agent,
+            Ink::Highlight => theme.highlight,
             Ink::Warning => theme.warning,
             Ink::Danger => theme.danger,
             Ink::Good => theme.success,

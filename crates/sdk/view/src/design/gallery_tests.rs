@@ -227,7 +227,7 @@ impl crate::Render for Gallery {
             badge("badge-success", "live", l, t.success, t.success_soft).into_any_element(),
             badge("badge-warning", "behind", l, t.warning, t.warning_soft).into_any_element(),
             badge("badge-danger", "refused", l, t.danger, t.danger_soft).into_any_element(),
-            badge("badge-agent", "codex", l, t.agent, t.agent_soft).into_any_element(),
+            badge("badge-agent", "codex", l, t.highlight, t.highlight_soft).into_any_element(),
             status("status-good", "Synced", Tone::Good, t).into_any_element(),
             status("status-warning", "Behind", Tone::Warning, t).into_any_element(),
             status("status-danger", "Down", Tone::Danger, t).into_any_element(),

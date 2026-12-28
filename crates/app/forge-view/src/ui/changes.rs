@@ -202,7 +202,7 @@ fn change_row(
     let (active, walked) = (index == marks.active, marks.walked);
     let dot = match summary.state {
         ChangeState::Open => theme.success,
-        ChangeState::Merged => theme.agent,
+        ChangeState::Merged => theme.highlight,
         ChangeState::Closed => theme.faint,
     };
     let theme_ = *theme;
@@ -299,7 +299,7 @@ pub(crate) fn change_said(summary: &ChangeSummary, author: &str, asked: bool) ->
 pub(crate) fn state_chip(state: ChangeState, n: u64, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let (foreground, background) = match state {
         ChangeState::Open => (theme.success, theme.success_soft),
-        ChangeState::Merged => (theme.agent, theme.agent_soft),
+        ChangeState::Merged => (theme.highlight, theme.highlight_soft),
         ChangeState::Closed => (theme.muted, theme.surface_raised),
     };
     badge(

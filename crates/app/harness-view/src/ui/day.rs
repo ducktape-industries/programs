@@ -120,7 +120,7 @@ fn steps_back(read: Option<usize>) -> Motion {
 fn tone(outcome: Outcome, theme: &Theme) -> Hsla {
     match outcome {
         Outcome::Finished => theme.success,
-        Outcome::Open => theme.agent,
+        Outcome::Open => theme.highlight,
         Outcome::Failed => theme.danger,
     }
 }
@@ -553,7 +553,7 @@ struct Line {
 fn stands(view: &Agents, row: &Row, theme: &Theme) -> (String, Hsla) {
     let called = view.called();
     match &row.stands {
-        Stands::Working => (say!(working_now).to_owned(), theme.agent),
+        Stands::Working => (say!(working_now).to_owned(), theme.highlight),
         Stands::Held(hold) if shelf(&row.stands, called.names, None) == Shelf::Held => {
             let held = held_by(hold, row.lead.agent, called, &view.waits());
             (say!(waiting_held, held), theme.warning)

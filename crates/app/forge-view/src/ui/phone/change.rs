@@ -470,7 +470,7 @@ impl TimelineLine {
                 head.child(parts::badge(
                     id(format!("{}-agent", self.key)),
                     say!(agent),
-                    Tint::Agent,
+                    Tint::Highlight,
                     ladder,
                     theme,
                 ))

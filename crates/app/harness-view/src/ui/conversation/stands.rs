@@ -144,7 +144,7 @@ impl Stood {
                     worn: stirring(Stirs::AtWork { called: false }),
                     rim: Some(rim),
                     act: Some((doing.drawn_as().to_owned(), doing.act())),
-                    ..plain(say!(working_now).to_owned(), Ink::Agent, None)
+                    ..plain(say!(working_now).to_owned(), Ink::Highlight, None)
                 }
             }
             How::Stopped => {
@@ -228,7 +228,7 @@ impl Stood {
                         .when(!ladder.narrow, |act| act.line_clamp(2))
                         .text_type(sizes.small)
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme.agent)
+                        .text_color(theme.highlight)
                         .child(act.clone()),
                 )
         });

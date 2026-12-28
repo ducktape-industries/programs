@@ -515,8 +515,8 @@ fn badge(
         format!("chat-message-{}-badge", message.id),
         label.to_owned(),
         ladder,
-        theme.agent,
-        theme.agent_soft,
+        theme.highlight,
+        theme.highlight_soft,
     );
     let badge = match ladder.narrow {
         true => badge,

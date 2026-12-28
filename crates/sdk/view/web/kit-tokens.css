@@ -62,8 +62,8 @@
   --warning-soft: #fbf0da;
   --danger: #b42318;
   --danger-soft: #fce8e6;
-  --agent: #7a4bd8;
-  --agent-soft: #f0eafc;
+  --highlight: #285bf5;
+  --highlight-soft: #e5ecff;
 }
 
 [data-theme="dark"] {
@@ -93,8 +93,8 @@
   --warning-soft: #3a3327;
   --danger: #ff877c;
   --danger-soft: #432f2e;
-  --agent: #b49efa;
-  --agent-soft: #353241;
+  --highlight: #86a4ff;
+  --highlight-soft: #323540;
 }
 
 :root, [data-ladder="pointer"] {

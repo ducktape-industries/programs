@@ -73,13 +73,13 @@ impl Strip {
         let bar = div().id("column").absolute().left_0().w_full().bottom(up);
         let bar = match taken {
             0 => bar.h(rem(NOTHING)).bg(match is_lit {
-                true => theme.agent,
+                true => theme.highlight,
                 false => theme.border,
             }),
             _ => {
                 let tall = (taken as f32 / most as f32 * sizes.high).max(LEAST);
                 bar.h(relative(tall / stand)).bg(match is_lit {
-                    true => theme.agent,
+                    true => theme.highlight,
                     false => theme.border_strong,
                 })
             }

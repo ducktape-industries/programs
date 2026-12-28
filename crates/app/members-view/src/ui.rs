@@ -2,7 +2,7 @@
 //! `window.touch()` is false; the phone's is `phone`): the list on the
 //! left, the chosen account docked on the right, or floating over the list
 //! when the window is too narrow for both. Colour is kept for what it says:
-//! the agent tint on an agent's avatar, and the badges of a standing.
+//! the Highlight on an agent's avatar, and the badges of a standing.
 //! Everything else is the window, grey captions and hairlines.
 //!
 //! Reads the model (`Members`) and `words`; writes the choice, the filter,

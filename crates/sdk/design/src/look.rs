@@ -56,6 +56,15 @@ choice! {
 }
 
 choice! {
+    Highlight default Blue {
+        Blue = "blue",
+        Purple = "purple",
+        Pink = "pink",
+        Cyan = "cyan",
+    }
+}
+
+choice! {
     /// The tint of backgrounds, lines and text.
     Greys default Neutral {
         Warm = "warm",
@@ -86,6 +95,7 @@ choice! {
 pub struct Look {
     pub preset: Preset,
     pub accent: Accent,
+    pub highlight: Highlight,
     pub greys: Greys,
     pub contrast: Contrast,
     pub emphasis: Emphasis,
@@ -97,6 +107,7 @@ impl Look {
         tint(&mut palette, self.greys);
         set_contrast(&mut palette, self.contrast, dark);
         set_accent(&mut palette, self.accent, dark);
+        set_highlight(&mut palette, self.highlight, dark);
         keep_seen(&mut palette, self.contrast, dark);
         palette
     }
@@ -108,10 +119,11 @@ impl Look {
         }
     }
 
-    pub fn pairs(&self) -> [(&'static str, &'static str); 5] {
+    pub fn pairs(&self) -> [(&'static str, &'static str); 6] {
         [
             ("preset", self.preset.key()),
             ("accent", self.accent.key()),
+            ("highlight", self.highlight.key()),
             ("greys", self.greys.key()),
             ("contrast", self.contrast.key()),
             ("emphasis", self.emphasis.key()),
@@ -124,6 +136,7 @@ impl Look {
             match name {
                 "preset" => look.preset = Preset::from_key(key).unwrap_or_default(),
                 "accent" => look.accent = Accent::from_key(key).unwrap_or_default(),
+                "highlight" => look.highlight = Highlight::from_key(key).unwrap_or_default(),
                 "greys" => look.greys = Greys::from_key(key).unwrap_or_default(),
                 "contrast" => look.contrast = Contrast::from_key(key).unwrap_or_default(),
                 "emphasis" => look.emphasis = Emphasis::from_key(key).unwrap_or_default(),
@@ -172,6 +185,18 @@ impl Accent {
             Self::Purple => [0x7A4BD8, 0xB49EFA],
         };
         Some(hex(if dark { night } else { light }))
+    }
+}
+
+impl Highlight {
+    pub fn color(self, dark: bool) -> Color {
+        let [light, night] = match self {
+            Self::Blue => return crate::palette(dark).highlight,
+            Self::Purple => [0x7A4BD8, 0xB49EFA],
+            Self::Pink => [0xB0269E, 0xF29AE6],
+            Self::Cyan => [0x0E7490, 0x67D5EE],
+        };
+        hex(if dark { night } else { light })
     }
 }
 
@@ -258,6 +283,7 @@ fn seeded(base: &Palette, seeds: Seeds) -> Palette {
         primary: accent,
         primary_foreground: hex(seeds.on_accent),
         link: accent,
+        highlight_soft: mix(background, base.highlight, HIGHLIGHT_WASH),
         ..*base
     }
 }
@@ -284,7 +310,7 @@ pub const QUIET_LIGHT: Palette = Palette {
     primary_foreground: hex(0xFFFFFF),
     link: hex(0x4F5BC4),
     danger_soft: hex(0xFCEAE7),
-    agent_soft: hex(0xF0EBFC),
+    highlight_soft: hex(0xE7EDFF),
     ..LIGHT
 };
 
@@ -315,8 +341,8 @@ pub const QUIET_DARK: Palette = Palette {
     warning_soft: hex(0x2A241A),
     danger: hex(0xFF877C),
     danger_soft: hex(0x33201F),
-    agent: hex(0xB49EFA),
-    agent_soft: hex(0x272235),
+    highlight: hex(0x86A4FF),
+    highlight_soft: hex(0x1D212E),
 };
 
 pub fn mix(from: Color, to: Color, by: f32) -> Color {
@@ -428,6 +454,16 @@ fn set_accent(palette: &mut Palette, accent: Accent, dark: bool) {
     palette.primary_foreground = on;
 }
 
+const HIGHLIGHT_WASH: f32 = 0.12;
+
+fn set_highlight(palette: &mut Palette, highlight: Highlight, dark: bool) {
+    if highlight == Highlight::default() {
+        return;
+    }
+    palette.highlight = highlight.color(dark);
+    palette.highlight_soft = mix(palette.background, palette.highlight, HIGHLIGHT_WASH);
+}
+
 /// Every look keeps what a page promises whoever reads it: words stand out from each ground they are
 /// drawn on, and so does what is only a mark (an edge, a tick, a chevron), as far as WCAG 1.4.3 and
 /// 1.4.11 ask at the look's contrast. Soft promises nothing: a person chose it to be faint.
@@ -469,7 +505,7 @@ fn keep_seen(palette: &mut Palette, contrast: Contrast, dark: bool) {
         &mut palette.success_soft,
         &mut palette.warning_soft,
         &mut palette.danger_soft,
-        &mut palette.agent_soft,
+        &mut palette.highlight_soft,
     ] {
         *soft = toward(*soft, window, |soft| contrast_of(muted, soft) >= words);
     }
@@ -478,7 +514,7 @@ fn keep_seen(palette: &mut Palette, contrast: Contrast, dark: bool) {
         (&mut palette.success, palette.success_soft),
         (&mut palette.warning, palette.warning_soft),
         (&mut palette.danger, palette.danger_soft),
-        (&mut palette.agent, palette.agent_soft),
+        (&mut palette.highlight, palette.highlight_soft),
     ] {
         lift(text, &[background, surface, raised, soft], words);
     }
@@ -521,7 +557,12 @@ mod tests {
     use crate::DARK;
 
     fn every_look() -> impl Iterator<Item = Look> {
-        Preset::ALL.iter().flat_map(|&preset| {
+        let with_a_highlight = |look: Look| {
+            Highlight::ALL
+                .iter()
+                .map(move |&highlight| Look { highlight, ..look })
+        };
+        let looks = Preset::ALL.iter().flat_map(|&preset| {
             Accent::ALL.iter().flat_map(move |&accent| {
                 Greys::ALL.iter().flat_map(move |&greys| {
                     Contrast::ALL.iter().flat_map(move |&contrast| {
@@ -531,11 +572,13 @@ mod tests {
                             greys,
                             contrast,
                             emphasis,
+                            ..Look::default()
                         })
                     })
                 })
             })
-        })
+        });
+        looks.flat_map(with_a_highlight)
     }
 
     #[test]
@@ -579,7 +622,7 @@ mod tests {
                 seen += 1;
             }
         }
-        assert_eq!(seen, 5 * 7 * 3 * 3 * 2 * 2);
+        assert_eq!(seen, 5 * 7 * 4 * 3 * 3 * 2 * 2);
     }
 
     #[test]
@@ -599,7 +642,7 @@ mod tests {
                     p.success_soft,
                     p.warning_soft,
                     p.danger_soft,
-                    p.agent_soft,
+                    p.highlight_soft,
                 ];
                 let and_its_soft = |at: usize| [&page[..], &softs[at..=at]].concat();
                 let asked = [
@@ -621,7 +664,7 @@ mod tests {
                     ("success", p.success, and_its_soft(1), words),
                     ("warning", p.warning, and_its_soft(2), words),
                     ("danger", p.danger, and_its_soft(3), words),
-                    ("agent", p.agent, and_its_soft(4), words),
+                    ("highlight", p.highlight, and_its_soft(4), words),
                     (
                         "primary_foreground",
                         p.primary_foreground,
@@ -717,6 +760,67 @@ mod tests {
         }
         .palette(false);
         assert_eq!(ink.primary, ink.foreground);
+    }
+
+    #[test]
+    fn a_highlight_colours_its_own_pair_and_nothing_else() {
+        for preset in Preset::ALL {
+            for dark in [false, true] {
+                let chosen = |highlight| {
+                    Look {
+                        preset: *preset,
+                        highlight,
+                        ..Look::default()
+                    }
+                    .palette(dark)
+                };
+                let blue = chosen(Highlight::Blue);
+                for highlight in [Highlight::Purple, Highlight::Pink, Highlight::Cyan] {
+                    let own = chosen(highlight);
+                    assert_ne!(own.highlight, blue.highlight);
+                    assert_ne!(own.highlight_soft, blue.highlight_soft);
+                    let rest = Palette {
+                        highlight: blue.highlight,
+                        highlight_soft: blue.highlight_soft,
+                        ..own
+                    };
+                    assert_eq!(rest, blue, "{preset:?} {highlight:?} {dark}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_highlight_is_never_taken_for_done_held_or_failed() {
+        let hue = |[r, g, b, _]: Color| {
+            let around = (3f32.sqrt() * (g - b)).atan2(2. * r - g - b);
+            around.to_degrees().rem_euclid(360.)
+        };
+        for dark in [false, true] {
+            let page = crate::palette(dark);
+            for highlight in Highlight::ALL {
+                for state in [page.success, page.warning, page.danger] {
+                    let off = (hue(highlight.color(dark)) - hue(state)).abs();
+                    let off = off.min(360. - off);
+                    assert!(
+                        off >= 45.,
+                        "{highlight:?} dark={dark} is {off} from {state:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_look_kept_before_there_was_a_highlight_has_the_default_one() {
+        let kept = [
+            ("preset", "paper"),
+            ("accent", "green"),
+            ("greys", "warm"),
+            ("contrast", "crisp"),
+            ("emphasis", "regular"),
+        ];
+        assert_eq!(Look::from_pairs(kept).highlight, Highlight::Blue);
     }
 
     #[test]

@@ -41,7 +41,7 @@ impl Sidebar {
 pub(crate) fn ink(mark: GlanceMark, theme: &Theme) -> Hsla {
     match mark {
         GlanceMark::Rests => theme.sidebar_muted,
-        GlanceMark::Works => theme.agent,
+        GlanceMark::Works => theme.highlight,
         GlanceMark::Due => theme.warning,
     }
 }

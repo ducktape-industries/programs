@@ -123,7 +123,7 @@ fn strikes(side: Rems, tone: Hsla) -> Div {
 
 pub(crate) fn of(kind: ToolKind, text: Rems, theme: &Theme) -> Option<Stateful<Div>> {
     let side = text * REACH;
-    let tone = theme.agent;
+    let tone = theme.highlight;
     let (id, drawn) = match kind {
         ToolKind::Looks => ("act-looks", looks_about(side, tone).into_any_element()),
         ToolKind::Writes => ("act-writes", writes(side, tone).into_any_element()),

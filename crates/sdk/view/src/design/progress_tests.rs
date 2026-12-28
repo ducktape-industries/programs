@@ -134,7 +134,11 @@ fn toned_dots_light_in_the_tone_they_are_given() {
 fn a_light_goes_over_words_under_way_and_a_host_that_knows_none_has_them_breathe() {
     let theme = Theme::light();
     let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
-        gleams(div().id("thinking").child("thinking"), theme.agent, &theme)
+        gleams(
+            div().id("thinking").child("thinking"),
+            theme.highlight,
+            &theme,
+        )
     });
     let passes = repeat(&node);
     let light = passes.light.as_ref().expect("a light over the words");
@@ -146,7 +150,7 @@ fn a_light_goes_over_words_under_way_and_a_host_that_knows_none_has_them_breathe
     let a_second = steps * 1000 / passes.timing.duration_ms;
     assert_eq!(a_second, 30, "the window sleeps every other frame");
     let words = &styles[node.style().expect("styled words")];
-    assert_eq!(words.text.color, Some(theme.agent));
+    assert_eq!(words.text.color, Some(theme.highlight));
     assert!(passes.alternate, "out and back in");
     let out = &styles[passes.pose.style.expect("a pose with a look")];
     assert_eq!(out.text.color, Some(theme.muted));

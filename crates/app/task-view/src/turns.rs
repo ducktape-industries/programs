@@ -53,7 +53,7 @@ impl Stands {
 
     fn ink(self, theme: &Theme) -> Hsla {
         match self {
-            Stands::AtWork => theme.agent,
+            Stands::AtWork => theme.highlight,
             Stands::Yours => theme.warning,
             Stands::Stopped => theme.danger,
             Stands::Done => theme.success,
@@ -371,7 +371,7 @@ fn others(view: &Tasks, turns: &Turns, look: &OpenedLook, cx: &mut Context<Tasks
         .items_center()
         .gap(space::SM)
         .text_type(sizes.line)
-        .text_color(theme.agent)
+        .text_color(theme.highlight)
         .child(small_faces(view, &accounts, theme))
         .child(div().min_w_0().truncate().child(said.clone()))
         .child(design::fold_mark(is_open, ladder.icon_row));

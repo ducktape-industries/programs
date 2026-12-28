@@ -161,13 +161,6 @@ impl Draw<'_> {
         }
     }
 
-    fn series_tone(&self, place: usize) -> Hsla {
-        let theme = &self.theme;
-        let tones = [theme.agent, theme.accent, theme.warning, theme.success];
-        let round = place / tones.len();
-        tones[place % tones.len()].opacity(1. / (round + 1) as f32)
-    }
-
     pub(super) fn face(&self, account: Option<&Value>) -> Option<Div> {
         let account = account?.as_u64()?;
         let faces = self.hooks.faces.as_ref();
@@ -456,7 +449,7 @@ impl Draw<'_> {
             .enumerate()
             .map(|(at, figure)| {
                 let share = figure.max(0.) / whole.max(f64::EPSILON);
-                (share as f32, self.series_tone(at))
+                (share as f32, series_tone(&self.theme, at))
             })
             .collect();
         let empty = [(1., self.theme.surface_raised)];
@@ -685,7 +678,7 @@ impl Draw<'_> {
             let area = [LINE_WIDTH, LINE_HEIGHT];
             let points = plotted(area, values, bottom, top);
             let ink = Ink {
-                tone: self.series_tone(at),
+                tone: series_tone(&self.theme, at),
                 width: 2.5,
                 dot: 4.5,
                 halo: Some((6.5, self.ground())),
@@ -704,7 +697,7 @@ impl Draw<'_> {
                         .flex_none()
                         .size(SWATCH)
                         .rounded_full()
-                        .bg(self.series_tone(at)),
+                        .bg(series_tone(&self.theme, at)),
                 )
                 .child(name.clone())
         });
@@ -770,8 +763,8 @@ impl Draw<'_> {
             if depth <= HEAT_LEAST {
                 return cell.bg(empty);
             }
-            let agent = self.theme.agent.opacity((0.1 + 0.9 * depth) as f32);
-            let filled = self.theme.background.blend(empty).blend(agent);
+            let shade = self.theme.highlight.opacity((0.1 + 0.9 * depth) as f32);
+            let filled = self.theme.background.blend(empty).blend(shade);
             let pose = Pose {
                 style: Some(StyleRefinement::default().bg(empty)),
                 ..Default::default()
@@ -1058,7 +1051,7 @@ impl Draw<'_> {
                     .min_w(px(2.))
                     .w(gpui::relative(share))
                     .h(BARRED_BAR)
-                    .bg(self.series_tone(place).opacity(BARRED_TINT))
+                    .bg(series_tone(&self.theme, place).opacity(BARRED_TINT))
                     .motion(grows(narrow(), turn));
                 let track = div()
                     .absolute()
@@ -1119,6 +1112,17 @@ impl Draw<'_> {
     }
 }
 
+fn series_tone(theme: &Theme, place: usize) -> Hsla {
+    let tones = [
+        theme.highlight,
+        theme.foreground,
+        theme.warning,
+        theme.success,
+    ];
+    let round = place / tones.len();
+    tones[place % tones.len()].opacity(1. / (round + 1) as f32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1129,5 +1133,22 @@ mod tests {
         assert_eq!(round_top(40.), 40.);
         assert_eq!(round_top(41.), 60.);
         assert_eq!(round_top(0.), 1.);
+    }
+
+    #[test]
+    fn a_series_keeps_its_colour_whatever_accent_a_person_picked() {
+        for dark in [false, true] {
+            let lines = |accent| {
+                let look = design::Look {
+                    accent,
+                    ..Default::default()
+                };
+                let theme = Theme::of(dark, &look.palette(dark), look.strong());
+                [0, 1, 2, 3].map(|place| series_tone(&theme, place))
+            };
+            for accent in design::look::Accent::ALL {
+                assert_eq!(lines(*accent), lines(Default::default()), "{accent:?}");
+            }
+        }
     }
 }

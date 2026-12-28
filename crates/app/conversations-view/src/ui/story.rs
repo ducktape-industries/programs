@@ -88,7 +88,7 @@ pub(crate) fn over_the_words(
     let id = message_id(message);
     let (theme, ladder) = look;
     let writing = message.is_told_as_written();
-    let writing = writing.then(|| stands(&id, words::WRITING.into(), theme.agent, ladder));
+    let writing = writing.then(|| stands(&id, words::WRITING.into(), theme.highlight, ladder));
     (writing.map(IntoElement::into_any_element).into_iter())
         .chain(folded(chat, &id, led, press, cx, look))
         .chain(cards(chat, message, press, cx, look))
@@ -221,13 +221,13 @@ pub(crate) fn at_work(
         .child(shown.name.clone());
     let badge = chat.names().badge(&agent).map(|label| {
         let id = format!("{id}-badge");
-        design::badge(id, label, ladder, theme.agent, theme.agent_soft)
+        design::badge(id, label, ladder, theme.highlight, theme.highlight_soft)
     });
     let (said, ink) = match shown.doing {
         Doing::Unanswered => (design::capital(&shown.doing.words()), theme.muted),
         Doing::Waiting => (waiting(chat, shown.conversation), theme.muted),
         Doing::Stopped => (words::STOPPED.to_owned(), theme.danger),
-        _ => (words::working_since(now.since), theme.agent),
+        _ => (words::working_since(now.since), theme.highlight),
     };
     let press: Press = &mut |_, control, drawn, cx| pressed(chat, control, drawn, cx);
     let steps = match under_way {
