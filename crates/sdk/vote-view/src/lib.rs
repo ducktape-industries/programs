@@ -25,6 +25,11 @@ pub fn known<T>(answer: Result<T, Error>) -> Result<Option<T>, Error> {
     }
 }
 
+pub async fn reads(host: &Host, program: &str, op: Vec<u8>) -> bool {
+    let described = host.ask::<ProgramDescribe>((program.to_owned(), op));
+    matches!(described.await, Ok(Some(_)))
+}
+
 /// Why what was sent was not kept, and whether it only needs a press.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Undone {
@@ -91,13 +96,10 @@ impl Waits {
         let Some(motion) = motions.into_iter().next() else {
             return waits;
         };
-        let vote = (
-            valset_contract::PROGRAM.to_owned(),
-            abi::encode(&waits.vote(motion)),
-        );
-        match host.ask::<ProgramDescribe>(vote).await {
-            Ok(Some(_)) => waits,
-            _ => Self::default(),
+        let vote = abi::encode(&waits.vote(motion));
+        match reads(host, valset_contract::PROGRAM, vote).await {
+            true => waits,
+            false => Self::default(),
         }
     }
 

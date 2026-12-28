@@ -12,6 +12,7 @@ mod agents;
 mod heard;
 mod invites;
 mod keys;
+mod meeting;
 mod phone;
 mod photo;
 mod policies;
@@ -139,6 +140,7 @@ fn respond(cx: &TestAppContext) {
         })
     });
     policies::owning(cx);
+    meeting::names(cx, vec![meeting::server("relay.example.org:9100")]);
     cx.host().handle::<Query<Valset>>(|q| {
         Ok(match q {
             valset::Query::Membership { key } => {
@@ -983,6 +985,7 @@ fn long_host_key_is_truncated_and_non_validator_standing_is_quiet() {
     let props = cx.host().stream::<HostSession>();
     let long_key = vec![0x11; 32];
     let long_hex = abi::hex(&long_key);
+    meeting::names(&cx, vec![meeting::server("relay.example.org:9100")]);
     cx.host().handle::<Query<Valset>>(|q| {
         Ok(match q {
             valset::Query::Membership { .. } => valset::Reply::Membership(None),

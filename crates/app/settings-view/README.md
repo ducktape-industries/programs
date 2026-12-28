@@ -7,6 +7,11 @@ Invites makes two kinds, the one people need first. A device's (the host's `invi
 on chain by identity's `Invite`) is a link: it is shown as a QR code (`design::Qr`) for a phone's
 camera and copied for a message, until identity's `Invite` query names no maker, which is a device
 having come in with it or a withdraw elsewhere. A host whose text is no link shows the text alone.
+Where the network names no server that leads a device in, an invite brings nobody (meeting-view), and
+the section says so over the button before one is made, with the vote that mends it. One can still be
+made, for a device that opened the network by its address. An invite made then stays useless after the
+vote, so once a server is named its code gives way to a line that says to make another. Which of the
+unused invites are from before cannot be told then, so the list says it while no server is named.
 A node's (the host's `invite.create`) lets one computer join as a node. Only a computer that runs a
 validator makes it, which no view can tell before the press, so the words over the button say it.
 

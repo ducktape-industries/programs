@@ -19,6 +19,8 @@ conversations-contract = { path = "../conversations/contract" }
 # the dialogs, and unblocking someone
 trust-view = { path = "../../sdk/trust-view" }
 valset-contract = { path = "../../system/valset/contract" }
+# whether an invite leads a device here, and the vote that mends it
+meeting-view = { path = "../../sdk/meeting-view" }
 # mints the `duck://<chain>/harness/...` links an agent's row opens
 ducklink = { workspace = true }
 serde.workspace = true
@@ -33,6 +35,11 @@ view = { path = "../../sdk/view", features = ["laid"] }
 ownership = { path = "../../system/ownership" }
 identity = { path = "../../system/identity" }
 valset = { path = "../../system/valset" }
+# a network that names no server, one its links name, and the vote for it
+halo-contract = { path = "../../system/halo/contract" }
+crosspond-contract = { path = "../../system/crosspond/contract" }
+approvals-contract = { path = "../approvals/contract" }
+vote-view = { path = "../../sdk/vote-view" }
 # `examples/settings-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
 # the screen export writes the fixtures as JSON

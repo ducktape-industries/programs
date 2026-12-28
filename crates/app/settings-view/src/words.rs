@@ -426,6 +426,17 @@ pub(crate) fn network(session: &Session) -> Option<&str> {
         .next()
         .filter(|name| !name.is_empty())
 }
+
+pub(crate) fn only_by_address(network: Option<&str>) -> String {
+    let network = network.unwrap_or("this network");
+    format!("It works only on a device that already opened {network} by its address.")
+}
+
+pub(crate) fn made_before_a_server(network: Option<&str>) -> String {
+    let network = network.unwrap_or("this network");
+    format!("It was made before {network} named a server. Make another one now.")
+}
+
 pub(crate) const YOUR_AGENTS: &str = "Your agents";
 pub(crate) const STANDING: &str = "Standing";
 pub(crate) const STANDING_WHY: &str =

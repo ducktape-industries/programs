@@ -10,7 +10,7 @@ fn phone(state: &str) -> TestAppContext {
     cx
 }
 
-fn on_phone(cx: &mut TestAppContext) {
+pub(super) fn on_phone(cx: &mut TestAppContext) {
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
 }

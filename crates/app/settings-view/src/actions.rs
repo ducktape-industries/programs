@@ -50,6 +50,7 @@ impl Settings {
         self.read_account(cx);
         self.read_governed(cx);
         self.read_device_invites(cx);
+        meeting_view::read(self, cx);
     }
 
     // For another account: what is open, typed, sent and refused was the last one's.
@@ -611,7 +612,7 @@ impl Settings {
             view.device.out = None;
             match made {
                 Ok(made) => {
-                    view.device.made = Some(Self::made_invite(made, cx));
+                    view.device.made = Some(view.made_invite(made, cx));
                     view.results.say(words::INVITE_MADE);
                 }
                 Err(said) => {
@@ -634,7 +635,7 @@ impl Settings {
         cx.notify();
     }
 
-    fn made_invite(invite: DeviceInvite, cx: &mut Context<Self>) -> MadeInvite {
+    fn made_invite(&self, invite: DeviceInvite, cx: &mut Context<Self>) -> MadeInvite {
         let key = invite.key.clone();
         let stands = cx.watch(ask::Invite { key }, |view: &mut Self, maker, cx| {
             if let (Ok(None), Some(made)) = (maker, view.device.made.as_mut()) {
@@ -646,6 +647,7 @@ impl Settings {
         MadeInvite {
             code: is_link.then(|| design::Qr::of(&invite.text)).flatten(),
             invite,
+            leads_nobody: self.meeting.leads_nobody(),
             used: false,
             _stands: stands,
         }

@@ -48,12 +48,13 @@ by valset's `request_key`), so the way there opens the request itself and not a 
 `counted` is only what valset counts votes for, a page at a time. A valset from before `Waiting` is asked
 `Ballots`, which tells every kind of vote that valset knows. One from before `Asked` has asked nobody, and
 `Open::asks` says so to a page that would start a vote there. `known` turns the refusal of a program older
-than a question into none.
+than a question into none, and `reads` says whether the running code reads an op at all.
 
 `ui` is what a page says of them where it offers something to vote on, so that a vote reads the same
 wherever a person meets it: under a press that starts one, that it changes nothing yet and who is asked
 (`starts`), and for the open one how many agreed, whether it waits for the reader, and the ways to
-their request in Approvals and to the page that shows it whole (`open`). Where a vote has `unasked`, it names them and leads
+their request in Approvals and to the page that shows it whole (`open`, or `stands` under a heading of
+the page's own). Where a vote has `unasked`, it names them and leads
 to that computer's page in Nodes (`unasked`, its link `node/<the key in hex>`). Nobody votes on a page: a validator's person
 answers a request in Approvals. Only where valset cannot ask them does Software cast their votes
 (crates/app/software-view, `voting.rs`).

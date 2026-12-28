@@ -64,7 +64,23 @@ pub struct Settings {
     #[serde(skip)]
     pub(crate) device: DeviceInviting,
     #[serde(skip)]
+    pub(crate) meeting: meeting_view::Meeting,
+    #[serde(skip)]
     pub(crate) governed: crate::trust::Governed,
+}
+
+impl meeting_view::Meets for Settings {
+    fn meeting(&mut self) -> &mut meeting_view::Meeting {
+        &mut self.meeting
+    }
+
+    fn results(&mut self) -> &mut design::Results {
+        &mut self.results
+    }
+
+    fn reader(&self) -> Option<u64> {
+        self.session.account
+    }
 }
 
 /// Invites' device invites: the one just made; the invites this account made that still stand on
@@ -124,11 +140,13 @@ impl DeviceInviting {
     }
 }
 
-/// The invite just made: its code where its text is a link, and whether identity still keeps it,
-/// which `_stands` hears.
+/// The invite just made: its code where its text is a link, whether it was made while the network
+/// named no server that leads a device here, which it then never does, and whether identity still
+/// keeps it, which `_stands` hears.
 pub(crate) struct MadeInvite {
     pub(crate) invite: DeviceInvite,
     pub(crate) code: Option<design::Qr>,
+    pub(crate) leads_nobody: bool,
     pub(crate) used: bool,
     pub(crate) _stands: Standing,
 }

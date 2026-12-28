@@ -6709,6 +6709,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
+name = "meeting-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "crosspond-contract",
+ "ducklink",
+ "futures",
+ "halo-contract",
+ "valset-contract",
+ "view",
+ "vote-view",
+]
+
+[[package]]
 name = "members-view"
 version = "0.1.0"
 dependencies = [
@@ -9924,12 +9938,16 @@ name = "settings-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "approvals-contract",
  "conversations-contract",
+ "crosspond-contract",
  "ducklink",
  "futures",
+ "halo-contract",
  "identity",
  "identity-contract",
  "image",
+ "meeting-view",
  "ownership",
  "ownership-contract",
  "policy-view",
@@ -9941,6 +9959,7 @@ dependencies = [
  "valset",
  "valset-contract",
  "view",
+ "vote-view",
 ]
 
 [[package]]

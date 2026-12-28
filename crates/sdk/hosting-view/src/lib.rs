@@ -5,9 +5,9 @@ use halo_contract::{Capability, Contract as Halo, Grants, PlacementId, lacking, 
 use program::requires::{self, StatedHalo};
 use schedule_view::{Reader, Waits};
 use valset_contract::Motion;
-use view::methods::{BlobSection, ProgramDescribe, SectionAsk, Submit};
+use view::methods::{BlobSection, SectionAsk, Submit};
 use view::prelude::*;
-use vote_view::{RoleVote, Undone};
+use vote_view::{RoleVote, Undone, reads};
 
 mod door;
 mod standing;
@@ -256,10 +256,9 @@ async fn change_or_whole(
     change: halo_contract::Op,
     whole: halo_contract::Op,
 ) -> halo_contract::Op {
-    let asked = (halo_contract::PROGRAM.to_owned(), abi::encode(&change));
-    match host.ask::<ProgramDescribe>(asked).await {
-        Ok(Some(_)) => change,
-        _ => whole,
+    match reads(host, halo_contract::PROGRAM, abi::encode(&change)).await {
+        true => change,
+        false => whole,
     }
 }
 

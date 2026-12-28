@@ -123,6 +123,12 @@ pub fn open(
     page: Option<String>,
     shown: Shown,
 ) -> Div {
+    group()
+        .child(heading(title.into(), vote, shown.ladder))
+        .child(stands(vote, needed, page, shown))
+}
+
+pub fn stands(vote: &Vote, needed: u64, page: Option<String>, shown: Shown) -> Div {
     let Shown { ladder, theme, .. } = shown;
     let words = match vote.waits_on(shown.reader) {
         true => YOURS,
@@ -137,7 +143,6 @@ pub fn open(
         .children(sees);
     let agreed = agreed(vote.voters.len(), needed);
     group()
-        .child(heading(title.into(), vote, ladder))
         .child(design::fact("Votes", agreed, ladder, theme))
         .child(design::quiet(words, theme))
         .child(verbs)
