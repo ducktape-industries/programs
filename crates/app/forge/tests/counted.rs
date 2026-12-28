@@ -10,7 +10,8 @@ use forge::tables::{
     REFS, REPOS, REVIEWS, SPINES, STAGED_IN, TO_COUNT, TO_SETTLE, UNREACHED, WAITING,
 };
 use forge::{Change, ChangeState, CheckState, ReviewDraft, Revision, Verdict};
-use program::QueryCtx;
+use program::{Kept, QueryCtx, Range};
+use std::rc::Rc;
 
 const FORK: &str = "fork";
 const REPOSITORIES: [&str; 2] = [REPO, FORK];
@@ -60,6 +61,14 @@ impl Waits {
     }
 }
 
+// What forge kept as it was last walked, and what the walk found: the roots, each as often as it names an
+// object, and how often each object is named by them and by what forge holds.
+struct Walked {
+    state: Kept<BTreeMap<Vec<u8>, Vec<u8>>>,
+    roots: Vec<Oid>,
+    counted: Counted,
+}
+
 struct Net {
     rig: Rig,
     dice: Dice,
@@ -71,6 +80,8 @@ struct Net {
     landed: BTreeSet<Oid>,
     upload: Option<Upload>,
     commits_made: i64,
+    walked: Option<Rc<Walked>>,
+    judged: Option<Rc<Walked>>,
 }
 
 type Act = fn(&mut Net) -> Option<bool>;
@@ -189,6 +200,8 @@ impl Net {
             landed: BTreeSet::new(),
             upload: None,
             commits_made: 0,
+            walked: None,
+            judged: None,
         };
         let first = net.commit_on(&[]);
         for repo in REPOSITORIES {
@@ -751,10 +764,17 @@ impl Net {
         ids.collect()
     }
 
-    // How often each object is named now, by what forge holds and by each root that is no landed commit.
-    fn looks(&mut self) -> Counted {
-        let ctx = self.ctx();
+    // An op that is refused and a block in which nothing is due move nothing: what was walked before stands.
+    fn looks(&mut self) -> Rc<Walked> {
         let held = self.held_now();
+        let state = self.rig.sandbox.forge.borrow().state.clone();
+        if let Some(walked) = &self.walked
+            && walked.state == state
+            && self.held == held
+        {
+            return walked.clone();
+        }
+        let ctx = self.ctx();
         let went: Vec<Oid> = self.held.difference(&held).copied().collect();
         let came: Vec<Oid> = held.difference(&self.held).copied().collect();
         // Anew, for a rebased commit that went and is pushed again names its parents and tree alone.
@@ -763,18 +783,21 @@ impl Net {
             self.keeps(object.kind, &object.body);
         }
         for (id, made) in MADE_FROM.all(&ctx).unwrap() {
+            let id = oid(&id);
+            assert!(held.contains(&id), "a row of {id} is left");
             let rebased = made.rebased.iter().map(|rebased| oid(rebased));
-            self.names.get_mut(&oid(&id)).unwrap().extend(rebased);
+            self.names.get_mut(&id).unwrap().extend(rebased);
         }
         self.held = held;
         let roots = self.roots(&ctx);
-        let reached = reach(
-            &self.names,
-            roots.iter().chain(&self.landed).copied(),
-            |id| self.held.contains(id) || went.contains(id),
-        );
-        for id in &went {
-            assert!(!reached.contains(id), "{id} went, and a root reaches it");
+        if !went.is_empty() {
+            let from = roots.iter().chain(&self.landed).copied();
+            let reached = reach(&self.names, from, |id| {
+                self.held.contains(id) || went.contains(id)
+            });
+            for id in &went {
+                assert!(!reached.contains(id), "{id} went, and a root reaches it");
+            }
         }
         self.rows_are_of_what_is_held(&ctx);
         let names = self.held.iter().flat_map(|id| &self.names[id]);
@@ -782,7 +805,13 @@ impl Net {
         for named in names.chain(&roots) {
             *counted.entry(*named).or_default() += 1;
         }
-        counted
+        let walked = Rc::new(Walked {
+            state,
+            roots,
+            counted,
+        });
+        self.walked = Some(walked.clone());
+        walked
     }
 
     // Each as often as it names an object. What landed is noted beside them.
@@ -843,15 +872,12 @@ impl Net {
     }
 
     fn rows_are_of_what_is_held(&self, ctx: &QueryCtx) {
-        let linked = LINKS.all(ctx).unwrap().into_iter().map(|(id, _)| id);
-        let made = MADE_FROM.all(ctx).unwrap().into_iter().map(|(id, _)| id);
-        let placed = SPINES.all(ctx).unwrap().into_iter().map(|(id, _)| id);
-        for id in linked.chain(made).chain(placed) {
-            assert!(
-                self.held.contains(&oid(&id)),
-                "a row of {} is left",
-                oid(&id)
-            );
+        let linked = LINKS.entries(ctx, Range::prefix(LINKS.prefix())).unwrap();
+        let placed = (SPINES.entries(ctx, Range::prefix(SPINES.prefix()))).unwrap();
+        let linked = linked.iter().map(|row| LINKS.key_of(&row.key).unwrap());
+        let placed = placed.iter().map(|row| SPINES.key_of(&row.key).unwrap());
+        for id in linked.chain(placed).map(|id| oid(&id)) {
+            assert!(self.held.contains(&id), "a row of {id} is left");
         }
     }
 
@@ -860,11 +886,11 @@ impl Net {
         rows.map(|(id, named)| (oid(&id), named)).collect()
     }
 
-    fn lists_what_it_holds(&self) {
+    fn lists_what_it_holds(&self, rows: &BTreeMap<Oid, Named>) {
         let landed = OBJECTS.all(&self.ctx()).unwrap().into_iter();
         let mut listed: BTreeSet<Oid> = landed.map(|id| oid(&id)).collect();
-        for (id, named) in self.rows() {
-            let is_listed_once = !named.is_held() || listed.insert(id);
+        for (id, named) in rows {
+            let is_listed_once = !named.is_held() || listed.insert(*id);
             assert!(is_listed_once, "{id} landed, and may go");
         }
         assert_eq!(listed, self.held);
@@ -889,9 +915,20 @@ impl Net {
         waits
     }
 
-    fn counts_as_walked(&self, walked: &Counted) {
-        let (rows, waits) = (self.rows(), self.waits());
-        for (id, named) in &rows {
+    fn agrees_with_the_walk(&mut self) {
+        let walked = self.looks();
+        let before = self.judged.replace(walked.clone());
+        if before.is_some_and(|before| Rc::ptr_eq(&before, &walked)) {
+            return;
+        }
+        let rows = self.rows();
+        self.lists_what_it_holds(&rows);
+        self.counts_as_walked(&walked.counted, &rows);
+    }
+
+    fn counts_as_walked(&self, walked: &Counted, rows: &BTreeMap<Oid, Named>) {
+        let waits = self.waits();
+        for (id, named) in rows {
             assert!(named.times > 0, "{id} is named by nothing, and has a row");
             let times = i128::from(walked.get(id).copied().unwrap_or(0));
             let counted = waits.counted(id, named);
@@ -918,11 +955,11 @@ impl Net {
 
     fn holds_what_is_reached(&mut self) {
         settle(&mut self.rig);
-        self.looks();
+        let walked = self.looks();
         let ctx = self.ctx();
         assert!(TO_COUNT.all(&ctx).unwrap().is_empty());
         assert!(TO_SETTLE.all(&ctx).unwrap().is_empty());
-        let roots = self.roots(&ctx).into_iter().chain(self.landed.clone());
+        let roots = walked.roots.iter().chain(&self.landed).copied();
         let reached = reach(&self.names, roots, |id| self.held.contains(id));
         assert_eq!(reached, self.held);
     }
@@ -957,9 +994,7 @@ fn counts_say_what_a_walk_finds(from: u64) {
         for _ in 0..OPS {
             let (act, applied) = net.acts_at_random();
             *did.entry(act).or_default() += u64::from(applied);
-            let walked = net.looks();
-            net.lists_what_it_holds();
-            net.counts_as_walked(&walked);
+            net.agrees_with_the_walk();
             if net.dice.one_in(4) {
                 net.holds_what_is_reached();
             }
@@ -988,7 +1023,7 @@ fn counted_nothing(net: &Net) {
         COUNTED.table().name,
     ];
     for prefix in counts {
-        for row in ctx.scan(program::Range::prefix(prefix)) {
+        for row in ctx.scan(Range::prefix(prefix)) {
             ctx.delete(row.key);
         }
     }
@@ -1014,11 +1049,12 @@ fn takes_over_from_one_that_counted_nothing(from: u64) {
         for _ in 0..OPS / 2 {
             net.acts_at_random();
             let walked = net.looks();
-            net.lists_what_it_holds();
+            let rows = net.rows();
+            net.lists_what_it_holds(&rows);
             let is_whole = COUNTED.get(&net.ctx()).unwrap().is_some();
             let waits = net.waits();
-            for (id, named) in net.rows().into_iter().filter(|_| is_whole) {
-                let least = walked.get(&id).copied().unwrap_or(0);
+            for (id, named) in rows.into_iter().filter(|_| is_whole) {
+                let least = walked.counted.get(&id).copied().unwrap_or(0);
                 let times = waits.counted(&id, &named);
                 assert!(times >= i128::from(least), "{id}: {times} of {least}");
             }
