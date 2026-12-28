@@ -46,6 +46,9 @@ pub(crate) const CLAIMED: Map<u64, Vec<u8>> = Map::new("claimed/");
 pub(crate) const NO_ACCOUNT: Map<Vec<u8>, String> = Map::new("no-account/");
 pub(crate) const INVITED: Map<Vec<u8>, Invited> = Map::new("invited/");
 pub(crate) const BESIDE: Map<Vec<u8>, Vec<u8>> = Map::new("beside/");
+/// The terms a slot had as its owner turned the chain away, until the chain is let back or anyone
+/// rules the slot anew.
+pub(crate) const SET_ASIDE: Map<PlacementId, Option<Terms>> = Map::new("set-aside/");
 
 /// The invite a node that waits for its owner brought, used up once they claim it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -516,6 +519,7 @@ pub(crate) fn ruled_to(
         true => OWNERS_SLOTS.insert(ctx, &id),
         false => OWNERS_SLOTS.remove(ctx, &id),
     }
+    SET_ASIDE.remove(ctx, &id);
     open_slots::note(ctx, program, id)
 }
 
@@ -657,6 +661,9 @@ fn owned_by(ctx: &ExecCtx, node: Node, owner: AccountNumber) -> Result<(), Error
     if !owned {
         if let Some(before) = node.owner {
             OWNED.remove(ctx, &(before, node.key.clone()));
+        }
+        for (id, _, _) in needs_on(ctx, &node.key)? {
+            SET_ASIDE.remove(ctx, &id);
         }
         OWNED.put(ctx, &(owner, node.key.clone()), &node.since);
     }
@@ -963,22 +970,54 @@ fn whole_list(
 
 pub(crate) fn attach(ctx: &ExecCtx, node: Vec<u8>, attached: bool) -> Result<(), Error> {
     let listed = owned_by_sender(ctx, &node)?;
+    let was_on = chain_places(ctx, &listed.key)?;
     CHAIN_PLACES.put(ctx, &listed.key, &attached);
-    if attached {
-        return Ok(());
-    }
-    let owner = ctx.sender_account()?;
     for (id, program, _) in needs_on(ctx, &listed.key)? {
-        let for_its_owner = answers(ctx, id)?.for_its_owner;
-        let named = match for_its_owner {
-            true => Vec::new(),
-            false => vec![owner],
-        };
-        let back = Answers {
-            terms: Some(terms_for(&listed.key, named)),
-            for_its_owner,
-        };
-        rule(ctx, &listed.key, id, &program, back)?;
+        match attached {
+            true => take_up(ctx, &listed.key, id, &program)?,
+            false => set_aside(ctx, &listed.key, id, &program, was_on)?,
+        }
+    }
+    Ok(())
+}
+
+fn take_up(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<(), Error> {
+    let Some(terms) = SET_ASIDE.get(ctx, &id)? else {
+        return Ok(());
+    };
+    let now = Answers {
+        terms,
+        ..answers(ctx, id)?
+    };
+    rule(ctx, node, id, program, now)
+}
+
+fn set_aside(
+    ctx: &ExecCtx,
+    node: &[u8],
+    id: PlacementId,
+    program: &str,
+    was_on: bool,
+) -> Result<(), Error> {
+    let Answers {
+        terms,
+        for_its_owner,
+    } = answers(ctx, id)?;
+    let aside = match was_on {
+        true => Some(terms),
+        false => SET_ASIDE.get(ctx, &id)?,
+    };
+    let named = match for_its_owner {
+        true => Vec::new(),
+        false => vec![ctx.sender_account()?],
+    };
+    let now = Answers {
+        terms: Some(terms_for(node, named)),
+        for_its_owner,
+    };
+    rule(ctx, node, id, program, now)?;
+    if let Some(aside) = aside {
+        SET_ASIDE.put(ctx, &id, &aside);
     }
     Ok(())
 }
@@ -1505,6 +1544,7 @@ fn take_slot(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) {
     PLACED_FOR.remove(ctx, &(program.to_owned(), node.to_vec()));
     TERMS.remove(ctx, &id);
     OWNERS_SLOTS.remove(ctx, &id);
+    SET_ASIDE.remove(ctx, &id);
     NODE_OF.remove(ctx, &id);
     SLOTS.remove(ctx, &(node.to_vec(), id));
     UNRUNNABLE.remove(ctx, &(node.to_vec(), id));

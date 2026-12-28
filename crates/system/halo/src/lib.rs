@@ -31,6 +31,8 @@ fn does(grants: &[Capability]) -> describe::Value {
 
 const LENT_FOR: &str = "use what works for you on every computer of yours, new ones too, and restart the node on any of them. If that computer alone runs the network, the network stops for those few seconds";
 
+const GIVEN_BACK: &str = "each program already there, to everyone it answered before the chain was stopped, unless you ruled it anew since";
+
 fn named(label: &'static str, items: Vec<String>) -> Option<describe::Field> {
     let said = (!items.is_empty()).then(|| items.join(", "));
     said.map(|said| describe::field(label, describe::Value::text(said)))
@@ -178,11 +180,21 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("grants", Value::text(format!("{grants:?}"))),
             ],
         ),
-        Op::Attach { node, attached } => (
-            match attached {
-                true => "Let the chain place on a node".to_owned(),
-                false => "Stop the chain placing on a node".to_owned(),
-            },
+        Op::Attach {
+            node,
+            attached: true,
+        } => (
+            "Let the chain place on a node".to_owned(),
+            vec![
+                field("node", Value::text(abi::hex(node))),
+                field("opens again", Value::text(GIVEN_BACK)),
+            ],
+        ),
+        Op::Attach {
+            node,
+            attached: false,
+        } => (
+            "Stop the chain placing on a node".to_owned(),
             vec![field("node", Value::text(abi::hex(node)))],
         ),
         Op::PlacersOf { program, policy } => (

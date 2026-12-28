@@ -372,7 +372,7 @@
     "nothing_has_to_be_done_on_it": "Nothing has to be done on it. To add it again, use a new line, or Settings, Networks in the app there.",
     "only_name_has_these_files": "Only {name} has these files. If it is lost, they are lost.",
     "only_validator_stays": "This is the only validator, so it can't be removed: the network would stop. Promote another computer first.",
-    "only_you_run_apps_there": "Only you run apps there. Turned on, the validators, and whoever they put in charge of an app, can run it there too.",
+    "only_you_run_apps_there": "Only you run apps there. Turned on, the validators, and whoever they put in charge of an app, can run it there too, and what others used there before answers them again.",
     "promote": "Promote",
     "promote_named_to_validator": "Promote {named} to validator",
     "remove": "Remove",

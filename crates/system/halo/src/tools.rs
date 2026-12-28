@@ -173,7 +173,7 @@ impl Described for Ops {
             ),
             op(
                 "Attach",
-                "Turn on or off whether the chain places on a node: its owner only. On, each program's placers and the validators' vote place, unplace and rule terms there beside the owner; off, only the owner does: slots already placed stay, each back on the owner's terms (calls from the owner alone, by the node's own label), so nothing the chain ruled there outlives it.",
+                "Turn on or off whether the chain places on a node: its owner only. On, each program's placers and the validators' vote place, unplace and rule terms there beside the owner; off, only the owner does: slots already placed stay, each back on the owner's terms (calls from the owner alone, by the node's own label). On again, each slot answers whom it did before, save one the owner ruled anew meanwhile, and none where the computer went to another owner.",
                 Op::Attach {
                     node: node_key(),
                     attached: true,

@@ -165,7 +165,8 @@ pub enum Op {
         node: Vec<u8>,
         grants: Vec<Capability>,
     } = 15,
-    /// The node's owner turns on or off whether the chain places on the node.
+    /// The node's owner turns on or off whether the chain places on the node. Off, each slot there
+    /// answers the owner alone; on again, whom it answered before.
     Attach { node: Vec<u8>, attached: bool } = 16,
     /// The vote or the program itself names the policy whose accounts place it, or none.
     PlacersOf {

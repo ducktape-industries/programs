@@ -5,7 +5,7 @@ use crate::owners::{FOR_OWNERS, LENT, OWNERS_SLOTS};
 use crate::placements::{
     ACCEPTS_MIGRATED, ASKING, BESIDE, CHAIN_PLACES, CLAIMED, CODES, FOLLOWING, INVITED, LACKS,
     NEXT_PLACEMENT, NO_ACCOUNT, NODE_OF, NODES_SEEDED, OPTIONAL, OWNED, PLACED, PLACED_AS,
-    PLACERS_OF, RUNS, SLOTS,
+    PLACERS_OF, RUNS, SET_ASIDE, SLOTS,
 };
 use crate::rules::{LANES, NEXT};
 use crate::waiting::{NEXT_WAITING, WAITING, WAITS_AT};
@@ -53,6 +53,7 @@ pub(crate) const TABLES: &[Table] = &[
     OWNERS_SLOTS.table(),
     LENT.table(),
     BESIDE.table(),
+    SET_ASIDE.table(),
     WAITING.table(),
     WAITS_AT.table(),
     NEXT_WAITING.table(),

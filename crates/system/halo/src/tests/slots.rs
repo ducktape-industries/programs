@@ -661,6 +661,76 @@ fn a_slot_placed_for_some_accounts_answers_them_alone_whichever_right_places_it(
     assert_eq!(strange.code, code::UNAUTHORIZED);
 }
 
+#[test]
+fn a_computer_let_back_into_the_network_answers_whom_it_did_unless_ruled_anew_meanwhile() {
+    let chain = placed();
+    hosted(&chain, 20);
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
+    assert_eq!(terms(&chain, 0), None);
+    for _ in 0..2 {
+        attach(&chain, OPERATOR_KEY, 20, false).unwrap();
+        assert_eq!(terms(&chain, 0), Some(owners_terms(20, OPERATOR)));
+    }
+    assert_eq!(open_slot(&chain, "compute"), None);
+    attach(&chain, OPERATOR_KEY, 20, true).unwrap();
+    assert_eq!(terms(&chain, 0), None, "it answers everyone again");
+    assert_eq!(open_slot(&chain, "compute"), Some(0));
+
+    let narrow = Terms {
+        labels: vec!["gpu".into()],
+        reserved: true,
+        callers: Some(vec![15]),
+    };
+    rule(&chain, DEPLOYER, 0, Some(narrow.clone())).unwrap();
+    attach(&chain, OPERATOR_KEY, 20, false).unwrap();
+    attach(&chain, OPERATOR_KEY, 20, true).unwrap();
+    assert_eq!(terms(&chain, 0), Some(narrow), "and never more than it did");
+
+    attach(&chain, OPERATOR_KEY, 20, false).unwrap();
+    let friend = Terms {
+        callers: Some(vec![15, OPERATOR]),
+        ..owners_terms(20, OPERATOR)
+    };
+    rule(&chain, OPERATOR_KEY, 0, Some(friend.clone())).unwrap();
+    attach(&chain, OPERATOR_KEY, 20, true).unwrap();
+    assert_eq!(
+        terms(&chain, 0),
+        Some(friend.clone()),
+        "the later word stands"
+    );
+
+    attach(&chain, OPERATOR_KEY, 20, false).unwrap();
+    rule(&chain, OPERATOR_KEY, 0, Some(friend)).unwrap();
+    attach(&chain, OPERATOR_KEY, 20, false).unwrap();
+    attach(&chain, OPERATOR_KEY, 20, true).unwrap();
+    let alone = Some(owners_terms(20, OPERATOR));
+    assert_eq!(terms(&chain, 0), alone, "a friend put out stays out");
+}
+
+#[test]
+fn a_computer_that_changed_hands_while_off_lets_nobody_of_its_former_owner_back_in() {
+    let chain = placed();
+    hosted(&chain, 20);
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
+    attach(&chain, OPERATOR_KEY, 20, false).unwrap();
+    owned_by(&chain, 20, STRANGER);
+    attach(&chain, OUTSIDER, 20, false).unwrap();
+    let theirs = Some(owners_terms(20, STRANGER));
+    assert_eq!(terms(&chain, 0), theirs);
+    attach(&chain, OUTSIDER, 20, true).unwrap();
+    assert_eq!(terms(&chain, 0), theirs);
+}
+
+#[test]
+fn letting_the_chain_place_on_a_computer_says_what_it_opens_again() {
+    let again = describe::field("opens again", describe::Value::text(crate::GIVEN_BACK));
+    for attached in [true, false] {
+        let node = key(20);
+        let said = crate::describe(&Op::Attach { node, attached }).fields;
+        assert_eq!(said.contains(&again), attached, "{said:?}");
+    }
+}
+
 fn open_slot(chain: &MockChain, program: &str) -> Option<PlacementId> {
     let asked = Query::OpenSlot {
         program: program.into(),
