@@ -1,5 +1,5 @@
 //! Who reads an address: its people page, with the picker an owner of the network adds someone by,
-//! and the page a new address is added on.
+//! the page such an owner finds every address on, and the one a new address is added on.
 use email_contract::{Mailbox, MailboxId};
 use identity_contract::Kind;
 use view::accounts::{Found, Principal};
@@ -7,6 +7,7 @@ use view::design::{self, PickerList, placeholder};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::route::Route;
 use crate::ui::{Cx, Look, coming, framed, icon_button, is_by_keys, quiet, refused, verb};
 use crate::{Email, words};
 
@@ -88,7 +89,10 @@ impl Email {
         let (on, typed) = (open.active, open.typed());
         let is_answered = !typed.is_empty() && self.people.is_of(&typed);
         let is_meant = on > 0 || is_answered;
-        let offered = self.at().map(|at| self.offered(at)).unwrap_or_default();
+        let offered = self
+            .managed()
+            .map(|at| self.offered(at))
+            .unwrap_or_default();
         let picked = offered.get(on).copied().filter(|_| is_meant);
         if let Some(account) = picked {
             self.pick_whom(account, cx);
@@ -96,7 +100,7 @@ impl Email {
     }
 
     fn pick_whom(&mut self, account: u64, cx: &mut Context<Self>) {
-        let Some(at) = self.at() else {
+        let Some(at) = self.managed() else {
             return;
         };
         let readers = at.readers.iter().copied().chain([account]).collect();
@@ -134,8 +138,64 @@ impl Email {
     }
 }
 
+/// Every address of the network, for an owner of it to say who reads which, or one of them open.
+pub(crate) fn manage_pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
+    if view.managed().is_some() {
+        return pane(view, look, cx);
+    }
+    let Look { ladder, theme, .. } = look;
+    let head = (!look.alone)
+        .then(|| design::heading("email-manage-title", say!(manage_addresses), 1, theme));
+    let hint = match view.owns() {
+        true => say!(every_address_of_this_network),
+        false => say!(people_who_own_this_network),
+    };
+    let add = view.owns().then(|| {
+        let add = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| {
+            view.go(Route::AddAddress, cx);
+        });
+        let add = design::button("email-add", say!(add_address), ladder, theme, add);
+        verb(look).child(add.kind(design::Kind::Outline))
+    });
+    let mut page = div()
+        .id("email-manage-page")
+        .size_full()
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .p(design::space::BLOCK)
+        .children(head)
+        .child(quiet(hint, look));
+    for mailbox in view.mailboxes() {
+        page = page.child(address_row(view, mailbox, look, cx));
+    }
+    page.children(add).into_any_element()
+}
+
+fn address_row(view: &Email, mailbox: &Mailbox, look: &Look, cx: Cx) -> Stateful<Div> {
+    let Look { ladder, theme, .. } = look;
+    let id = mailbox.id;
+    let open = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+        view.go(Route::ManageOne(id), cx);
+    });
+    let readers: Vec<String> = mailbox.readers.iter().map(|it| view.named(*it)).collect();
+    let row = design::row(SharedString::from(format!("address-{id}")), ladder, theme);
+    let named = design::row_title(mailbox.address.clone(), ladder, theme);
+    let read_by = design::row_caption(readers.join(", "), ladder, theme);
+    design::pressed(row, ladder)
+        .flex_none()
+        .min_h(ladder.row_tall)
+        .role(Role::Button)
+        .aria_label(mailbox.address.clone())
+        .focusable()
+        .on_click(open)
+        .child(design::row_words(named).child(read_by))
+        .child(design::chevron(ladder, theme))
+}
+
 pub(crate) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
-    let Some(at) = view.at() else {
+    let Some(at) = view.managed() else {
         return div().into_any_element();
     };
     let Look { ladder, theme, .. } = look;

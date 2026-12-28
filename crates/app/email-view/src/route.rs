@@ -7,6 +7,10 @@ pub(crate) enum Route {
     /// The inbox of the reader's first address.
     #[default]
     First,
+    /// Every address an owner of the network may say something about.
+    Manage,
+    /// Who reads one of those.
+    ManageOne(MailboxId),
     AddAddress,
     Inbox(MailboxId),
     Archive(MailboxId),
@@ -22,6 +26,8 @@ impl Route {
         let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
         let read = match parts.as_slice() {
             ["add"] => Some(Route::AddAddress),
+            ["manage"] => Some(Route::Manage),
+            ["manage", mailbox] => number(mailbox).map(Route::ManageOne),
             [mailbox] => number(mailbox).map(Route::Inbox),
             [mailbox, "archive"] => number(mailbox).map(Route::Archive),
             [mailbox, "people"] => number(mailbox).map(Route::People),
@@ -41,6 +47,8 @@ impl Route {
         match self {
             Route::First => String::new(),
             Route::AddAddress => "add".to_owned(),
+            Route::Manage => "manage".to_owned(),
+            Route::ManageOne(mailbox) => format!("manage/{mailbox}"),
             Route::Inbox(mailbox) => mailbox.to_string(),
             Route::Archive(mailbox) => format!("{mailbox}/archive"),
             Route::Thread(mailbox, thread) => format!("{mailbox}/{thread}"),
@@ -50,9 +58,10 @@ impl Route {
         }
     }
 
+    /// The address whose list and mail it shows.
     pub(crate) fn mailbox(&self) -> Option<MailboxId> {
         match self {
-            Route::First | Route::AddAddress => None,
+            Route::First | Route::AddAddress | Route::Manage | Route::ManageOne(_) => None,
             Route::Inbox(mailbox)
             | Route::Archive(mailbox)
             | Route::Thread(mailbox, _)
@@ -79,6 +88,8 @@ fn a_route_is_read_back_from_its_path_and_anything_else_is_the_first_inbox() {
     let routes = [
         Route::First,
         Route::AddAddress,
+        Route::Manage,
+        Route::ManageOne(3),
         Route::Inbox(3),
         Route::Archive(3),
         Route::Thread(3, 41),
@@ -90,7 +101,7 @@ fn a_route_is_read_back_from_its_path_and_anything_else_is_the_first_inbox() {
         assert_eq!(Route::of(&route.path()), route);
         assert_eq!(Route::of(&format!("/{}", route.path())), route);
     }
-    for wrong in ["mail", "3/what", "3/41/2", "3/new/x"] {
+    for wrong in ["mail", "3/what", "3/41/2", "3/new/x", "manage/x"] {
         assert_eq!(Route::of(wrong), Route::First, "{wrong}");
     }
 }

@@ -57,6 +57,8 @@ pub struct Email {
     route: Route,
     /// Whether the list is the archive, which a thread or a letter opened from it keeps beside it.
     lists_archive: bool,
+    /// The address whose list stays beside a page that is of none.
+    beside: Option<MailboxId>,
     /// What is written and not sent, by the route it is written at.
     drafts: BTreeMap<String, Draft>,
     address: TextField,
@@ -231,11 +233,7 @@ impl Email {
     }
 
     fn addresses_read(&mut self, cx: &mut Context<Self>) {
-        let read = self
-            .mailboxes()
-            .iter()
-            .filter(|mailbox| self.reads(mailbox));
-        let read: Vec<MailboxId> = read.map(|mailbox| mailbox.id).collect();
+        let read: Vec<MailboxId> = self.mine().map(|mailbox| mailbox.id).collect();
         self.keep_keys(&read, cx);
         self.open_places(cx);
         cx.notify();
@@ -257,18 +255,34 @@ impl Email {
         me.is_some_and(|me| mailbox.readers.contains(&me))
     }
 
+    /// The addresses this account reads.
+    fn mine(&self) -> impl Iterator<Item = &Mailbox> {
+        let mailboxes = self.mailboxes().iter();
+        mailboxes.filter(|mailbox| self.reads(mailbox))
+    }
+
     fn mailbox(&self, id: MailboxId) -> Option<&Mailbox> {
         self.mailboxes().iter().find(|mailbox| mailbox.id == id)
     }
 
-    /// The address the route is at: the one it names, else the first this account reads.
+    /// The address the route is at: the one it names, else one this account reads, the one it came
+    /// from or the first.
     fn at(&self) -> Option<&Mailbox> {
         if let Some(named) = self.route.mailbox() {
             return self.mailbox(named);
         }
-        let mailboxes = self.mailboxes();
-        let mut read = mailboxes.iter().filter(|mailbox| self.reads(mailbox));
-        read.next().or(mailboxes.first())
+        let beside = self.beside.filter(|_| self.route != Route::First);
+        let mut mine = self.mine();
+        let came_from = beside.and_then(|beside| self.mine().find(|it| it.id == beside));
+        came_from.or_else(|| mine.next())
+    }
+
+    /// The address whose people page is open.
+    fn managed(&self) -> Option<&Mailbox> {
+        match self.route {
+            Route::People(mailbox) | Route::ManageOne(mailbox) => self.mailbox(mailbox),
+            _ => None,
+        }
     }
 
     fn keep_keys(&mut self, read: &[MailboxId], cx: &mut Context<Self>) {
@@ -397,7 +411,8 @@ impl Email {
         self.lists_archive = match self.route {
             Route::Archive(_) => true,
             Route::Thread(..) | Route::Write(..) => self.lists_archive,
-            Route::First | Route::AddAddress | Route::Inbox(_) | Route::People(_) => false,
+            Route::First | Route::Inbox(_) | Route::People(_) => false,
+            Route::AddAddress | Route::Manage | Route::ManageOne(_) => false,
         };
         if self.route.writes() {
             self.drafts.entry(self.route.path()).or_default();
@@ -453,6 +468,7 @@ impl Email {
         self.lists_archive &= route.mailbox() == self.route.mailbox();
         if route != self.route {
             (self.picking, self.taking_off) = (None, None);
+            self.beside = self.at().map(|mailbox| mailbox.id);
             self.route = route;
             self.drafts.retain(|_, draft| !draft.is_untouched());
         }
@@ -473,7 +489,8 @@ impl Email {
     fn depth(&self) -> usize {
         match self.route {
             Route::First | Route::Inbox(_) => 0,
-            Route::AddAddress | Route::Archive(_) | Route::People(_) => 1,
+            Route::Manage | Route::Archive(_) | Route::People(_) => 1,
+            Route::ManageOne(_) | Route::AddAddress => 2,
             Route::Thread(..) | Route::Write(..) => 1 + usize::from(self.lists_archive),
         }
     }
@@ -481,6 +498,8 @@ impl Email {
     /// The page under the one the route is at.
     fn under(&self) -> Route {
         match (&self.route, self.route.mailbox()) {
+            (Route::ManageOne(_) | Route::AddAddress, _) => Route::Manage,
+            (Route::Manage, _) => (self.at()).map_or(Route::First, |at| Route::Inbox(at.id)),
             (Route::Thread(..) | Route::Write(..), Some(mailbox)) if self.lists_archive => {
                 Route::Archive(mailbox)
             }

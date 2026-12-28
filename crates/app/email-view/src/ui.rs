@@ -120,6 +120,7 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     }
     let detail = match &view.route {
         Route::AddAddress => Some(people::add_pane(view, look, cx)),
+        Route::Manage | Route::ManageOne(_) => Some(people::manage_pane(view, look, cx)),
         _ if view.at().is_none() => Some(no_address(view, look, cx)),
         Route::People(_) => Some(people::pane(view, look, cx)),
         Route::Write(..) => Some(write::pane(view, look, cx)),
@@ -169,26 +170,41 @@ fn beside(list: AnyElement, detail: AnyElement, look: &Look) -> AnyElement {
         .into_any_element()
 }
 
+/// What stands where the route's address is none this account can open: they read none yet, or this
+/// one is not among theirs.
 fn no_address(view: &Email, look: &Look, cx: Cx) -> AnyElement {
-    let hint = match view.owns() {
-        true => say!(add_one_like_support_example),
-        false => say!(people_who_own_this_network),
+    let reads_one = view.mine().next().is_some();
+    let owns = view.owns();
+    let (title, hint) = match (reads_one, owns) {
+        (true, _) => (
+            say!(you_cant_open_this_address),
+            say!(people_who_own_this_network_say),
+        ),
+        (false, true) => (
+            say!(you_have_no_address_yet),
+            say!(add_one_like_support_example),
+        ),
+        (false, false) => (
+            say!(you_have_no_address_yet),
+            say!(people_who_own_this_network),
+        ),
     };
-    let add = view.owns().then(|| {
-        let add = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| {
-            view.go(Route::AddAddress, cx);
+    let goes = |id: &'static str, said: &'static str, route: Route| {
+        let go = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+            view.go(route.clone(), cx);
         });
-        design::button(
-            "email-add",
-            say!(add_address),
-            &look.ladder,
-            &look.theme,
-            add,
-        )
-        .kind(design::Kind::Primary)
-    });
-    empty("email-no-address", say!(no_address_yet), hint, look)
-        .children(add)
+        design::button(id, said, &look.ladder, &look.theme, go)
+    };
+    let first = match (reads_one, owns) {
+        (true, _) => Some(goes("email-first", say!(inbox), Route::First)),
+        (false, true) => Some(goes("email-add", say!(add_address), Route::AddAddress)),
+        (false, false) => None,
+    };
+    let has_some = owns && !view.mailboxes().is_empty();
+    let manage = has_some.then(|| goes("email-manage", say!(manage_addresses), Route::Manage));
+    empty("email-no-address", title, hint, look)
+        .children(first.map(|first| first.kind(design::Kind::Primary)))
+        .children(manage.map(|manage| manage.kind(design::Kind::Outline)))
         .into_any_element()
 }
 
@@ -200,9 +216,14 @@ fn page_or_bare(view: &Email, held: AnyElement, look: &Look, cx: Cx) -> AnyEleme
     let title = match &view.route {
         Route::First | Route::Inbox(_) => say!(email).to_owned(),
         Route::AddAddress => say!(add_address).to_owned(),
+        Route::Manage => say!(manage_addresses).to_owned(),
+        Route::ManageOne(_) if view.managed().is_none() => say!(manage_addresses).to_owned(),
         Route::Archive(_) => say!(archive).to_owned(),
         Route::Write(..) => say!(new_mail).to_owned(),
-        Route::People(_) => (view.at()).map_or_else(String::new, |at| at.address.clone()),
+        Route::People(_) | Route::ManageOne(_) => {
+            let managed = view.managed();
+            managed.map_or_else(|| say!(email).to_owned(), |it| it.address.clone())
+        }
         Route::Thread(..) => thread::title(view),
     };
     let depth = view.depth();

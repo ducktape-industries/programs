@@ -99,6 +99,10 @@
     "Email",
     "이메일"
   ],
+  "every_address_of_this_network": [
+    "Every address on this network. Open one to say who reads it.",
+    "이 네트워크의 모든 주소입니다. 하나를 열면 누가 읽을지 정할 수 있습니다."
+  ],
   "goes_out_from_address": [
     "Goes out from {address}",
     "{address}에서 보냅니다"
@@ -147,6 +151,10 @@
     "Making this address's lock",
     "이 주소의 잠금을 만드는 중"
   ],
+  "manage_addresses": [
+    "Manage addresses",
+    "주소 관리"
+  ],
   "move_to_inbox": [
     "Move to inbox",
     "받은 메일로 옮기기"
@@ -166,10 +174,6 @@
   "new_mail_is_waiting_outside": [
     "New mail is waiting outside",
     "새 메일이 바깥에서 기다리고 있습니다"
-  ],
-  "no_address_yet": [
-    "No address yet",
-    "아직 주소가 없습니다"
   ],
   "no_answer_came_back": [
     "no answer came back",
@@ -450,6 +454,14 @@
   "you_can_say_who_reads": [
     "You can say who reads it, and add yourself, on its people page.",
     "누가 읽을지는 이 주소의 사람 화면에서 정하고, 거기서 나도 추가할 수 있습니다."
+  ],
+  "you_cant_open_this_address": [
+    "You can't open this address",
+    "이 주소는 열 수 없습니다"
+  ],
+  "you_have_no_address_yet": [
+    "You have no address yet",
+    "아직 내 주소가 없습니다"
   ],
   "you_read_it_first_add": [
     "You read it first. Add the others who answer it on the next page.",

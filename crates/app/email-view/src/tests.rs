@@ -136,6 +136,11 @@ impl Desk {
         self.cx.run_until_parked();
     }
 
+    fn goes_back(&mut self) {
+        self.cx.simulate_back();
+        self.cx.run_until_parked();
+    }
+
     fn goes(&mut self, route: &str) {
         self.route.send(route.to_owned());
         self.cx.run_until_parked();
@@ -274,6 +279,80 @@ fn an_address_added_here_takes_mail_once_this_device_made_its_key() {
     assert_eq!(mailbox.readers, [desk.net.me()]);
     assert_eq!(mailbox.taking, Taking::Mail);
     assert_eq!(mailbox.key.unwrap().n, 1);
+    desk.sees(ADDRESS);
+}
+
+#[test]
+fn an_owner_sees_their_own_addresses_listed_and_every_one_where_they_manage_them() {
+    let mut desk = Desk::open();
+    let (me, ida) = (desk.net.me(), desk.net.person("Ida"));
+    let opened = [("ida", ida), ("support", me), ("billing", me)];
+    for (name, reader) in opened {
+        let (address, readers) = (format!("{name}@example.org"), vec![reader]);
+        let op = Op::Open { address, readers };
+        desk.net.submit(me, PROGRAM, &op).unwrap();
+    }
+    desk.cx.run_until_parked();
+    // the address that is open stands over its list and in it, the others in it alone
+    let said = |desk: &Desk| {
+        let texts = desk.cx.texts();
+        let of = |name| format!("{name}@example.org");
+        let times = |name| texts.iter().filter(|text| **text == of(name)).count();
+        [times("ida"), times("support"), times("billing")]
+    };
+    assert_eq!(said(&desk), [0, 2, 1]);
+    desk.clicks("mailbox-3");
+    assert_eq!(said(&desk), [0, 1, 2]);
+    desk.clicks("email-manage");
+    assert_eq!(
+        said(&desk),
+        [1, 2, 3],
+        "every one, beside the list it was at"
+    );
+    desk.clicks("address-1");
+    assert_eq!(said(&desk), [1, 1, 2]);
+    desk.sees("Someone has to read this address, so the last one stays.");
+    desk.goes_back();
+    assert_eq!(said(&desk), [1, 2, 3]);
+    desk.goes_back();
+    assert_eq!(said(&desk), [0, 1, 2], "back at the address it was at");
+}
+
+#[test]
+fn a_link_to_an_address_somebody_else_reads_says_so_and_leads_to_ones_own() {
+    let mut desk = Desk::with_an_address();
+    let (me, ida) = (desk.net.me(), desk.net.person("Ida"));
+    let (address, readers) = ("billing@example.org".to_owned(), vec![ida]);
+    let op = Op::Open { address, readers };
+    desk.net.submit(me, PROGRAM, &op).unwrap();
+    let owners = desk
+        .net
+        .query(ownership::PROGRAM, &ownership::Query::Owners);
+    let Ok(ownership::Reply::Owners(Some(group))) = owners else {
+        panic!("the network has owners")
+    };
+    let handed_on = ownership::Op::SetMembers {
+        group,
+        add: vec![ida],
+        remove: vec![me],
+    };
+    desk.net.submit(me, ownership::PROGRAM, &handed_on).unwrap();
+    desk.goes("2");
+    desk.sees("You can't open this address");
+    assert!(desk.cx.find("email-manage").is_none(), "only owners manage");
+    desk.clicks("email-first");
+    desk.sees(ADDRESS);
+}
+
+#[test]
+fn an_owner_who_reads_no_address_is_told_so_and_led_to_the_ones_there_are() {
+    let mut desk = Desk::open();
+    let (address, readers) = (ADDRESS.to_owned(), vec![desk.net.person("Ida")]);
+    let op = Op::Open { address, readers };
+    desk.net.submit(desk.net.me(), PROGRAM, &op).unwrap();
+    desk.cx.run_until_parked();
+    desk.sees("You have no address yet");
+    desk.clicks("email-manage");
     desk.sees(ADDRESS);
 }
 
@@ -565,7 +644,18 @@ fn every_page_fits_a_phone() {
     cx.host().stream::<HostBefore>().send(false);
     cx.run_until_parked();
     sweep(&mut cx, |cx| {
-        for page in ["", "1", "1/archive", "1/1", "1/new", "1/people", "add"] {
+        let pages = [
+            "",
+            "1",
+            "1/archive",
+            "1/1",
+            "1/new",
+            "1/people",
+            "manage",
+            "manage/1",
+            "add",
+        ];
+        for page in pages {
             route.send(page.to_owned());
             cx.run_until_parked();
         }

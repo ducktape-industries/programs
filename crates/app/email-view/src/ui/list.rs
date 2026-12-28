@@ -123,14 +123,13 @@ fn plain_row(
         .child(design::row_title(said, &look.ladder, &look.theme))
 }
 
-/// The other addresses, where there is more than one.
+/// The addresses its reader may go to from here.
 fn addresses(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Vec<Stateful<Div>> {
-    let mailboxes = view.mailboxes();
-    if mailboxes.len() < 2 {
+    if view.mine().all(|mailbox| mailbox.id == at.id) {
         return Vec::new();
     }
     let mut rows = Vec::new();
-    for mailbox in mailboxes {
+    for mailbox in view.mine() {
         let id = SharedString::from(format!("mailbox-{}", mailbox.id));
         let (is_here, goes) = (mailbox.id == at.id, goes(Route::Inbox(mailbox.id), cx));
         let address = mailbox.address.clone();
@@ -156,15 +155,18 @@ fn foot(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Vec<Stateful<Div>> {
         ));
     }
     if view.owns() {
-        let add = goes(Route::AddAddress, cx);
-        let is_here = view.route == Route::AddAddress;
+        let manage = goes(Route::Manage, cx);
+        let is_here = matches!(
+            view.route,
+            Route::Manage | Route::ManageOne(_) | Route::AddAddress
+        );
         rows.push(plain_row(
-            "email-add",
-            "plus",
-            say!(add_address),
+            "email-manage",
+            "settings",
+            say!(manage_addresses),
             is_here,
             look,
-            add,
+            manage,
         ));
     }
     rows
