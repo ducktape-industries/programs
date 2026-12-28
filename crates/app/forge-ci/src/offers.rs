@@ -20,7 +20,7 @@ use crate::state::{
     CHECK_HANDED_BY_MESSAGE, CHECKS, CHECKS_OFFERED, CHECKS_UNTAKEN, CheckRow, Handed, RunRow,
     load_check, load_run,
 };
-use crate::{asks, keeps, state};
+use crate::{asks, keeps, lines, state};
 
 const NO_RUNNER: &str =
     "this network's forge-ci names no program that runs checks, nor does the job name an account";
@@ -193,7 +193,7 @@ pub(crate) fn offer_of(
             writes: cache.writes,
         },
         ahead: run.awaited.0 || !matches!(run.event, Event::Push { .. }),
-        first: Later(matches!(run.event, Event::Merge { .. })),
+        first: Later(lines::a_merge_waits(ctx, run)?),
     })
 }
 

@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, QueryCtx};
 use forge_ci_contract::Event;
 
 use crate::checks::{ended_all, go, supersede};
-use crate::runs::{Started, branch, short};
+use crate::runs::{Started, branch, short, tell_its_squash};
 use crate::state::{CheckRow, RUNS_ON_LINE, RUNS_WAITING, RunRow, load_run, of_run};
 
 fn line(repo: &str, event: &Event) -> Option<(String, Vec<u8>)> {
@@ -64,7 +64,28 @@ pub(crate) fn one_ahead(ctx: &QueryCtx, standing: &[RunRow], file: &str) -> Resu
     Ok(false)
 }
 
+/// The runs of the squash the line tests of the change that wait for what `head`, a run at the
+/// change's head, says of their file.
+pub(crate) fn squashes_waiting_on(ctx: &QueryCtx, head: &RunRow) -> Result<Vec<RunRow>, Error> {
+    let (Event::Opened { n } | Event::Updated { n }) = head.event else {
+        return Ok(Vec::new());
+    };
+    let mut squashes = standing(ctx, &head.repo, &Event::Merge { n })?;
+    squashes.retain(|run| run.workflow == head.workflow && RUNS_WAITING.has(ctx, &run.id));
+    Ok(squashes)
+}
+
+pub(crate) fn a_merge_waits(ctx: &QueryCtx, run: &RunRow) -> Result<bool, Error> {
+    let is_a_squash = matches!(run.event, Event::Merge { .. });
+    Ok(is_a_squash || !squashes_waiting_on(ctx, run)?.is_empty())
+}
+
 pub(crate) fn next_goes(ctx: &ExecCtx, moved: &RunRow) -> Result<(), Error> {
+    match moved.event {
+        Event::Opened { n } | Event::Updated { n } => return tell_its_squash(ctx, moved, n),
+        Event::Merge { .. } => return Ok(()),
+        Event::Push { .. } | Event::Dispatch { .. } | Event::Trigger => {}
+    }
     let standing = standing(ctx, &moved.repo, &moved.event)?;
     if one_ahead(ctx, &standing, &moved.workflow)? {
         return Ok(());

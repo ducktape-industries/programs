@@ -406,17 +406,144 @@ fn what_passed_on_a_changes_head_stands_for_its_squash() {
     assert!(world.waiting_for_mac().is_empty());
 }
 
+fn first_for_mac(world: &World) -> Vec<(u64, bool)> {
+    let offers = world.offered(MAC.1).into_iter();
+    offers.map(|offer| (offer.check, offer.first.0)).collect()
+}
+
 #[test]
-fn a_squash_runs_what_its_head_has_not_passed_yet() {
+fn a_squash_waits_for_what_its_head_still_runs_and_that_goes_first() {
     let mut world = World::new();
     let (_, topic) = opened_with(&mut world, STANDS);
-    pass_at(&world, &topic.to_hex(), &["build"]);
+    let head = topic.to_hex();
+    let [build, lint] = ["build", "lint"].map(|job| world.check(&head, job).id);
+    world.claim(build);
+    assert_eq!(first_for_mac(&world), [(lint, false)]);
 
     asked_in(&world, topic);
 
     let staged = world.staged().expect("the change is staged");
-    pass_at(&world, &staged, &["build", "lint"]);
+    for job in ["build", "lint"] {
+        let check = world.check(&staged, job);
+        assert_eq!(check.state, State::Waiting);
+        let why = "waits for what this file says at the change's head";
+        assert_eq!(check.summary, why);
+    }
+    assert_eq!(world.check(&head, "build").id, build, "it runs already");
+    let again = world.check(&head, "lint");
+    assert_eq!((again.attempt, again.state), (2, State::Queued));
+    assert_eq!(world.check_by_id(lint).state, State::Superseded);
+    assert_eq!(first_for_mac(&world), [(again.id, true)]);
+
+    world.mac(&passed(build)).unwrap();
+    assert_eq!(world.check(&staged, "build").state, State::Waiting);
+    world.pass(again.id);
+
+    assert_eq!(world.head("main"), Some(staged.clone()));
+    for job in ["build", "lint"] {
+        let stood = world.check(&staged, job);
+        assert_eq!((stood.attempt, stood.state), (1, State::Passed));
+        assert_eq!(stood.log, world.check(&head, job).log);
+    }
+}
+
+#[test]
+fn a_change_whose_head_fails_as_its_squash_waits_leaves_its_line() {
+    let mut world = World::new();
+    let (base, topic) = opened_with(&mut world, STANDS);
+    let head = topic.to_hex();
+    asked_in(&world, topic);
+    let staged = world.staged().expect("the change is staged");
+
+    pass_at(&world, &head, &["build"]);
+    world.fail(world.check(&head, "lint").id);
+
+    assert_eq!(world.staged(), None);
+    assert_eq!(world.head("main"), Some(base.to_hex()));
+    let lint = world.check(&staged, "lint");
+    let failed = world.check(&head, "lint");
+    assert_eq!((lint.state, lint.log), (State::Failed, failed.log));
+    let why = world.why_it_left_its_line().expect("it says why");
+    assert!(why.contains("ci.toml#lint failed"), "{why}");
+}
+
+#[test]
+fn a_job_that_fails_at_a_changes_head_takes_it_out_whatever_becomes_of_the_others() {
+    let in_turn = STANDS.replace("id = \"lint\"", "id = \"lint\"\nneeds = [\"build\"]");
+    for (workflow, lint_there) in [(STANDS, State::Queued), (&*in_turn, State::Skipped)] {
+        let mut world = World::new();
+        let (base, topic) = opened_with(&mut world, workflow);
+        let head = topic.to_hex();
+        asked_in(&world, topic);
+        let staged = world.staged().expect("the change is staged");
+
+        world.fail(world.check(&head, "build").id);
+
+        assert_eq!(world.staged(), None);
+        assert_eq!(world.head("main"), Some(base.to_hex()));
+        assert_eq!(world.check(&head, "lint").state, lint_there);
+        let ended = ["build", "lint"].map(|job| world.check(&staged, job).state);
+        assert_eq!(ended, [State::Failed, State::Skipped]);
+        let why = world.why_it_left_its_line().expect("it says why");
+        assert!(why.contains("ci.toml#build failed"), "{why}");
+    }
+}
+
+#[test]
+fn a_squash_runs_the_file_itself_where_its_heads_run_is_stopped() {
+    let mut world = World::new();
+    let (_, topic) = opened_with(&mut world, STANDS);
+    let head = topic.to_hex();
+    asked_in(&world, topic);
+    let staged = world.staged().expect("the change is staged");
+
+    let run = world.check(&head, "build").run;
+    world.ci(&Op::Stop { run }).unwrap();
+
+    let checks = ["build", "lint"].map(|job| world.check(&staged, job));
+    let goes_itself = checks.each_ref().map(|check| (check.id, true));
+    assert_eq!(first_for_mac(&world), goes_itself);
+    for check in checks {
+        assert_eq!((check.state, check.summary.as_str()), (State::Queued, ""));
+        world.pass(check.id);
+    }
     assert_eq!(world.head("main"), Some(staged));
+}
+
+#[test]
+fn a_squash_built_again_waits_for_the_same_checks_of_its_head() {
+    let mut world = World::new();
+    let base = world.main_with(STANDS);
+    world.require("ci.toml#lint");
+    let depth = forge::Op::SetMergeDepth {
+        repo: REPO.into(),
+        depth: 2,
+    };
+    world.forge(&depth).unwrap();
+    let heads = [(1, "first"), (2, "second")].map(|(n, branch)| {
+        let head = world.commit(&[base], &[("ci.toml", STANDS)]);
+        world.push(None, head, branch);
+        world.open(branch);
+        let ask = forge::Op::MergeAsk {
+            repo: REPO.into(),
+            n,
+            expected_from: head.to_hex(),
+        };
+        world.forge(&ask).unwrap();
+        head.to_hex()
+    });
+    let lint = world.check(&heads[1], "lint");
+    assert_eq!(lint.attempt, 2);
+
+    world.fail(world.check(&heads[0], "lint").id);
+
+    let [(2, again)] = &tested(&world)[..] else {
+        panic!("change 2 alone is staged");
+    };
+    assert_eq!(world.check(again, "lint").state, State::Waiting);
+    assert_eq!(world.check(&heads[1], "lint").id, lint.id);
+    world.pass(lint.id);
+    assert_eq!(world.head("main"), Some(again.clone()));
 }
 
 #[test]

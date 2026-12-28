@@ -13,6 +13,8 @@ use crate::state::{
 use crate::{announced, asks, forge, keeps, lines, offers, red};
 
 const WAITS_FOR_THE_RUN_BEFORE: &str = "waits for the run of this file before it to end";
+const WAITS_FOR_THE_HEAD: &str = "waits for what this file says at the change's head";
+const ANOTHER_FAILED: &str = "another job of this file failed on the change's head";
 
 pub(crate) fn queue(ctx: &ExecCtx, run: &RunRow, job: &Job, attempt: u32) -> Result<(), Error> {
     let its_run_waits = RUNS_WAITING.has(ctx, &run.id);
@@ -21,9 +23,10 @@ pub(crate) fn queue(ctx: &ExecCtx, run: &RunRow, job: &Job, attempt: u32) -> Res
         true => State::Waiting,
         false => State::Queued,
     };
-    let summary = match its_run_waits {
-        true => WAITS_FOR_THE_RUN_BEFORE.to_owned(),
-        false => String::new(),
+    let summary = match (its_run_waits, &run.event) {
+        (true, Event::Merge { .. }) => WAITS_FOR_THE_HEAD.to_owned(),
+        (true, _) => WAITS_FOR_THE_RUN_BEFORE.to_owned(),
+        (false, _) => String::new(),
     };
     let check = entered(ctx, run, job, attempt, state, summary)?;
     say(ctx, run, run.context(&check), CheckState::Pending, None)?;
@@ -36,20 +39,49 @@ pub(crate) fn queue(ctx: &ExecCtx, run: &RunRow, job: &Job, attempt: u32) -> Res
     }
 }
 
+/// The squash's checks end as the head's `on_the_head` say, the failed first: forge takes the change
+/// out at the first word that is no pass, and says that one as its reason.
 pub(crate) fn stand(ctx: &ExecCtx, run: &RunRow, on_the_head: &[CheckRow]) -> Result<(), Error> {
+    let waited = of_run(ctx, run.id)?;
     let mut stood = Vec::new();
-    for (job, passed) in run.jobs.iter().zip(on_the_head) {
-        let check = entered(ctx, run, job, 1, State::Queued, String::new())?;
-        stood.push((check, passed));
+    for (job, said) in run.jobs.iter().zip(on_the_head) {
+        let check = match waited.iter().find(|check| check.job == job.id) {
+            Some(check) => check.clone(),
+            None => entered(ctx, run, job, 1, State::Queued, String::new())?,
+        };
+        stood.push((check, said));
     }
-    for (check, passed) in stood {
-        let ending = Ending {
-            state: State::Passed,
-            summary: format!("passed on the change's head, in check {}", passed.id),
-            log: passed.log.clone(),
-            by: None,
+    let failed_first = |(_, said): &(CheckRow, &CheckRow)| said.state != State::Failed;
+    stood.sort_by_key(failed_first);
+    for (check, said) in stood {
+        let word = said.state.word();
+        let ending = match said.state {
+            State::Passed | State::Failed => Ending {
+                state: said.state,
+                summary: format!("{word} on the change's head, in check {}", said.id),
+                log: said.log.clone(),
+                by: None,
+            },
+            _ => Ending {
+                state: State::Skipped,
+                summary: ANOTHER_FAILED.to_owned(),
+                log: None,
+                by: None,
+            },
         };
         finish(ctx, check, ending)?;
+    }
+    Ok(())
+}
+
+/// The run's checks of `jobs` no runner has come to are offered again, in the turn they have now.
+pub(crate) fn offer_again(ctx: &ExecCtx, run: &RunRow, jobs: &[Job]) -> Result<(), Error> {
+    let checks = of_run(ctx, run.id)?;
+    for check in newest_attempts(&checks) {
+        let is_asked = jobs.iter().any(|job| job.id == check.job);
+        if is_asked && check.state == State::Queued {
+            again(ctx, run, &checks, check)?;
+        }
     }
     Ok(())
 }

@@ -149,7 +149,7 @@ the commit's status `<file>` is `Errored`, and `Runs` of the event answers why.
 | `trigger` | `Trigger { repo, commit }`; true unless set false |
 | `supersede` | `"latest"`: a push or dispatch of the file ends its older runs at once, even started ones. `"waiting"`: it waits for the one that goes to end, so one run of the file goes at a time (see Runs). Any other text is the default |
 | `awaited` | true where someone waits on what a push of the file makes, as the readers of a release each push builds do: its checks go with those of a change. Unless set, a push's checks go behind them all |
-| `stands` | true where what passed on a change's head stands for its squash, so the merge line does not run the file again (see Runs). For what a merge hardly ever breaks, such as a linter: name the target in `push` as well, and what one does break is told in the change that landed it |
+| `stands` | true where what the file says at a change's head stands for its squash, so the merge line does not run it again (see Runs). For what a merge hardly ever breaks, such as a linter: name the target in `push` as well, and what one does break is told in the change that landed it |
 
 A push, a dispatch and a trigger read the files at the run's commit. A change's run (`Opened`,
 `Updated`) reads them as merging the change into its target would leave them, so its steps may be
@@ -216,11 +216,16 @@ required file or job that is not there reports `Errored` on its context, so the 
 out.
 
 A file that says `stands` is not run again at a squash where the newest run of it at the change's head
-passed every job the squash asks for, each word for word the same: its steps, its machine, its toolchain and
-its inputs at the same commits. Those checks end `Passed` as the run starts, with the log of the
-head's, and leave no outputs. Anything else, such as a head whose check still goes or failed, or
-steps that `main` changed since, and the squash's jobs run like any other. A file without it, such as a
-test suite that two changes break only together, runs on each squash.
+has every job the squash asks for, each word for word the same: its steps, its machine, its toolchain and
+its inputs at the same commits. What that run says is the squash's: its checks end `Passed` or `Failed`
+as the head's did, with the log of the head's, and leave no outputs. Where the head's still go, the
+squash's stand `Waiting` until all of them passed or one failed, and those of the head's no runner has
+come to are offered again as the line's own (`first`), so a change asked to merge as soon as it is approved
+is linted once and does not stand behind the lints of changes nobody merges yet. One that failed ends the
+squash's at once, those that have no word of their own `Skipped`, so the line goes on without the change.
+The squash's jobs run like any other where the head's never said: no such run, none failed and one was
+stopped or ended `Errored`, or steps that `main` changed since. A file without `stands`, such as a test suite that two changes break only together,
+runs on each squash.
 
 `Trigger`, `Rerun`, `Start` and `Stop` are for whoever may push (forge's `Admits … Push`). `Trigger` is
 refused at the squash a merge line is checking: its own checks decide it. `Start` is refused for a
@@ -276,7 +281,7 @@ holds:
 | `outputs` | where what it leaves in `OUT` goes: files under `keep`'s `out`, named in no report, or a blob each, of this kind, named in its report |
 | `cache` | the line of build state it starts from, and whether a pass writes it |
 | `ahead` | whether someone waits on it: a merge line, whoever is to merge the change it checks, whoever asked for its run by a dispatch or a trigger, or, for a push, those its file says do (`awaited`). It goes before any other push's check, which nothing waits on; a rerun is its run's again |
-| `first` | whether a merge line waits on it, and with it every change behind. It goes before the other checks that are `ahead` |
+| `first` | whether a merge line waits on it, and with it every change behind: a squash's check, or one at a change's head whose word its squash waits for. It goes before the other checks that are `ahead` |
 
 An offer, like each row forge-ci answers, stands in an `Open`, so it can gain a field at its end and
 a runner built before still takes it. A runner passes such a field over, so what it must not pass

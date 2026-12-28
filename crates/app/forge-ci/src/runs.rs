@@ -87,6 +87,13 @@ impl Started {
     }
 }
 
+/// What the newest run of a file at a change's head says to the change's squash, of the jobs the
+/// squash asks for: one that failed says it for them all, whatever becomes of the others.
+enum OnTheHead {
+    StillGoes(Box<RunRow>),
+    Said(Vec<CheckRow>),
+}
+
 /// A workflow file an event asks for, and the statuses that say so where it cannot start.
 struct Asked {
     file: String,
@@ -212,55 +219,96 @@ fn run_of(
     }
     let waits =
         parsed.started_run == StartedRun::IsWaitedFor && lines::one_ahead(ctx, standing, file)?;
-    let on_the_head = match parsed.stands {
-        true => passed_on_the_head(ctx, started, file, &jobs)?,
-        false => None,
+    let on_the_head = match (parsed.stands, &started.event) {
+        (true, Event::Merge { n }) => on_the_head(ctx, &started.repo, *n, file, &jobs)?,
+        _ => None,
     };
     let run = stored(ctx, started, file, Some(parsed), jobs, None)?;
-    if let Some(passed) = on_the_head {
-        checks::stand(ctx, &run, &passed)?;
-        return Ok(run);
-    }
-    if waits {
-        RUNS_WAITING.insert(ctx, &run.id);
-    }
-    for job in &run.jobs {
-        checks::queue(ctx, &run, job, 1)?;
+    match on_the_head {
+        Some(OnTheHead::Said(said)) => checks::stand(ctx, &run, &said)?,
+        Some(OnTheHead::StillGoes(head)) => wait_for_the_head(ctx, &run, &head)?,
+        None => {
+            if waits {
+                RUNS_WAITING.insert(ctx, &run.id);
+            }
+            queue_all(ctx, &run)?;
+        }
     }
     Ok(run)
 }
 
-fn passed_on_the_head(
+fn queue_all(ctx: &ExecCtx, run: &RunRow) -> Result<(), Error> {
+    for job in &run.jobs {
+        checks::queue(ctx, run, job, 1)?;
+    }
+    Ok(())
+}
+
+fn wait_for_the_head(ctx: &ExecCtx, squash: &RunRow, head: &RunRow) -> Result<(), Error> {
+    let goes_first_already = lines::a_merge_waits(ctx, head)?;
+    RUNS_WAITING.insert(ctx, &squash.id);
+    queue_all(ctx, squash)?;
+    match goes_first_already {
+        true => Ok(()),
+        false => checks::offer_again(ctx, head, &squash.jobs),
+    }
+}
+
+fn on_the_head(
     ctx: &QueryCtx,
-    started: &Started,
+    repo: &str,
+    n: u64,
     file: &str,
     jobs: &[Job],
-) -> Result<Option<Vec<CheckRow>>, Error> {
-    let Event::Merge { n } = started.event else {
+) -> Result<Option<OnTheHead>, Error> {
+    let Some(head) = forge::change(ctx, repo, n)?.1.source else {
         return Ok(None);
     };
-    let Some(head) = forge::change(ctx, &started.repo, n)?.1.source else {
-        return Ok(None);
-    };
-    for id in runs_at(ctx, &started.repo, &head)?.into_iter().rev() {
+    for id in runs_at(ctx, repo, &head)?.into_iter().rev() {
         let run = load_run(ctx, id)?;
         let of_the_change = run.event == Event::Opened { n } || run.event == Event::Updated { n };
         if of_the_change && run.workflow == file {
-            return passed_in(ctx, &run, jobs);
+            return said_in(ctx, run, jobs);
         }
     }
     Ok(None)
 }
 
-fn passed_in(ctx: &QueryCtx, run: &RunRow, jobs: &[Job]) -> Result<Option<Vec<CheckRow>>, Error> {
+fn said_in(ctx: &QueryCtx, run: RunRow, jobs: &[Job]) -> Result<Option<OnTheHead>, Error> {
     let checks = of_run(ctx, run.id)?;
-    let passed = |job: &Job| {
+    let of_the_same_job = |job: &Job| {
         checks::newest_attempts(&checks)
-            .find(|check| check.job == job.id && check.state == State::Passed)
+            .find(|check| check.job == job.id)
             .filter(|_| run.jobs.contains(job))
             .cloned()
     };
-    Ok(jobs.iter().map(passed).collect())
+    let Some(said) = jobs.iter().map(of_the_same_job).collect::<Option<Vec<_>>>() else {
+        return Ok(None);
+    };
+    let one_failed = said.iter().any(|check| check.state == State::Failed);
+    let all_passed = said.iter().all(|check| check.state == State::Passed);
+    if one_failed || all_passed {
+        return Ok(Some(OnTheHead::Said(said)));
+    }
+    let still_goes = said.iter().any(|check| check.state.going());
+    Ok(still_goes.then(|| OnTheHead::StillGoes(Box::new(run))))
+}
+
+pub(crate) fn tell_its_squash(ctx: &ExecCtx, head: &RunRow, n: u64) -> Result<(), Error> {
+    for squash in lines::squashes_waiting_on(ctx, head)? {
+        match on_the_head(ctx, &head.repo, n, &squash.workflow, &squash.jobs)? {
+            Some(OnTheHead::StillGoes(_)) => {}
+            Some(OnTheHead::Said(said)) => {
+                checks::stand(ctx, &squash, &said)?;
+                RUNS_WAITING.remove(ctx, &squash.id);
+            }
+            None => {
+                RUNS_WAITING.remove(ctx, &squash.id);
+                checks::go(ctx, &squash)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn answering<'a>(
