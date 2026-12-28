@@ -2622,6 +2622,54 @@ fn a_change_link_of_another_network_is_kept_and_unheard() {
 }
 
 #[test]
+fn a_task_is_announced_as_asked_for_once_another_is_to_do_it_and_is_then_never_one_accounts_alone()
+{
+    let host = host_numbered_from(1104);
+    let kinds = || -> Vec<String> {
+        let said = announced_at(&host).into_iter();
+        said.map(|said| said.kind).collect()
+    };
+    let may_be_kept = || {
+        let asked = Query::Alone {
+            rest: "1104".into(),
+            account: ORTHORY,
+        };
+        ask(&host, asked) == Reply::Alone(true)
+    };
+    let give = |to| Op::Assign {
+        task: 1104,
+        owner: Some(to),
+    };
+    let for_oneself = Op::Open {
+        title: "Buy a ring".into(),
+        owner: Some(ORTHORY),
+        requester: Some(ORTHORY),
+        now: String::new(),
+        links: Vec::new(),
+        brief: String::new(),
+    };
+    send(&host, ORTHORY, for_oneself).unwrap();
+    assert!(kinds().is_empty(), "it was asked of nobody");
+    assert!(may_be_kept());
+
+    send(&host, ORTHORY, give(TECH)).unwrap();
+    let [_, asked] = <[_; 2]>::try_from(announced_at(&host)).expect("its owner moved, and it");
+    let its_own = ducklink::path(PROGRAM, &["1104"]).unwrap();
+    assert_eq!(asked.addresses, [its_own]);
+    assert_eq!((asked.kind.as_str(), asked.by), ("asked", None));
+    let flags = (asked.settles, asked.asks, asked.closed);
+    assert_eq!(flags, (false, false, false));
+    assert_eq!(asked.text, "task 1104 is now Todo");
+
+    send(&host, TECH, give(ORTHORY)).unwrap();
+    assert_eq!(kinds(), ["progress"]);
+    assert!(!may_be_kept(), "everyone may read what was announced of it");
+
+    open(&host, "Ship the film").unwrap();
+    assert_eq!(kinds(), ["asked"]);
+}
+
+#[test]
 fn a_status_change_is_announced_at_the_task_ending_when_finished_asking_when_cancelled() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE);
@@ -2645,16 +2693,16 @@ fn a_status_change_is_announced_at_the_task_ending_when_finished_asking_when_can
 }
 
 #[test]
-fn a_task_put_under_way_is_announced_as_what_was_done_and_any_other_move_as_its_status() {
+fn a_task_begun_or_over_is_announced_as_what_was_done_and_any_other_move_as_its_status() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE);
     for (status, kind) in [
         (Status::Active, "started"),
         (Status::Waiting, "status"),
         (Status::Active, "resumed"),
-        (Status::Done, "status"),
+        (Status::Done, "ended"),
         (Status::Active, "reopened"),
-        (Status::Cancelled, "status"),
+        (Status::Cancelled, "withdrawn"),
         (Status::Active, "reopened"),
         (Status::Todo, "status"),
     ] {

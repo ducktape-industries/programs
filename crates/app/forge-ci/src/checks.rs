@@ -115,6 +115,7 @@ fn entered(
     CHECKS_AT_COMMIT.insert(ctx, &(run.repo.clone(), run.commit.clone(), check.id));
     CHECKS_OF_RUN.insert(ctx, &(run.id, check.id));
     CHECKS_GOING.insert(ctx, &(run.repo.clone(), check.id));
+    announced::moved(ctx, run, &check);
     Ok(check)
 }
 
@@ -171,7 +172,7 @@ fn close(
     CHECKS.put(ctx, &check.id, &check);
     CHECKS_GOING.remove(ctx, &(run.repo.clone(), check.id));
     CHECKS_UNTAKEN.remove(ctx, &check.id);
-    announced::ended(ctx, run, &check);
+    announced::moved(ctx, run, &check);
     let stands = newest_that_stands(ctx, run, &check)?;
     let owner = stands.as_ref().unwrap_or(&check);
     let newer_one_says = owner.id > check.id;

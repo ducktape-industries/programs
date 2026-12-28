@@ -255,13 +255,24 @@ they stay as they ended, so a check run again there publishes nothing old by its
 `Rerun` of a check whose newer attempt still goes starts no other, so two people who press it on one
 failure get one attempt; `Rerun` of that attempt takes it back and offers a new one.
 
-Every ending passes one place (`checks::close`), which announces it at the subscriptions role at the
-check's own address, `@ducktape-industries/forge-ci/check/<n>` (kind `ended`, settling and closed, by no
-account, its `State` as the event): passed, failed, errored, superseded, skipped, or ended because the
-repository was turned off. forge announces the commit's status of the same job at its own address and
-asks whoever a red one concerns to look, so this one asks nobody. `LinkEnds { paths, page }` answers for that address what
-ends a wait there, the link_ends contract (`store::ends`): `Comes` while the check goes, and `Came`, with how it ended, once it
-has. Every other path answers null.
+### Announced
+
+Each check is announced at the subscriptions role at its own address,
+`@ducktape-industries/forge-ci/check/<n>`, in the words of what was asked for
+(`crates/app/subscriptions/README.md`), by no account and with its `State` as the event:
+
+| Kind | The check is | Settles |
+|---|---|---|
+| `asked` | made, `Queued` or `Waiting` for another job or run | no |
+| `started` | `Running`: a runner claimed it | no |
+| `ended` | `Passed` or `Failed` | yes, closed |
+| `errored` | `Errored` | yes, closed |
+| `withdrawn` | `Superseded` or `Skipped`, or its repository was turned off | yes, closed |
+
+Every ending passes one place (`checks::close`). forge announces the commit's status of the same job at
+its own address and asks whoever a red one concerns to look, so this one asks nobody. `LinkEnds { paths,
+page }` answers for that address what ends a wait there, the link_ends contract (`store::ends`): `Comes`
+while the check goes, and `Came`, with how it ended, once it has. Every other path answers null.
 
 ## Runners
 

@@ -50,6 +50,66 @@ pub struct Announcement {
     pub event: Vec<u8>,
 }
 
+/// How something one party asked another for goes (README, "What was asked for").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Went {
+    /// It was asked for, and whoever asked waits.
+    Asked,
+    /// Whoever does it took it up, again each time it changes hands.
+    Started,
+    /// Whoever asked has what they asked for or an answer to it, a no and a red test included.
+    Ended,
+    /// It is over and could not be done.
+    Errored,
+    /// Whoever asked took it back, or nobody needs it any more.
+    Withdrawn,
+}
+
+impl Went {
+    pub const ALL: [Went; 5] = [
+        Went::Asked,
+        Went::Started,
+        Went::Ended,
+        Went::Errored,
+        Went::Withdrawn,
+    ];
+
+    pub fn of(kind: &str) -> Option<Went> {
+        Went::ALL.into_iter().find(|went| went.word() == kind)
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Went::Asked => "asked",
+            Went::Started => "started",
+            Went::Ended => "ended",
+            Went::Errored => "errored",
+            Went::Withdrawn => "withdrawn",
+        }
+    }
+
+    pub fn is_over(self) -> bool {
+        match self {
+            Went::Asked | Went::Started => false,
+            Went::Ended | Went::Errored | Went::Withdrawn => true,
+        }
+    }
+
+    pub fn at(self, address: String, text: String) -> Announced {
+        Announced {
+            addresses: vec![address],
+            kind: self.word().to_owned(),
+            by: None,
+            text,
+            settles: self.is_over(),
+            asks: false,
+            closed: self.is_over(),
+            related: Vec::new(),
+            event: Vec::new(),
+        }
+    }
+}
+
 impl Announcement {
     pub fn payload(deliver: &[u8], activity: &Announcement) -> Vec<u8> {
         let mut payload = deliver.to_vec();
@@ -135,7 +195,7 @@ pub enum Op {
     Subscribe { address: String, deliver: Vec<u8> } = 0,
     #[tool_op(ends = at_once, description = "From a program: stop being handed what is announced at address. An activity already announced is still handed.", example = examples::unsubscribe)]
     Unsubscribe { address: String } = 1,
-    #[tool_op(ends = at_once, description = "From a program, about its own addresses only (every one of addresses, the event's direct addresses, and every related one must name the sending program): what happened there, as kind (the announcer's own word), by (the account that caused it), text, settles (something one could wait on ended), asks (the owner should look), closed (the resource at addresses is over once this applied, so nothing more one could wait on happens there until an activity there says otherwise) and event (the announcer's own bytes, which its contract documents). Each program subscribed to one of addresses, to an address above one or to a related one is handed it once, however many of them it subscribed to, in a frame of its own in this block. Newest tells it to everyone: what only some may read is announced with AnnounceTo. Returns the activity's number, or nothing when no one subscribes.", returns = Option<u64>, example = examples::announce)]
+    #[tool_op(ends = at_once, description = "From a program, about its own addresses only (every one of addresses, the event's direct addresses, and every related one must name the sending program): what happened there, as kind (the announcer's own word, or, of something one party asked another for, the word every program says it by: asked, started, then one of ended, errored and withdrawn), by (the account that caused it), text, settles (something one could wait on ended), asks (the owner should look), closed (the resource at addresses is over once this applied, so nothing more one could wait on happens there until an activity there says otherwise) and event (the announcer's own bytes, which its contract documents). Each program subscribed to one of addresses, to an address above one or to a related one is handed it once, however many of them it subscribed to, in a frame of its own in this block. Newest tells it to everyone: what only some may read is announced with AnnounceTo. Returns the activity's number, or nothing when no one subscribes.", returns = Option<u64>, example = examples::announce)]
     Announce(Announced) = 2,
     #[tool_op(ends = at_once, description = "Announce, of what readers alone may read, such as a post in a direct room. Its subscribers are handed it as any other, save those that subscribed with SubscribeToPublic. Newest tells it to those readers alone, and to everyone else the newest that anyone may read of the same account. A subscriber's refusal of it is kept without where it was, who caused it and what it said. No readers make it no one's newest: another activity says what was done, or nothing is left there to read.", returns = Option<u64>, example = examples::announce_to)]
     AnnounceTo {
@@ -228,6 +288,28 @@ mod tests {
             related: related.iter().map(|named| (*named).to_owned()).collect(),
             event: Vec::new(),
         }
+    }
+
+    #[test]
+    fn what_was_asked_for_ends_its_address_as_it_is_over_and_only_then() {
+        let said = Went::ALL.map(|went| {
+            let said = went.at("compute/run/7".into(), String::new());
+            assert_eq!(Went::of(&said.kind), Some(went));
+            (said.kind, said.settles, said.closed)
+        });
+        let said = said.each_ref();
+        let words = said.map(|(kind, settles, closed)| (kind.as_str(), *settles, *closed));
+        assert_eq!(
+            words,
+            [
+                ("asked", false, false),
+                ("started", false, false),
+                ("ended", true, true),
+                ("errored", true, true),
+                ("withdrawn", true, true),
+            ]
+        );
+        assert_eq!(Went::of("merged"), None);
     }
 
     #[test]

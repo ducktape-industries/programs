@@ -366,6 +366,9 @@ pub enum Query {
     #[ask(Reply::Asks(Vec<Open<notifications_contract::PanelRow>>))]
     #[tool_query(description = "For the notifications role alone, which hands it to the account it is for among what waits on it in every program (its Asks): the open requests the account has not answered, newest first, each with who asks and since when, the first line of why it is asked as its title and the rest of it under that, linking the request, whose op a signer reads before they send it. Waiting lists the same requests.", example = crate::examples::asks)]
     Asks(notifications_contract::PanelsFor),
+    #[ask(Reply::LinkEnds(::store::ends::Endings))]
+    #[tool_query(description = "What ends a wait at each request of paths (each path [n]), a page at a time: comes while the request is open, came with how it stands once nobody is waited on for it any more, and null for a path that names no request. It is what a task's wait on a request asks.", example = crate::examples::link_ends)]
+    LinkEnds(::store::ends::LinkEnds),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -386,6 +389,7 @@ pub enum Reply {
     Choice(Option<u64>),
     Panels(Vec<Open<notifications_contract::Panel>>),
     Asks(Vec<Open<notifications_contract::PanelRow>>),
+    LinkEnds(::store::ends::Endings),
 }
 
 pub struct Contract;

@@ -11,9 +11,11 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract::{Address, MsgRow};
 
 use identity_contract::AccountNumber;
+use scheduler_contract::run_apart;
 use serde_json::{Value, json};
 
 use store::{Item, Map, PageRequest, PageResponse, Set};
+use subscriptions_contract::Went;
 
 use crate::agents::{places_of, running, sender_words, thread};
 
@@ -216,7 +218,7 @@ pub(crate) fn carry(
     let head = (agent, row.root_key.clone(), row.seq);
     for (_, _, _, before) in RECORDS_AT.scan(ctx, RECORDS_AT.prefix_of(&head))? {
         if let Some(record) = RECORDS.get(ctx, &before)? {
-            let_go(ctx, before, &record);
+            over(ctx, before, &record, Went::Withdrawn)?;
         }
     }
     let resource = conversations_contract::Resource::of_key(&row.root_key);
@@ -240,7 +242,45 @@ pub(crate) fn carry(
         asked: held.asked,
     };
     keep(ctx, id, &record);
+    announce(ctx, id, &record, Went::Asked)
+}
+
+fn who_waits(ctx: &QueryCtx, record: &Record) -> Result<&'static str, Error> {
+    let Some(author) = record.envelope.author.account() else {
+        return Ok("others");
+    };
+    let of_another_network = author & identity_contract::FOREIGN != 0;
+    Ok(match of_another_network {
+        true => "linked",
+        false if crate::posted::is_person(ctx, author)? => "people",
+        false => "others",
+    })
+}
+
+fn announce(ctx: &ExecCtx, id: u64, record: &Record, went: Went) -> Result<(), Error> {
+    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
+        return Ok(());
+    };
+    let who = who_waits(ctx, record)?;
+    let (agent, number) = (record.agent.to_string(), id.to_string());
+    let Some(address) = ducklink::path(&ctx.env().program, &["owed", &agent, who, &number]) else {
+        return Ok(());
+    };
+    let how = match went {
+        Went::Asked | Went::Started => "is owed",
+        Went::Ended => "was given, or needed no words",
+        Went::Errored => "never came: its turn ended twice without one",
+        Went::Withdrawn => "is owed no more: what it answers is gone or was heard anew",
+    };
+    let announced = went.at(address, format!("answer {id} of agent {agent} {how}"));
+    let announce = subscriptions_contract::Op::Announce(announced);
+    run_apart(ctx, subscriptions, abi::encode(&announce));
     Ok(())
+}
+
+fn over(ctx: &ExecCtx, id: u64, record: &Record, went: Went) -> Result<(), Error> {
+    let_go(ctx, id, record);
+    announce(ctx, id, record, went)
 }
 
 fn keep(ctx: &ExecCtx, id: u64, record: &Record) {
@@ -288,15 +328,15 @@ pub(crate) fn answered(
     thread: Option<u64>,
     seq: u64,
 ) -> Result<bool, Error> {
-    let mut over = Vec::new();
+    let mut closed = Vec::new();
     for (id, record) in owed_at(ctx, agent, root_key)? {
         if record.answered_at(root_key, thread, seq) {
-            let_go(ctx, id, &record);
-            over.push(record.discussion);
+            over(ctx, id, &record, Went::Ended)?;
+            closed.push(record.discussion);
         }
     }
-    let closed_one = !over.is_empty();
-    handoffs_over(ctx, agent, root_key, over)?;
+    let closed_one = !closed.is_empty();
+    handoffs_over(ctx, agent, root_key, closed)?;
     Ok(closed_one)
 }
 
@@ -473,7 +513,7 @@ pub(crate) fn mark(ctx: &ExecCtx, agent: AccountNumber, owed: &[u64]) -> Result<
             continue;
         };
         if record.agent == agent {
-            let_go(ctx, id, &record);
+            over(ctx, id, &record, Went::Ended)?;
             handoffs_over(ctx, agent, &record.root_key, vec![record.discussion])?;
         }
     }
@@ -512,7 +552,7 @@ fn its_agent_still_reads_it(ctx: &QueryCtx, record: &Record) -> Result<bool, Err
 }
 
 fn over_unanswered(ctx: &ExecCtx, id: u64, record: &Record) -> Result<(), Error> {
-    let_go(ctx, id, record);
+    over(ctx, id, record, Went::Withdrawn)?;
     handoffs_over(ctx, record.agent, &record.root_key, vec![record.discussion])?;
     Ok(())
 }
@@ -729,7 +769,7 @@ async fn end_unanswered(
     owed: u64,
     record: &Record,
 ) -> Result<(), Error> {
-    let_go(ctx, owed, record);
+    over(ctx, owed, record, Went::Errored)?;
     let at = crate::rooms::address_of(&record.channel)?;
     let notice = conversations_contract::Notice {
         kind: ENDED_UNANSWERED.into(),

@@ -10,7 +10,7 @@ use futures::future::{join, ready};
 use futures::stream::{self, Stream};
 use identity_contract::Kind;
 use store::standings::{Stage, Standing};
-use subscriptions_contract::{Newest, PageRequest};
+use subscriptions_contract::{Newest, PageRequest, Went};
 use view::block_clock::BlockClock;
 use view::design;
 use view::host::Page;
@@ -199,19 +199,26 @@ async fn in_a_thread_all_its_own(host: &Host, posted: &Posted) -> Option<u64> {
 
 async fn done(host: &Host, at: &ducklink::Link, kind: String) -> Option<What> {
     let title = of_link::<Named>(host, at).await?;
-    if is_a_verb(&kind) {
-        let title = short_of_its_state(&title, &kind).to_owned();
-        return Some(What::Acted { kind, title });
-    }
-    let stands = of_link::<Stands>(host, at).await;
+    let stands = match is_told_by_how_it_stands(&kind) {
+        true => of_link::<Stands>(host, at).await,
+        false => None,
+    };
     Some(match stands {
         Some(Standing { stage, .. }) => What::Stands { stage, title },
+        None if is_a_verb(&kind) => {
+            let title = short_of_its_state(&title, &kind).to_owned();
+            What::Acted { kind, title }
+        }
         None => What::Named(title),
     })
 }
 
+fn is_told_by_how_it_stands(kind: &str) -> bool {
+    Went::of(kind).map_or(!is_a_verb(kind), Went::is_over)
+}
+
 fn is_a_verb(kind: &str) -> bool {
-    kind.ends_with("ed")
+    kind.ends_with("ed") | Went::of(kind).is_some()
 }
 
 fn short_of_its_state<'a>(title: &'a str, kind: &str) -> &'a str {
@@ -233,21 +240,25 @@ impl What {
     }
 }
 
-const ACTS: [(&str, Words); 14] = [
+const ACTS: [(&str, Words); 18] = [
     ("adopted", Words::new("Adopted", "채택")),
+    ("asked", Words::new("Asked for", "요청")),
     ("changed", Words::new("Changed", "변경")),
     ("checked", Words::new("Checked", "검사")),
     ("closed", Words::new("Closed", "닫기")),
     ("dispatched", Words::new("Dispatched", "실행")),
     ("edited", Words::new("Edited", "수정")),
     ("ended", Words::new("Ended", "종료")),
+    ("errored", Words::new("Could not finish", "끝내지 못함")),
     ("merged", Words::new("Merged", "병합")),
     ("moved", Words::new("Moved", "이동")),
     ("opened", Words::new("Opened", "열기")),
     ("pushed", Words::new("Pushed", "푸시")),
     ("reviewed", Words::new("Reviewed", "검토")),
     ("scheduled", Words::new("Scheduled", "예약")),
+    ("started", Words::new("Started", "시작")),
     ("user-created", Words::new("User-created", "가입")),
+    ("withdrawn", Words::new("Took back", "취소")),
 ];
 
 fn acted(kind: &str, title: &str) -> String {

@@ -20,7 +20,7 @@ use crate::state::{
     CHECK_HANDED_BY_MESSAGE, CHECKS, CHECKS_OFFERED, CHECKS_UNTAKEN, CheckRow, Handed, RunRow,
     load_check, load_run,
 };
-use crate::{asks, keeps, lines, state};
+use crate::{announced, asks, keeps, lines, state};
 
 const NO_RUNNER: &str =
     "this network's forge-ci names no program that runs checks, nor does the job name an account";
@@ -290,6 +290,7 @@ pub(crate) fn claim(ctx: &ExecCtx, id: u64, at: Option<String>) -> Result<(), Er
     check.started = Some(ctx.env().height);
     check.at = at;
     CHECKS.put(ctx, &id, &check);
+    announced::moved(ctx, &run, &check);
     Ok(())
 }
 

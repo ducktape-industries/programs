@@ -454,15 +454,15 @@ fn a_panel_leaves_out_a_task_kept_for_another_account() {
     assert_eq!(own(TECH), [ducklink::path(PROGRAM, &["2"])]);
 }
 
-fn progress_told(host: &MockHost) -> usize {
-    let mut told = 0;
+fn whether_each_progress_closes(host: &MockHost) -> Vec<bool> {
+    let mut told = Vec::new();
     for emitted in host.take_emitted() {
         if emitted.message.target != SUBSCRIPTIONS {
             continue;
         }
         let sent = abi::decode(&emitted.message.payload).unwrap();
         if let subscriptions_contract::Op::Announce(announced) = sent {
-            told += usize::from(announced.kind == "progress");
+            told.extend((announced.kind == "progress").then_some(announced.closed));
         }
     }
     told
@@ -499,13 +499,17 @@ fn a_task_going_in_is_told_once_so_what_shows_it_comes_down_and_nothing_after_is
     send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
     host.take_emitted();
     told(&host, 1).unwrap();
-    assert_eq!(progress_told(&host), 1);
+    assert_eq!(
+        whether_each_progress_closes(&host),
+        [true],
+        "nothing more is told of it"
+    );
     assert!(progress(&host, ORTHORY));
     assert!(!progress(&host, TECH));
     send(&host, ORTHORY, stages).unwrap();
     send(&host, ORTHORY, reach(1)).unwrap();
     send(&host, ORTHORY, set_now(1)).unwrap();
-    assert_eq!(progress_told(&host), 0);
+    assert!(whether_each_progress_closes(&host).is_empty());
     assert!(send(&host, TECH, reach(0)).is_err());
 }
 

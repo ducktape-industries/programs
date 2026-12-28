@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<Open<WaitEnd>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<Open<WaitEnd>>"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<Standing>)",
       {
         "tuple": {
@@ -510,6 +521,25 @@
               [
                 "sends",
                 "Vec<LinkOp>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkEnds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1774,6 +1804,19 @@
       }
     ],
     [
+      "Open<WaitEnd>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "OpenRequest",
       {
         "struct": {
@@ -1935,6 +1978,26 @@
               1,
               "Some",
               "Open<PanelPiece>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<WaitEnd>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<WaitEnd>"
             ]
           ]
         }
@@ -2172,6 +2235,29 @@
               [
                 "items",
                 "Vec<(Vec<String>, Option<Open<Glance>>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<Open<WaitEnd>>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<Open<WaitEnd>>)>"
               ],
               [
                 "next",
@@ -3858,6 +3944,11 @@
               16,
               "Asks",
               "Query__Asks"
+            ],
+            [
+              17,
+              "LinkEnds",
+              "Query__LinkEnds"
             ]
           ]
         }
@@ -3961,6 +4052,18 @@
                 "reader",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkEnds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkEnds"
             ]
           }
         }
@@ -4217,6 +4320,11 @@
               15,
               "Asks",
               "Reply__Asks"
+            ],
+            [
+              16,
+              "LinkEnds",
+              "Reply__LinkEnds"
             ]
           ]
         }
@@ -4289,6 +4397,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<LinkAction>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkEnds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<Open<WaitEnd>>)>"
             ]
           }
         }
@@ -4957,6 +5077,19 @@
       }
     ],
     [
+      "Vec<(Vec<String>, Option<Open<WaitEnd>>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<Open<WaitEnd>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(Vec<String>, Option<Standing>)>",
       {
         "sequence": {
@@ -5303,6 +5436,62 @@
               "AwaitedCall"
             ]
           }
+        }
+      }
+    ],
+    [
+      "WaitEnd",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Comes",
+              "WaitEnd__Comes"
+            ],
+            [
+              1,
+              "Came",
+              "WaitEnd__Came"
+            ],
+            [
+              2,
+              "AnAct",
+              "WaitEnd__AnAct"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WaitEnd__AnAct",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WaitEnd__Came",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WaitEnd__Comes",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

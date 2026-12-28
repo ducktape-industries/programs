@@ -1,6 +1,6 @@
-//! Each check that ends is announced once at its own address, however it ended, and until then
-//! LinkEnds says that its end is still to come: whoever waits on a check hears of it, or learns as
-//! they come that it is over.
+//! Each check is announced at its own address as it is asked for, as a runner takes it up and once as
+//! it is over, however it ended, and until then LinkEnds says that its end is still to come: whoever
+//! waits on a check hears of it, or learns as they come that it is over.
 mod common;
 use common::*;
 use store::ends::{LinkEnds, WaitEnd};
@@ -24,6 +24,10 @@ fn end_of(world: &World, check: u64) -> Option<WaitEnd> {
 
 #[test]
 fn a_check_says_its_end_is_to_come_until_it_is_announced_passed_or_failed() {
+    let kinds = |world: &World| -> Vec<String> {
+        let said = world.announced().into_iter();
+        said.map(|said| said.kind).collect()
+    };
     let runs: [(Run, &str); 2] = [
         (World::pass, "passed, ok"),
         (World::fail, "failed, exit code 101"),
@@ -33,10 +37,11 @@ fn a_check_says_its_end_is_to_come_until_it_is_announced_passed_or_failed() {
         let commit = world.main_with(BUILD).to_hex();
         let check = world.check(&commit, "build").id;
         assert_eq!(end_of(&world, check), Some(WaitEnd::Comes));
-        assert!(world.announced().is_empty(), "nothing ended yet");
+        assert_eq!(kinds(&world), ["asked"], "nothing ended yet");
         run(&world, check);
 
-        let [said] = <[_; 1]>::try_from(world.announced()).expect("one end");
+        assert_eq!(kinds(&world), ["asked", "started", "ended"]);
+        let said = world.announced().remove(2);
         let id = check.to_string();
         let its_own = ducklink::path(forge_ci::PROGRAM, &["check", &id]).unwrap();
         assert_eq!(said.addresses, [its_own]);
@@ -72,7 +77,14 @@ fn a_check_that_ends_without_its_runners_word_is_announced_as_well() {
             assert!(!check.state.going(), "{:?}", check.state);
             let its_own = ducklink::path(forge_ci::PROGRAM, &["check", &id.to_string()]);
             let told = (announced.iter()).filter(|said| said.addresses.first() == its_own.as_ref());
-            assert_eq!(told.count(), 1, "check {id}, {:?}", check.state);
+            let over: Vec<&str> = (told.filter(|said| said.closed))
+                .map(|said| said.kind.as_str())
+                .collect();
+            let word = match check.state {
+                State::Failed => "ended",
+                _ => "withdrawn",
+            };
+            assert_eq!(over, [word], "check {id}, {:?}", check.state);
             assert!(matches!(end_of(&world, id), Some(WaitEnd::Came { .. })));
         }
     }

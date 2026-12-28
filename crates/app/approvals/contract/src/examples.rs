@@ -202,6 +202,13 @@ pub(crate) fn link_glances() -> Query {
     })
 }
 
+pub(crate) fn link_ends() -> Query {
+    Query::LinkEnds(::store::ends::LinkEnds {
+        paths: vec![vec!["12".into()]],
+        page: PageRequest::default(),
+    })
+}
+
 pub(crate) fn choice() -> Query {
     Query::Choice {
         program: "ducktape-industries/secrets".into(),

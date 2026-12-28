@@ -28,7 +28,8 @@ every view that shows it. The sidebar's Now shows three of them above Desk, and 
   (`message:<root>/<seq>`), so chat opens it at once and needs not find the message first; a reply on a page, a task or a
   change is read in its whole conversation, so its link names the message alone. Anything else is what was done to it, where the announced word is a verb
   (`merged` reads "Merged programs #9 · A calmer sidebar"), or how it stands (`link_standings`: "Done: Ship the
-  film"), and its place is that program (`Place::Program`), which each view names as it names programs.
+  film") where the word is no verb or says that what was asked for is over (`Went`), since "Declined" says more than
+  "Ended", and its place is that program (`Place::Program`), which each view names as it names programs.
 - `beat`: the dot beside Now, which swells once as a newer activity is heard.
 
 Whom to leave out is the view's to say: the sidebar leaves out the reader's own acts, the screen shows them.

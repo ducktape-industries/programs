@@ -503,3 +503,107 @@ fn a_conversation_owing_a_message_its_agent_no_longer_reads_still_closes() {
     assert!(owed_lines(chain, world.agent).is_empty());
     assert!(heard_saying(chain, second, "fix the build").is_empty());
 }
+
+#[derive(Debug, BorshSerialize, BorshDeserialize)]
+enum Heard {
+    Told(subscriptions_contract::Announcement),
+}
+
+const HEARER: &str = "hearer";
+const HEARD: store::Item<Vec<subscriptions_contract::Announcement>> = store::Item::new("heard");
+
+struct Hearer;
+
+impl ::program::Program for Hearer {
+    const NAME: &'static str = HEARER;
+    type Op = Heard;
+    type Query = ();
+    type Reply = Vec<subscriptions_contract::Announcement>;
+
+    fn execute(ctx: &::program::ExecCtx, Heard::Told(activity): Heard) -> Result<(), Error> {
+        let mut heard = HEARD.get(ctx)?.unwrap_or_default();
+        heard.push(activity);
+        HEARD.put(ctx, &heard);
+        Ok(())
+    }
+
+    fn query(ctx: &::program::QueryCtx, (): ()) -> Result<Self::Reply, Error> {
+        Ok(HEARD.get(ctx)?.unwrap_or_default())
+    }
+}
+
+fn listened_to() -> World {
+    let mut world = world();
+    world.chain.seat::<Hearer>(HEARER);
+    let subscribe = ::subscriptions::Op::Subscribe {
+        address: ducklink::path(PROGRAM, &["owed"]).unwrap(),
+        deliver: vec![0],
+    };
+    let hearer = Origin::Program(HEARER.into());
+    (world.chain)
+        .submit(hearer, ::subscriptions::PROGRAM, &subscribe)
+        .unwrap();
+    world
+}
+
+fn announced(chain: &MockChain) -> Vec<(String, String)> {
+    chain.at(chain.env(PROGRAM).height + 2, 0);
+    let heard: Vec<subscriptions_contract::Announcement> = chain.query(HEARER, &()).unwrap();
+    let read = heard.into_iter().map(|mut said| {
+        assert_eq!(said.by, None, "Now shows what the agent did last, not this");
+        (said.addresses.remove(0), said.kind)
+    });
+    read.collect()
+}
+
+fn of_the_answer(
+    agent: AccountNumber,
+    to: &str,
+    owed: u64,
+    kinds: &[&str],
+) -> Vec<(String, String)> {
+    let (agent, owed) = (agent.to_string(), owed.to_string());
+    let address = ducklink::path(PROGRAM, &["owed", &agent, to, &owed]).unwrap();
+    let said = kinds
+        .iter()
+        .map(|kind| (address.clone(), (*kind).to_owned()));
+    said.collect()
+}
+
+#[test]
+fn an_answer_a_person_waits_for_is_announced_as_it_is_asked_and_as_it_is_given() {
+    let world = listened_to();
+    let chain = &world.chain;
+    world.opened_owing("m1", "fix the build", Some(WINDOW));
+    let lines = owed_lines(chain, world.agent);
+    chain.at(3, 0);
+    answers(chain, "general", "toolu_p", &lines);
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_p");
+    let went = of_the_answer(world.agent, "people", lines[0], &["asked", "ended"]);
+    assert_eq!(announced(chain), went);
+}
+
+#[test]
+fn an_answer_that_never_came_is_announced_as_one_that_could_not_be_had() {
+    let world = listened_to();
+    let chain = &world.chain;
+    world.opened_owing("m1", "fix the build", Some(WINDOW));
+    let lines = owed_lines(chain, world.agent);
+    chain.at(3, 0);
+    ends(chain, "Noted.");
+    chain.at(4, 0);
+    ends(chain, "Still noted.");
+    let went = of_the_answer(world.agent, "people", lines[0], &["asked", "errored"]);
+    assert_eq!(announced(chain), went);
+}
+
+#[test]
+fn an_answer_another_agent_waits_for_is_announced_apart_from_what_people_wait_for() {
+    let world = listened_to();
+    let chain = &world.chain;
+    agent_says(chain, "m1", &format!("<@{}> run the tests", world.agent));
+    let lines = owed_lines(chain, world.agent);
+    let went = of_the_answer(world.agent, "others", lines[0], &["asked"]);
+    assert_eq!(announced(chain), went);
+}

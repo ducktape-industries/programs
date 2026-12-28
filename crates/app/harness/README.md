@@ -1976,6 +1976,30 @@ who closed that and the block (`heard owed=N closed=C by="…" block=H …`); an
 then gets them with its next input, a fork carries what its source held, and a record whose
 message is gone, or no longer the agent's to read, is let go the same way.
 
+### Announced
+
+harness announces each record at the subscriptions role, in the words of what was asked for
+(`crates/app/subscriptions/README.md`) and in a run of its own in the next block (`owed::announce`), at
+`@ducktape-industries/harness/owed/<agent>/<who>/<n>`. `<who>` is `people` where a person of this network
+waits for the answer, `linked` where an account of a linked network does, and `others` for the rest, such
+as an agent, which hears from another only once the work is done. It is read from what never changes of an
+account, so an answer is over at the address it was asked at: what a linked network's account is may be
+learned only after it wrote.
+
+| Kind | When | Settles |
+|---|---|---|
+| `asked` | the message is heard, and its answer owed | no |
+| `ended` | the agent posted where it was said, or marked that no words are needed | yes, closed |
+| `errored` | the turn ended twice without an answer | yes, closed |
+| `withdrawn` | the message is gone or no longer the agent's to read, or it was heard anew, which asks again | yes, closed |
+
+So how long people wait for a first word from an agent shows here, whatever kept it: its provider's
+account, its computer or the agent itself. What the agent then takes on is the task it opens. A record
+that moves to another conversation says nothing: the same answer is still owed. The announcements name
+no account and say neither who asked nor where, since a direct room's messages are its two people's
+alone; `Owed` lists what stands. harness answers no `LinkEnds`, so no task waits on an answer by this
+address: it waits on the message, with the agent named.
+
 ## A room's rules and the network's context
 
 A chat room's rules

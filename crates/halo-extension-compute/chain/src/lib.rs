@@ -27,6 +27,7 @@ use identity_contract::{self as identity, AccountNumber, AsksAccount as _};
 use serde_json::json;
 use std::collections::BTreeMap;
 use store::{Indexed, Item, Map, Set, ends};
+use subscriptions_contract::{Announced, Went};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OwnersOffer {
@@ -315,6 +316,9 @@ async fn run_it(
     let id = halo_queue::queue(ctx, queue, |id| Op::Expire { id }).await?;
     halo_queue::hold(ctx, id, &inputs)?;
     accepted(id, untaken)?;
+    announce(ctx, id, |address| {
+        Went::Asked.at(address, format!("{} was asked for", named(id, &run)))
+    });
     handed_to(ctx, id, &run, node).await
 }
 
@@ -652,6 +656,8 @@ async fn handed_to(ctx: &Ctx, id: u64, run: &Run, node: Option<Vec<u8>>) -> Resu
 
 async fn assign(ctx: &Ctx, id: u64, node: Vec<u8>) -> Result<(), Error> {
     let call = halo_queue::assign_untimed(ctx, id, node).await?;
+    let started = format!("{} was handed to a computer", called(ctx, id));
+    announce(ctx, id, |address| Went::Started.at(address, started));
     checks::taken(ctx, &call)
 }
 
@@ -1283,6 +1289,14 @@ fn run_ends(ctx: &QueryCtx, path: &[String]) -> Result<Option<ends::WaitEnd>, Er
     }))
 }
 
+fn went(outcome: Outcome) -> Went {
+    match outcome {
+        Outcome::Passed | Outcome::Failed => Went::Ended,
+        Outcome::Errored => Went::Errored,
+        Outcome::Cancelled => Went::Withdrawn,
+    }
+}
+
 fn announce_end(
     ctx: &ExecCtx,
     id: u64,
@@ -1290,6 +1304,16 @@ fn announce_end(
     outcome: Outcome,
     line: String,
 ) {
+    let said = json!({ "run": id, "outcome": outcome });
+    announce(ctx, id, |address| Announced {
+        by: asked_by,
+        asks: matches!(outcome, Outcome::Failed | Outcome::Errored),
+        event: stream::event(stream::ENDED, &said.to_string()),
+        ..went(outcome).at(address, line)
+    });
+}
+
+fn announce(ctx: &ExecCtx, id: u64, said: impl FnOnce(String) -> Announced) {
     let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
         return;
     };
@@ -1297,19 +1321,7 @@ fn announce_end(
     let Some(address) = ducklink::path(&ctx.env().program, &[RUN, &run]) else {
         return;
     };
-    let said = json!({ "run": id, "outcome": outcome });
-    let announced = subscriptions_contract::Announced {
-        addresses: vec![address],
-        kind: "ended".to_owned(),
-        by: asked_by,
-        text: line,
-        settles: true,
-        asks: matches!(outcome, Outcome::Failed | Outcome::Errored),
-        closed: true,
-        related: Vec::new(),
-        event: stream::event(stream::ENDED, &said.to_string()),
-    };
-    let announce = subscriptions_contract::Op::Announce(announced);
+    let announce = subscriptions_contract::Op::Announce(said(address));
     ctx.emit(subscriptions, &announce, ::program::Reply::Wanted);
 }
 

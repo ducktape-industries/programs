@@ -217,14 +217,30 @@ A run tells its caller events (`Told` in the contract crate), each a word and on
 A reader passes over a word or a field it does not know, and takes an outcome it does not know as
 `errored`, so compute may add either in a Set of its own.
 
-As a run closes, however it ended (kept, refused by its node, cut, lost, cancelled or expired), compute
-announces it once at the subscriptions role, at the run's own address
-(`@ducktape-industries/compute/run/<n>`), settling and closed. `LinkEnds { paths, page }` answers for that
-address what ends a wait there (the link_ends contract, `store::ends`): `Comes` until the run has ended, `Came`
-from then on, and null for a run never made and for any other path.
-
 Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` does not name
 `Steps` refuses it, and the run ends refused with the halo's words.
+
+## Announced
+
+compute announces each run at the subscriptions role, at the run's own address
+(`@ducktape-industries/compute/run/<n>`), in the words of what was asked for
+(`crates/app/subscriptions/README.md`):
+
+| Kind | When | Settles | Asks |
+|---|---|---|---|
+| `asked` | the run is taken; one refused at once never is | no | no |
+| `started` | a computer is handed it, again each time it goes to another | no | no |
+| `ended` | it passed or failed | yes, closed | where it failed |
+| `errored` | it could not run or be kept: refused by its node, cut, expired, its folder refused | yes, closed | yes |
+| `withdrawn` | it was cancelled | yes, closed | no |
+
+A run asked with a low turn may wait for hours for a place by its asker's own wish, so what a computer
+keeps anyone waiting for is the time from `started`. Exactly one of the last three comes, as the run
+closes, by the account that asked for it, with `{ run, outcome }` as an `ended` line of the stream as
+its event. The first two name no account: Now shows what an account did last, and a run has no name
+there. `LinkEnds { paths, page }` answers for that address what ends a wait there (the link_ends
+contract, `store::ends`): `Comes` until the run has ended, `Came` from then on, and null for a run never
+made and for any other path.
 
 ## Who may call each op
 

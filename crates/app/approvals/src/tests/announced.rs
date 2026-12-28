@@ -1,0 +1,117 @@
+//! What approvals announces of a request: once as it is asked and once as nobody is waited on for it
+//! any more, which is also what a wait on its link hears.
+use ::program::ExecCtx;
+use store::Item;
+use store::ends::{LinkEnds, WaitEnd};
+use subscriptions_contract::{Announced, ROLE};
+
+use super::*;
+
+const LISTENER: &str = "listener";
+const HEARD: Item<Vec<Announced>> = Item::new("heard");
+
+struct Listener;
+
+impl Program for Listener {
+    const NAME: &'static str = LISTENER;
+    type Op = subscriptions_contract::Op;
+    type Query = ();
+    type Reply = Vec<Announced>;
+
+    fn execute(ctx: &ExecCtx, op: Self::Op) -> Result<(), Error> {
+        let subscriptions_contract::Op::Announce(announced) = op else {
+            panic!("anyone may read a request: {op:?}");
+        };
+        ctx.sent_by(PROGRAM)?;
+        let mut heard = HEARD.get(ctx)?.unwrap_or_default();
+        heard.push(announced);
+        HEARD.put(ctx, &heard);
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Self::Reply, Error> {
+        Ok(HEARD.get(ctx)?.unwrap_or_default())
+    }
+}
+
+fn listened_to() -> MockChain {
+    let mut chain = chain_with(MockHost::roles_and(roles(), ROLE, LISTENER));
+    chain.register(&MockHost::role(abi::role::VALIDATORS), 904);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    chain.seat::<Listener>(LISTENER);
+    chain
+}
+
+fn said(chain: &MockChain) -> Vec<(String, AccountNumber)> {
+    chain.at(chain.env(PROGRAM).height + 2, 0);
+    let heard: Vec<Announced> = chain.query(LISTENER, &()).unwrap();
+    let its_own = ducklink::path(PROGRAM, &["1"]).unwrap();
+    let read = heard.into_iter().map(|said| {
+        assert_eq!(said.addresses.first(), Some(&its_own));
+        (said.kind, said.by.expect("whose act it was"))
+    });
+    read.collect()
+}
+
+fn end(chain: &MockChain, path: &str) -> Option<WaitEnd> {
+    let asked = Query::LinkEnds(LinkEnds {
+        paths: vec![vec![path.to_owned()]],
+        page: PageRequest::default(),
+    });
+    let Reply::LinkEnds(mut page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("what ends a wait at {path}");
+    };
+    page.items.remove(0).1.map(|end| end.read().unwrap())
+}
+
+#[test]
+fn a_request_is_announced_as_it_is_asked_and_as_it_is_answered_or_taken_back() {
+    let over = [
+        (ORTHORY, Op::Ran { n: 1 }, "ended"),
+        (ORTHORY, Op::Decline { n: 1 }, "ended"),
+        (ASKER, Op::Withdraw { n: 1 }, "withdrawn"),
+    ];
+    for (by, op, kind) in over {
+        let chain = listened_to();
+        ask(&chain, probe(), vec![ORTHORY, EDDY]);
+        let asked = || ("asked".to_owned(), ASKER);
+        assert_eq!(said(&chain), [asked()]);
+        assert_eq!(end(&chain, "1"), Some(WaitEnd::Comes));
+        answer(&chain, by, op).unwrap();
+        assert_eq!(said(&chain), [asked(), (kind.to_owned(), by)]);
+        assert!(matches!(end(&chain, "1"), Some(WaitEnd::Came { .. })));
+    }
+}
+
+#[test]
+fn a_vote_is_over_once_as_its_last_signer_answers_and_not_again_as_it_passes() {
+    let chain = listened_to();
+    let vote = Target::Vote {
+        role: "egress".into(),
+        op: vec![7],
+    };
+    ask(&chain, vote, vec![ORTHORY, EDDY]);
+    answer(&chain, ORTHORY, Op::Ran { n: 1 }).unwrap();
+    let asked = || ("asked".to_owned(), ASKER);
+    assert_eq!(said(&chain), [asked()], "a signer is waited on");
+    answer(&chain, EDDY, Op::Ran { n: 1 }).unwrap();
+    let over = [asked(), ("ended".to_owned(), EDDY)];
+    assert_eq!(said(&chain), over);
+    let decided = Op::Decided {
+        role: "egress".into(),
+        op: vec![7],
+        refused: None,
+    };
+    let validators = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    chain.submit(validators, PROGRAM, &decided).unwrap();
+    assert_eq!(said(&chain), over);
+}
+
+#[test]
+fn nothing_ends_a_wait_where_no_request_is_announced() {
+    let chain = listened_to();
+    ask(&chain, probe(), vec![ORTHORY]);
+    for path in ["01", "2", "one"] {
+        assert_eq!(end(&chain, path), None, "{path}");
+    }
+}

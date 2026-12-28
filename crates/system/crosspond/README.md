@@ -118,6 +118,18 @@ An op of a person or a program for itself, to a program whose code says when its
 
 A network older than these words takes them and passes them over: there the first answer is the end, as it always was.
 
+### Announced
+
+crosspond announces each packet it sends at the subscriptions role, at `<crosspond>/sent/<link>/<seq>`, in the words of what was asked for (`crates/app/subscriptions/README.md`), by no account and each in a run of its own in the next block (`src/announced.rs`). The address stands beside `<crosspond>/link/<n>`, where a link is announced as `linked`, and not under it, so whoever listens at a link does not hear every packet.
+
+| Kind | When | Settles |
+|---|---|---|
+| `asked` | the packet is committed, `Pending` | no |
+| `ended` | the other network answered it, a refusal of its program there included | yes, closed |
+| `errored` | no answer comes any more: its link closed | yes, closed |
+
+What it says is whether a link carries: a packet asked and not over in time is a link, a relay or a network that does not answer, whichever of them it is. What an op that goes on there comes to is the end of the call that sent it (above). crosspond answers no `LinkEnds`, so no task waits on a packet.
+
 ## Rows
 All that one network proves to another is rows of its own crosspond, and one op takes them all: `Rows { link, rows: Rows { height, header, rows } }`. Each `Row { key, value, proof }` is a row's key, its bytes exactly as the other network keeps them, and its op proof under that network's crosspond root at `height`. The root is the one the link's header holds, or the one of the `header` carried, which passes the checks of `Header` below and is then the link's: `not_yet` when neither is there, `stale` when none is carried and the link holds a header of another height, `invalid_input` when the one carried proves another height. `Place::of(key)` says what a row is:
 

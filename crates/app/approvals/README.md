@@ -173,6 +173,25 @@ agent harness runs is woken by both.
 the validators' vote is `Decided` the asker's says that the vote passed, or that it passed and its op
 was refused, with the refusal.
 
+## Announced
+
+approvals announces each request at the subscriptions role, at its own address
+(`@ducktape-industries/approvals/<n>`), in the words of what was asked for
+(`crates/app/subscriptions/README.md`), each in a run of its own in the next block, so nobody who hears
+of it can undo an answer:
+
+| Kind | When | By | Settles |
+|---|---|---|---|
+| `asked` | the request is made | its asker | no |
+| `ended` | nobody is waited on for it any more: it was answered, a no included, or the vote it asks for passed | who answered last | yes, closed |
+| `withdrawn` | its asker took it back | its asker | yes, closed |
+
+So a request is over here as its last signer answers, while the call that asked a vote ends with what
+that vote comes to. Passing a request on says nothing: somebody is still waited on. None of them asks
+its owner to look, since the notices above tell whoever it concerns. `LinkEnds { paths, page }`
+(`store::ends`) answers a task that waits on a request: `Comes` while it is open, `Came` with how it
+stands after, and null for a path that names none.
+
 ## Answering without the app
 
 A signer on the `ducktape` command line reads the request, reads its op, runs it, and records
@@ -241,6 +260,7 @@ that:
 - `Choice { program, key }`: the number of the open request in which that program asks its choice under
   `key`; null once it is settled or withdrawn. The program's own screen of what is being decided links
   its reader to the request by it (`crates/app/secrets-view`).
+- `LinkEnds { paths, page }`: what ends a wait on each request its paths name ("Announced", above).
 - `LinkStandings`: the contract by which a program says how what its links name stands
   (`store::standings`), which a link's card and a thread's foot show. An open request waits on the
   signers still to answer, as `On::Account` for one and `On::Accounts` for several; an ended one is

@@ -735,6 +735,7 @@ fn advertise(ctx: &ExecCtx) -> Result<(), Error> {
 
 fn changed(ctx: &ExecCtx, to: LinkId, seq: u64, status: Status) {
     STATUSES.put(ctx, &(to, seq), &status);
+    crate::announced::moved(ctx, to, seq, &status);
     let changed = Changed { to, seq, status };
     ctx.event(abi::encode(&changed));
 }

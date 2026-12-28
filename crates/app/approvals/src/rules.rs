@@ -5,6 +5,7 @@ use ::program::preview::PreviewBody;
 use ::program::{
     Error, ExecCtx, Origin, QueryCtx, corrupt, invalid, not_found, unauthorized, wrong_state,
 };
+use ::store::ends::WaitEnd;
 use ::store::glance::{Glance, GlanceMark};
 use ::store::standings::{On, Stage, Standing};
 use abi::open::Later;
@@ -681,6 +682,23 @@ fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<Approval>, Error> {
     }
 }
 
+pub(crate) fn ends(ctx: &QueryCtx, path: &[String]) -> Result<Option<WaitEnd>, Error> {
+    let spelled_as_announced = numbered(path).is_some_and(|n| [n.to_string()] == *path);
+    let Some(approval) = linked(ctx, path)?.filter(|_| spelled_as_announced) else {
+        return Ok(None);
+    };
+    Ok(Some(match approval.state {
+        State::Open => WaitEnd::Comes,
+        State::Closed | State::Withdrawn | State::Decided { .. } => WaitEnd::Came {
+            text: how_it_stands(&approval),
+        },
+    }))
+}
+
+pub(crate) fn how_it_stands(approval: &Approval) -> String {
+    format!("request {} is {}", approval.n, standing(approval))
+}
+
 fn numbered(path: &[String]) -> Option<u64> {
     let [number] = path else {
         return None;
@@ -926,6 +944,7 @@ fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber, told: Told) ->
     let before = APPROVALS.get(ctx, &approval.n)?;
     APPROVALS.put(ctx, &approval.n, approval);
     MOVED.put(ctx, &approval.n, &ctx.env().time);
+    crate::announced::moved(ctx, before.as_ref(), approval, actor);
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
         return Ok(());
     };

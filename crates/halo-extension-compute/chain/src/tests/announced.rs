@@ -1,5 +1,6 @@
-//! Each run is announced once, at its own address, as it closes: kept, refused, cut, cancelled or
-//! ended by a node that said nothing. Until then LinkEnds says that its end is to come.
+//! Each run is announced at its own address as it is asked for, as a computer is handed it and once as
+//! it closes: kept, refused, cut, cancelled or ended by a node that said nothing. Until then LinkEnds
+//! says that its end is to come.
 use ::program::ExecCtx;
 use store::ends::{LinkEnds, WaitEnd as Wake};
 use subscriptions_contract::{Announced, Op as Subscribing};
@@ -43,6 +44,13 @@ fn a_run_handed() -> World {
 fn announced(chain: &MockChain) -> Vec<Announced> {
     chain.query(LISTENER, &()).unwrap()
 }
+
+fn kinds(chain: &MockChain) -> Vec<String> {
+    let said = announced(chain).into_iter();
+    said.map(|said| said.kind).collect()
+}
+
+const GOES_ON: [&str; 2] = ["asked", "started"];
 
 fn wake(chain: &MockChain, path: &[&str]) -> Option<Wake> {
     let asked = Query::LinkEnds(LinkEnds {
@@ -105,8 +113,10 @@ fn is_cut(chain: &MockChain) {
     from_the_node(chain, &cut).unwrap();
 }
 
-fn closes_once(world: &World, says: &str, asks: bool) {
-    let [said] = <[_; 1]>::try_from(announced(&world.chain)).expect("one end");
+fn closes_once(world: &World, says: &str, kind: &str, asks: bool) {
+    let [asked, started] = GOES_ON;
+    assert_eq!(kinds(&world.chain), [asked, started, kind], "{says}");
+    let said = announced(&world.chain).remove(2);
     let its_own = ducklink::path(PROGRAM, &["run", "1"]).unwrap();
     assert_eq!(said.addresses, [its_own]);
     let begins = format!("run 1 ended on node 070707070707: {says}");
@@ -122,31 +132,39 @@ fn closes_once(world: &World, says: &str, asks: bool) {
 #[test]
 fn a_run_is_announced_once_as_it_closes_however_it_ended() {
     type Ends = fn(&World);
-    let ends: [(Ends, &str, bool); 5] = [
+    let ends: [(Ends, &str, &str, bool); 5] = [
         (
             |world| keeps_a_failure(&world.chain, 0),
             "exit code 101",
+            "ended",
             true,
         ),
-        (|world| refuses(&world.chain), "no such toolchain", true),
+        (
+            |world| refuses(&world.chain),
+            "no such toolchain",
+            "errored",
+            true,
+        ),
         (
             |world| completes(&world.chain, 0),
             "its node said nothing of how it ended",
+            "errored",
             true,
         ),
-        (|world| is_cut(&world.chain), "", true),
+        (|world| is_cut(&world.chain), "", "errored", true),
         (
             |world| ask(&world.chain, world.agent, Op::Cancel { id: 1 }),
             "run 1 was cancelled",
+            "withdrawn",
             false,
         ),
     ];
-    for (end, says, asks) in ends {
+    for (end, says, kind, asks) in ends {
         let world = a_run_handed();
         assert_eq!(wake(&world.chain, &["run", "1"]), Some(Wake::Comes));
-        assert!(announced(&world.chain).is_empty(), "it goes on");
+        assert_eq!(kinds(&world.chain), GOES_ON);
         end(&world);
-        closes_once(&world, says, asks);
+        closes_once(&world, says, kind, asks);
     }
 }
 
@@ -155,9 +173,9 @@ fn a_run_whose_last_events_are_still_to_come_is_announced_as_they_do() {
     let world = a_run_handed();
     keeps_a_failure(&world.chain, 1);
     assert_eq!(wake(&world.chain, &["run", "1"]), Some(Wake::Comes));
-    assert!(announced(&world.chain).is_empty());
+    assert_eq!(kinds(&world.chain), GOES_ON);
     from_the_node(&world.chain, &Op::Events(vec![beat(1, 0)])).unwrap();
-    closes_once(&world, "exit code 101", true);
+    closes_once(&world, "exit code 101", "ended", true);
 }
 
 #[test]

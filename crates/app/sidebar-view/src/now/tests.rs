@@ -110,6 +110,22 @@ fn now_shows_the_newest_three_the_reader_may_read_and_none_of_their_own() {
 }
 
 #[test]
+fn what_was_asked_for_is_told_by_what_came_of_it_once_it_is_over() {
+    for (kind, task, says_so) in [
+        ("asked", 12, "Asked for Ship the film"),
+        ("started", 90, "Started Cut the trailer"),
+        ("ended", 12, "Done: Ship the film"),
+        ("withdrawn", 12, "Done: Ship the film"),
+    ] {
+        let kept = a_busy_network();
+        let task = format!("@ducktape-industries/task/{task}");
+        kept.borrow_mut().push(did(6, CLO, &task, kind));
+        let cx = opened(&kept, Some(READER));
+        assert_eq!(says(&cx, 6).unwrap(), [says_so, "task"], "{kind}");
+    }
+}
+
+#[test]
 fn a_place_called_by_the_very_words_said_there_is_told_by_its_program() {
     let kept = a_busy_network();
     let asked = posted(6, CLO, SAYS_ITS_ROOMS_TITLE);

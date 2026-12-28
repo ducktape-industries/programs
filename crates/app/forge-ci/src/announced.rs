@@ -1,8 +1,9 @@
-//! What forge-ci announces at the subscriptions role: that a check ended, however it ended, at the
+//! What forge-ci announces at the subscriptions role: how each check goes, from asked to over, at the
 //! check's own duck:// path, and what ends a wait there.
 use ::program::{Error, ExecCtx, QueryCtx, Reply};
+use forge_ci_contract::State;
 use store::ends::WaitEnd;
-use subscriptions_contract::Announced;
+use subscriptions_contract::{Announced, Went};
 
 use crate::state::{CHECKS, CheckRow, RunRow, load_run};
 
@@ -19,7 +20,17 @@ fn text(run: &RunRow, check: &CheckRow) -> String {
     }
 }
 
-pub(crate) fn ended(ctx: &ExecCtx, run: &RunRow, check: &CheckRow) {
+fn went(state: State) -> Went {
+    match state {
+        State::Waiting | State::Queued => Went::Asked,
+        State::Running => Went::Started,
+        State::Passed | State::Failed => Went::Ended,
+        State::Errored => Went::Errored,
+        State::Superseded | State::Skipped => Went::Withdrawn,
+    }
+}
+
+pub(crate) fn moved(ctx: &ExecCtx, run: &RunRow, check: &CheckRow) {
     let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
         return;
     };
@@ -28,15 +39,8 @@ pub(crate) fn ended(ctx: &ExecCtx, run: &RunRow, check: &CheckRow) {
         return;
     };
     let announced = Announced {
-        addresses: vec![address],
-        kind: "ended".to_owned(),
-        by: None,
-        text: text(run, check),
-        settles: true,
-        asks: false,
-        closed: true,
-        related: Vec::new(),
         event: abi::encode(&check.state),
+        ..went(check.state).at(address, text(run, check))
     };
     let announce = subscriptions_contract::Op::Announce(announced);
     ctx.emit(subscriptions, &announce, Reply::Wanted);

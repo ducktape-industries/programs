@@ -8,7 +8,7 @@ use ::program::{
 };
 use conversations_contract::Address;
 use store::ends::{Said, WaitEnd};
-use subscriptions_contract::{Announced, Announcement, lineage};
+use subscriptions_contract::{Announced, Announcement, Went, lineage};
 
 use crate::discussed::{cover, notify, resource};
 use crate::rules::step;
@@ -478,16 +478,17 @@ fn announce(ctx: &ExecCtx, announced: Announced) {
 }
 
 pub(crate) fn announce_progress(ctx: &ExecCtx, task: &TaskRow) -> Result<(), Error> {
-    if !is_kept(ctx, task.id)? {
-        announce_moved(ctx, task);
+    match is_kept(ctx, task.id)? {
+        true => Ok(()),
+        false => announce_moved(ctx, task),
     }
-    Ok(())
 }
 
-pub(crate) fn announce_moved(ctx: &ExecCtx, task: &TaskRow) {
+pub(crate) fn announce_moved(ctx: &ExecCtx, task: &TaskRow) -> Result<(), Error> {
     let Some(address) = own_address(ctx, task.id) else {
-        return;
+        return Ok(());
     };
+    let nothing_more_is_told = task.status.is_finished() || is_kept(ctx, task.id)?;
     let moved = Announced {
         addresses: vec![address],
         kind: PROGRESS.to_owned(),
@@ -495,18 +496,42 @@ pub(crate) fn announce_moved(ctx: &ExecCtx, task: &TaskRow) {
         text: format!("task {} moved on", task.id),
         settles: false,
         asks: false,
-        closed: task.status.is_finished(),
+        closed: nothing_more_is_told,
         related: Vec::new(),
         event: Vec::new(),
     };
     announce(ctx, moved);
+    Ok(())
 }
 
-/// What a change of status is announced as: what was done where work begins, since a task under way is
-/// told as waiting on the person who does it, and else that its status moved.
+pub(crate) fn is_asked_of_another(task: &TaskRow) -> bool {
+    let asked_by = task.requester.unwrap_or(task.created.by);
+    task.owner.is_some_and(|owner| owner != asked_by)
+}
+
+pub(crate) fn announce_asked(ctx: &ExecCtx, task: &TaskRow) -> Result<(), Error> {
+    let is_asked = is_asked_of_another(task) && !task.status.is_finished();
+    if !is_asked {
+        return Ok(());
+    }
+    if is_kept(ctx, task.id)? {
+        return Ok(());
+    }
+    if let Some(address) = own_address(ctx, task.id) {
+        let asked = Announced {
+            event: abi::encode(&task.status),
+            ..Went::Asked.at(address, status_text(task))
+        };
+        announce(ctx, asked);
+    }
+    Ok(())
+}
+
 fn done_to_it(was: Status, now: Status) -> &'static str {
     match (was, now) {
-        (Status::Todo, Status::Active) => "started",
+        (_, Status::Done) => Went::Ended.word(),
+        (_, Status::Cancelled) => Went::Withdrawn.word(),
+        (Status::Todo, Status::Active) => Went::Started.word(),
         (Status::Waiting, Status::Active) => "resumed",
         (Status::Done | Status::Cancelled, Status::Active) => "reopened",
         _ => STATUS,

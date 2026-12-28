@@ -1,6 +1,7 @@
 //! The `approvals` program: an account suggests one exact op, or several kept all or none, for
 //! named people to run themselves, or a program asks a choice of two of its own ops and settles
 //! it; each request keeps who answered it.
+mod announced;
 mod panels;
 mod program;
 mod reads;

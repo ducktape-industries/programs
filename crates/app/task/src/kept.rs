@@ -193,7 +193,8 @@ pub(crate) fn kept(ctx: &ExecCtx, rest: &str) -> Result<(), Error> {
     if let Some(task) = told.and_then(|task| TaskId::try_from(task).ok()) {
         crate::discussed::retell(ctx, task);
         if let Some(row) = TASKS.get(ctx, &task)? {
-            crate::heard::announce_moved(ctx, &row);
+            crate::heard::announce_moved(ctx, &row)?;
+            crate::heard::announce_asked(ctx, &row)?;
         }
     }
     Ok(())

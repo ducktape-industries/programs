@@ -9,6 +9,7 @@ use crate::{
     Query, Reply, State, Target, Tone,
 };
 
+mod announced;
 mod ends;
 mod history;
 mod origins;
@@ -55,12 +56,19 @@ impl Program for Validators {
     }
 }
 
-fn chain() -> MockChain {
-    let roles = MockHost::roles_and(
+fn roles() -> ::program::Roles {
+    MockHost::roles_and(
         MockHost::roles_with(abi::role::APPROVALS, PROGRAM),
         notifications_contract::ROLE,
         attribution::PROGRAM,
-    );
+    )
+}
+
+fn chain() -> MockChain {
+    chain_with(roles())
+}
+
+fn chain_with(roles: ::program::Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
     chain.seat::<Approvals>(PROGRAM);
     chain.seat::<Attribution>(attribution::PROGRAM);

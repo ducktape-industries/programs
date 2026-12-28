@@ -5,9 +5,9 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::open::Open;
 
 use crate::rules::{
-    actions, approval, ask, ask_from, asked, came_from, choice, decided, decline, glance, history,
-    label, pass_on, preview, ran, settle, stands, status, suggestions, voted, waiting, waiting_for,
-    withdraw, withdraw_choice, words,
+    actions, approval, ask, ask_from, asked, came_from, choice, decided, decline, ends, glance,
+    history, label, pass_on, preview, ran, settle, stands, status, suggestions, voted, waiting,
+    waiting_for, withdraw, withdraw_choice, words,
 };
 use crate::state::{
     ANSWERED, APPROVALS, ASKED, CALLED, CHOICES, FROM, MOVED, NAMES, NEXT, PASSED, VOTES, WAITING,
@@ -151,6 +151,9 @@ impl Program for Approvals {
                 |path| glance(ctx, path),
             )?)),
             Query::Choice { program, key } => Ok(Reply::Choice(choice(ctx, &program, key)?)),
+            Query::LinkEnds(ask) => Ok(Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
+                ends(ctx, path)
+            })?)),
         }
     }
 }

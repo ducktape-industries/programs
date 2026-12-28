@@ -358,6 +358,7 @@ dependencies = [
  "scheduler",
  "scheduler-contract",
  "store",
+ "subscriptions-contract",
  "valset-contract",
 ]
 

@@ -10,7 +10,8 @@ use crate::attributed::report;
 use crate::discussed::{bind_for, close_bound, follow, retell, take_back, tell, wake};
 use crate::filed::{Made, made_in, register_opened};
 use crate::heard::{
-    announce_progress, announce_status, ends, hear_link, hear_links, is_its_own_talk, unhear_link,
+    announce_asked, announce_progress, announce_status, ends, hear_link, hear_links,
+    is_asked_of_another, is_its_own_talk, unhear_link,
 };
 use crate::said::{Message, message};
 use crate::stages::ended;
@@ -273,6 +274,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
     kept(ctx, &task, at, &opened)?;
     report(ctx, &task)?;
     crate::panels::register(ctx);
+    announce_asked(ctx, &task)?;
     register_opened(ctx, id, made.under)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
@@ -369,6 +371,7 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
         return Ok(());
     }
     let was_owner = task.owner;
+    let was_asked = is_asked_of_another(&task);
     task.owner = owner;
     let at = stamp(ctx)?;
     let what = What::Owner(owner);
@@ -394,6 +397,9 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
         follow(ctx, id, account);
     }
     kept(ctx, &task, at, &what)?;
+    if !was_asked {
+        announce_asked(ctx, &task)?;
+    }
     report(ctx, &task)
 }
 
